@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sortmark"
+version = "0.1.0"
+description = "Materials recovery operations: inbound loads, sorting lines, bales, shipments, equipment and invoicing"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Ziad Yasser", email = "Yziad845@gmail.com" }]
+dependencies = [
+  "structlog==26.1.0",
+  "prometheus-client==0.27.0",
+  "jsonschema==4.26.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.2",
+  "pytest-cov>=4.0",
+  "flake8>=6.0",
+  "mypy>=0.991",
+  "pip-audit>=2.4",
+  "types-jsonschema==4.26.0.20261224",
+]
+
+[project.scripts]
+sortmark = "sortmark.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+mypy_path = "src"
