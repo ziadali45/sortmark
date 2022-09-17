@@ -1,0 +1,44 @@
+from pathlib import Path
+
+import pytest
+
+from sortmark.store import Store
+
+MIGRATIONS = [
+    (1, ["CREATE TABLE thing (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"]),
+    (2, ["ALTER TABLE thing ADD COLUMN kg INTEGER NOT NULL DEFAULT 0"]),
+]
+
+
+def test_migrate_applies_once(tmp_path: Path) -> None:
+    store = Store(tmp_path / "plant.db")
+    assert store.migrate(MIGRATIONS) == [1, 2]
+    assert store.migrate(MIGRATIONS) == []
+    assert store.applied_migrations() == [1, 2]
+    store.close()
+
+
+def test_transaction_rolls_back(tmp_path: Path) -> None:
+    store = Store(tmp_path / "plant.db")
+    store.migrate(MIGRATIONS)
+    with pytest.raises(RuntimeError), store.transaction() as conn:
+        conn.execute("INSERT INTO thing (name) VALUES ('x')")
+        raise RuntimeError("boom")
+    assert store.scalar("SELECT COUNT(*) FROM thing") == 0
+    store.close()
+
+
+def test_query_one_and_integrity(tmp_path: Path) -> None:
+    store = Store(tmp_path / "plant.db")
+    store.migrate(MIGRATIONS)
+    with store.transaction() as conn:
+        conn.execute("INSERT INTO thing (name, kg) VALUES ('pet', 42)")
+    row = store.query_one("SELECT name, kg FROM thing")
+    assert row == {"name": "pet", "kg": 42}
+    assert store.integrity_check() == "ok"
+    assert store.foreign_key_violations() == []
+    assert "thing" in store.table_names()
+    store.close()
+    store.reopen()
+    assert store.scalar("SELECT kg FROM thing") == 42
+    store.close()
