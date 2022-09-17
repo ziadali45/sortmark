@@ -1,0 +1,112 @@
+"""SQLite store: connection handling, transactions, migrations.
+
+Migrations are an ordered tuple of ``(version, statements)`` pairs
+registered by domain modules. Each migration runs in its own
+transaction and is recorded in ``schema_migrations``; re-running is a
+no-op. Foreign keys are always on and rows come back as dicts.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+
+from sortmark.errors import IntegrityError
+
+Migration = tuple[int, Sequence[str]]
+
+
+class Store:
+    """A thin, explicit wrapper over one SQLite database file."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = str(path)
+        self._conn = sqlite3.connect(self.path)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA foreign_keys = ON")
+        self._conn.execute("PRAGMA journal_mode = WAL")
+        self._closed = False
+
+    def close(self) -> None:
+        if not self._closed:
+            self._conn.close()
+            self._closed = True
+
+    def reopen(self) -> None:
+        if self._closed:
+            self._conn = sqlite3.connect(self.path)
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._closed = False
+
+    def __enter__(self) -> Store:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """Run statements atomically; roll back on any exception."""
+        try:
+            yield self._conn
+        except BaseException:
+            self._conn.rollback()
+            raise
+        else:
+            self._conn.commit()
+
+    def execute(self, sql: str, params: Sequence[object] = ()) -> sqlite3.Cursor:
+        return self._conn.execute(sql, params)
+
+    def query(self, sql: str, params: Sequence[object] = ()) -> list[dict[str, object]]:
+        rows = self._conn.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def query_one(self, sql: str, params: Sequence[object] = ()) -> dict[str, object] | None:
+        row = self._conn.execute(sql, params).fetchone()
+        return dict(row) if row is not None else None
+
+    def scalar(self, sql: str, params: Sequence[object] = ()) -> object:
+        row = self._conn.execute(sql, params).fetchone()
+        if row is None:
+            raise IntegrityError(f"scalar query returned no rows: {sql}")
+        return row[0]
+
+    def applied_migrations(self) -> list[int]:
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations "
+            "(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL "
+            "DEFAULT (datetime('now')))"
+        )
+        rows = self.query("SELECT version FROM schema_migrations ORDER BY version")
+        return [int(str(row["version"])) for row in rows]
+
+    def migrate(self, migrations: Sequence[Migration]) -> list[int]:
+        """Apply pending migrations in version order; return applied."""
+        applied = set(self.applied_migrations())
+        newly: list[int] = []
+        for version, statements in sorted(migrations):
+            if version in applied:
+                continue
+            with self.transaction() as conn:
+                for statement in statements:
+                    conn.execute(statement)
+                conn.execute("INSERT INTO schema_migrations (version) VALUES (?)", (version,))
+            newly.append(version)
+        return newly
+
+    def table_names(self) -> list[str]:
+        rows = self.query(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+        return [str(row["name"]) for row in rows]
+
+    def integrity_check(self) -> str:
+        return str(self.scalar("PRAGMA integrity_check"))
+
+    def foreign_key_violations(self) -> list[dict[str, object]]:
+        return self.query("PRAGMA foreign_key_check")
