@@ -1,0 +1,137 @@
+"""Spec-driven record engine: create, read, list, update, transition.
+
+All writes run in one transaction together with their audit row.
+Identifiers (table/column names) come only from specs defined in
+code, never from caller input; values are always bound parameters.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+from sortmark.audit import record_audit
+from sortmark.errors import ConflictError, NotFoundError, ValidationError
+from sortmark.observability import RECORDS_CREATED
+from sortmark.specs import EntitySpec, SpecRegistry
+from sortmark.store import Store
+
+
+def _clean_values(
+    spec: EntitySpec, values: dict[str, object], *, partial: bool
+) -> dict[str, object]:
+    cleaned: dict[str, object] = {}
+    unknown = set(values) - set(spec.field_names())
+    if unknown:
+        raise ValidationError(f"{spec.name} has no field(s): {', '.join(sorted(unknown))}")
+    for field_spec in spec.fields:
+        if field_spec.name in values:
+            cleaned[field_spec.name] = field_spec.validator(
+                field_spec.name, values[field_spec.name]
+            )
+        elif not partial:
+            if field_spec.default is not None:
+                cleaned[field_spec.name] = field_spec.default
+            elif field_spec.required:
+                raise ValidationError(f"{field_spec.name} is required")
+    return cleaned
+
+
+def _check_references(
+    store: Store, registry: SpecRegistry, spec: EntitySpec, values: dict[str, object]
+) -> None:
+    for field_spec in spec.fields:
+        if field_spec.reference is None or field_spec.name not in values:
+            continue
+        target = registry.get(field_spec.reference)
+        found = store.query_one(
+            f"SELECT id FROM {target.table} WHERE id = ?", (values[field_spec.name],)
+        )
+        if found is None:
+            raise ValidationError(
+                f"{field_spec.name} references missing {field_spec.reference} "
+                f"{values[field_spec.name]}"
+            )
+
+
+def create_record(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    spec = registry.get(entity)
+    cleaned = _clean_values(spec, values, partial=False)
+    _check_references(store, registry, spec, cleaned)
+    columns = ", ".join(cleaned)
+    marks = ", ".join("?" for _ in cleaned)
+    try:
+        with store.transaction() as conn:
+            cursor = conn.execute(
+                f"INSERT INTO {spec.table} ({columns}) VALUES ({marks})",
+                tuple(cleaned.values()),
+            )
+            record_id = int(cursor.lastrowid or 0)
+            record_audit(
+                conn,
+                actor=actor,
+                action="create",
+                entity=entity,
+                record_id=record_id,
+                detail=cleaned,
+            )
+    except sqlite3.IntegrityError as exc:
+        raise ConflictError(f"{entity} conflicts with existing record: {exc}") from exc
+    RECORDS_CREATED.labels(entity=entity).inc()
+    return get_record(store, registry, entity, record_id)
+
+
+def get_record(
+    store: Store, registry: SpecRegistry, entity: str, record_id: int
+) -> dict[str, object]:
+    spec = registry.get(entity)
+    row = store.query_one(f"SELECT * FROM {spec.table} WHERE id = ?", (record_id,))
+    if row is None:
+        raise NotFoundError(f"{entity} {record_id} not found")
+    return row
+
+
+def get_by_code(store: Store, registry: SpecRegistry, entity: str, code: str) -> dict[str, object]:
+    spec = registry.get(entity)
+    if spec.code_field is None:
+        raise ValidationError(f"{entity} has no code field")
+    row = store.query_one(
+        f"SELECT * FROM {spec.table} WHERE {spec.code_field} = ?", (code.upper(),)
+    )
+    if row is None:
+        raise NotFoundError(f"{entity} {code} not found")
+    return row
+
+
+def list_records(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    *,
+    filters: dict[str, object] | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict[str, object]]:
+    spec = registry.get(entity)
+    clauses: list[str] = []
+    params: list[object] = []
+    for name, value in (filters or {}).items():
+        spec.field(name)  # raises KeyError for unknown filter fields
+        clauses.append(f"{name} = ?")
+        params.append(value)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    return store.query(
+        f"SELECT * FROM {spec.table}{where} ORDER BY {spec.order_by} LIMIT ? OFFSET ?",
+        (*params, limit, offset),
+    )
+
+
+def count_records(store: Store, registry: SpecRegistry, entity: str) -> int:
+    spec = registry.get(entity)
+    return int(str(store.scalar(f"SELECT COUNT(*) FROM {spec.table}")))
