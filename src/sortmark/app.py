@@ -1,0 +1,27 @@
+"""Application assembly: registry, migrations, store opening."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from sortmark.audit import AUDIT_MIGRATION
+from sortmark.domain_core import register_core
+from sortmark.schema_core import CORE_MIGRATIONS
+from sortmark.specs import SpecRegistry
+from sortmark.store import Migration, Store
+
+
+def build_registry() -> SpecRegistry:
+    registry = SpecRegistry()
+    register_core(registry)
+    return registry
+
+
+def all_migrations() -> tuple[Migration, ...]:
+    return (AUDIT_MIGRATION, *CORE_MIGRATIONS)
+
+
+def open_store(path: str | Path) -> Store:
+    store = Store(path)
+    store.migrate(all_migrations())
+    return store
