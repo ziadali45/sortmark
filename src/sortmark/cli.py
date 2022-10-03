@@ -21,6 +21,7 @@ from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
 from sortmark.observability import COMMAND_SECONDS, COMMANDS, health, render_metrics
 from sortmark.reports import equipment_due, mass_balance, status_counts
+from sortmark.transfer import backup_database, read_import, write_export
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -112,6 +113,23 @@ def build_parser() -> argparse.ArgumentParser:
             "counts": audit_counts(store),
             "events": audit_trail(store, entity=args.entity, limit=args.limit),
         }
+    )
+    export = subparsers.add_parser("export", help="export all records to JSON")
+    export.add_argument("path")
+    export.set_defaults(
+        handler=lambda store, reg, args: {"bytes": write_export(store, reg, args.path)}
+    )
+
+    import_cmd = subparsers.add_parser("import", help="import a JSON export")
+    import_cmd.add_argument("path")
+    import_cmd.set_defaults(
+        handler=lambda store, reg, args: {"imported": read_import(store, reg, args.path)}
+    )
+
+    backup = subparsers.add_parser("backup", help="back up the database file")
+    backup.add_argument("path")
+    backup.set_defaults(
+        handler=lambda store, reg, args: {"bytes": backup_database(store, args.path)}
     )
     return parser
 
