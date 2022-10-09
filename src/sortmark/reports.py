@@ -49,6 +49,9 @@ def status_counts(store: Store, table: str) -> list[dict[str, object]]:
         "shipments",
         "equipment",
         "incidents",
+        "quality_samples",
+        "work_orders",
+        "invoices",
     }
     if table not in allowed:
         raise ValueError(f"unknown table {table}")
