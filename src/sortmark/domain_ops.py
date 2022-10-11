@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from functools import partial
 
+from sortmark.spec_helpers import ref_field as _ref
+from sortmark.spec_helpers import status_field as _status
 from sortmark.specs import EntitySpec, FieldSpec, SpecRegistry
 from sortmark.validation import (
     optional_text,
@@ -16,20 +18,6 @@ from sortmark.validation import (
     require_percent_bp,
     require_text,
 )
-
-
-def _ref(name: str, entity: str) -> FieldSpec:
-    return FieldSpec(name, partial(require_int, minimum=1), reference=entity, cli_type=int)
-
-
-def _status(choices: tuple[str, ...], default: str) -> FieldSpec:
-    return FieldSpec(
-        "status",
-        partial(require_choice, choices=choices),
-        required=False,
-        default=default,
-    )
-
 
 LOAD_SPEC = EntitySpec(
     name="load",
