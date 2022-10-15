@@ -20,6 +20,17 @@ sortmark --db plant.db health
 Every command prints JSON. Money is always integer cents; weights are
 integer kilograms unless a field name says otherwise.
 
+## Commands
+
+Entity groups (each with `add`, `list`, `show`, `update`, and
+`transition` where the entity has a status): `facility`, `material`,
+`party`, `line`, `load`, `bale`, `shipment`, `equipment`, `incident`,
+`sample`, `work-order`, `invoice`, `movement`, `run`, `contract`.
+
+Domain commands: `receive-load`, `process-load`, `grade-bale`,
+`price-shipment`, `mass-balance`, `equipment-due`, `status-counts`,
+`audit`, `export`, `import`, `backup`, `init`, `health`, `metrics`.
+
 ## Layout
 
 - `src/sortmark/` — package source (store, record engine, domain, CLI)
