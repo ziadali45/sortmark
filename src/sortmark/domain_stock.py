@@ -2,38 +2,30 @@
 
 from __future__ import annotations
 
-from functools import partial
-
-from sortmark.spec_helpers import ref_field as _ref
-from sortmark.spec_helpers import status_field as _status
-from sortmark.specs import EntitySpec, FieldSpec, SpecRegistry
-from sortmark.validation import (
-    optional_text,
-    require_cents,
-    require_choice,
-    require_code,
-    require_date,
-    require_int,
-    require_kg,
+from sortmark.spec_helpers import (
+    cents_field,
+    choice_field,
+    code_field,
+    date_field,
+    int_field,
+    kg_field,
+    optional_text_field,
+    ref_field,
+    status_field,
 )
+from sortmark.specs import EntitySpec, SpecRegistry
 
 MOVEMENT_SPEC = EntitySpec(
     name="movement",
     table="stock_movements",
     fields=(
-        FieldSpec("code", require_code),
-        _ref("facility_id", "facility"),
-        _ref("material_id", "material"),
-        FieldSpec(
-            "kind",
-            partial(
-                require_choice,
-                choices=("inbound", "baled", "shipped", "residue", "adjustment"),
-            ),
-        ),
-        FieldSpec("kg", require_int, cli_type=int),
-        FieldSpec("moved_on", require_date),
-        FieldSpec("note", optional_text, required=False, default=""),
+        code_field(),
+        ref_field("facility_id", "facility"),
+        ref_field("material_id", "material"),
+        choice_field("kind", ("inbound", "baled", "shipped", "residue", "adjustment")),
+        int_field("kg"),
+        date_field("moved_on"),
+        optional_text_field("note"),
     ),
     status_field=None,
 )
@@ -42,20 +34,14 @@ RUN_SPEC = EntitySpec(
     name="run",
     table="line_runs",
     fields=(
-        FieldSpec("code", require_code),
-        _ref("line_id", "line"),
-        FieldSpec("shift_date", require_date),
-        FieldSpec("input_kg", require_kg, required=False, default=0, cli_type=int),
-        FieldSpec("output_kg", require_kg, required=False, default=0, cli_type=int),
-        FieldSpec("residue_kg", require_kg, required=False, default=0, cli_type=int),
-        FieldSpec(
-            "downtime_minutes",
-            partial(require_int, minimum=0),
-            required=False,
-            default=0,
-            cli_type=int,
-        ),
-        _status(("planned", "running", "complete", "cancelled"), "planned"),
+        code_field(),
+        ref_field("line_id", "line"),
+        date_field("shift_date"),
+        kg_field("input_kg", default=0),
+        kg_field("output_kg", default=0),
+        kg_field("residue_kg", default=0),
+        int_field("downtime_minutes", minimum=0, default=0),
+        status_field(("planned", "running", "complete", "cancelled"), "planned"),
     ),
     status_field="status",
     transitions={
@@ -70,14 +56,14 @@ CONTRACT_SPEC = EntitySpec(
     name="contract",
     table="contracts",
     fields=(
-        FieldSpec("code", require_code),
-        _ref("party_id", "party"),
-        _ref("material_id", "material"),
-        FieldSpec("price_cents_per_tonne", require_cents, required=False, default=0, cli_type=int),
-        FieldSpec("min_kg_per_month", require_kg, required=False, default=0, cli_type=int),
-        FieldSpec("starts_on", require_date),
-        FieldSpec("ends_on", require_date),
-        _status(("draft", "active", "expired", "terminated"), "draft"),
+        code_field(),
+        ref_field("party_id", "party"),
+        ref_field("material_id", "material"),
+        cents_field("price_cents_per_tonne"),
+        kg_field("min_kg_per_month", default=0),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        status_field(("draft", "active", "expired", "terminated"), "draft"),
     ),
     status_field="status",
     transitions={
