@@ -16,6 +16,7 @@ from sortmark.spec_helpers import (
     code_field,
     date_field,
     int_field,
+    kg_field,
     optional_ref_field,
     optional_text_field,
     ref_field,
@@ -139,6 +140,81 @@ SHIFT_SPEC = EntitySpec(
 )
 
 
+GATE_PASS_SPEC = EntitySpec(
+    name="gate-pass",
+    table="gate_passes",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        optional_ref_field("party_id", "party"),
+        optional_ref_field("user_id", "user"),
+        text_field("holder_name"),
+        choice_field("purpose", PASS_PURPOSES),
+        date_field("valid_from"),
+        date_field("valid_to"),
+        status_field(("draft", "issued", "expired", "revoked"), "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("issued", "revoked"),
+        "issued": ("expired", "revoked"),
+        "expired": (),
+        "revoked": (),
+    },
+)
+
+VEHICLE_SPEC = EntitySpec(
+    name="vehicle",
+    table="vehicles",
+    fields=(
+        code_field(),
+        optional_ref_field("party_id", "party"),
+        optional_ref_field("facility_id", "facility"),
+        choice_field("kind", VEHICLE_KINDS),
+        kg_field("capacity_kg"),
+        kg_field("tare_kg", default=0),
+        kg_field("last_gross_kg", default=0),
+        kg_field("last_payload_kg", default=0),
+        optional_text_field("checked_in_at"),
+        optional_text_field("checked_out_at"),
+        status_field(("off_site", "on_site"), "off_site"),
+    ),
+    status_field="status",
+    transitions={"off_site": ("on_site",), "on_site": ("off_site",)},
+)
+
+VISITOR_SPEC = EntitySpec(
+    name="visitor",
+    table="visitors",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        ref_field("host_user_id", "user"),
+        text_field("name"),
+        optional_text_field("company"),
+        optional_text_field("purpose"),
+        optional_text_field("signed_in_at"),
+        optional_text_field("signed_out_at"),
+        status_field(("expected", "signed_in", "signed_out"), "expected"),
+    ),
+    status_field="status",
+    transitions={
+        "expected": ("signed_in",),
+        "signed_in": ("signed_out",),
+        "signed_out": (),
+    },
+)
+
+PEOPLE_SPECS = (
+    ROLE_SPEC,
+    USER_SPEC,
+    SHIFT_SPEC,
+    GATE_PASS_SPEC,
+    VEHICLE_SPEC,
+    VISITOR_SPEC,
+)
+
+
 def register_people(registry: SpecRegistry) -> None:
-    for spec in (ROLE_SPEC, USER_SPEC, SHIFT_SPEC):
+    for spec in PEOPLE_SPECS:
         registry.register(spec)
