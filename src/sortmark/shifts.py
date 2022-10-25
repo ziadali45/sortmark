@@ -10,8 +10,11 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import create_record, get_record
+from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 from sortmark.validation import require_date, require_int
 
 STANDARD_SHIFT_MINUTES = 480
@@ -131,3 +134,110 @@ def find_overlaps(
         if intervals_overlap(proposed, existing):
             clashes.append(row)
     return clashes
+
+
+def schedule_shift(
+    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
+) -> dict[str, object]:
+    """Roster a shift after user, facility, line and overlap checks."""
+    user_id = require_int("user_id", values.get("user_id"), minimum=1)
+    facility_id = require_int("facility_id", values.get("facility_id"), minimum=1)
+    user = get_record(store, registry, "user", user_id)
+    if user["status"] != "active":
+        raise ConflictError(f"user {user['code']} is not active")
+    if int(str(user["facility_id"])) != facility_id:
+        raise ConflictError(f"user {user['code']} belongs to another facility")
+    line_id = values.get("line_id")
+    if line_id is not None:
+        line = get_record(store, registry, "line", require_int("line_id", line_id, minimum=1))
+        if int(str(line["facility_id"])) != facility_id:
+            raise ConflictError(f"line {line['code']} belongs to another facility")
+    start = require_int("start_minute", values.get("start_minute"), minimum=0, maximum=1439)
+    end = require_int("end_minute", values.get("end_minute"), minimum=0, maximum=1439)
+    net_minutes(start, end, require_int("break_minutes", values.get("break_minutes", 0), minimum=0))
+    clashes = find_overlaps(store, user_id, str(values.get("shift_date", "")), start, end)
+    if clashes:
+        codes = ", ".join(str(row["code"]) for row in clashes)
+        raise ConflictError(f"shift overlaps existing shift(s): {codes}")
+    return create_record(store, registry, "shift", values, actor=actor)
+
+
+def confirm_shift(
+    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    return transition_record(store, registry, "shift", shift_id, "confirmed", actor=actor)
+
+
+def complete_shift(
+    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    return transition_record(store, registry, "shift", shift_id, "completed", actor=actor)
+
+
+def cancel_shift(
+    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    return transition_record(store, registry, "shift", shift_id, "cancelled", actor=actor)
+
+
+def mark_no_show(
+    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    return transition_record(store, registry, "shift", shift_id, "no_show", actor=actor)
+
+
+def crew_on_line(store: Store, line_id: int, shift_date: str) -> list[dict[str, object]]:
+    """Users rostered on a line for a date, in shift start order."""
+    require_date("shift_date", shift_date)
+    return store.query(
+        "SELECT s.id AS shift_id, s.code AS shift_code, s.start_minute, "
+        "s.end_minute, s.kind, s.status, u.id AS user_id, u.code AS user_code, "
+        "u.name AS user_name FROM shifts s JOIN users u ON u.id = s.user_id "
+        "WHERE s.line_id = ? AND s.shift_date = ? "
+        "AND s.status IN ('scheduled', 'confirmed', 'completed') "
+        "ORDER BY s.start_minute, u.code",
+        (line_id, shift_date),
+    )
+
+
+def understaffed_check(
+    store: Store, line_id: int, shift_date: str, required_crew: int
+) -> dict[str, object]:
+    """Distinct rostered crew vs the line's required crew for a date."""
+    require_date("shift_date", shift_date)
+    require_int("required_crew", required_crew, minimum=0)
+    value = store.scalar(
+        "SELECT COUNT(DISTINCT user_id) FROM shifts WHERE line_id = ? "
+        "AND shift_date = ? AND status IN ('scheduled', 'confirmed', 'completed')",
+        (line_id, shift_date),
+    )
+    assigned = int(str(value))
+    shortfall = max(0, required_crew - assigned)
+    return {
+        "line_id": line_id,
+        "shift_date": shift_date,
+        "required_crew": required_crew,
+        "assigned_crew": assigned,
+        "shortfall": shortfall,
+        "understaffed": shortfall > 0,
+    }
+
+
+def weekly_minutes(store: Store, user_id: int, week_start: str) -> int:
+    """Net rostered minutes for a user in the 7 days from week_start."""
+    require_date("week_start", week_start)
+    value = store.scalar(
+        f"SELECT COALESCE(SUM({NET_MINUTES_SQL}), 0) FROM shifts s "
+        "WHERE s.user_id = ? AND s.shift_date BETWEEN ? AND date(?, '+6 days') "
+        "AND s.status IN ('scheduled', 'confirmed', 'completed')",
+        (user_id, week_start, week_start),
+    )
+    return int(str(value))
+
+
+def weekly_overtime_minutes(
+    store: Store, user_id: int, week_start: str, *, standard_week: int = 2400
+) -> int:
+    """Weekly minutes beyond the standard week (default 40 hours)."""
+    require_int("standard_week", standard_week, minimum=1)
+    return max(0, weekly_minutes(store, user_id, week_start) - standard_week)
