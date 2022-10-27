@@ -1,21 +1,19 @@
 """Gate operations: passes, vehicle movements and visitors.
 
-A pass is drafted, issued for a date window, then expires or is
-revoked. Vehicles check in and out over the weighbridge: gross
-weight must cover the tare and the payload must fit the rated
-capacity, and every movement lands in ``gate_movements``. Visitors
-sign in against an active host and out again; anyone still signed
-in past the allowed dwell is overdue.
+Vehicles check in/out over the weighbridge (gross must cover tare,
+payload must fit capacity) and every movement lands in
+``gate_movements``. Visitors sign in against an active host.
 """
 
 from __future__ import annotations
 
-from sortmark.errors import ConflictError
+from sortmark.audit import record_audit
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
-from sortmark.validation import require_date, require_int
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import require_date, require_datetime, require_int
 
 DEFAULT_VISITOR_DWELL_MINUTES = 480
 
@@ -86,4 +84,148 @@ def active_passes(store: Store, facility_id: int, on_date: str) -> list[dict[str
         "SELECT * FROM gate_passes WHERE facility_id = ? AND status = 'issued' "
         "AND valid_from <= ? AND valid_to >= ? ORDER BY code",
         (facility_id, on_date, on_date),
+    )
+
+
+def payload_kg(gross_kg: int, tare_kg: int, capacity_kg: int) -> int:
+    """Weighbridge payload with tare and capacity checks, exact kg."""
+    require_int("gross_kg", gross_kg, minimum=0)
+    require_int("tare_kg", tare_kg, minimum=0)
+    require_int("capacity_kg", capacity_kg, minimum=0)
+    if gross_kg < tare_kg:
+        raise ValidationError(f"gross_kg {gross_kg} is below tare_kg {tare_kg}")
+    payload = gross_kg - tare_kg
+    if payload > capacity_kg:
+        raise ConflictError(f"payload {payload} kg exceeds capacity {capacity_kg} kg")
+    return payload
+
+
+def _record_movement(
+    store: Store,
+    *,
+    facility_id: int,
+    vehicle_id: int,
+    pass_id: int | None,
+    direction: str,
+    gross_kg: int,
+    payload: int,
+    moved_at: str,
+    actor: str,
+) -> None:
+    with store.transaction() as conn:
+        conn.execute(
+            "INSERT INTO gate_movements (facility_id, vehicle_id, pass_id, direction, "
+            "gross_kg, payload_kg, moved_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (facility_id, vehicle_id, pass_id, direction, gross_kg, payload, moved_at),
+        )
+        record_audit(
+            conn,
+            actor=actor,
+            action=f"gate_{direction}",
+            entity="vehicle",
+            record_id=vehicle_id,
+            detail={"facility_id": facility_id, "gross_kg": gross_kg, "payload_kg": payload},
+        )
+
+
+def check_in_vehicle(
+    store: Store,
+    registry: SpecRegistry,
+    vehicle_id: int,
+    facility_id: int,
+    *,
+    gross_kg: int,
+    at: str,
+    pass_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Check a vehicle in over the weighbridge, optionally on a pass."""
+    moved_at = require_datetime("at", at)
+    vehicle = get_record(store, registry, "vehicle", vehicle_id)
+    if vehicle["status"] != "off_site":
+        raise ConflictError(f"vehicle {vehicle['code']} is already on site")
+    facility = get_record(store, registry, "facility", facility_id)
+    if facility["status"] != "active":
+        raise ConflictError(f"facility {facility['code']} is not active")
+    if pass_id is not None:
+        gate_pass = get_record(store, registry, "gate-pass", pass_id)
+        if int(str(gate_pass["facility_id"])) != facility_id:
+            raise ConflictError(f"gate pass {gate_pass['code']} is for another facility")
+        if not pass_valid_on(gate_pass, moved_at[:10]):
+            raise ConflictError(f"gate pass {gate_pass['code']} is not valid on {moved_at[:10]}")
+    payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
+    update_record(
+        store,
+        registry,
+        "vehicle",
+        vehicle_id,
+        {
+            "facility_id": facility_id,
+            "last_gross_kg": gross_kg,
+            "last_payload_kg": payload,
+            "checked_in_at": moved_at,
+            "checked_out_at": "",
+        },
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "vehicle", vehicle_id, "on_site", actor=actor)
+    _record_movement(
+        store,
+        facility_id=facility_id,
+        vehicle_id=vehicle_id,
+        pass_id=pass_id,
+        direction="in",
+        gross_kg=gross_kg,
+        payload=payload,
+        moved_at=moved_at,
+        actor=actor,
+    )
+    return updated
+
+
+def check_out_vehicle(
+    store: Store,
+    registry: SpecRegistry,
+    vehicle_id: int,
+    *,
+    gross_kg: int,
+    at: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Check a vehicle out; it must be on site and leave after arrival."""
+    moved_at = require_datetime("at", at)
+    vehicle = get_record(store, registry, "vehicle", vehicle_id)
+    if vehicle["status"] != "on_site":
+        raise ConflictError(f"vehicle {vehicle['code']} is not on site")
+    if moved_at < str(vehicle["checked_in_at"]):
+        raise ValidationError("check-out time precedes check-in time")
+    payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
+    update_record(
+        store,
+        registry,
+        "vehicle",
+        vehicle_id,
+        {"last_gross_kg": gross_kg, "last_payload_kg": payload, "checked_out_at": moved_at},
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "vehicle", vehicle_id, "off_site", actor=actor)
+    _record_movement(
+        store,
+        facility_id=int(str(vehicle["facility_id"])),
+        vehicle_id=vehicle_id,
+        pass_id=None,
+        direction="out",
+        gross_kg=gross_kg,
+        payload=payload,
+        moved_at=moved_at,
+        actor=actor,
+    )
+    return updated
+
+
+def vehicles_on_site(store: Store, facility_id: int) -> list[dict[str, object]]:
+    return store.query(
+        "SELECT * FROM vehicles WHERE facility_id = ? AND status = 'on_site' "
+        "ORDER BY checked_in_at, code",
+        (facility_id,),
     )
