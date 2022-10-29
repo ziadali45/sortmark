@@ -67,28 +67,6 @@ def expire_gate_passes(
     return expired
 
 
-def passes_expiring_within(store: Store, on_date: str, within_days: int) -> list[dict[str, object]]:
-    """Issued passes expiring in the next ``within_days`` days."""
-    require_date("on_date", on_date)
-    require_int("within_days", within_days, minimum=0)
-    return store.query(
-        "SELECT * FROM gate_passes WHERE status = 'issued' "
-        "AND valid_to BETWEEN ? AND date(?, '+' || ? || ' days') "
-        "ORDER BY valid_to, code",
-        (on_date, on_date, within_days),
-    )
-
-
-def active_passes(store: Store, facility_id: int, on_date: str) -> list[dict[str, object]]:
-    """Passes usable at a facility on a date."""
-    require_date("on_date", on_date)
-    return store.query(
-        "SELECT * FROM gate_passes WHERE facility_id = ? AND status = 'issued' "
-        "AND valid_from <= ? AND valid_to >= ? ORDER BY code",
-        (facility_id, on_date, on_date),
-    )
-
-
 def payload_kg(gross_kg: int, tare_kg: int, capacity_kg: int) -> int:
     """Weighbridge payload with tare and capacity checks, exact kg."""
     require_int("gross_kg", gross_kg, minimum=0)
@@ -223,14 +201,6 @@ def check_out_vehicle(
         actor=actor,
     )
     return updated
-
-
-def vehicles_on_site(store: Store, facility_id: int) -> list[dict[str, object]]:
-    return store.query(
-        "SELECT * FROM vehicles WHERE facility_id = ? AND status = 'on_site' "
-        "ORDER BY checked_in_at, code",
-        (facility_id,),
-    )
 
 
 def sign_in_visitor(
