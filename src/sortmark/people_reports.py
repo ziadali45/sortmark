@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from sortmark.shifts import NET_MINUTES_SQL, STANDARD_SHIFT_MINUTES
 from sortmark.store import Store
-from sortmark.validation import require_date
+from sortmark.validation import require_date, require_int
 
 
 def headcount_by_role(store: Store) -> list[dict[str, object]]:
@@ -109,4 +109,34 @@ def vehicles_on_site_by_facility(store: Store) -> list[dict[str, object]]:
         "SELECT facility_id, COUNT(*) AS vehicles, "
         "COALESCE(SUM(last_payload_kg), 0) AS payload_kg FROM vehicles "
         "WHERE status = 'on_site' GROUP BY facility_id ORDER BY facility_id"
+    )
+
+
+def passes_expiring_within(store: Store, on_date: str, within_days: int) -> list[dict[str, object]]:
+    """Issued passes expiring in the next ``within_days`` days."""
+    require_date("on_date", on_date)
+    require_int("within_days", within_days, minimum=0)
+    return store.query(
+        "SELECT * FROM gate_passes WHERE status = 'issued' "
+        "AND valid_to BETWEEN ? AND date(?, '+' || ? || ' days') "
+        "ORDER BY valid_to, code",
+        (on_date, on_date, within_days),
+    )
+
+
+def active_passes(store: Store, facility_id: int, on_date: str) -> list[dict[str, object]]:
+    """Passes usable at a facility on a date."""
+    require_date("on_date", on_date)
+    return store.query(
+        "SELECT * FROM gate_passes WHERE facility_id = ? AND status = 'issued' "
+        "AND valid_from <= ? AND valid_to >= ? ORDER BY code",
+        (facility_id, on_date, on_date),
+    )
+
+
+def vehicles_on_site(store: Store, facility_id: int) -> list[dict[str, object]]:
+    return store.query(
+        "SELECT * FROM vehicles WHERE facility_id = ? AND status = 'on_site' "
+        "ORDER BY checked_in_at, code",
+        (facility_id,),
     )
