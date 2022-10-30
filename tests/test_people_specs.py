@@ -4,8 +4,8 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_people import PEOPLE_SPECS, register_people
-from sortmark.errors import ValidationError
-from sortmark.records import create_record
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import create_record, get_by_code
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -127,3 +127,92 @@ def test_role_unknown_permission_rejected(store: Store) -> None:
         store, registry, "role", int(str(role["id"])), {"permissions": "report.view"}
     )
     assert updated["permissions"] == "report.view"
+
+
+def test_user_defaults_and_email_cleaning(store: Store) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    user = seed_user(store, registry, facility_id)
+    assert user["status"] == "invited"
+    assert user["email"] == "amira@example.com"
+    assert user["job_title"] == ""
+    assert user["facility_id"] == facility_id
+    assert get_by_code(store, registry, "user", "u1")["id"] == user["id"]
+
+
+@pytest.mark.parametrize("email", ["plain", "a@b", "@example.com", "a@.com", ""])
+def test_user_bad_email_rejected(store: Store, email: str) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "user",
+            {"code": "U9", "name": "X", "email": email, "facility_id": facility_id},
+        )
+
+
+def test_user_missing_facility_and_duplicate_code(store: Store) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(ValidationError, match="references missing facility"):
+        create_record(
+            store,
+            registry,
+            "user",
+            {"code": "U2", "name": "X", "email": "x@example.com", "facility_id": 999},
+        )
+    seed_user(store, registry, facility_id)
+    with pytest.raises(ConflictError):
+        seed_user(store, registry, facility_id)
+
+
+def test_shift_defaults_and_minute_bounds(store: Store) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    user = seed_user(store, registry, facility_id)
+    shift = create_record(
+        store,
+        registry,
+        "shift",
+        {
+            "code": "S1",
+            "user_id": int(str(user["id"])),
+            "facility_id": facility_id,
+            "shift_date": "2026-12-28",
+            "start_minute": 360,
+            "end_minute": 840,
+        },
+    )
+    assert shift["status"] == "scheduled"
+    assert shift["kind"] == "early"
+    assert shift["break_minutes"] == 0
+    assert shift["line_id"] is None
+    for field, value in (("start_minute", 1440), ("end_minute", -1), ("break_minutes", -5)):
+        values = {
+            "code": "S2",
+            "user_id": int(str(user["id"])),
+            "facility_id": facility_id,
+            "shift_date": "2026-12-29",
+            "start_minute": 360,
+            "end_minute": 840,
+            field: value,
+        }
+        with pytest.raises(ValidationError):
+            create_record(store, registry, "shift", values)
+    with pytest.raises(ValidationError, match="kind must be one of"):
+        create_record(
+            store,
+            registry,
+            "shift",
+            {
+                "code": "S3",
+                "user_id": int(str(user["id"])),
+                "facility_id": facility_id,
+                "shift_date": "2026-12-29",
+                "start_minute": 360,
+                "end_minute": 840,
+                "kind": "graveyard",
+            },
+        )
