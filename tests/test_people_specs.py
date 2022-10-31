@@ -4,12 +4,12 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_people import PEOPLE_SPECS, register_people
-from sortmark.errors import ConflictError, ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.transitions import transition_record, update_record
 
 
 def people_registry(store: Store) -> SpecRegistry:
@@ -216,3 +216,125 @@ def test_shift_defaults_and_minute_bounds(store: Store) -> None:
                 "kind": "graveyard",
             },
         )
+
+
+def test_gate_pass_vehicle_visitor_defaults(store: Store) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    user = seed_user(store, registry, facility_id)
+    gate_pass = create_record(
+        store,
+        registry,
+        "gate-pass",
+        {
+            "code": "GP1",
+            "facility_id": facility_id,
+            "holder_name": "Driver One",
+            "purpose": "delivery",
+            "valid_from": "2026-12-28",
+            "valid_to": "2026-12-30",
+        },
+    )
+    assert gate_pass["status"] == "draft"
+    assert gate_pass["party_id"] is None
+    assert gate_pass["user_id"] is None
+    vehicle = create_record(
+        store,
+        registry,
+        "vehicle",
+        {"code": "AB12CDE", "kind": "rigid", "capacity_kg": 12000, "tare_kg": 8000},
+    )
+    assert vehicle["status"] == "off_site"
+    assert vehicle["facility_id"] is None
+    assert vehicle["last_gross_kg"] == 0
+    assert vehicle["checked_in_at"] == ""
+    visitor = create_record(
+        store,
+        registry,
+        "visitor",
+        {
+            "code": "V1",
+            "facility_id": facility_id,
+            "host_user_id": int(str(user["id"])),
+            "name": "Inspector",
+        },
+    )
+    assert visitor["status"] == "expected"
+    assert visitor["company"] == ""
+    assert visitor["signed_in_at"] == ""
+    assert visitor["signed_out_at"] == ""
+
+
+def test_gate_entity_validation(store: Store) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(ValidationError, match="purpose must be one of"):
+        create_record(
+            store,
+            registry,
+            "gate-pass",
+            {
+                "code": "GP9",
+                "facility_id": facility_id,
+                "holder_name": "X",
+                "purpose": "tourism",
+                "valid_from": "2026-12-28",
+                "valid_to": "2026-12-28",
+            },
+        )
+    with pytest.raises(ValidationError, match="capacity_kg must be at least 0"):
+        create_record(
+            store,
+            registry,
+            "vehicle",
+            {"code": "BAD1", "kind": "van", "capacity_kg": -1},
+        )
+    with pytest.raises(ValidationError, match="valid_from must be an ISO date"):
+        create_record(
+            store,
+            registry,
+            "gate-pass",
+            {
+                "code": "GP8",
+                "facility_id": facility_id,
+                "holder_name": "X",
+                "purpose": "visitor",
+                "valid_from": "28-12-2026",
+                "valid_to": "2026-12-28",
+            },
+        )
+
+
+def test_people_status_transitions(store: Store) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    user = seed_user(store, registry, facility_id)
+    user_id = int(str(user["id"]))
+    with pytest.raises(TransitionError, match="invited -> suspended"):
+        transition_record(store, registry, "user", user_id, "suspended")
+    assert transition_record(store, registry, "user", user_id, "active")["status"] == "active"
+    assert transition_record(store, registry, "user", user_id, "suspended")["status"] == "suspended"
+    role = create_record(store, registry, "role", {"code": "OPS", "name": "Ops"})
+    role_id = int(str(role["id"]))
+    assert transition_record(store, registry, "role", role_id, "retired")["status"] == "retired"
+    assert transition_record(store, registry, "role", role_id, "active")["status"] == "active"
+    vehicle = create_record(
+        store, registry, "vehicle", {"code": "XY99", "kind": "van", "capacity_kg": 1000}
+    )
+    with pytest.raises(TransitionError, match="off_site -> off_site"):
+        transition_record(store, registry, "vehicle", int(str(vehicle["id"])), "off_site")
+
+
+def test_people_creates_are_audited(store: Store) -> None:
+    registry = people_registry(store)
+    facility_id = seed_facility(store, registry)
+    seed_user(store, registry, facility_id)
+    create_record(store, registry, "role", {"code": "OPS", "name": "Ops"})
+    rows = store.query(
+        "SELECT entity, action, COUNT(*) AS events FROM audit_log "
+        "WHERE entity IN ('user', 'role') GROUP BY entity, action ORDER BY entity"
+    )
+    assert rows == [
+        {"entity": "role", "action": "create", "events": 1},
+        {"entity": "user", "action": "create", "events": 1},
+    ]
