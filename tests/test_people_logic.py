@@ -4,12 +4,17 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_people import register_people
-from sortmark.errors import ConflictError, ValidationError
+from sortmark.errors import AuthorizationError, ConflictError, TransitionError, ValidationError
 from sortmark.people import (
+    activate_user,
     assign_role,
+    authorize,
     grants_admin,
     parse_permissions,
+    require_permission,
     revoke_role,
+    suspend_user,
+    user_permissions,
     user_roles,
 )
 from sortmark.records import create_record
@@ -117,3 +122,65 @@ def test_revoke_role_keeps_history_and_allows_reassign(store: Store) -> None:
         {"assigned_on": "2026-12-20", "revoked_on": "2026-12-22"},
         {"assigned_on": "2026-12-24", "revoked_on": ""},
     ]
+
+
+def test_user_permissions_union_of_active_roles(store: Store) -> None:
+    registry, ids = seed(store)
+    assign_role(store, registry, ids["u1"], ids["sup_role"], on_date="2026-12-20")
+    assign_role(store, registry, ids["u1"], ids["oper_role"], on_date="2026-12-20")
+    assert user_permissions(store, ids["u1"]) == frozenset(
+        {"shift.roster", "gate.issue", "load.accept", "bale.grade"}
+    )
+    revoke_role(store, registry, ids["u1"], ids["oper_role"], on_date="2026-12-21")
+    assert user_permissions(store, ids["u1"]) == frozenset({"shift.roster", "gate.issue"})
+    transition_record(store, registry, "role", ids["sup_role"], "retired")
+    assert user_permissions(store, ids["u1"]) == frozenset()
+    assert user_permissions(store, ids["u2"]) == frozenset()
+
+
+def test_authorize_requires_active_user(store: Store) -> None:
+    registry, ids = seed(store)
+    assign_role(store, registry, ids["u1"], ids["sup_role"], on_date="2026-12-20")
+    assert authorize(store, ids["u1"], "gate.issue") is False  # still invited
+    activate_user(store, registry, ids["u1"])
+    assert authorize(store, ids["u1"], "gate.issue") is True
+    assert authorize(store, ids["u1"], "invoice.issue") is False
+    suspend_user(store, registry, ids["u1"])
+    assert authorize(store, ids["u1"], "gate.issue") is False
+    activate_user(store, registry, ids["u1"])
+    assert authorize(store, ids["u1"], "shift.roster") is True
+    assert authorize(store, 9999, "gate.issue") is False
+
+
+def test_authorize_wildcard_role(store: Store) -> None:
+    registry, ids = seed(store)
+    assign_role(store, registry, ids["u3"], ids["root_role"], on_date="2026-12-20")
+    activate_user(store, registry, ids["u3"])
+    assert authorize(store, ids["u3"], "user.admin") is True
+    assert authorize(store, ids["u3"], "anything.at.all") is True
+    require_permission(store, ids["u3"], "gate.revoke")
+
+
+def test_require_permission_raises_typed_error(store: Store) -> None:
+    registry, ids = seed(store)
+    assign_role(store, registry, ids["u1"], ids["oper_role"], on_date="2026-12-20")
+    activate_user(store, registry, ids["u1"])
+    require_permission(store, ids["u1"], "load.accept")
+    with pytest.raises(AuthorizationError) as caught:
+        require_permission(store, ids["u1"], "user.admin")
+    assert caught.value.code == "not_authorized"
+    assert "lacks permission user.admin" in caught.value.message
+
+
+def test_activate_user_requires_active_role(store: Store) -> None:
+    registry, ids = seed(store)
+    with pytest.raises(ConflictError, match="holds no active role"):
+        activate_user(store, registry, ids["u1"])
+    assign_role(store, registry, ids["u1"], ids["oper_role"], on_date="2026-12-20")
+    transition_record(store, registry, "role", ids["oper_role"], "retired")
+    with pytest.raises(ConflictError, match="holds no active role"):
+        activate_user(store, registry, ids["u1"])
+    transition_record(store, registry, "role", ids["oper_role"], "active")
+    assert activate_user(store, registry, ids["u1"])["status"] == "active"
+    with pytest.raises(TransitionError, match="active -> active"):
+        activate_user(store, registry, ids["u1"])
