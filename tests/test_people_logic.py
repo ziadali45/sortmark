@@ -7,8 +7,10 @@ from sortmark.domain_people import register_people
 from sortmark.errors import AuthorizationError, ConflictError, TransitionError, ValidationError
 from sortmark.people import (
     activate_user,
+    active_admin_count,
     assign_role,
     authorize,
+    deactivate_user,
     grants_admin,
     parse_permissions,
     require_permission,
@@ -17,6 +19,7 @@ from sortmark.people import (
     user_permissions,
     user_roles,
 )
+from sortmark.people_reports import headcount_by_role, headcount_by_status, users_without_role
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -184,3 +187,82 @@ def test_activate_user_requires_active_role(store: Store) -> None:
     assert activate_user(store, registry, ids["u1"])["status"] == "active"
     with pytest.raises(TransitionError, match="active -> active"):
         activate_user(store, registry, ids["u1"])
+
+
+def make_admin(store: Store, registry: SpecRegistry, ids: dict[str, int], user: str) -> None:
+    assign_role(store, registry, ids[user], ids["admin_role"], on_date="2026-12-20")
+    activate_user(store, registry, ids[user])
+
+
+def test_last_active_admin_is_protected(store: Store) -> None:
+    registry, ids = seed(store)
+    assert active_admin_count(store) == 0
+    make_admin(store, registry, ids, "u1")
+    assert active_admin_count(store) == 1
+    with pytest.raises(ConflictError, match="last active admin"):
+        revoke_role(store, registry, ids["u1"], ids["admin_role"], on_date="2026-12-21")
+    with pytest.raises(ConflictError, match="last active admin"):
+        suspend_user(store, registry, ids["u1"])
+    with pytest.raises(ConflictError, match="last active admin"):
+        deactivate_user(store, registry, ids["u1"], on_date="2026-12-21")
+    make_admin(store, registry, ids, "u2")
+    assert active_admin_count(store) == 2
+    revoke_role(store, registry, ids["u1"], ids["admin_role"], on_date="2026-12-22")
+    assert active_admin_count(store) == 1
+    assert authorize(store, ids["u1"], "user.admin") is False
+    assert authorize(store, ids["u2"], "user.admin") is True
+
+
+def test_wildcard_holder_counts_as_admin(store: Store) -> None:
+    registry, ids = seed(store)
+    assign_role(store, registry, ids["u3"], ids["root_role"], on_date="2026-12-20")
+    assert active_admin_count(store) == 0  # invited, not active yet
+    activate_user(store, registry, ids["u3"])
+    assert active_admin_count(store) == 1
+    with pytest.raises(ConflictError, match="last active admin"):
+        suspend_user(store, registry, ids["u3"])
+
+
+def test_deactivate_revokes_all_roles_and_rehire(store: Store) -> None:
+    registry, ids = seed(store)
+    assign_role(store, registry, ids["u1"], ids["sup_role"], on_date="2026-12-20")
+    assign_role(store, registry, ids["u1"], ids["oper_role"], on_date="2026-12-20")
+    activate_user(store, registry, ids["u1"])
+    user = deactivate_user(store, registry, ids["u1"], on_date="2026-12-25")
+    assert user["status"] == "deactivated"
+    assert user_roles(store, ids["u1"]) == []
+    history = store.query(
+        "SELECT revoked_on FROM user_roles WHERE user_id = ? ORDER BY id", (ids["u1"],)
+    )
+    assert history == [{"revoked_on": "2026-12-25"}, {"revoked_on": "2026-12-25"}]
+    with pytest.raises(ConflictError, match="already deactivated"):
+        deactivate_user(store, registry, ids["u1"], on_date="2026-12-26")
+    transition_record(store, registry, "user", ids["u1"], "invited")
+    assign_role(store, registry, ids["u1"], ids["oper_role"], on_date="2027-01-05")
+    assert activate_user(store, registry, ids["u1"])["status"] == "active"
+    assert authorize(store, ids["u1"], "load.accept") is True
+    assert authorize(store, ids["u1"], "gate.issue") is False
+
+
+def test_headcount_reports(store: Store) -> None:
+    registry, ids = seed(store)
+    make_admin(store, registry, ids, "u1")
+    assign_role(store, registry, ids["u2"], ids["oper_role"], on_date="2026-12-20")
+    assign_role(store, registry, ids["u3"], ids["oper_role"], on_date="2026-12-20")
+    activate_user(store, registry, ids["u3"])
+    by_role = {row["role_code"]: row for row in headcount_by_role(store)}
+    assert by_role["ADMIN"]["assigned_users"] == 1
+    assert by_role["ADMIN"]["active_users"] == 1
+    assert by_role["OPER"]["assigned_users"] == 2
+    assert by_role["OPER"]["active_users"] == 1
+    assert by_role["SUP"]["assigned_users"] == 0
+    assert by_role["SUP"]["active_users"] == 0
+    assert headcount_by_status(store) == [
+        {"status": "active", "users": 2},
+        {"status": "invited", "users": 1},
+    ]
+    assert headcount_by_status(store, ids["facility_id"]) == headcount_by_status(store)
+    assert headcount_by_status(store, 9999) == []
+    assert users_without_role(store) == []
+    revoke_role(store, registry, ids["u2"], ids["oper_role"], on_date="2026-12-21")
+    assert [row["code"] for row in users_without_role(store)] == ["U2"]
