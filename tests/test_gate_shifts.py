@@ -4,15 +4,20 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_people import register_people
-from sortmark.errors import ConflictError, ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.people import activate_user, assign_role
+from sortmark.people_reports import shift_minutes_by_facility_week
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.shifts import (
     cancel_shift,
+    complete_shift,
+    confirm_shift,
+    crew_on_line,
     find_overlaps,
     gross_minutes,
     intervals_overlap,
+    mark_no_show,
     net_minutes,
     overtime_minutes,
     regular_minutes,
@@ -20,6 +25,9 @@ from sortmark.shifts import (
     shift_interval,
     shift_net_minutes,
     shift_pay_cents,
+    understaffed_check,
+    weekly_minutes,
+    weekly_overtime_minutes,
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -208,3 +216,84 @@ def test_schedule_shift_rejects_bad_assignments(store: Store) -> None:
     ids["u9"] = int(str(invited["id"]))
     with pytest.raises(ConflictError, match="user U9 is not active"):
         schedule_shift(store, registry, roster(ids, "X4", user="u9"))
+
+
+def test_shift_lifecycle_transitions(store: Store) -> None:
+    registry, ids = seed(store)
+    shift = schedule_shift(store, registry, roster(ids, "S1"))
+    shift_id = int(str(shift["id"]))
+    with pytest.raises(TransitionError, match="scheduled -> completed"):
+        complete_shift(store, registry, shift_id)
+    assert confirm_shift(store, registry, shift_id)["status"] == "confirmed"
+    assert complete_shift(store, registry, shift_id)["status"] == "completed"
+    with pytest.raises(TransitionError, match="completed -> cancelled"):
+        cancel_shift(store, registry, shift_id)
+    other = schedule_shift(store, registry, roster(ids, "S2", user="u2"))
+    confirm_shift(store, registry, int(str(other["id"])))
+    assert mark_no_show(store, registry, int(str(other["id"])))["status"] == "no_show"
+
+
+def test_crew_on_line_and_understaffed(store: Store) -> None:
+    registry, ids = seed(store)
+    schedule_shift(store, registry, roster(ids, "S2", user="u2", start=840, end=1320))
+    schedule_shift(store, registry, roster(ids, "S1", user="u1"))
+    cancelled = schedule_shift(store, registry, roster(ids, "S3", user="u3"))
+    cancel_shift(store, registry, int(str(cancelled["id"])))
+    crew = crew_on_line(store, ids["line1"], "2026-12-28")
+    assert [(row["shift_code"], row["user_code"]) for row in crew] == [
+        ("S1", "U1"),
+        ("S2", "U2"),
+    ]
+    assert understaffed_check(store, ids["line1"], "2026-12-28", 3) == {
+        "line_id": ids["line1"],
+        "shift_date": "2026-12-28",
+        "required_crew": 3,
+        "assigned_crew": 2,
+        "shortfall": 1,
+        "understaffed": True,
+    }
+    check = understaffed_check(store, ids["line1"], "2026-12-28", 2)
+    assert check["shortfall"] == 0
+    assert check["understaffed"] is False
+    assert understaffed_check(store, ids["line1"], "2026-12-29", 1)["assigned_crew"] == 0
+
+
+def test_weekly_minutes_and_overtime(store: Store) -> None:
+    registry, ids = seed(store)
+    # Mon 2026-12-28 .. Sun 2027-01-03: five 450-net shifts + one night.
+    for index, day in enumerate(
+        ("2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01")
+    ):
+        schedule_shift(store, registry, roster(ids, f"W{index}", shift_date=day, break_minutes=30))
+    schedule_shift(
+        store,
+        registry,
+        roster(ids, "WN", shift_date="2027-01-02", start=1320, end=360, kind="night"),
+    )
+    cancelled = schedule_shift(store, registry, roster(ids, "WX", shift_date="2027-01-03"))
+    cancel_shift(store, registry, int(str(cancelled["id"])))
+    schedule_shift(store, registry, roster(ids, "NEXT", shift_date="2027-01-04"))
+    assert weekly_minutes(store, ids["u1"], "2026-12-28") == 5 * 450 + 480
+    assert weekly_overtime_minutes(store, ids["u1"], "2026-12-28") == 2730 - 2400
+    assert weekly_overtime_minutes(store, ids["u1"], "2026-12-28", standard_week=3000) == 0
+    assert weekly_minutes(store, ids["u2"], "2026-12-28") == 0
+
+
+def test_shift_minutes_by_facility_week_report(store: Store) -> None:
+    registry, ids = seed(store)
+    schedule_shift(store, registry, roster(ids, "S1", break_minutes=30))  # net 450
+    schedule_shift(store, registry, roster(ids, "S2", user="u2", start=360, end=960))  # net 600
+    schedule_shift(
+        store, registry, roster(ids, "S3", user="u3", shift_date="2027-01-05")
+    )  # outside week
+    rows = shift_minutes_by_facility_week(store, "2026-12-28")
+    assert rows == [
+        {
+            "facility_id": ids["mrf1"],
+            "shifts": 2,
+            "users": 2,
+            "net_minutes": 1050,
+            "overtime_minutes": 120,
+        }
+    ]
+    assert shift_minutes_by_facility_week(store, "2027-02-01") == []
