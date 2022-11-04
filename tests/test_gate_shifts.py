@@ -4,16 +4,19 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_people import register_people
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.people import activate_user, assign_role
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.shifts import (
+    cancel_shift,
+    find_overlaps,
     gross_minutes,
     intervals_overlap,
     net_minutes,
     overtime_minutes,
     regular_minutes,
+    schedule_shift,
     shift_interval,
     shift_net_minutes,
     shift_pay_cents,
@@ -129,3 +132,79 @@ def test_shift_intervals_and_overlap() -> None:
     assert intervals_overlap(night, back_to_back) is False
     assert intervals_overlap(day, shift_interval("2026-12-28", 840, 1320)) is False
     assert intervals_overlap(day, shift_interval("2026-12-28", 839, 1320)) is True
+
+
+def roster(
+    ids: dict[str, int],
+    code: str,
+    user: str = "u1",
+    shift_date: str = "2026-12-28",
+    start: int = 360,
+    end: int = 840,
+    **extra: object,
+) -> dict[str, object]:
+    values: dict[str, object] = {
+        "code": code,
+        "user_id": ids[user],
+        "facility_id": ids["mrf1"],
+        "line_id": ids["line1"],
+        "shift_date": shift_date,
+        "start_minute": start,
+        "end_minute": end,
+    }
+    values.update(extra)
+    return values
+
+
+def test_schedule_shift_and_overlap_rules(store: Store) -> None:
+    registry, ids = seed(store)
+    shift = schedule_shift(store, registry, roster(ids, "S1", break_minutes=30))
+    assert shift["status"] == "scheduled"
+    assert shift_net_minutes(shift) == 450
+    with pytest.raises(ConflictError, match="overlaps existing shift"):
+        schedule_shift(store, registry, roster(ids, "S2", start=800, end=1200))
+    # Back-to-back and another user at the same time are both fine.
+    schedule_shift(store, registry, roster(ids, "S3", start=840, end=1320))
+    schedule_shift(store, registry, roster(ids, "S4", user="u2"))
+    overlaps = find_overlaps(store, ids["u1"], "2026-12-28", 700, 900)
+    assert [row["code"] for row in overlaps] == ["S1", "S3"]
+    assert find_overlaps(
+        store, ids["u1"], "2026-12-28", 700, 900, exclude_shift_id=int(str(shift["id"]))
+    ) == [row for row in overlaps if row["code"] == "S3"]
+
+
+def test_schedule_overnight_spill_and_cancellation(store: Store) -> None:
+    registry, ids = seed(store)
+    night = schedule_shift(store, registry, roster(ids, "N1", start=1320, end=360, kind="night"))
+    with pytest.raises(ConflictError, match="overlaps"):
+        schedule_shift(
+            store, registry, roster(ids, "E1", shift_date="2026-12-29", start=300, end=780)
+        )
+    schedule_shift(store, registry, roster(ids, "E2", shift_date="2026-12-29", start=360, end=840))
+    cancel_shift(store, registry, int(str(night["id"])))
+    schedule_shift(store, registry, roster(ids, "E3", shift_date="2026-12-29", start=300, end=355))
+
+
+def test_schedule_shift_rejects_bad_assignments(store: Store) -> None:
+    registry, ids = seed(store)
+    with pytest.raises(ConflictError, match="belongs to another facility"):
+        schedule_shift(store, registry, roster(ids, "X1", facility_id=ids["mrf2"]))
+    other_line = create_record(
+        store,
+        registry,
+        "line",
+        {"code": "L2", "facility_id": ids["mrf2"], "name": "Line 2", "capacity_kg_per_hour": 1000},
+    )
+    with pytest.raises(ConflictError, match="line L2 belongs to another facility"):
+        schedule_shift(store, registry, roster(ids, "X2", line_id=int(str(other_line["id"]))))
+    with pytest.raises(ValidationError, match="break_minutes must be shorter"):
+        schedule_shift(store, registry, roster(ids, "X3", break_minutes=480))
+    invited = create_record(
+        store,
+        registry,
+        "user",
+        {"code": "U9", "name": "New", "email": "u9@example.com", "facility_id": ids["mrf1"]},
+    )
+    ids["u9"] = int(str(invited["id"]))
+    with pytest.raises(ConflictError, match="user U9 is not active"):
+        schedule_shift(store, registry, roster(ids, "X4", user="u9"))
