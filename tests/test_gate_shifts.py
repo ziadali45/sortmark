@@ -5,8 +5,15 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_people import register_people
 from sortmark.errors import ConflictError, TransitionError, ValidationError
+from sortmark.gate import expire_gate_passes, issue_gate_pass, pass_valid_on, revoke_gate_pass
 from sortmark.people import activate_user, assign_role
-from sortmark.people_reports import shift_minutes_by_facility_week
+from sortmark.people_reports import (
+    active_passes,
+    overdue_passes,
+    pass_status_counts,
+    passes_expiring_within,
+    shift_minutes_by_facility_week,
+)
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.shifts import (
@@ -31,6 +38,7 @@ from sortmark.shifts import (
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 
 def seed(store: Store) -> tuple[SpecRegistry, dict[str, int]]:
@@ -297,3 +305,91 @@ def test_shift_minutes_by_facility_week_report(store: Store) -> None:
         }
     ]
     assert shift_minutes_by_facility_week(store, "2027-02-01") == []
+
+
+def make_pass(
+    store: Store,
+    registry: SpecRegistry,
+    ids: dict[str, int],
+    code: str,
+    valid_from: str = "2026-12-28",
+    valid_to: str = "2026-12-30",
+    facility: str = "mrf1",
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "gate-pass",
+        {
+            "code": code,
+            "facility_id": ids[facility],
+            "party_id": ids["party1"],
+            "holder_name": f"Holder {code}",
+            "purpose": "delivery",
+            "valid_from": valid_from,
+            "valid_to": valid_to,
+        },
+    )
+
+
+def test_issue_gate_pass_and_validity_window(store: Store) -> None:
+    registry, ids = seed(store)
+    gate_pass = make_pass(store, registry, ids, "GP1")
+    assert pass_valid_on(gate_pass, "2026-12-29") is False  # still draft
+    issued = issue_gate_pass(store, registry, int(str(gate_pass["id"])), on_date="2026-12-27")
+    assert issued["status"] == "issued"
+    assert pass_valid_on(issued, "2026-12-27") is False
+    assert pass_valid_on(issued, "2026-12-28") is True
+    assert pass_valid_on(issued, "2026-12-30") is True
+    assert pass_valid_on(issued, "2026-12-31") is False
+    with pytest.raises(TransitionError, match="issued -> issued"):
+        issue_gate_pass(store, registry, int(str(gate_pass["id"])), on_date="2026-12-28")
+
+
+def test_issue_gate_pass_rejects_bad_windows(store: Store) -> None:
+    registry, ids = seed(store)
+    reversed_pass = make_pass(store, registry, ids, "GP1", "2026-12-30", "2026-12-28")
+    with pytest.raises(ConflictError, match="window ends before it starts"):
+        issue_gate_pass(store, registry, int(str(reversed_pass["id"])), on_date="2026-12-27")
+    ended = make_pass(store, registry, ids, "GP2", "2026-12-20", "2026-12-22")
+    with pytest.raises(ConflictError, match="window already ended"):
+        issue_gate_pass(store, registry, int(str(ended["id"])), on_date="2026-12-23")
+    suspended = make_pass(store, registry, ids, "GP3", facility="mrf2")
+    transition_record(store, registry, "facility", ids["mrf2"], "suspended")
+    with pytest.raises(ConflictError, match="facility MRF2 is not active"):
+        issue_gate_pass(store, registry, int(str(suspended["id"])), on_date="2026-12-28")
+
+
+def test_revoke_and_expire_gate_passes(store: Store) -> None:
+    registry, ids = seed(store)
+    first = make_pass(store, registry, ids, "GP1", "2026-12-20", "2026-12-22")
+    second = make_pass(store, registry, ids, "GP2", "2026-12-20", "2026-12-25")
+    third = make_pass(store, registry, ids, "GP3", "2026-12-20", "2027-01-10")
+    for gate_pass in (first, second, third):
+        issue_gate_pass(store, registry, int(str(gate_pass["id"])), on_date="2026-12-20")
+    assert [row["code"] for row in overdue_passes(store, "2026-12-26")] == ["GP1", "GP2"]
+    expired = expire_gate_passes(store, registry, on_date="2026-12-26")
+    assert expired == [int(str(first["id"])), int(str(second["id"]))]
+    assert expire_gate_passes(store, registry, on_date="2026-12-26") == []
+    revoked = revoke_gate_pass(store, registry, int(str(third["id"])))
+    assert revoked["status"] == "revoked"
+    assert pass_status_counts(store, ids["mrf1"]) == [
+        {"status": "expired", "passes": 2},
+        {"status": "revoked", "passes": 1},
+    ]
+
+
+def test_pass_expiry_and_active_reports(store: Store) -> None:
+    registry, ids = seed(store)
+    soon = make_pass(store, registry, ids, "GP1", "2026-12-28", "2026-12-30")
+    later = make_pass(store, registry, ids, "GP2", "2026-12-28", "2027-01-20")
+    other = make_pass(store, registry, ids, "GP3", "2026-12-28", "2026-12-29", facility="mrf2")
+    for gate_pass in (soon, later, other):
+        issue_gate_pass(store, registry, int(str(gate_pass["id"])), on_date="2026-12-28")
+    expiring = passes_expiring_within(store, "2026-12-28", 3)
+    assert [row["code"] for row in expiring] == ["GP3", "GP1"]
+    assert [row["code"] for row in active_passes(store, ids["mrf1"], "2026-12-29")] == [
+        "GP1",
+        "GP2",
+    ]
+    assert active_passes(store, ids["mrf1"], "2026-12-27") == []
