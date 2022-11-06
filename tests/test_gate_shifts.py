@@ -5,7 +5,15 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_people import register_people
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.gate import expire_gate_passes, issue_gate_pass, pass_valid_on, revoke_gate_pass
+from sortmark.gate import (
+    check_in_vehicle,
+    check_out_vehicle,
+    expire_gate_passes,
+    issue_gate_pass,
+    pass_valid_on,
+    payload_kg,
+    revoke_gate_pass,
+)
 from sortmark.people import activate_user, assign_role
 from sortmark.people_reports import (
     active_passes,
@@ -13,6 +21,7 @@ from sortmark.people_reports import (
     pass_status_counts,
     passes_expiring_within,
     shift_minutes_by_facility_week,
+    vehicles_on_site,
 )
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
@@ -393,3 +402,94 @@ def test_pass_expiry_and_active_reports(store: Store) -> None:
         "GP2",
     ]
     assert active_passes(store, ids["mrf1"], "2026-12-27") == []
+
+
+def make_vehicle(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "AB12CDE"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "vehicle",
+        {
+            "code": code,
+            "party_id": ids["party1"],
+            "kind": "rigid",
+            "capacity_kg": 12000,
+            "tare_kg": 8000,
+        },
+    )
+
+
+def test_payload_kg_exact_and_checks() -> None:
+    assert payload_kg(20000, 8000, 12000) == 12000
+    assert payload_kg(8000, 8000, 12000) == 0
+    with pytest.raises(ValidationError, match="below tare_kg"):
+        payload_kg(7999, 8000, 12000)
+    with pytest.raises(ConflictError, match="payload 12001 kg exceeds capacity 12000 kg"):
+        payload_kg(20001, 8000, 12000)
+
+
+def test_vehicle_check_in_out_and_movements(store: Store) -> None:
+    registry, ids = seed(store)
+    vehicle = make_vehicle(store, registry, ids)
+    vehicle_id = int(str(vehicle["id"]))
+    checked_in = check_in_vehicle(
+        store, registry, vehicle_id, ids["mrf1"], gross_kg=18500, at="2026-12-28T07:30:00"
+    )
+    assert checked_in["status"] == "on_site"
+    assert checked_in["facility_id"] == ids["mrf1"]
+    assert checked_in["last_gross_kg"] == 18500
+    assert checked_in["last_payload_kg"] == 10500
+    assert checked_in["checked_in_at"] == "2026-12-28T07:30:00"
+    with pytest.raises(ConflictError, match="already on site"):
+        check_in_vehicle(
+            store, registry, vehicle_id, ids["mrf1"], gross_kg=9000, at="2026-12-28T08:00:00"
+        )
+    with pytest.raises(ValidationError, match="precedes check-in"):
+        check_out_vehicle(store, registry, vehicle_id, gross_kg=8100, at="2026-12-28T07:00:00")
+    checked_out = check_out_vehicle(
+        store, registry, vehicle_id, gross_kg=8100, at="2026-12-28T09:15:00"
+    )
+    assert checked_out["status"] == "off_site"
+    assert checked_out["last_payload_kg"] == 100
+    assert checked_out["checked_out_at"] == "2026-12-28T09:15:00"
+    movements = store.query(
+        "SELECT direction, gross_kg, payload_kg, moved_at FROM gate_movements ORDER BY id"
+    )
+    assert movements == [
+        {
+            "direction": "in",
+            "gross_kg": 18500,
+            "payload_kg": 10500,
+            "moved_at": "2026-12-28T07:30:00",
+        },
+        {
+            "direction": "out",
+            "gross_kg": 8100,
+            "payload_kg": 100,
+            "moved_at": "2026-12-28T09:15:00",
+        },
+    ]
+    with pytest.raises(ConflictError, match="is not on site"):
+        check_out_vehicle(store, registry, vehicle_id, gross_kg=8100, at="2026-12-28T10:00:00")
+
+
+def test_vehicle_check_in_weight_and_facility_rules(store: Store) -> None:
+    registry, ids = seed(store)
+    vehicle = make_vehicle(store, registry, ids)
+    vehicle_id = int(str(vehicle["id"]))
+    with pytest.raises(ConflictError, match="exceeds capacity"):
+        check_in_vehicle(
+            store, registry, vehicle_id, ids["mrf1"], gross_kg=20001, at="2026-12-28T07:30:00"
+        )
+    with pytest.raises(ValidationError, match="below tare_kg"):
+        check_in_vehicle(
+            store, registry, vehicle_id, ids["mrf1"], gross_kg=7000, at="2026-12-28T07:30:00"
+        )
+    transition_record(store, registry, "facility", ids["mrf2"], "suspended")
+    with pytest.raises(ConflictError, match="facility MRF2 is not active"):
+        check_in_vehicle(
+            store, registry, vehicle_id, ids["mrf2"], gross_kg=9000, at="2026-12-28T07:30:00"
+        )
+    assert vehicles_on_site(store, ids["mrf1"]) == []
