@@ -10,9 +10,13 @@ from sortmark.gate import (
     check_out_vehicle,
     expire_gate_passes,
     issue_gate_pass,
+    overdue_visitors,
     pass_valid_on,
     payload_kg,
     revoke_gate_pass,
+    sign_in_visitor,
+    sign_out_visitor,
+    visitor_dwell_minutes,
 )
 from sortmark.people import activate_user, assign_role
 from sortmark.people_reports import (
@@ -24,6 +28,7 @@ from sortmark.people_reports import (
     shift_minutes_by_facility_week,
     vehicles_on_site,
     vehicles_on_site_by_facility,
+    visitors_on_site_by_facility,
 )
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
@@ -593,3 +598,73 @@ def test_gate_movement_and_on_site_reports(store: Store) -> None:
         },
     ]
     assert gate_movements_by_day(store, ids["mrf2"], "2026-12-28", "2026-12-29") == []
+
+
+def make_visitor(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str, host: str = "u1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "visitor",
+        {
+            "code": code,
+            "facility_id": ids["mrf1"],
+            "host_user_id": ids[host],
+            "name": f"Visitor {code}",
+            "company": "Audit LLP",
+            "purpose": "inspection",
+        },
+    )
+
+
+def test_visitor_sign_in_out_and_dwell(store: Store) -> None:
+    registry, ids = seed(store)
+    visitor = make_visitor(store, registry, ids, "V1")
+    visitor_id = int(str(visitor["id"]))
+    assert visitor_dwell_minutes(visitor, "2026-12-28T12:00:00") == 0
+    signed_in = sign_in_visitor(store, registry, visitor_id, at="2026-12-28T09:00:00")
+    assert signed_in["status"] == "signed_in"
+    assert signed_in["signed_in_at"] == "2026-12-28T09:00:00"
+    assert visitor_dwell_minutes(signed_in, "2026-12-28T10:30:00") == 90
+    with pytest.raises(TransitionError, match="signed_in -> signed_in"):
+        sign_in_visitor(store, registry, visitor_id, at="2026-12-28T10:00:00")
+    with pytest.raises(ValidationError, match="precedes sign-in"):
+        sign_out_visitor(store, registry, visitor_id, at="2026-12-28T08:59:00")
+    signed_out = sign_out_visitor(store, registry, visitor_id, at="2026-12-28T11:45:00")
+    assert signed_out["status"] == "signed_out"
+    assert visitor_dwell_minutes(signed_out, "2026-12-29T09:00:00") == 165
+
+
+def test_visitor_requires_active_host(store: Store) -> None:
+    registry, ids = seed(store)
+    invited = create_record(
+        store,
+        registry,
+        "user",
+        {"code": "U9", "name": "New", "email": "u9@example.com", "facility_id": ids["mrf1"]},
+    )
+    ids["u9"] = int(str(invited["id"]))
+    visitor = make_visitor(store, registry, ids, "V1", host="u9")
+    with pytest.raises(ConflictError, match="host U9 is not active"):
+        sign_in_visitor(store, registry, int(str(visitor["id"])), at="2026-12-28T09:00:00")
+
+
+def test_overdue_visitors_and_on_site_report(store: Store) -> None:
+    registry, ids = seed(store)
+    early = make_visitor(store, registry, ids, "V1")
+    boundary = make_visitor(store, registry, ids, "V2", host="u2")
+    recent = make_visitor(store, registry, ids, "V3", host="u3")
+    sign_in_visitor(store, registry, int(str(early["id"])), at="2026-12-28T08:00:00")
+    sign_in_visitor(store, registry, int(str(boundary["id"])), at="2026-12-28T09:00:00")
+    sign_in_visitor(store, registry, int(str(recent["id"])), at="2026-12-28T16:30:00")
+    # At 17:00 with a 480-minute dwell, V2 is exactly at the limit.
+    overdue = overdue_visitors(store, "2026-12-28T17:00:00")
+    assert [row["code"] for row in overdue] == ["V1"]
+    overdue = overdue_visitors(store, "2026-12-28T17:01:00")
+    assert [row["code"] for row in overdue] == ["V1", "V2"]
+    assert overdue_visitors(store, "2026-12-28T17:00:00", max_dwell_minutes=30)[-1]["code"] == "V3"
+    assert visitors_on_site_by_facility(store) == [{"facility_id": ids["mrf1"], "visitors": 3}]
+    sign_out_visitor(store, registry, int(str(early["id"])), at="2026-12-28T17:05:00")
+    assert [row["code"] for row in overdue_visitors(store, "2026-12-28T17:06:00")] == ["V2"]
+    assert visitors_on_site_by_facility(store) == [{"facility_id": ids["mrf1"], "visitors": 2}]
