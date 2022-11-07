@@ -17,11 +17,13 @@ from sortmark.gate import (
 from sortmark.people import activate_user, assign_role
 from sortmark.people_reports import (
     active_passes,
+    gate_movements_by_day,
     overdue_passes,
     pass_status_counts,
     passes_expiring_within,
     shift_minutes_by_facility_week,
     vehicles_on_site,
+    vehicles_on_site_by_facility,
 )
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
@@ -493,3 +495,101 @@ def test_vehicle_check_in_weight_and_facility_rules(store: Store) -> None:
             store, registry, vehicle_id, ids["mrf2"], gross_kg=9000, at="2026-12-28T07:30:00"
         )
     assert vehicles_on_site(store, ids["mrf1"]) == []
+
+
+def test_vehicle_check_in_requires_valid_pass(store: Store) -> None:
+    registry, ids = seed(store)
+    vehicle = make_vehicle(store, registry, ids)
+    vehicle_id = int(str(vehicle["id"]))
+    draft = make_pass(store, registry, ids, "GP1")
+    with pytest.raises(ConflictError, match="is not valid on 2026-12-28"):
+        check_in_vehicle(
+            store,
+            registry,
+            vehicle_id,
+            ids["mrf1"],
+            gross_kg=9000,
+            at="2026-12-28T07:30:00",
+            pass_id=int(str(draft["id"])),
+        )
+    other_facility = make_pass(store, registry, ids, "GP2", facility="mrf2")
+    issue_gate_pass(store, registry, int(str(other_facility["id"])), on_date="2026-12-28")
+    with pytest.raises(ConflictError, match="is for another facility"):
+        check_in_vehicle(
+            store,
+            registry,
+            vehicle_id,
+            ids["mrf1"],
+            gross_kg=9000,
+            at="2026-12-28T07:30:00",
+            pass_id=int(str(other_facility["id"])),
+        )
+    issue_gate_pass(store, registry, int(str(draft["id"])), on_date="2026-12-28")
+    checked_in = check_in_vehicle(
+        store,
+        registry,
+        vehicle_id,
+        ids["mrf1"],
+        gross_kg=15000,
+        at="2026-12-28T07:30:00",
+        pass_id=int(str(draft["id"])),
+    )
+    assert checked_in["last_payload_kg"] == 7000
+    movement = store.query_one("SELECT pass_id FROM gate_movements")
+    assert movement is not None and movement["pass_id"] == int(str(draft["id"]))
+
+
+def test_gate_movement_and_on_site_reports(store: Store) -> None:
+    registry, ids = seed(store)
+    first = make_vehicle(store, registry, ids, "AA11")
+    second = make_vehicle(store, registry, ids, "BB22")
+    check_in_vehicle(
+        store,
+        registry,
+        int(str(first["id"])),
+        ids["mrf1"],
+        gross_kg=18500,
+        at="2026-12-28T07:30:00",
+    )
+    check_in_vehicle(
+        store,
+        registry,
+        int(str(second["id"])),
+        ids["mrf1"],
+        gross_kg=12000,
+        at="2026-12-28T08:00:00",
+    )
+    check_out_vehicle(
+        store, registry, int(str(first["id"])), gross_kg=8100, at="2026-12-28T09:15:00"
+    )
+    check_in_vehicle(
+        store, registry, int(str(first["id"])), ids["mrf1"], gross_kg=9000, at="2026-12-29T07:00:00"
+    )
+    assert [row["code"] for row in vehicles_on_site(store, ids["mrf1"])] == ["BB22", "AA11"]
+    assert vehicles_on_site_by_facility(store) == [
+        {"facility_id": ids["mrf1"], "vehicles": 2, "payload_kg": 4000 + 1000}
+    ]
+    assert gate_movements_by_day(store, ids["mrf1"], "2026-12-28", "2026-12-29") == [
+        {
+            "day": "2026-12-28",
+            "direction": "in",
+            "movements": 2,
+            "payload_kg": 14500,
+            "gross_kg": 30500,
+        },
+        {
+            "day": "2026-12-28",
+            "direction": "out",
+            "movements": 1,
+            "payload_kg": 100,
+            "gross_kg": 8100,
+        },
+        {
+            "day": "2026-12-29",
+            "direction": "in",
+            "movements": 1,
+            "payload_kg": 1000,
+            "gross_kg": 9000,
+        },
+    ]
+    assert gate_movements_by_day(store, ids["mrf2"], "2026-12-28", "2026-12-29") == []
