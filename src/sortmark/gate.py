@@ -209,6 +209,8 @@ def sign_in_visitor(
     """Sign an expected visitor in against an active host user."""
     signed_in_at = require_datetime("at", at)
     visitor = get_record(store, registry, "visitor", visitor_id)
+    if visitor["status"] != "expected":
+        raise ConflictError(f"visitor {visitor['code']} is not expected")
     host = get_record(store, registry, "user", int(str(visitor["host_user_id"])))
     if host["status"] != "active":
         raise ConflictError(f"host {host['code']} is not active")
@@ -223,7 +225,9 @@ def sign_out_visitor(
 ) -> dict[str, object]:
     signed_out_at = require_datetime("at", at)
     visitor = get_record(store, registry, "visitor", visitor_id)
-    if visitor["status"] == "signed_in" and signed_out_at < str(visitor["signed_in_at"]):
+    if visitor["status"] != "signed_in":
+        raise ConflictError(f"visitor {visitor['code']} is not signed in")
+    if signed_out_at < str(visitor["signed_in_at"]):
         raise ValidationError("sign-out time precedes sign-in time")
     update_record(
         store, registry, "visitor", visitor_id, {"signed_out_at": signed_out_at}, actor=actor
