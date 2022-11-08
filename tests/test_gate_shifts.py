@@ -627,7 +627,7 @@ def test_visitor_sign_in_out_and_dwell(store: Store) -> None:
     assert signed_in["status"] == "signed_in"
     assert signed_in["signed_in_at"] == "2026-12-28T09:00:00"
     assert visitor_dwell_minutes(signed_in, "2026-12-28T10:30:00") == 90
-    with pytest.raises(TransitionError, match="signed_in -> signed_in"):
+    with pytest.raises(ConflictError, match="is not expected"):
         sign_in_visitor(store, registry, visitor_id, at="2026-12-28T10:00:00")
     with pytest.raises(ValidationError, match="precedes sign-in"):
         sign_out_visitor(store, registry, visitor_id, at="2026-12-28T08:59:00")
@@ -663,7 +663,7 @@ def test_overdue_visitors_and_on_site_report(store: Store) -> None:
     assert [row["code"] for row in overdue] == ["V1"]
     overdue = overdue_visitors(store, "2026-12-28T17:01:00")
     assert [row["code"] for row in overdue] == ["V1", "V2"]
-    assert overdue_visitors(store, "2026-12-28T17:00:00", max_dwell_minutes=30)[-1]["code"] == "V3"
+    assert overdue_visitors(store, "2026-12-28T17:01:00", max_dwell_minutes=30)[-1]["code"] == "V3"
     assert visitors_on_site_by_facility(store) == [{"facility_id": ids["mrf1"], "visitors": 3}]
     sign_out_visitor(store, registry, int(str(early["id"])), at="2026-12-28T17:05:00")
     assert [row["code"] for row in overdue_visitors(store, "2026-12-28T17:06:00")] == ["V2"]
