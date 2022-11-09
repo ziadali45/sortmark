@@ -634,6 +634,10 @@ def test_visitor_sign_in_out_and_dwell(store: Store) -> None:
     signed_out = sign_out_visitor(store, registry, visitor_id, at="2026-12-28T11:45:00")
     assert signed_out["status"] == "signed_out"
     assert visitor_dwell_minutes(signed_out, "2026-12-29T09:00:00") == 165
+    with pytest.raises(ConflictError, match="is not signed in"):
+        sign_out_visitor(store, registry, visitor_id, at="2026-12-28T12:00:00")
+    with pytest.raises(ValidationError, match="end time precedes"):
+        visitor_dwell_minutes(signed_in, "2026-12-28T08:00:00")
 
 
 def test_visitor_requires_active_host(store: Store) -> None:
