@@ -24,7 +24,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 SITE_KINDS = ("landfill", "incinerator", "compost", "digestion", "transfer")
 
@@ -133,3 +133,85 @@ EMISSION_READING_SPEC = EntitySpec(
     status_field="status",
     transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
 )
+
+
+EFFLUENT_SAMPLE_SPEC = EntitySpec(
+    name="effluent-sample",
+    table="effluent_samples",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        choice_field("parameter", EFFLUENT_PARAMETERS),
+        int_field("value_milli", minimum=0),
+        int_field("limit_milli", minimum=1),
+        optional_text_field("sample_point"),
+        date_field("sampled_on"),
+        optional_text_field("retest_due_on"),
+        status_field(
+            ("recorded", "compliant", "noncompliant", "retest_pending", "void"),
+            "recorded",
+        ),
+    ),
+    status_field="status",
+    transitions={
+        "recorded": ("compliant", "noncompliant", "void"),
+        "compliant": ("void",),
+        "noncompliant": ("retest_pending", "void"),
+        "retest_pending": ("compliant", "noncompliant", "void"),
+        "void": (),
+    },
+)
+
+NOISE_READING_SPEC = EntitySpec(
+    name="noise-reading",
+    table="noise_readings",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        text_field("location"),
+        int_field("decibel_tenths", minimum=0),
+        int_field("limit_tenths", minimum=1, default=700),
+        choice_field("period", ("day", "evening", "night"), default="day"),
+        date_field("measured_on"),
+        status_field(("recorded", "verified", "void"), "recorded"),
+    ),
+    status_field="status",
+    transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
+)
+
+PERMIT_CONDITION_SPEC = EntitySpec(
+    name="permit-condition",
+    table="permit_conditions",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        text_field("title"),
+        choice_field("category", PERMIT_CATEGORIES),
+        date_field("due_on"),
+        int_field("frequency_days", minimum=0, default=0),
+        optional_text_field("last_done_on"),
+        status_field(("open", "due", "overdue", "met", "waived"), "open"),
+    ),
+    status_field="status",
+    transitions={
+        "open": ("due", "met", "waived"),
+        "due": ("overdue", "met", "waived"),
+        "overdue": ("met", "waived"),
+        "met": ("open",),
+        "waived": (),
+    },
+)
+
+ENV_SPECS = (
+    DISPOSAL_SITE_SPEC,
+    RESIDUE_LOAD_SPEC,
+    EMISSION_READING_SPEC,
+    EFFLUENT_SAMPLE_SPEC,
+    NOISE_READING_SPEC,
+    PERMIT_CONDITION_SPEC,
+)
+
+
+def register_env(registry: SpecRegistry) -> None:
+    for spec in ENV_SPECS:
+        registry.register(spec)
