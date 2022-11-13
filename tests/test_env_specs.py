@@ -146,3 +146,132 @@ def test_disposal_site_rejects_bad_kind_and_missing_party(
             {"code": "BAD2", "name": "Nowhere", "kind": "landfill", "party_id": 999},
         )
     assert list_records(store, env_registry, "disposal-site") == []
+
+
+def test_residue_load_lifecycle_and_refs(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed_facility_party(store, env_registry)
+    site = make_site(store, env_registry, ids["operator_id"])
+    load = create_record(
+        store,
+        env_registry,
+        "residue-load",
+        {
+            "code": "RES1",
+            "facility_id": ids["facility_id"],
+            "disposal_site_id": int(str(site["id"])),
+            "material_id": ids["material_id"],
+            "party_id": ids["haulier_id"],
+            "gross_kg": 24000,
+            "tare_kg": 14000,
+            "dispatched_on": "2026-12-25",
+        },
+    )
+    assert load["status"] == "planned"
+    assert load["net_kg"] == 0
+    assert load["cost_cents"] == 0
+    assert load["accepted_on"] == ""
+    load_id = int(str(load["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, env_registry, "residue-load", load_id, "accepted")
+    transition_record(store, env_registry, "residue-load", load_id, "dispatched")
+    rejected = transition_record(store, env_registry, "residue-load", load_id, "rejected")
+    assert rejected["status"] == "rejected"
+    replanned = transition_record(store, env_registry, "residue-load", load_id, "planned")
+    assert replanned["status"] == "planned"
+    with pytest.raises(ValidationError, match="references missing disposal-site"):
+        create_record(
+            store,
+            env_registry,
+            "residue-load",
+            {
+                "code": "RES2",
+                "facility_id": ids["facility_id"],
+                "disposal_site_id": 999,
+                "gross_kg": 1000,
+                "tare_kg": 500,
+                "dispatched_on": "2026-12-25",
+            },
+        )
+
+
+def test_emission_reading_defaults(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed_facility_party(store, env_registry)
+    reading = create_record(
+        store,
+        env_registry,
+        "emission-reading",
+        {
+            "code": "EM1",
+            "facility_id": ids["facility_id"],
+            "parameter": "dust",
+            "value_milli": 4200,
+            "limit_milli": 5000,
+            "source": "stack-a",
+            "measured_on": "2026-12-25",
+        },
+    )
+    assert reading["classification"] == "unclassified"
+    assert reading["status"] == "recorded"
+    with pytest.raises(ValidationError, match="limit_milli must be at least 1"):
+        create_record(
+            store,
+            env_registry,
+            "emission-reading",
+            {
+                "code": "EM2",
+                "facility_id": ids["facility_id"],
+                "parameter": "dust",
+                "value_milli": 1,
+                "limit_milli": 0,
+                "measured_on": "2026-12-25",
+            },
+        )
+    with pytest.raises(ValidationError, match="parameter must be one of"):
+        create_record(
+            store,
+            env_registry,
+            "emission-reading",
+            {
+                "code": "EM3",
+                "facility_id": ids["facility_id"],
+                "parameter": "lead",
+                "value_milli": 1,
+                "limit_milli": 5,
+                "measured_on": "2026-12-25",
+            },
+        )
+
+
+def test_effluent_and_noise_defaults(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed_facility_party(store, env_registry)
+    sample = create_record(
+        store,
+        env_registry,
+        "effluent-sample",
+        {
+            "code": "EFF1",
+            "facility_id": ids["facility_id"],
+            "parameter": "cod",
+            "value_milli": 90000,
+            "limit_milli": 125000,
+            "sample_point": "outfall-1",
+            "sampled_on": "2026-12-25",
+        },
+    )
+    assert sample["status"] == "recorded"
+    assert sample["retest_due_on"] == ""
+    noise = create_record(
+        store,
+        env_registry,
+        "noise-reading",
+        {
+            "code": "NOISE1",
+            "facility_id": ids["facility_id"],
+            "location": "north boundary",
+            "decibel_tenths": 685,
+            "measured_on": "2026-12-25",
+        },
+    )
+    assert noise["limit_tenths"] == 700
+    assert noise["period"] == "day"
+    assert noise["status"] == "recorded"
