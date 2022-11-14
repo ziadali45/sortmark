@@ -275,3 +275,48 @@ def test_effluent_and_noise_defaults(store: Store, env_registry: SpecRegistry) -
     assert noise["limit_tenths"] == 700
     assert noise["period"] == "day"
     assert noise["status"] == "recorded"
+
+
+def test_permit_condition_cycle(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed_facility_party(store, env_registry)
+    condition = create_record(
+        store,
+        env_registry,
+        "permit-condition",
+        {
+            "code": "PC1",
+            "facility_id": ids["facility_id"],
+            "title": "Quarterly stack test",
+            "category": "emissions",
+            "due_on": "2027-01-15",
+            "frequency_days": 90,
+        },
+    )
+    assert condition["status"] == "open"
+    assert condition["last_done_on"] == ""
+    condition_id = int(str(condition["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, env_registry, "permit-condition", condition_id, "overdue")
+    transition_record(store, env_registry, "permit-condition", condition_id, "due")
+    transition_record(store, env_registry, "permit-condition", condition_id, "overdue")
+    met = transition_record(store, env_registry, "permit-condition", condition_id, "met")
+    assert met["status"] == "met"
+    reopened = transition_record(store, env_registry, "permit-condition", condition_id, "open")
+    assert reopened["status"] == "open"
+    waived = transition_record(store, env_registry, "permit-condition", condition_id, "waived")
+    assert waived["status"] == "waived"
+    with pytest.raises(TransitionError):
+        transition_record(store, env_registry, "permit-condition", condition_id, "open")
+
+
+def test_env_audit_rows_written(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed_facility_party(store, env_registry)
+    site = make_site(store, env_registry, ids["operator_id"])
+    transition_record(
+        store, env_registry, "disposal-site", int(str(site["id"])), "suspended", actor="env-test"
+    )
+    rows = store.query(
+        "SELECT action, actor FROM audit_log WHERE entity = 'disposal-site' ORDER BY id"
+    )
+    assert [row["action"] for row in rows] == ["create", "transition"]
+    assert rows[1]["actor"] == "env-test"
