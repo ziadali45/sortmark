@@ -14,8 +14,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.loads import net_weight_kg
+from sortmark.records import create_record, get_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 @dataclass(frozen=True)
@@ -118,3 +122,100 @@ def diversion_from_residue_bp(residue_kg: int, inbound_kg: int) -> int:
     if inbound_kg == 0 or residue_kg >= inbound_kg:
         return 0
     return (inbound_kg - residue_kg) * 10_000 // inbound_kg
+
+
+def site_day_kg(store: Store, disposal_site_id: int, on_date: str) -> int:
+    """Net kg already dispatched to a site on one date (SQL sum)."""
+    total = store.scalar(
+        "SELECT COALESCE(SUM(net_kg), 0) FROM residue_loads "
+        "WHERE disposal_site_id = ? AND dispatched_on = ? "
+        "AND status IN ('dispatched', 'accepted')",
+        (disposal_site_id, on_date),
+    )
+    return int(str(total))
+
+
+def plan_residue_load(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Create a planned load with net weight and estimated cost.
+
+    The estimate uses the destination site's current rate, gate fee
+    and tax, so a plan can be priced before the truck leaves.
+    """
+    site = get_record(store, registry, "disposal-site", int(str(values["disposal_site_id"])))
+    net = residue_net_kg(int(str(values.get("gross_kg", 0))), int(str(values.get("tare_kg", 0))))
+    prepared = dict(values)
+    prepared["net_kg"] = net
+    prepared["cost_cents"] = disposal_cost_cents(
+        net,
+        rate_cents_per_tonne=int(str(site["rate_cents_per_tonne"])),
+        gate_fee_cents=int(str(site["gate_fee_cents"])),
+        tax_bp=int(str(site["tax_bp"])),
+    )
+    return create_record(store, registry, "residue-load", prepared, actor=actor)
+
+
+def dispatch_residue_load(
+    store: Store,
+    registry: SpecRegistry,
+    load_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Dispatch a planned load, enforcing site status and capacity.
+
+    A suspended or closed site takes nothing. When the site declares
+    a daily capacity, the day's dispatched plus accepted weight plus
+    this load must fit inside it; zero capacity means undeclared.
+    """
+    load = get_record(store, registry, "residue-load", load_id)
+    site = get_record(store, registry, "disposal-site", int(str(load["disposal_site_id"])))
+    if site["status"] != "active":
+        raise ConflictError(
+            f"disposal site {site['code']} is {site['status']}, cannot accept dispatch"
+        )
+    capacity = int(str(site["capacity_kg_per_day"]))
+    if capacity > 0:
+        used = site_day_kg(store, int(str(site["id"])), str(load["dispatched_on"]))
+        if used + int(str(load["net_kg"])) > capacity:
+            raise ConflictError(
+                f"disposal site {site['code']} daily capacity {capacity} kg "
+                f"would be exceeded ({used} kg already dispatched)"
+            )
+    return transition_record(store, registry, "residue-load", load_id, "dispatched", actor=actor)
+
+
+def accept_residue_load(
+    store: Store,
+    registry: SpecRegistry,
+    load_id: int,
+    *,
+    accepted_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark a dispatched load accepted at the site on a date."""
+    load = get_record(store, registry, "residue-load", load_id)
+    if accepted_on < str(load["dispatched_on"]):
+        raise ValidationError(
+            f"accepted_on ({accepted_on}) is before dispatched_on ({load['dispatched_on']})"
+        )
+    transition_record(store, registry, "residue-load", load_id, "accepted", actor=actor)
+    return update_record(
+        store, registry, "residue-load", load_id, {"accepted_on": accepted_on}, actor=actor
+    )
+
+
+def reject_residue_load(
+    store: Store,
+    registry: SpecRegistry,
+    load_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark a dispatched load rejected at the gate; it can re-plan."""
+    return transition_record(store, registry, "residue-load", load_id, "rejected", actor=actor)
