@@ -2,21 +2,26 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_env import register_env
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record
 from sortmark.residue import (
+    accept_residue_load,
+    dispatch_residue_load,
     disposal_cost,
     disposal_cost_cents,
     diversion_from_residue_bp,
     diversion_rate_bp,
     plan_residue_load,
+    reject_residue_load,
     residue_net_kg,
     residue_share_bp,
+    site_day_kg,
     weight_charge_cents,
 )
 from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
@@ -146,3 +151,66 @@ def test_residue_net_kg() -> None:
         residue_net_kg(14000, 14000)
     with pytest.raises(ValidationError):
         residue_net_kg(13000, 14000)
+
+
+def test_plan_prices_from_site_rates(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed(store, env_registry)
+    load = plan(store, env_registry, ids, "RES1", 24000)
+    assert load["net_kg"] == 10000
+    assert load["cost_cents"] == 105000
+    assert load["status"] == "planned"
+    with pytest.raises(ValidationError):
+        plan(store, env_registry, ids, "RES2", 14000)
+
+
+def test_dispatch_accept_flow(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed(store, env_registry)
+    load = plan(store, env_registry, ids, "RES1", 24000)
+    load_id = int(str(load["id"]))
+    dispatched = dispatch_residue_load(store, env_registry, load_id)
+    assert dispatched["status"] == "dispatched"
+    assert site_day_kg(store, ids["site_id"], "2026-12-25") == 10000
+    with pytest.raises(ValidationError, match="before dispatched_on"):
+        accept_residue_load(store, env_registry, load_id, accepted_on="2026-12-24")
+    accepted = accept_residue_load(store, env_registry, load_id, accepted_on="2026-12-26")
+    assert accepted["status"] == "accepted"
+    assert accepted["accepted_on"] == "2026-12-26"
+    assert site_day_kg(store, ids["site_id"], "2026-12-25") == 10000
+    with pytest.raises(TransitionError):
+        dispatch_residue_load(store, env_registry, load_id)
+
+
+def test_dispatch_capacity_enforced(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed(store, env_registry)
+    first = plan(store, env_registry, ids, "RES1", 34000)  # net 20000
+    dispatch_residue_load(store, env_registry, int(str(first["id"])))
+    second = plan(store, env_registry, ids, "RES2", 20000)  # net 6000, cap 25000
+    with pytest.raises(ConflictError, match="daily capacity 25000"):
+        dispatch_residue_load(store, env_registry, int(str(second["id"])))
+    # A different day has its own capacity budget.
+    third = plan(store, env_registry, ids, "RES3", 20000, dispatched_on="2026-12-26")
+    assert dispatch_residue_load(store, env_registry, int(str(third["id"])))["status"] == (
+        "dispatched"
+    )
+    assert site_day_kg(store, ids["site_id"], "2026-12-26") == 6000
+
+
+def test_dispatch_blocked_when_site_suspended(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed(store, env_registry)
+    load = plan(store, env_registry, ids, "RES1", 24000)
+    transition_record(store, env_registry, "disposal-site", ids["site_id"], "suspended")
+    with pytest.raises(ConflictError, match="is suspended"):
+        dispatch_residue_load(store, env_registry, int(str(load["id"])))
+
+
+def test_reject_then_replan(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed(store, env_registry)
+    load = plan(store, env_registry, ids, "RES1", 24000)
+    load_id = int(str(load["id"]))
+    dispatch_residue_load(store, env_registry, load_id)
+    rejected = reject_residue_load(store, env_registry, load_id)
+    assert rejected["status"] == "rejected"
+    assert site_day_kg(store, ids["site_id"], "2026-12-25") == 0
+    replanned = transition_record(store, env_registry, "residue-load", load_id, "planned")
+    assert replanned["status"] == "planned"
+    assert dispatch_residue_load(store, env_registry, load_id)["status"] == "dispatched"
