@@ -3,10 +3,17 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_env import register_env
 from sortmark.emissions import (
+    classify_noise,
     classify_reading,
+    emission_escalation,
     escalation_for,
     exceedance_bp,
     is_breach,
+    noise_exceedance_tenths,
+    recent_classifications,
+    recent_values_milli,
+    record_emission,
+    record_noise,
     rolling_average_bp,
     rolling_average_milli,
     utilisation_bp,
@@ -119,3 +126,101 @@ def test_escalation_window_and_unknown_label() -> None:
     assert is_breach("warning") is False
     with pytest.raises(ValidationError, match="unknown classification"):
         escalation_for(["catastrophic"])
+
+
+def test_noise_bands_exact() -> None:
+    assert noise_exceedance_tenths(685, 700) == 0
+    assert noise_exceedance_tenths(700, 700) == 0
+    assert noise_exceedance_tenths(731, 700) == 31
+    assert classify_noise(669, 700) == "compliant"
+    assert classify_noise(670, 700) == "warning"  # within 3 dB under
+    assert classify_noise(700, 700) == "warning"
+    assert classify_noise(701, 700) == "breach"
+    assert classify_noise(730, 700) == "breach"
+    assert classify_noise(731, 700) == "severe"  # more than 3 dB over
+    with pytest.raises(ValidationError):
+        classify_noise(700, 0)
+
+
+def record_dust(
+    store: Store,
+    registry: SpecRegistry,
+    facility_id: int,
+    code: str,
+    value_milli: int,
+    measured_on: str,
+) -> dict[str, object]:
+    return record_emission(
+        store,
+        registry,
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "parameter": "dust",
+            "value_milli": value_milli,
+            "limit_milli": 5000,
+            "source": "stack-a",
+            "measured_on": measured_on,
+        },
+    )
+
+
+def test_record_emission_classifies(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    reading = record_dust(store, env_registry, facility_id, "EM1", 6000, "2026-12-25")
+    assert reading["classification"] == "breach"
+    assert reading["status"] == "recorded"
+    calm = record_dust(store, env_registry, facility_id, "EM2", 3000, "2026-12-26")
+    assert calm["classification"] == "compliant"
+
+
+def test_escalation_from_stored_readings(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    record_dust(store, env_registry, facility_id, "EM1", 6000, "2026-12-21")
+    record_dust(store, env_registry, facility_id, "EM2", 3000, "2026-12-22")
+    record_dust(store, env_registry, facility_id, "EM3", 6100, "2026-12-23")
+    assert emission_escalation(store, facility_id, "dust").incident_worthy is False
+    record_dust(store, env_registry, facility_id, "EM4", 6200, "2026-12-24")
+    escalation = emission_escalation(store, facility_id, "dust")
+    assert escalation.incident_worthy is True
+    assert escalation.breach_count == 3
+    assert recent_classifications(store, facility_id, "dust") == [
+        "breach",
+        "compliant",
+        "breach",
+        "breach",
+    ]
+    assert recent_values_milli(store, facility_id, "dust", 2) == [6100, 6200]
+    assert rolling_average_milli(recent_values_milli(store, facility_id, "dust", 4), 4) == 5325
+
+
+def test_record_noise_returns_band(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    reading, band = record_noise(
+        store,
+        env_registry,
+        {
+            "code": "NOISE1",
+            "facility_id": facility_id,
+            "location": "north boundary",
+            "decibel_tenths": 745,
+            "limit_tenths": 700,
+            "period": "night",
+            "measured_on": "2026-12-25",
+        },
+    )
+    assert band == "severe"
+    assert reading["period"] == "night"
+    quiet, quiet_band = record_noise(
+        store,
+        env_registry,
+        {
+            "code": "NOISE2",
+            "facility_id": facility_id,
+            "location": "north boundary",
+            "decibel_tenths": 600,
+            "measured_on": "2026-12-25",
+        },
+    )
+    assert quiet_band == "compliant"
+    assert quiet["limit_tenths"] == 700
