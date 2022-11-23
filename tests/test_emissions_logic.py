@@ -3,8 +3,10 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_env import register_env
 from sortmark.effluent import (
+    assess_sample,
     classify_effluent,
     effluent_exceedance_bp,
+    overdue_retests,
     record_sample,
     retest_due_on,
     schedule_retest,
@@ -24,6 +26,12 @@ from sortmark.emissions import (
     rolling_average_bp,
     rolling_average_milli,
     utilisation_bp,
+)
+from sortmark.env_reports import (
+    diversion_summary,
+    residue_by_facility_month,
+    residue_by_site_month,
+    residue_status_counts,
 )
 from sortmark.errors import ValidationError
 from sortmark.records import create_record
@@ -329,3 +337,128 @@ def test_marginal_sample_compliant_with_retest(store: Store, env_registry: SpecR
     )
     assert clean_class == "compliant"
     assert clean["retest_due_on"] == ""
+
+
+def test_assess_existing_sample_and_overdue(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    raw = create_record(
+        store,
+        env_registry,
+        "effluent-sample",
+        {
+            "code": "EFF1",
+            "facility_id": facility_id,
+            "parameter": "ph",
+            "value_milli": 6100,
+            "limit_milli": 9000,
+            "sampled_on": "2026-12-20",
+        },
+    )
+    assessed, classification = assess_sample(store, env_registry, int(str(raw["id"])))
+    assert classification == "noncompliant"
+    assert assessed["retest_due_on"] == "2026-12-27"
+    assert overdue_retests(store, "2026-12-27") == []
+    overdue = overdue_retests(store, "2026-12-28")
+    assert [row["code"] for row in overdue] == ["EFF1"]
+    assert overdue[0]["status"] == "noncompliant"
+
+
+def seed_report_data(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    facility_id = seed_facility(store, registry)
+    party = create_record(
+        store, registry, "party", {"code": "TIPCO", "name": "Tip Co", "kind": "supplier"}
+    )
+    material = create_record(
+        store, registry, "material", {"code": "MIXED", "name": "Mixed", "category": "mixed"}
+    )
+    site = create_record(
+        store,
+        registry,
+        "disposal-site",
+        {
+            "code": "LANDFILL1",
+            "name": "East Landfill",
+            "kind": "landfill",
+            "party_id": int(str(party["id"])),
+        },
+    )
+    create_record(
+        store,
+        registry,
+        "load",
+        {
+            "code": "LOAD1",
+            "facility_id": facility_id,
+            "party_id": int(str(party["id"])),
+            "material_id": int(str(material["id"])),
+            "gross_kg": 54000,
+            "tare_kg": 14000,
+            "net_kg": 40000,
+            "arrived_on": "2026-12-10",
+            "status": "accepted",
+        },
+    )
+    for code, net_kg, cost_cents, day in (
+        ("RES1", 6000, 63000, "2026-12-11"),
+        ("RES2", 4000, 42000, "2026-12-20"),
+    ):
+        create_record(
+            store,
+            registry,
+            "residue-load",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "disposal_site_id": int(str(site["id"])),
+                "gross_kg": net_kg + 14000,
+                "tare_kg": 14000,
+                "net_kg": net_kg,
+                "cost_cents": cost_cents,
+                "dispatched_on": day,
+                "status": "accepted",
+            },
+        )
+    return {"facility_id": facility_id, "site_id": int(str(site["id"]))}
+
+
+def test_residue_reports_exact(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed_report_data(store, env_registry)
+    by_site = residue_by_site_month(store)
+    assert by_site == [
+        {
+            "site_code": "LANDFILL1",
+            "site_kind": "landfill",
+            "month": "2026-12",
+            "loads": 2,
+            "net_kg": 10000,
+            "cost_cents": 105000,
+        }
+    ]
+    by_facility = residue_by_facility_month(store, ids["facility_id"])
+    assert by_facility[0]["loads"] == 2
+    assert by_facility[0]["net_kg"] == 10000
+    assert by_facility[0]["cost_cents_per_tonne"] == 10500
+    assert residue_by_facility_month(store, 999) == []
+    assert residue_status_counts(store) == [
+        {"status": "accepted", "loads": 2, "net_kg": 10000, "cost_cents": 105000}
+    ]
+
+
+def test_diversion_summary_exact(store: Store, env_registry: SpecRegistry) -> None:
+    ids = seed_report_data(store, env_registry)
+    rows = diversion_summary(store, ids["facility_id"], "2026-12")
+    assert rows == [
+        {
+            "facility_id": ids["facility_id"],
+            "month": "2026-12",
+            "inbound_kg": 40000,
+            "residue_kg": 10000,
+            "diversion_bp": 7500,
+            "residue_bp": 2500,
+        }
+    ]
+    assert diversion_summary(store, month="2026-11") == []
+    with pytest.raises(ValidationError, match="YYYY-MM"):
+        diversion_summary(store, month="2026-13")
+    with pytest.raises(ValidationError, match="YYYY-MM"):
+        diversion_summary(store, month="Dec 2026")
