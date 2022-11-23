@@ -2,6 +2,13 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_env import register_env
+from sortmark.effluent import (
+    classify_effluent,
+    effluent_exceedance_bp,
+    record_sample,
+    retest_due_on,
+    schedule_retest,
+)
 from sortmark.emissions import (
     classify_noise,
     classify_reading,
@@ -224,3 +231,101 @@ def test_record_noise_returns_band(store: Store, env_registry: SpecRegistry) -> 
     )
     assert quiet_band == "compliant"
     assert quiet["limit_tenths"] == 700
+
+
+def test_classify_effluent_ceiling_bands() -> None:
+    # COD limit 125000 milli: marginal above 90% (112500).
+    assert classify_effluent("cod", 90000, 125000) == "compliant"
+    assert classify_effluent("cod", 112500, 125000) == "compliant"
+    assert classify_effluent("cod", 112501, 125000) == "marginal"
+    assert classify_effluent("cod", 125000, 125000) == "marginal"
+    assert classify_effluent("cod", 125001, 125000) == "noncompliant"
+    with pytest.raises(ValidationError):
+        classify_effluent("cod", 100, 0)
+    with pytest.raises(ValidationError):
+        classify_effluent("cod", -1, 125000)
+
+
+def test_classify_effluent_ph_band() -> None:
+    assert classify_effluent("ph", 7200, 9000) == "compliant"
+    assert classify_effluent("ph", 6500, 9000) == "marginal"
+    assert classify_effluent("ph", 6800, 9000) == "marginal"
+    assert classify_effluent("ph", 6801, 9000) == "compliant"
+    assert classify_effluent("ph", 8700, 9000) == "marginal"
+    assert classify_effluent("ph", 9000, 9000) == "marginal"
+    assert classify_effluent("ph", 6499, 9000) == "noncompliant"
+    assert classify_effluent("ph", 9001, 9000) == "noncompliant"
+
+
+def test_effluent_exceedance_bp() -> None:
+    assert effluent_exceedance_bp("cod", 125000, 125000) == 0
+    assert effluent_exceedance_bp("cod", 150000, 125000) == 2000
+    assert effluent_exceedance_bp("ph", 7200, 9000) == 0
+    assert effluent_exceedance_bp("ph", 9900, 9000) == 1000
+    assert effluent_exceedance_bp("ph", 5850, 9000) == 1000
+
+
+def test_retest_due_dates_exact() -> None:
+    assert retest_due_on("2026-12-25", "noncompliant") == "2027-01-01"
+    assert retest_due_on("2026-12-25", "marginal") == "2027-01-24"
+    assert retest_due_on("2026-12-25", "compliant") == ""
+    assert retest_due_on("2028-02-24", "noncompliant") == "2028-03-02"  # leap year
+    with pytest.raises(ValidationError):
+        retest_due_on("2026-12-25", "severe")
+    with pytest.raises(ValidationError):
+        retest_due_on("25-12-2026", "marginal")
+
+
+def test_record_sample_assesses_and_schedules(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    sample, classification = record_sample(
+        store,
+        env_registry,
+        {
+            "code": "EFF1",
+            "facility_id": facility_id,
+            "parameter": "cod",
+            "value_milli": 150000,
+            "limit_milli": 125000,
+            "sample_point": "outfall-1",
+            "sampled_on": "2026-12-25",
+        },
+    )
+    assert classification == "noncompliant"
+    assert sample["status"] == "noncompliant"
+    assert sample["retest_due_on"] == "2027-01-01"
+    pending = schedule_retest(store, env_registry, int(str(sample["id"])))
+    assert pending["status"] == "retest_pending"
+
+
+def test_marginal_sample_compliant_with_retest(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    sample, classification = record_sample(
+        store,
+        env_registry,
+        {
+            "code": "EFF1",
+            "facility_id": facility_id,
+            "parameter": "ammonia",
+            "value_milli": 9500,
+            "limit_milli": 10000,
+            "sampled_on": "2026-12-25",
+        },
+    )
+    assert classification == "marginal"
+    assert sample["status"] == "compliant"
+    assert sample["retest_due_on"] == "2027-01-24"
+    clean, clean_class = record_sample(
+        store,
+        env_registry,
+        {
+            "code": "EFF2",
+            "facility_id": facility_id,
+            "parameter": "ammonia",
+            "value_milli": 4000,
+            "limit_milli": 10000,
+            "sampled_on": "2026-12-25",
+        },
+    )
+    assert clean_class == "compliant"
+    assert clean["retest_due_on"] == ""
