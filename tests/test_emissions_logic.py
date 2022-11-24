@@ -21,6 +21,7 @@ from sortmark.emissions import (
     noise_exceedance_tenths,
     recent_classifications,
     recent_values_milli,
+    reclassify_emission,
     record_emission,
     record_noise,
     rolling_average_bp,
@@ -29,6 +30,12 @@ from sortmark.emissions import (
 )
 from sortmark.env_reports import (
     diversion_summary,
+    effluent_by_parameter,
+    emission_monthly_average,
+    exceedances_by_parameter,
+    noise_exceedances,
+    permit_conditions_by_category,
+    permit_conditions_due,
     residue_by_facility_month,
     residue_by_site_month,
     residue_status_counts,
@@ -38,6 +45,7 @@ from sortmark.records import create_record
 from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import update_record
 
 
 @pytest.fixture()
@@ -462,3 +470,126 @@ def test_diversion_summary_exact(store: Store, env_registry: SpecRegistry) -> No
         diversion_summary(store, month="2026-13")
     with pytest.raises(ValidationError, match="YYYY-MM"):
         diversion_summary(store, month="Dec 2026")
+
+
+def test_exceedances_by_parameter_exact(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    record_dust(store, env_registry, facility_id, "EM1", 3000, "2026-12-01")
+    record_dust(store, env_registry, facility_id, "EM2", 4500, "2026-12-02")
+    record_dust(store, env_registry, facility_id, "EM3", 6000, "2026-12-03")
+    record_dust(store, env_registry, facility_id, "EM4", 9000, "2026-12-04")
+    rows = exceedances_by_parameter(store, facility_id)
+    assert rows == [
+        {
+            "parameter": "dust",
+            "readings": 4,
+            "compliant": 1,
+            "warning": 1,
+            "breach": 1,
+            "severe": 1,
+            "max_value_milli": 9000,
+            "avg_value_milli": 5625,
+        }
+    ]
+    monthly = emission_monthly_average(store, facility_id, "dust")
+    assert monthly[0]["month"] == "2026-12"
+    assert monthly[0]["avg_value_milli"] == 5625
+    assert monthly[0]["limit_milli"] == 5000
+
+
+def test_reclassify_after_limit_change(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    reading = record_dust(store, env_registry, facility_id, "EM1", 4500, "2026-12-01")
+    assert reading["classification"] == "warning"
+    update_record(
+        store, env_registry, "emission-reading", int(str(reading["id"])), {"limit_milli": 4000}
+    )
+    updated = reclassify_emission(store, env_registry, int(str(reading["id"])))
+    assert updated["classification"] == "breach"
+    with pytest.raises(ValidationError, match="not found"):
+        reclassify_emission(store, env_registry, 999)
+
+
+def test_effluent_and_noise_reports(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    for code, value in (("EFF1", 90000), ("EFF2", 150000)):
+        record_sample(
+            store,
+            env_registry,
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "parameter": "cod",
+                "value_milli": value,
+                "limit_milli": 125000,
+                "sampled_on": "2026-12-25",
+            },
+        )
+    rows = effluent_by_parameter(store, facility_id)
+    assert rows[0]["parameter"] == "cod"
+    assert rows[0]["samples"] == 2
+    assert rows[0]["compliant"] == 1
+    assert rows[0]["noncompliant"] == 1
+    assert rows[0]["retests_owed"] == 1
+    assert rows[0]["max_value_milli"] == 150000
+    for code, tenths in (("NOISE1", 680), ("NOISE2", 745)):
+        record_noise(
+            store,
+            env_registry,
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "location": "north boundary",
+                "decibel_tenths": tenths,
+                "limit_tenths": 700,
+                "period": "day",
+                "measured_on": "2026-12-25",
+            },
+        )
+    noise = noise_exceedances(store, facility_id)
+    assert noise[0]["period"] == "day"
+    assert noise[0]["readings"] == 2
+    assert noise[0]["exceedances"] == 1
+    assert noise[0]["worst_excess_tenths"] == 45
+    assert noise[0]["avg_decibel_tenths"] == 712
+
+
+def test_permit_conditions_due_report(store: Store, env_registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, env_registry)
+    for code, due_on, status in (
+        ("PC1", "2026-12-20", "overdue"),
+        ("PC2", "2027-01-10", "open"),
+        ("PC3", "2027-03-01", "open"),
+        ("PC4", "2026-12-22", "met"),
+    ):
+        create_record(
+            store,
+            env_registry,
+            "permit-condition",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "title": f"Condition {code}",
+                "category": "emissions",
+                "due_on": due_on,
+                "status": status,
+            },
+        )
+    due = permit_conditions_due(store, "2026-12-25", within_days=30)
+    assert [row["code"] for row in due] == ["PC1", "PC2"]
+    assert due[0]["days_until_due"] == -5
+    assert due[1]["days_until_due"] == 16
+    assert [row["code"] for row in permit_conditions_due(store, "2026-12-25", 0)] == ["PC1"]
+    with pytest.raises(ValidationError):
+        permit_conditions_due(store, "2026-12-25", within_days=-1)
+    by_category = permit_conditions_by_category(store)
+    assert by_category == [
+        {
+            "category": "emissions",
+            "conditions": 4,
+            "open_count": 2,
+            "overdue": 1,
+            "met": 1,
+            "waived": 0,
+        }
+    ]
