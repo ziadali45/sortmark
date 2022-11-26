@@ -56,11 +56,55 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'received')",
             "CREATE INDEX idx_price_indexes_material_period "
             "ON price_indexes (material_id, period_start)",
-            "CREATE INDEX idx_settlements_party_period "
-            "ON settlements (party_id, period_start)",
-            "CREATE INDEX idx_payments_party_received "
-            "ON payments (party_id, received_on)",
+            "CREATE INDEX idx_settlements_party_period ON settlements (party_id, period_start)",
+            "CREATE INDEX idx_payments_party_received ON payments (party_id, received_on)",
             "CREATE INDEX idx_payments_invoice ON payments (invoice_id)",
+        ],
+    ),
+    (
+        13,
+        [
+            "CREATE TABLE credit_notes ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "invoice_id INTEGER REFERENCES invoices(id), "
+            "amount_cents INTEGER NOT NULL DEFAULT 0, "
+            "applied_cents INTEGER NOT NULL DEFAULT 0, "
+            "reason TEXT NOT NULL DEFAULT 'other', "
+            "issued_on TEXT NOT NULL, "
+            "note TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE TABLE rebates ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "material_id INTEGER NOT NULL REFERENCES materials(id), "
+            "settlement_id INTEGER REFERENCES settlements(id), "
+            "period_start TEXT NOT NULL, "
+            "period_end TEXT NOT NULL, "
+            "threshold_kg INTEGER NOT NULL DEFAULT 0, "
+            "qualifying_kg INTEGER NOT NULL DEFAULT 0, "
+            "rate_bp INTEGER NOT NULL DEFAULT 0, "
+            "accrued_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'accruing')",
+            "CREATE TABLE deductions ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "settlement_id INTEGER REFERENCES settlements(id), "
+            "shipment_id INTEGER REFERENCES shipments(id), "
+            "kind TEXT NOT NULL DEFAULT 'other', "
+            "amount_cents INTEGER NOT NULL DEFAULT 0, "
+            "rate_bp INTEGER NOT NULL DEFAULT 0, "
+            "basis_kg INTEGER NOT NULL DEFAULT 0, "
+            "reason TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'proposed')",
+            "CREATE INDEX idx_credit_notes_party ON credit_notes (party_id)",
+            "CREATE INDEX idx_credit_notes_invoice ON credit_notes (invoice_id)",
+            "CREATE INDEX idx_rebates_party_period ON rebates (party_id, period_start)",
+            "CREATE INDEX idx_deductions_settlement ON deductions (settlement_id)",
+            "CREATE INDEX idx_deductions_party_kind ON deductions (party_id, kind)",
         ],
     ),
 )
