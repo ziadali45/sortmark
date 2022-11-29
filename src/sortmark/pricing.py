@@ -128,3 +128,71 @@ class PriceAdjustment:
     @property
     def change_cents_per_tonne(self) -> int:
         return self.adjusted_cents_per_tonne - self.base_cents_per_tonne
+
+
+def adjustment_from_index(
+    base_cents_per_tonne: int,
+    old_index_cents_per_tonne: int,
+    new_index_cents_per_tonne: int,
+    *,
+    cap_bp: int | None = None,
+    floor_bp: int | None = None,
+) -> PriceAdjustment:
+    """Full adjustment of a contract price from two index readings."""
+    raw = index_movement_bp(old_index_cents_per_tonne, new_index_cents_per_tonne)
+    applied = clamp_movement_bp(raw, cap_bp=cap_bp, floor_bp=floor_bp)
+    adjusted = adjusted_price_cents_per_tonne(
+        base_cents_per_tonne, raw, cap_bp=cap_bp, floor_bp=floor_bp
+    )
+    return PriceAdjustment(
+        base_cents_per_tonne=base_cents_per_tonne,
+        raw_movement_bp=raw,
+        applied_movement_bp=applied,
+        adjusted_cents_per_tonne=adjusted,
+    )
+
+
+def bp_share_cents(cents: int, rate_bp: int) -> int:
+    """``rate_bp`` of ``cents``, half-up; rate must be 0..10000."""
+    _require_non_negative("cents", cents)
+    if isinstance(rate_bp, bool) or not isinstance(rate_bp, int):
+        raise ValidationError("rate_bp must be an integer")
+    if rate_bp < 0 or rate_bp > BP_WHOLE:
+        raise ValidationError("rate_bp must be between 0 and 10000")
+    return _div_half_up(cents * rate_bp, BP_WHOLE)
+
+
+def weighted_price_cents_per_tonne(lines: list[tuple[int, int]]) -> int:
+    """Kg-weighted average price from ``(kg, cents_per_tonne)`` lines.
+
+    The numerator accumulates kg*cents exactly and divides once at
+    the end, so the average carries a single half-up rounding.
+    """
+    total_kg = 0
+    weighted = 0
+    for kg, price in lines:
+        _require_non_negative("kg", kg)
+        _require_non_negative("cents_per_tonne", price)
+        total_kg += kg
+        weighted += kg * price
+    if total_kg == 0:
+        raise ValidationError("weighted price needs at least one kilogram")
+    return _div_half_up(weighted, total_kg)
+
+
+def compound_movement_bp(movements_bp: list[int]) -> int:
+    """Combined movement of successive percentage changes, in bp.
+
+    Each step compounds on the previous one; the running factor is
+    kept as an exact integer ratio and rounded once at the end.
+    """
+    numerator = 1
+    denominator = 1
+    for movement in movements_bp:
+        if movement <= -BP_WHOLE:
+            raise ValidationError("movement_bp must be greater than -10000")
+        numerator *= BP_WHOLE + movement
+        denominator *= BP_WHOLE
+    if not movements_bp:
+        return 0
+    return _div_half_up((numerator - denominator) * BP_WHOLE, denominator)
