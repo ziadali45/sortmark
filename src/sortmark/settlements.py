@@ -16,7 +16,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.pricing import bp_share_cents, price_for_kg
+from sortmark.pricing import adjusted_price_cents_per_tonne, bp_share_cents, price_for_kg
+from sortmark.records import create_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.validation import require_date
 
 
 @dataclass(frozen=True)
@@ -132,3 +136,104 @@ def settlement_totals(
         rebate_cents=rebate,
         net_cents=net,
     )
+
+
+def delivered_kg(
+    store: Store, *, party_id: int, material_id: int, period_start: str, period_end: str
+) -> tuple[int, int]:
+    """Delivered kilograms and shipment count for a period, in SQL."""
+    require_date("period_start", period_start)
+    require_date("period_end", period_end)
+    if period_end < period_start:
+        raise ValidationError("period_end cannot precede period_start")
+    row = store.query_one(
+        "SELECT COALESCE(SUM(total_kg), 0) AS kg, COUNT(*) AS shipments "
+        "FROM shipments WHERE party_id = ? AND material_id = ? "
+        "AND status = 'delivered' AND shipped_on >= ? AND shipped_on <= ?",
+        (party_id, material_id, period_start, period_end),
+    )
+    if row is None:  # aggregate without GROUP BY always returns a row
+        raise ConflictError("delivered shipment aggregate returned no row")
+    return int(str(row["kg"])), int(str(row["shipments"]))
+
+
+def next_tier_gap_kg(
+    total_kg: int, tiers: tuple[RebateTier, ...] = DEFAULT_REBATE_TIERS
+) -> int | None:
+    """Kilograms still needed for the next rebate tier, if any."""
+    for tier in validate_tiers(tiers):
+        if total_kg < tier.threshold_kg:
+            return tier.threshold_kg - total_kg
+    return None
+
+
+def build_settlement(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    party_id: int,
+    material_id: int,
+    period_start: str,
+    period_end: str,
+    base_cents_per_tonne: int,
+    movement_bp: int = 0,
+    cap_bp: int | None = None,
+    floor_bp: int | None = None,
+    deduction_rate_bp: int = 0,
+    deduction_flat_cents: int = 0,
+    tiers: tuple[RebateTier, ...] = DEFAULT_REBATE_TIERS,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Create a calculated settlement from delivered shipments.
+
+    Only shipments already marked delivered inside the period count;
+    draft or dispatched loads are not yet the buyer's to pay for.
+    The record is created through the record engine, so it is
+    validated, reference-checked and audited like any other record,
+    then moved draft -> calculated by the caller when ready.
+    """
+    kg, shipments = delivered_kg(
+        store,
+        party_id=party_id,
+        material_id=material_id,
+        period_start=period_start,
+        period_end=period_end,
+    )
+    if shipments == 0 or kg == 0:
+        raise ConflictError(
+            f"no delivered shipments for party {party_id} material {material_id} "
+            f"between {period_start} and {period_end}"
+        )
+    price = adjusted_price_cents_per_tonne(
+        base_cents_per_tonne, movement_bp, cap_bp=cap_bp, floor_bp=floor_bp
+    )
+    gross = price_for_kg(kg, price)
+    deductions = deduction_cents(gross, rate_bp=deduction_rate_bp, flat_cents=deduction_flat_cents)
+    totals = settlement_totals(
+        [ShipmentLine(kg=kg, cents_per_tonne=price)],
+        deductions_cents=deductions,
+        tiers=tiers,
+    )
+    record = create_record(
+        store,
+        registry,
+        "settlement",
+        {
+            "code": code,
+            "party_id": party_id,
+            "material_id": material_id,
+            "period_start": period_start,
+            "period_end": period_end,
+            "total_kg": totals.total_kg,
+            "gross_cents": totals.gross_cents,
+            "deductions_cents": totals.deductions_cents,
+            "rebate_cents": totals.rebate_cents,
+            "net_cents": totals.net_cents,
+        },
+        actor=actor,
+    )
+    record["price_cents_per_tonne"] = price
+    record["rebate_rate_bp"] = totals.rebate_rate_bp
+    record["shipment_count"] = shipments
+    return record
