@@ -15,10 +15,10 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
-from sortmark.records import create_record
+from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 AGEING_BUCKETS = ("current", "1_30", "31_60", "61_90", "over_90")
@@ -237,3 +237,55 @@ def allocate_payment(
         "unallocated_cents": result.unallocated_cents,
         "unallocated_payment": unallocated,
     }
+
+
+def apply_credit_note(
+    store: Store,
+    registry: SpecRegistry,
+    credit_note_id: int,
+    invoice_id: int,
+    amount_cents: int | None = None,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Apply a credit note to an invoice, up to both balances.
+
+    With no amount, applies the smaller of the credit remaining
+    and the invoice outstanding. The note moves to partially_applied
+    or applied, and a fully covered invoice moves to paid.
+    """
+    note = get_record(store, registry, "credit-note", credit_note_id)
+    invoice = get_record(store, registry, "invoice", invoice_id)
+    if note["status"] not in ("issued", "partially_applied"):
+        raise ConflictError(f"credit note {credit_note_id} is {note['status']}, not issued")
+    if invoice["status"] != "issued":
+        raise ConflictError(f"invoice {invoice_id} is {invoice['status']}, not issued")
+    if int(str(note["party_id"])) != int(str(invoice["party_id"])):
+        raise ConflictError("credit note and invoice belong to different parties")
+    credit_left = int(str(note["amount_cents"])) - int(str(note["applied_cents"]))
+    owed = invoice_outstanding(store, invoice_id)
+    amount = min(credit_left, owed) if amount_cents is None else amount_cents
+    if amount <= 0:
+        raise ValidationError("amount_cents must be positive")
+    if amount > credit_left:
+        raise ConflictError(f"amount {amount} exceeds credit remaining {credit_left}")
+    if amount > owed:
+        raise ConflictError(f"amount {amount} exceeds invoice outstanding {owed}")
+    applied = int(str(note["applied_cents"])) + amount
+    update_record(
+        store,
+        registry,
+        "credit-note",
+        credit_note_id,
+        {"applied_cents": applied, "invoice_id": invoice_id},
+        actor=actor,
+    )
+    target = "applied" if applied == int(str(note["amount_cents"])) else "partially_applied"
+    if target != note["status"]:
+        transition_record(store, registry, "credit-note", credit_note_id, target, actor=actor)
+    if amount == owed:
+        transition_record(store, registry, "invoice", invoice_id, "paid", actor=actor)
+    result = get_record(store, registry, "credit-note", credit_note_id)
+    result["applied_now_cents"] = amount
+    result["invoice_outstanding_cents"] = owed - amount
+    return result
