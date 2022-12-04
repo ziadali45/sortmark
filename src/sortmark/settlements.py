@@ -1,14 +1,9 @@
 """Buyer settlements from delivered shipments.
 
-A settlement prices the delivered kilograms of one material for one
-party over a period at an index-adjusted price, then subtracts
-deductions (contamination, moisture, transport and the like) and
-the volume rebate the party has earned. Gross, deductions, rebate
-and net are all integer cents; the rebate rate comes from tiers on
-total kilograms, so a bigger period earns a bigger percentage back.
-Net can never go below zero by construction: deductions plus rebate
-above gross is an error the caller must resolve, not a negative
-settlement quietly written to the ledger.
+Delivered kilograms for one party/material/period are priced at an
+index-adjusted price, less deductions and the volume rebate earned
+from kilogram tiers. All amounts are integer cents; deductions plus
+rebate above gross is an error, never a negative settlement.
 """
 
 from __future__ import annotations
@@ -32,10 +27,10 @@ class RebateTier:
 
 
 DEFAULT_REBATE_TIERS: tuple[RebateTier, ...] = (
-    RebateTier(threshold_kg=0, rate_bp=0),
-    RebateTier(threshold_kg=50_000, rate_bp=100),
-    RebateTier(threshold_kg=100_000, rate_bp=200),
-    RebateTier(threshold_kg=250_000, rate_bp=350),
+    RebateTier(0, 0),
+    RebateTier(50_000, 100),
+    RebateTier(100_000, 200),
+    RebateTier(250_000, 350),
 )
 
 
@@ -185,13 +180,11 @@ def build_settlement(
     tiers: tuple[RebateTier, ...] = DEFAULT_REBATE_TIERS,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Create a calculated settlement from delivered shipments.
+    """Create a settlement from delivered shipments in the period.
 
-    Only shipments already marked delivered inside the period count;
-    draft or dispatched loads are not yet the buyer's to pay for.
-    The record is created through the record engine, so it is
-    validated, reference-checked and audited like any other record,
-    then moved draft -> calculated by the caller when ready.
+    Only delivered shipments count. Creation goes through the record
+    engine (validated, reference-checked, audited); the caller moves
+    it draft -> calculated when ready.
     """
     kg, shipments = delivered_kg(
         store,
@@ -211,29 +204,24 @@ def build_settlement(
     gross = price_for_kg(kg, price)
     deductions = deduction_cents(gross, rate_bp=deduction_rate_bp, flat_cents=deduction_flat_cents)
     totals = settlement_totals(
-        [ShipmentLine(kg=kg, cents_per_tonne=price)],
-        deductions_cents=deductions,
-        tiers=tiers,
+        [ShipmentLine(kg=kg, cents_per_tonne=price)], deductions_cents=deductions, tiers=tiers
     )
-    record = create_record(
-        store,
-        registry,
-        "settlement",
-        {
-            "code": code,
-            "party_id": party_id,
-            "material_id": material_id,
-            "period_start": period_start,
-            "period_end": period_end,
-            "total_kg": totals.total_kg,
-            "gross_cents": totals.gross_cents,
-            "deductions_cents": totals.deductions_cents,
-            "rebate_cents": totals.rebate_cents,
-            "net_cents": totals.net_cents,
-        },
-        actor=actor,
+    values: dict[str, object] = {
+        "code": code,
+        "party_id": party_id,
+        "material_id": material_id,
+        "period_start": period_start,
+        "period_end": period_end,
+        "total_kg": totals.total_kg,
+        "gross_cents": totals.gross_cents,
+        "deductions_cents": totals.deductions_cents,
+        "rebate_cents": totals.rebate_cents,
+        "net_cents": totals.net_cents,
+    }
+    record = create_record(store, registry, "settlement", values, actor=actor)
+    record.update(
+        price_cents_per_tonne=price,
+        rebate_rate_bp=totals.rebate_rate_bp,
+        shipment_count=shipments,
     )
-    record["price_cents_per_tonne"] = price
-    record["rebate_rate_bp"] = totals.rebate_rate_bp
-    record["shipment_count"] = shipments
     return record
