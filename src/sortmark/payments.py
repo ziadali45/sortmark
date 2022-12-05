@@ -1,12 +1,9 @@
 """Payment allocation, receivables ageing and credit notes.
 
-Money received from a party is allocated to their open invoices
-oldest first, so the longest-standing debt clears before newer
-invoices; a part payment leaves the remainder outstanding on the
-invoice it reached. Credit notes reduce what an invoice still owes
-in the same way, but only up to the outstanding balance. Ageing
-buckets group outstanding cents by how far past terms they are,
-which is the number a credit controller actually chases.
+Money received is allocated to open invoices oldest first; a part
+payment leaves the remainder outstanding. Credit notes reduce an
+invoice balance up to what it owes. Ageing buckets group outstanding
+cents by how far past terms they are.
 """
 
 from __future__ import annotations
@@ -154,12 +151,8 @@ def open_invoices(store: Store, party_id: int) -> list[OpenInvoice]:
         (party_id,),
     )
     return [
-        OpenInvoice(
-            invoice_id=int(str(row["invoice_id"])),
-            issued_on=str(row["issued_on"]),
-            outstanding_cents=int(str(row["outstanding"])),
-        )
-        for row in rows
+        OpenInvoice(int(str(r["invoice_id"])), str(r["issued_on"]), int(str(r["outstanding"])))
+        for r in rows
     ]
 
 
@@ -184,53 +177,40 @@ def allocate_payment(
 ) -> dict[str, object]:
     """Record a payment allocated oldest-first across open invoices.
 
-    One payment record is written per invoice reached (code
-    ``<prefix>-<invoice id>``), fully cleared invoices move to
-    paid, and any remainder is kept as a received, unallocated
-    payment so the money is never lost from the ledger.
+    One payment record per invoice reached (``<prefix>-<invoice id>``);
+    cleared invoices move to paid; any remainder is kept as a
+    received, unallocated payment so money is never lost.
     """
     if len(code_prefix) > 24:
         raise ValidationError("code_prefix must be at most 24 characters")
     result = allocate_oldest_first(amount_cents, open_invoices(store, party_id))
     records: list[dict[str, object]] = []
     for item in result.allocations:
-        records.append(
-            create_record(
-                store,
-                registry,
-                "payment",
-                {
-                    "code": f"{code_prefix}-{item.invoice_id}",
-                    "party_id": party_id,
-                    "invoice_id": item.invoice_id,
-                    "amount_cents": item.allocated_cents,
-                    "allocated_cents": item.allocated_cents,
-                    "method": method,
-                    "received_on": received_on,
-                    "reference": reference,
-                    "status": "allocated",
-                },
-                actor=actor,
-            )
-        )
+        values: dict[str, object] = {
+            "code": f"{code_prefix}-{item.invoice_id}",
+            "party_id": party_id,
+            "invoice_id": item.invoice_id,
+            "amount_cents": item.allocated_cents,
+            "allocated_cents": item.allocated_cents,
+            "method": method,
+            "received_on": received_on,
+            "reference": reference,
+            "status": "allocated",
+        }
+        records.append(create_record(store, registry, "payment", values, actor=actor))
         if item.remaining_cents == 0:
             transition_record(store, registry, "invoice", item.invoice_id, "paid", actor=actor)
     unallocated: dict[str, object] | None = None
     if result.unallocated_cents > 0:
-        unallocated = create_record(
-            store,
-            registry,
-            "payment",
-            {
-                "code": f"{code_prefix}-UNALLOC",
-                "party_id": party_id,
-                "amount_cents": result.unallocated_cents,
-                "method": method,
-                "received_on": received_on,
-                "reference": reference,
-            },
-            actor=actor,
-        )
+        values = {
+            "code": f"{code_prefix}-UNALLOC",
+            "party_id": party_id,
+            "amount_cents": result.unallocated_cents,
+            "method": method,
+            "received_on": received_on,
+            "reference": reference,
+        }
+        unallocated = create_record(store, registry, "payment", values, actor=actor)
     return {
         "allocations": records,
         "allocated_cents": result.allocated_cents,
@@ -250,9 +230,8 @@ def apply_credit_note(
 ) -> dict[str, object]:
     """Apply a credit note to an invoice, up to both balances.
 
-    With no amount, applies the smaller of the credit remaining
-    and the invoice outstanding. The note moves to partially_applied
-    or applied, and a fully covered invoice moves to paid.
+    No amount means the smaller of credit remaining and invoice
+    outstanding; a fully covered invoice moves to paid.
     """
     note = get_record(store, registry, "credit-note", credit_note_id)
     invoice = get_record(store, registry, "invoice", invoice_id)
