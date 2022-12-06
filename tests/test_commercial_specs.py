@@ -143,3 +143,150 @@ def test_price_index_negative_movement_and_bad_ref(store: Store, cregistry: Spec
                 "period_end": "2027-02-28",
             },
         )
+
+
+def test_settlement_defaults_and_transitions(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_party_material(store, cregistry)
+    settlement = create_record(
+        store,
+        cregistry,
+        "settlement",
+        {
+            "code": "SET1",
+            "party_id": ids["party_id"],
+            "material_id": ids["material_id"],
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-31",
+        },
+    )
+    assert settlement["status"] == "draft"
+    assert settlement["total_kg"] == 0
+    assert settlement["net_cents"] == 0
+    assert settlement["shipment_id"] is None
+    sid = int(str(settlement["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, cregistry, "settlement", sid, "paid")
+    assert (
+        transition_record(store, cregistry, "settlement", sid, "calculated")["status"]
+        == "calculated"
+    )
+    assert (
+        transition_record(store, cregistry, "settlement", sid, "disputed")["status"] == "disputed"
+    )
+    assert (
+        transition_record(store, cregistry, "settlement", sid, "calculated")["status"]
+        == "calculated"
+    )
+    assert (
+        transition_record(store, cregistry, "settlement", sid, "approved")["status"] == "approved"
+    )
+    assert transition_record(store, cregistry, "settlement", sid, "paid")["status"] == "paid"
+
+
+def test_payment_defaults_and_method_validation(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_party_material(store, cregistry)
+    payment = create_record(
+        store,
+        cregistry,
+        "payment",
+        {
+            "code": "PAY1",
+            "party_id": ids["party_id"],
+            "amount_cents": 50000,
+            "received_on": "2026-12-20",
+        },
+    )
+    assert payment["method"] == "bank_transfer"
+    assert payment["status"] == "received"
+    assert payment["allocated_cents"] == 0
+    assert payment["invoice_id"] is None
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            cregistry,
+            "payment",
+            {
+                "code": "PAY2",
+                "party_id": ids["party_id"],
+                "amount_cents": 100,
+                "method": "barter",
+                "received_on": "2026-12-20",
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            cregistry,
+            "payment",
+            {
+                "code": "PAY3",
+                "party_id": ids["party_id"],
+                "amount_cents": -5,
+                "received_on": "2026-12-20",
+            },
+        )
+
+
+def test_credit_note_rebate_deduction_specs(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_party_material(store, cregistry)
+    note = create_record(
+        store,
+        cregistry,
+        "credit-note",
+        {
+            "code": "CN1",
+            "party_id": ids["party_id"],
+            "amount_cents": 12000,
+            "reason": "quality",
+            "issued_on": "2026-12-15",
+        },
+    )
+    assert note["status"] == "draft"
+    assert note["applied_cents"] == 0
+    nid = int(str(note["id"]))
+    assert transition_record(store, cregistry, "credit-note", nid, "issued")["status"] == "issued"
+    rebate = create_record(
+        store,
+        cregistry,
+        "rebate",
+        {
+            "code": "REB1",
+            "party_id": ids["party_id"],
+            "material_id": ids["material_id"],
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-31",
+            "threshold_kg": 50000,
+            "qualifying_kg": 62000,
+            "rate_bp": 100,
+            "accrued_cents": 7440,
+        },
+    )
+    assert rebate["status"] == "accruing"
+    rid = int(str(rebate["id"]))
+    assert transition_record(store, cregistry, "rebate", rid, "earned")["status"] == "earned"
+    assert transition_record(store, cregistry, "rebate", rid, "paid")["status"] == "paid"
+    deduction = create_record(
+        store,
+        cregistry,
+        "deduction",
+        {
+            "code": "DED1",
+            "party_id": ids["party_id"],
+            "kind": "contamination",
+            "amount_cents": 3600,
+            "rate_bp": 250,
+            "basis_kg": 12000,
+        },
+    )
+    assert deduction["status"] == "proposed"
+    did = int(str(deduction["id"]))
+    assert transition_record(store, cregistry, "deduction", did, "applied")["status"] == "applied"
+    assert transition_record(store, cregistry, "deduction", did, "disputed")["status"] == "disputed"
+    assert transition_record(store, cregistry, "deduction", did, "waived")["status"] == "waived"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            cregistry,
+            "deduction",
+            {"code": "DED2", "party_id": ids["party_id"], "kind": "theft"},
+        )
