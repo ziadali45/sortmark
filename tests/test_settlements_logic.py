@@ -1,0 +1,109 @@
+import pytest
+
+from sortmark.errors import ValidationError
+from sortmark.pricing import (
+    adjusted_price_cents_per_tonne,
+    adjustment_from_index,
+    apply_movement_bp,
+    bp_share_cents,
+    clamp_movement_bp,
+    compound_movement_bp,
+    index_movement_bp,
+    price_for_kg,
+    weighted_price_cents_per_tonne,
+)
+
+
+def test_index_movement_bp_exact() -> None:
+    assert index_movement_bp(12000, 13200) == 1000
+    assert index_movement_bp(12000, 10800) == -1000
+    assert index_movement_bp(12000, 12000) == 0
+    assert index_movement_bp(12000, 12001) == 1
+    assert index_movement_bp(12000, 11999) == -1
+    assert index_movement_bp(20000, 20001) == 1  # exactly half a bp, up
+    assert index_movement_bp(20000, 19999) == -1  # half a bp down, magnitude up
+    assert index_movement_bp(30000, 31000) == 333
+    assert index_movement_bp(30000, 29000) == -333
+    with pytest.raises(ValidationError):
+        index_movement_bp(0, 12000)
+    with pytest.raises(ValidationError):
+        index_movement_bp(12000, -1)
+
+
+def test_clamp_movement_caps_and_floors() -> None:
+    assert clamp_movement_bp(2000, cap_bp=500) == 500
+    assert clamp_movement_bp(2000, cap_bp=2500) == 2000
+    assert clamp_movement_bp(-2000, floor_bp=300) == -300
+    assert clamp_movement_bp(-2000, floor_bp=2500) == -2000
+    assert clamp_movement_bp(2000, cap_bp=500, floor_bp=300) == 500
+    assert clamp_movement_bp(-2000, cap_bp=500, floor_bp=300) == -300
+    assert clamp_movement_bp(2000) == 2000
+    assert clamp_movement_bp(0, cap_bp=0, floor_bp=0) == 0
+    with pytest.raises(ValidationError):
+        clamp_movement_bp(100, cap_bp=-1)
+    with pytest.raises(ValidationError):
+        clamp_movement_bp(-100, floor_bp=-1)
+
+
+def test_apply_and_adjusted_price_exact() -> None:
+    assert apply_movement_bp(12000, 1000) == 13200
+    assert apply_movement_bp(12000, -1000) == 10800
+    assert apply_movement_bp(1, 5000) == 2  # 1.5 cents rounds up
+    assert apply_movement_bp(0, 5000) == 0
+    assert adjusted_price_cents_per_tonne(12000, 2000, cap_bp=500) == 12600
+    assert adjusted_price_cents_per_tonne(12000, -2000, floor_bp=300) == 11640
+    assert adjusted_price_cents_per_tonne(12000, -5000, min_cents_per_tonne=9000) == 9000
+    assert adjusted_price_cents_per_tonne(12000, 5000, max_cents_per_tonne=15000) == 15000
+    assert (
+        adjusted_price_cents_per_tonne(12000, 2000, cap_bp=500, max_cents_per_tonne=12500) == 12500
+    )
+    with pytest.raises(ValidationError):
+        apply_movement_bp(12000, -10000)
+    with pytest.raises(ValidationError):
+        adjusted_price_cents_per_tonne(
+            12000, 0, min_cents_per_tonne=13000, max_cents_per_tonne=12000
+        )
+
+
+def test_price_for_kg_and_bp_share_half_up() -> None:
+    assert price_for_kg(12000, 13200) == 158400
+    assert price_for_kg(1000, 12000) == 12000
+    assert price_for_kg(1, 1500) == 2
+    assert price_for_kg(1, 1499) == 1
+    assert price_for_kg(333, 10000) == 3330
+    assert price_for_kg(0, 12000) == 0
+    assert bp_share_cents(158400, 250) == 3960
+    assert bp_share_cents(1, 5000) == 1
+    assert bp_share_cents(10000, 10000) == 10000
+    assert bp_share_cents(10000, 0) == 0
+    with pytest.raises(ValidationError):
+        price_for_kg(-1, 12000)
+    with pytest.raises(ValidationError):
+        bp_share_cents(10000, 10001)
+
+
+def test_adjustment_from_index_reports_cap() -> None:
+    adj = adjustment_from_index(12000, 10000, 11500, cap_bp=1000)
+    assert adj.raw_movement_bp == 1500
+    assert adj.applied_movement_bp == 1000
+    assert adj.adjusted_cents_per_tonne == 13200
+    assert adj.change_cents_per_tonne == 1200
+    assert adj.capped is True
+    free = adjustment_from_index(12000, 10000, 10500)
+    assert free.raw_movement_bp == 500
+    assert free.adjusted_cents_per_tonne == 12600
+    assert free.capped is False
+
+
+def test_weighted_and_compound_exact() -> None:
+    assert weighted_price_cents_per_tonne([(12000, 12000), (6000, 15000)]) == 13000
+    assert weighted_price_cents_per_tonne([(1, 10001), (2, 10002)]) == 10002
+    assert weighted_price_cents_per_tonne([(5000, 9000)]) == 9000
+    with pytest.raises(ValidationError):
+        weighted_price_cents_per_tonne([(0, 9000)])
+    assert compound_movement_bp([1000, 1000]) == 2100
+    assert compound_movement_bp([1000, -1000]) == -100
+    assert compound_movement_bp([]) == 0
+    assert compound_movement_bp([-5000]) == -5000
+    with pytest.raises(ValidationError):
+        compound_movement_bp([-10000])
