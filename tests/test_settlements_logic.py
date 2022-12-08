@@ -1,6 +1,6 @@
 import pytest
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.pricing import (
     adjusted_price_cents_per_tonne,
     adjustment_from_index,
@@ -11,6 +11,17 @@ from sortmark.pricing import (
     index_movement_bp,
     price_for_kg,
     weighted_price_cents_per_tonne,
+)
+from sortmark.settlements import (
+    RebateTier,
+    ShipmentLine,
+    deduction_cents,
+    next_tier_gap_kg,
+    rebate_cents,
+    rebate_rate_bp,
+    settlement_net_cents,
+    settlement_totals,
+    validate_tiers,
 )
 
 
@@ -107,3 +118,77 @@ def test_weighted_and_compound_exact() -> None:
     assert compound_movement_bp([-5000]) == -5000
     with pytest.raises(ValidationError):
         compound_movement_bp([-10000])
+
+
+def test_rebate_tier_boundaries() -> None:
+    assert rebate_rate_bp(0) == 0
+    assert rebate_rate_bp(49_999) == 0
+    assert rebate_rate_bp(50_000) == 100
+    assert rebate_rate_bp(99_999) == 100
+    assert rebate_rate_bp(100_000) == 200
+    assert rebate_rate_bp(249_999) == 200
+    assert rebate_rate_bp(250_000) == 350
+    assert rebate_rate_bp(10_000_000) == 350
+    assert rebate_cents(744_000, 62_000) == 7_440
+    assert rebate_cents(158_400, 12_000) == 0
+    assert next_tier_gap_kg(0) == 50_000
+    assert next_tier_gap_kg(49_999) == 1
+    assert next_tier_gap_kg(50_000) == 50_000
+    assert next_tier_gap_kg(250_000) is None
+    with pytest.raises(ValidationError):
+        rebate_rate_bp(-1)
+
+
+def test_validate_tiers_rejects_bad_tables() -> None:
+    good = (RebateTier(0, 0), RebateTier(10_000, 50))
+    assert validate_tiers(good) == good
+    assert rebate_rate_bp(10_000, good) == 50
+    with pytest.raises(ValidationError):
+        validate_tiers(())
+    with pytest.raises(ValidationError):
+        validate_tiers((RebateTier(10_000, 50), RebateTier(10_000, 60)))
+    with pytest.raises(ValidationError):
+        validate_tiers((RebateTier(10_000, 50), RebateTier(5_000, 60)))
+    with pytest.raises(ValidationError):
+        validate_tiers((RebateTier(0, 10_001),))
+    with pytest.raises(ValidationError):
+        validate_tiers((RebateTier(-1, 0),))
+
+
+def test_deduction_and_net_exact() -> None:
+    assert deduction_cents(158_400, rate_bp=250, flat_cents=600) == 4_560
+    assert deduction_cents(158_400) == 0
+    assert deduction_cents(0, flat_cents=250) == 250
+    assert settlement_net_cents(744_000, 10_000, 7_440) == 726_560
+    assert settlement_net_cents(100, 60, 40) == 0
+    with pytest.raises(ConflictError):
+        settlement_net_cents(100, 60, 50)
+    with pytest.raises(ValidationError):
+        settlement_net_cents(100, -1, 0)
+    with pytest.raises(ValidationError):
+        deduction_cents(100, flat_cents=-1)
+
+
+def test_settlement_totals_exact() -> None:
+    totals = settlement_totals(
+        [ShipmentLine(kg=62_000, cents_per_tonne=12_000)], deductions_cents=10_000
+    )
+    assert totals.total_kg == 62_000
+    assert totals.gross_cents == 744_000
+    assert totals.deductions_cents == 10_000
+    assert totals.rebate_rate_bp == 100
+    assert totals.rebate_cents == 7_440
+    assert totals.net_cents == 726_560
+    multi = settlement_totals(
+        [ShipmentLine(12_000, 13_200), ShipmentLine(6_000, 15_000)],
+        deductions_cents=400,
+    )
+    assert multi.total_kg == 18_000
+    assert multi.gross_cents == 248_400
+    assert multi.rebate_cents == 0
+    assert multi.net_cents == 248_000
+    assert ShipmentLine(12_000, 13_200).gross_cents == 158_400
+    with pytest.raises(ValidationError):
+        settlement_totals([])
+    with pytest.raises(ConflictError):
+        settlement_totals([ShipmentLine(1_000, 100)], deductions_cents=101)
