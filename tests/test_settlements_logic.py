@@ -1,6 +1,12 @@
 import pytest
 
 from sortmark.app import build_registry
+from sortmark.commercial_reports import (
+    deductions_by_kind,
+    rebate_accrued,
+    settlement_status_totals,
+    settlements_by_party_month,
+)
 from sortmark.domain_commercial import register_commercial
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.pricing import (
@@ -311,3 +317,135 @@ def test_build_settlement_from_delivered_only(store: Store, cregistry: SpecRegis
             period_start="2026-12-31",
             period_end="2026-12-01",
         )
+
+
+def test_settlement_reports_aggregate_in_sql(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_shipments(store, cregistry)
+    base = {"party_id": ids["party_id"], "material_id": ids["material_id"]}
+    create_record(
+        store,
+        cregistry,
+        "settlement",
+        {
+            **base,
+            "code": "SET-A",
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-31",
+            "total_kg": 62_000,
+            "gross_cents": 818_400,
+            "deductions_cents": 21_000,
+            "rebate_cents": 8_184,
+            "net_cents": 789_216,
+        },
+    )
+    cancelled = create_record(
+        store,
+        cregistry,
+        "settlement",
+        {
+            **base,
+            "code": "SET-B",
+            "period_start": "2026-12-15",
+            "period_end": "2026-12-31",
+            "total_kg": 10_000,
+            "gross_cents": 120_000,
+            "net_cents": 120_000,
+        },
+    )
+    transition_record(store, cregistry, "settlement", int(str(cancelled["id"])), "cancelled")
+    create_record(
+        store,
+        cregistry,
+        "settlement",
+        {
+            **base,
+            "code": "SET-C",
+            "period_start": "2027-01-01",
+            "period_end": "2027-01-31",
+            "total_kg": 50_000,
+            "gross_cents": 600_000,
+            "deductions_cents": 10_000,
+            "rebate_cents": 6_000,
+            "net_cents": 584_000,
+        },
+    )
+    rows = settlements_by_party_month(store)
+    assert [(row["month"], row["settlements"], row["net_cents"]) for row in rows] == [
+        ("2026-12", 1, 789_216),
+        ("2027-01", 1, 584_000),
+    ]
+    december = rows[0]
+    assert december["party_id"] == ids["party_id"]
+    assert december["total_kg"] == 62_000
+    assert december["gross_cents"] == 818_400
+    assert december["deductions_cents"] == 21_000
+    assert december["rebate_cents"] == 8_184
+    with_cancelled = settlements_by_party_month(store, include_cancelled=True)
+    assert with_cancelled[0]["settlements"] == 2
+    assert with_cancelled[0]["total_kg"] == 72_000
+    assert with_cancelled[0]["net_cents"] == 909_216
+    totals = {row["status"]: row for row in settlement_status_totals(store)}
+    assert totals["draft"]["settlements"] == 2
+    assert totals["draft"]["net_cents"] == 1_373_216
+    assert totals["cancelled"]["settlements"] == 1
+
+
+def test_rebate_and_deduction_reports(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_shipments(store, cregistry)
+    base = {
+        "party_id": ids["party_id"],
+        "material_id": ids["material_id"],
+        "period_start": "2026-12-01",
+        "period_end": "2026-12-31",
+    }
+    create_record(
+        store,
+        cregistry,
+        "rebate",
+        {**base, "code": "REB-A", "qualifying_kg": 62_000, "accrued_cents": 7_440},
+    )
+    earned = create_record(
+        store,
+        cregistry,
+        "rebate",
+        {**base, "code": "REB-B", "qualifying_kg": 10_000, "accrued_cents": 1_000},
+    )
+    transition_record(store, cregistry, "rebate", int(str(earned["id"])), "earned")
+    paid = create_record(
+        store,
+        cregistry,
+        "rebate",
+        {**base, "code": "REB-C", "qualifying_kg": 99_000, "accrued_cents": 9_999},
+    )
+    transition_record(store, cregistry, "rebate", int(str(paid["id"])), "earned")
+    transition_record(store, cregistry, "rebate", int(str(paid["id"])), "paid")
+    rows = rebate_accrued(store)
+    assert len(rows) == 1
+    assert rows[0]["rebates"] == 2
+    assert rows[0]["qualifying_kg"] == 72_000
+    assert rows[0]["accrued_cents"] == 8_440
+    for code, kind, amount, basis, applied in (
+        ("DED-A", "contamination", 3_600, 12_000, True),
+        ("DED-B", "contamination", 400, 1_000, True),
+        ("DED-C", "transport", 5_000, 8_000, False),
+        ("DED-D", "transport", 700, 2_000, True),
+    ):
+        deduction = create_record(
+            store,
+            cregistry,
+            "deduction",
+            {
+                "code": code,
+                "party_id": ids["party_id"],
+                "kind": kind,
+                "amount_cents": amount,
+                "basis_kg": basis,
+            },
+        )
+        if applied:
+            transition_record(store, cregistry, "deduction", int(str(deduction["id"])), "applied")
+    kinds = {row["kind"]: row for row in deductions_by_kind(store)}
+    assert kinds["contamination"]["deductions"] == 2
+    assert kinds["contamination"]["amount_cents"] == 4_000
+    assert kinds["contamination"]["basis_kg"] == 13_000
+    assert kinds["transport"]["amount_cents"] == 700
