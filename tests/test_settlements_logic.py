@@ -1,5 +1,7 @@
 import pytest
 
+from sortmark.app import build_registry
+from sortmark.domain_commercial import register_commercial
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.pricing import (
     adjusted_price_cents_per_tonne,
@@ -12,10 +14,14 @@ from sortmark.pricing import (
     price_for_kg,
     weighted_price_cents_per_tonne,
 )
+from sortmark.records import create_record
+from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.settlements import (
     RebateTier,
     ShipmentLine,
+    build_settlement,
     deduction_cents,
+    delivered_kg,
     next_tier_gap_kg,
     rebate_cents,
     rebate_rate_bp,
@@ -23,6 +29,9 @@ from sortmark.settlements import (
     settlement_totals,
     validate_tiers,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 
 def test_index_movement_bp_exact() -> None:
@@ -192,3 +201,113 @@ def test_settlement_totals_exact() -> None:
         settlement_totals([])
     with pytest.raises(ConflictError):
         settlement_totals([ShipmentLine(1_000, 100)], deductions_cents=101)
+
+
+@pytest.fixture()
+def cregistry(store: Store) -> SpecRegistry:
+    registry = build_registry()
+    register_commercial(registry)
+    store.migrate(COMMERCIAL_MIGRATIONS)
+    return registry
+
+
+def seed_shipments(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    facility = create_record(
+        store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
+    )
+    material = create_record(
+        store, registry, "material", {"code": "PET", "name": "PET", "category": "plastic"}
+    )
+    party = create_record(
+        store, registry, "party", {"code": "BUYER1", "name": "Repro", "kind": "buyer"}
+    )
+    ids = {
+        "facility_id": int(str(facility["id"])),
+        "material_id": int(str(material["id"])),
+        "party_id": int(str(party["id"])),
+    }
+    plan = (
+        ("SHIP1", 40_000, "2026-12-05", True),
+        ("SHIP2", 22_000, "2026-12-20", True),
+        ("SHIP3", 9_999, "2026-12-21", False),
+        ("SHIP4", 5_000, "2026-11-30", True),
+    )
+    for code, kg, shipped_on, delivered in plan:
+        shipment = create_record(
+            store,
+            registry,
+            "shipment",
+            {
+                "code": code,
+                "facility_id": ids["facility_id"],
+                "party_id": ids["party_id"],
+                "material_id": ids["material_id"],
+                "total_kg": kg,
+                "shipped_on": shipped_on,
+            },
+        )
+        sid = int(str(shipment["id"]))
+        transition_record(store, registry, "shipment", sid, "confirmed")
+        transition_record(store, registry, "shipment", sid, "dispatched")
+        if delivered:
+            transition_record(store, registry, "shipment", sid, "delivered")
+    return ids
+
+
+def test_build_settlement_from_delivered_only(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_shipments(store, cregistry)
+    kg, count = delivered_kg(
+        store,
+        party_id=ids["party_id"],
+        material_id=ids["material_id"],
+        period_start="2026-12-01",
+        period_end="2026-12-31",
+    )
+    assert (kg, count) == (62_000, 2)
+    record = build_settlement(
+        store,
+        cregistry,
+        code="SET-2026-12",
+        party_id=ids["party_id"],
+        material_id=ids["material_id"],
+        period_start="2026-12-01",
+        period_end="2026-12-31",
+        base_cents_per_tonne=12_000,
+        movement_bp=2000,
+        cap_bp=1000,
+        deduction_rate_bp=250,
+        deduction_flat_cents=540,
+    )
+    assert record["price_cents_per_tonne"] == 13_200
+    assert record["total_kg"] == 62_000
+    assert record["gross_cents"] == 818_400
+    assert record["deductions_cents"] == 21_000
+    assert record["rebate_rate_bp"] == 100
+    assert record["rebate_cents"] == 8_184
+    assert record["net_cents"] == 789_216
+    assert record["shipment_count"] == 2
+    assert record["status"] == "draft"
+    audits = store.query(
+        "SELECT action FROM audit_log WHERE entity = 'settlement' AND record_id = ?",
+        (record["id"],),
+    )
+    assert [row["action"] for row in audits] == ["create"]
+    with pytest.raises(ConflictError):
+        build_settlement(
+            store,
+            cregistry,
+            code="SET-EMPTY",
+            party_id=ids["party_id"],
+            material_id=ids["material_id"],
+            period_start="2027-02-01",
+            period_end="2027-02-28",
+            base_cents_per_tonne=12_000,
+        )
+    with pytest.raises(ValidationError):
+        delivered_kg(
+            store,
+            party_id=ids["party_id"],
+            material_id=ids["material_id"],
+            period_start="2026-12-31",
+            period_end="2026-12-01",
+        )
