@@ -9,6 +9,7 @@ from sortmark.payments import (
     ageing_buckets,
     allocate_oldest_first,
     allocate_payment,
+    apply_credit_note,
     days_overdue,
     due_date,
     invoice_outstanding,
@@ -265,3 +266,80 @@ def test_allocate_payment_unallocated_remainder(store: Store, cregistry: SpecReg
             amount_cents=100,
             received_on="2027-01-11",
         )
+
+
+def make_credit_note(
+    store: Store,
+    registry: SpecRegistry,
+    code: str,
+    party_id: int,
+    amount_cents: int,
+    *,
+    issue: bool = True,
+) -> int:
+    note = create_record(
+        store,
+        registry,
+        "credit-note",
+        {
+            "code": code,
+            "party_id": party_id,
+            "amount_cents": amount_cents,
+            "reason": "quality",
+            "issued_on": "2026-12-15",
+        },
+    )
+    note_id = int(str(note["id"]))
+    if issue:
+        transition_record(store, registry, "credit-note", note_id, "issued")
+    return note_id
+
+
+def test_apply_credit_note_partial_then_full(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    note_id = make_credit_note(store, cregistry, "CN1", ids["party_id"], 20_000)
+    first = apply_credit_note(store, cregistry, note_id, ids["inv_a"], 12_000)
+    assert first["status"] == "partially_applied"
+    assert first["applied_cents"] == 12_000
+    assert first["applied_now_cents"] == 12_000
+    assert first["invoice_outstanding_cents"] == 38_000
+    assert first["invoice_id"] == ids["inv_a"]
+    second = apply_credit_note(store, cregistry, note_id, ids["inv_a"])
+    assert second["status"] == "applied"
+    assert second["applied_cents"] == 20_000
+    assert second["applied_now_cents"] == 8_000
+    assert second["invoice_outstanding_cents"] == 30_000
+    assert invoice_outstanding(store, ids["inv_a"]) == 30_000
+    with pytest.raises(ConflictError):
+        apply_credit_note(store, cregistry, note_id, ids["inv_a"], 100)
+
+
+def test_apply_credit_note_capped_by_invoice(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    note_id = make_credit_note(store, cregistry, "CN2", ids["party_id"], 40_000)
+    result = apply_credit_note(store, cregistry, note_id, ids["inv_b"])
+    assert result["applied_now_cents"] == 30_000
+    assert result["applied_cents"] == 30_000
+    assert result["status"] == "partially_applied"
+    assert result["invoice_outstanding_cents"] == 0
+    assert get_record(store, cregistry, "invoice", ids["inv_b"])["status"] == "paid"
+    assert [inv.invoice_id for inv in open_invoices(store, ids["party_id"])] == [ids["inv_a"]]
+
+
+def test_apply_credit_note_rejects_bad_applications(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    draft_id = make_credit_note(store, cregistry, "CN-D", ids["party_id"], 5_000, issue=False)
+    with pytest.raises(ConflictError):
+        apply_credit_note(store, cregistry, draft_id, ids["inv_a"], 100)
+    note_id = make_credit_note(store, cregistry, "CN3", ids["party_id"], 5_000)
+    with pytest.raises(ConflictError):
+        apply_credit_note(store, cregistry, note_id, ids["inv_a"], 5_001)
+    with pytest.raises(ConflictError):
+        apply_credit_note(store, cregistry, note_id, ids["inv_other"], 100)
+    with pytest.raises(ConflictError):
+        apply_credit_note(store, cregistry, note_id, ids["inv_draft"], 100)
+    big_id = make_credit_note(store, cregistry, "CN4", ids["party_id"], 60_000)
+    with pytest.raises(ConflictError):
+        apply_credit_note(store, cregistry, big_id, ids["inv_b"], 30_001)
+    with pytest.raises(ValidationError):
+        apply_credit_note(store, cregistry, note_id, ids["inv_a"], 0)
