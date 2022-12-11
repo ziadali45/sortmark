@@ -1,15 +1,25 @@
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
+from sortmark.app import build_registry
+from sortmark.domain_commercial import register_commercial
+from sortmark.errors import ConflictError, NotFoundError, ValidationError
 from sortmark.payments import (
     OpenInvoice,
     ageing_bucket,
     ageing_buckets,
     allocate_oldest_first,
+    allocate_payment,
     days_overdue,
     due_date,
+    invoice_outstanding,
+    open_invoices,
     outstanding_cents,
 )
+from sortmark.records import create_record, get_record
+from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 INVOICES = [
     OpenInvoice(invoice_id=2, issued_on="2026-11-01", outstanding_cents=30_000),
@@ -119,3 +129,139 @@ def test_ageing_buckets_exact() -> None:
         "61_90": 0,
         "over_90": 0,
     }
+
+
+@pytest.fixture()
+def cregistry(store: Store) -> SpecRegistry:
+    registry = build_registry()
+    register_commercial(registry)
+    store.migrate(COMMERCIAL_MIGRATIONS)
+    return registry
+
+
+def make_invoice(
+    store: Store,
+    registry: SpecRegistry,
+    code: str,
+    party_id: int,
+    total_cents: int,
+    issued_on: str,
+    *,
+    issue: bool = True,
+) -> int:
+    invoice = create_record(
+        store,
+        registry,
+        "invoice",
+        {
+            "code": code,
+            "party_id": party_id,
+            "amount_cents": total_cents,
+            "total_cents": total_cents,
+            "issued_on": issued_on,
+        },
+    )
+    invoice_id = int(str(invoice["id"]))
+    if issue:
+        transition_record(store, registry, "invoice", invoice_id, "issued")
+    return invoice_id
+
+
+def seed_invoices(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    party = create_record(
+        store, registry, "party", {"code": "BUYER1", "name": "Repro", "kind": "buyer"}
+    )
+    other = create_record(
+        store, registry, "party", {"code": "BUYER2", "name": "Other", "kind": "buyer"}
+    )
+    party_id = int(str(party["id"]))
+    return {
+        "party_id": party_id,
+        "inv_a": make_invoice(store, registry, "INV-A", party_id, 50_000, "2026-10-01"),
+        "inv_b": make_invoice(store, registry, "INV-B", party_id, 30_000, "2026-11-01"),
+        "inv_draft": make_invoice(
+            store, registry, "INV-D", party_id, 99_999, "2026-09-01", issue=False
+        ),
+        "inv_other": make_invoice(
+            store, registry, "INV-X", int(str(other["id"])), 40_000, "2026-09-15"
+        ),
+    }
+
+
+def test_allocate_payment_store_oldest_first(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    open_now = open_invoices(store, ids["party_id"])
+    assert [(inv.invoice_id, inv.outstanding_cents) for inv in open_now] == [
+        (ids["inv_a"], 50_000),
+        (ids["inv_b"], 30_000),
+    ]
+    result = allocate_payment(
+        store,
+        cregistry,
+        code_prefix="PAY-DEC",
+        party_id=ids["party_id"],
+        amount_cents=65_000,
+        received_on="2026-12-20",
+        reference="BACS-1",
+    )
+    assert result["allocated_cents"] == 65_000
+    assert result["unallocated_cents"] == 0
+    assert result["unallocated_payment"] is None
+    allocations = result["allocations"]
+    assert isinstance(allocations, list)
+    assert [row["code"] for row in allocations] == [
+        f"PAY-DEC-{ids['inv_a']}",
+        f"PAY-DEC-{ids['inv_b']}",
+    ]
+    assert [row["allocated_cents"] for row in allocations] == [50_000, 15_000]
+    assert all(row["status"] == "allocated" for row in allocations)
+    assert get_record(store, cregistry, "invoice", ids["inv_a"])["status"] == "paid"
+    assert get_record(store, cregistry, "invoice", ids["inv_b"])["status"] == "issued"
+    assert invoice_outstanding(store, ids["inv_a"]) == 0
+    assert invoice_outstanding(store, ids["inv_b"]) == 15_000
+    assert invoice_outstanding(store, ids["inv_other"]) == 40_000
+    with pytest.raises(NotFoundError):
+        invoice_outstanding(store, 999_999)
+
+
+def test_allocate_payment_unallocated_remainder(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    allocate_payment(
+        store,
+        cregistry,
+        code_prefix="PAY-DEC",
+        party_id=ids["party_id"],
+        amount_cents=65_000,
+        received_on="2026-12-20",
+    )
+    result = allocate_payment(
+        store,
+        cregistry,
+        code_prefix="PAY-JAN",
+        party_id=ids["party_id"],
+        amount_cents=20_000,
+        method="card",
+        received_on="2027-01-10",
+    )
+    assert result["allocated_cents"] == 15_000
+    assert result["unallocated_cents"] == 5_000
+    unallocated = result["unallocated_payment"]
+    assert isinstance(unallocated, dict)
+    assert unallocated["code"] == "PAY-JAN-UNALLOC"
+    assert unallocated["status"] == "received"
+    assert unallocated["amount_cents"] == 5_000
+    assert unallocated["allocated_cents"] == 0
+    assert unallocated["method"] == "card"
+    assert get_record(store, cregistry, "invoice", ids["inv_b"])["status"] == "paid"
+    assert open_invoices(store, ids["party_id"]) == []
+    audits = store.query("SELECT action FROM audit_log WHERE entity = 'payment'")
+    assert len(audits) == 4
+    with pytest.raises(ValidationError):
+        allocate_payment(
+            store,
+            cregistry,
+            code_prefix="X" * 25,
+            party_id=ids["party_id"],
+            amount_cents=100,
+            received_on="2027-01-11",
+        )
