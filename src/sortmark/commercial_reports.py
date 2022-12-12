@@ -102,11 +102,12 @@ def receivables_ageing(
     """
     require_date("as_of", as_of)
     party_clause = "AND i.party_id = ? " if party_id is not None else ""
-    # Bind order follows the SQL text: party filter inside the first
-    # CTE, then as_of and terms in the ageing CTE.
-    params: tuple[object, ...] = (as_of, terms_days)
+    # Bind order follows the SQL text: issued-by and party filters
+    # inside the first CTE, then as_of and terms in the ageing CTE.
+    # Invoices issued after as_of did not exist yet and are excluded.
+    params: tuple[object, ...] = (as_of, as_of, terms_days)
     if party_id is not None:
-        params = (party_id, as_of, terms_days)
+        params = (as_of, party_id, as_of, terms_days)
     row = store.query_one(
         "WITH open_inv AS ("
         "SELECT i.issued_on AS issued_on, "
@@ -117,7 +118,7 @@ def receivables_ageing(
         "LEFT JOIN (SELECT invoice_id, SUM(applied_cents) AS credited "
         "FROM credit_notes WHERE status IN ('partially_applied', 'applied') "
         "GROUP BY invoice_id) c ON c.invoice_id = i.id "
-        f"WHERE i.status = 'issued' {party_clause}"
+        f"WHERE i.status = 'issued' AND i.issued_on <= ? {party_clause}"
         "), aged AS ("
         "SELECT owed, CAST(julianday(?) - julianday(issued_on) - ? AS INTEGER) AS days "
         "FROM open_inv WHERE owed > 0) "
