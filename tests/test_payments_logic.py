@@ -1,6 +1,11 @@
 import pytest
 
 from sortmark.app import build_registry
+from sortmark.commercial_reports import (
+    credit_notes_outstanding,
+    payments_by_method,
+    receivables_ageing,
+)
 from sortmark.domain_commercial import register_commercial
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
 from sortmark.payments import (
@@ -343,3 +348,102 @@ def test_apply_credit_note_rejects_bad_applications(store: Store, cregistry: Spe
         apply_credit_note(store, cregistry, big_id, ids["inv_b"], 30_001)
     with pytest.raises(ValidationError):
         apply_credit_note(store, cregistry, note_id, ids["inv_a"], 0)
+
+
+def test_payments_by_method_report(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    allocate_payment(
+        store,
+        cregistry,
+        code_prefix="PAY-DEC",
+        party_id=ids["party_id"],
+        amount_cents=65_000,
+        received_on="2026-12-20",
+    )
+    allocate_payment(
+        store,
+        cregistry,
+        code_prefix="PAY-JAN",
+        party_id=ids["party_id"],
+        amount_cents=20_000,
+        method="card",
+        received_on="2027-01-10",
+    )
+    reversed_pay = create_record(
+        store,
+        cregistry,
+        "payment",
+        {
+            "code": "PAY-REV",
+            "party_id": ids["party_id"],
+            "amount_cents": 7_777,
+            "method": "cash",
+            "received_on": "2026-12-21",
+        },
+    )
+    transition_record(store, cregistry, "payment", int(str(reversed_pay["id"])), "reversed")
+    rows = {row["method"]: row for row in payments_by_method(store)}
+    assert set(rows) == {"bank_transfer", "card"}
+    assert rows["bank_transfer"]["payments"] == 2
+    assert rows["bank_transfer"]["amount_cents"] == 65_000
+    assert rows["bank_transfer"]["allocated_cents"] == 65_000
+    assert rows["bank_transfer"]["unallocated_cents"] == 0
+    assert rows["card"]["payments"] == 2
+    assert rows["card"]["amount_cents"] == 20_000
+    assert rows["card"]["allocated_cents"] == 15_000
+    assert rows["card"]["unallocated_cents"] == 5_000
+    december = payments_by_method(store, period_start="2026-12-01", period_end="2026-12-31")
+    assert [row["method"] for row in december] == ["bank_transfer"]
+    january = payments_by_method(store, period_start="2027-01-01")
+    assert [row["method"] for row in january] == ["card"]
+
+
+def test_receivables_ageing_report_exact(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    ageing = receivables_ageing(store, as_of="2026-12-31")
+    assert ageing == {
+        "current": 0,
+        "1_30": 30_000,
+        "31_60": 0,
+        "61_90": 90_000,
+        "over_90": 0,
+        "total": 120_000,
+    }
+    party_ageing = receivables_ageing(store, as_of="2026-12-31", party_id=ids["party_id"])
+    assert party_ageing["61_90"] == 50_000
+    assert party_ageing["1_30"] == 30_000
+    assert party_ageing["total"] == 80_000
+    allocate_payment(
+        store,
+        cregistry,
+        code_prefix="PAY-PART",
+        party_id=ids["party_id"],
+        amount_cents=20_000,
+        received_on="2026-12-20",
+    )
+    note_id = make_credit_note(store, cregistry, "CN-AGE", ids["party_id"], 5_000)
+    apply_credit_note(store, cregistry, note_id, ids["inv_b"], 5_000)
+    after = receivables_ageing(store, as_of="2026-12-31", party_id=ids["party_id"])
+    assert after["61_90"] == 30_000
+    assert after["1_30"] == 25_000
+    assert after["total"] == 55_000
+    # Invoices issued after as_of did not exist yet.
+    empty = receivables_ageing(store, as_of="2026-09-01", party_id=ids["party_id"])
+    assert empty["total"] == 0
+    assert empty["current"] == 0
+
+
+def test_credit_notes_outstanding_report(store: Store, cregistry: SpecRegistry) -> None:
+    ids = seed_invoices(store, cregistry)
+    note_id = make_credit_note(store, cregistry, "CN-OUT", ids["party_id"], 20_000)
+    apply_credit_note(store, cregistry, note_id, ids["inv_a"], 12_000)
+    make_credit_note(store, cregistry, "CN-DRAFT", ids["party_id"], 9_000, issue=False)
+    full_id = make_credit_note(store, cregistry, "CN-FULL", ids["party_id"], 3_000)
+    apply_credit_note(store, cregistry, full_id, ids["inv_b"], 3_000)
+    rows = credit_notes_outstanding(store)
+    assert len(rows) == 1
+    assert rows[0]["party_id"] == ids["party_id"]
+    assert rows[0]["credit_notes"] == 1
+    assert rows[0]["amount_cents"] == 20_000
+    assert rows[0]["applied_cents"] == 12_000
+    assert rows[0]["outstanding_cents"] == 8_000
