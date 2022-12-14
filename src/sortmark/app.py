@@ -5,12 +5,18 @@ from __future__ import annotations
 from pathlib import Path
 
 from sortmark.audit import AUDIT_MIGRATION
+from sortmark.domain_commercial import register_commercial
 from sortmark.domain_core import register_core
+from sortmark.domain_env import register_env
 from sortmark.domain_ops import register_ops
+from sortmark.domain_people import register_people
 from sortmark.domain_quality import register_quality
 from sortmark.domain_stock import register_stock
+from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.schema_core import CORE_MIGRATIONS
+from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.schema_ops import OPS_MIGRATIONS
+from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.schema_quality import QUALITY_MIGRATIONS
 from sortmark.schema_stock import STOCK_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -23,6 +29,9 @@ def build_registry() -> SpecRegistry:
     register_ops(registry)
     register_quality(registry)
     register_stock(registry)
+    register_people(registry)
+    register_env(registry)
+    register_commercial(registry)
     return registry
 
 
@@ -33,6 +42,9 @@ def all_migrations() -> tuple[Migration, ...]:
         *OPS_MIGRATIONS,
         *QUALITY_MIGRATIONS,
         *STOCK_MIGRATIONS,
+        *PEOPLE_MIGRATIONS,
+        *ENV_MIGRATIONS,
+        *COMMERCIAL_MIGRATIONS,
     )
 
 

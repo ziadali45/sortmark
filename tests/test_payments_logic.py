@@ -6,7 +6,6 @@ from sortmark.commercial_reports import (
     payments_by_method,
     receivables_ageing,
 )
-from sortmark.domain_commercial import register_commercial
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
 from sortmark.payments import (
     OpenInvoice,
@@ -140,7 +139,6 @@ def test_ageing_buckets_exact() -> None:
 @pytest.fixture()
 def cregistry(store: Store) -> SpecRegistry:
     registry = build_registry()
-    register_commercial(registry)
     store.migrate(COMMERCIAL_MIGRATIONS)
     return registry
 

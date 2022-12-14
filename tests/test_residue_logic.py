@@ -1,7 +1,6 @@
 import pytest
 
 from sortmark.app import build_registry
-from sortmark.domain_env import register_env
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record
 from sortmark.residue import (
@@ -27,7 +26,6 @@ from sortmark.transitions import transition_record
 @pytest.fixture()
 def env_registry(store: Store) -> SpecRegistry:
     registry = build_registry()
-    register_env(registry)
     store.migrate(ENV_MIGRATIONS)
     return registry
 

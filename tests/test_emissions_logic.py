@@ -1,7 +1,6 @@
 import pytest
 
 from sortmark.app import build_registry
-from sortmark.domain_env import register_env
 from sortmark.effluent import (
     assess_sample,
     classify_effluent,
@@ -51,7 +50,6 @@ from sortmark.transitions import update_record
 @pytest.fixture()
 def env_registry(store: Store) -> SpecRegistry:
     registry = build_registry()
-    register_env(registry)
     store.migrate(ENV_MIGRATIONS)
     return registry
 
