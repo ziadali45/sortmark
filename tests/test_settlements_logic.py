@@ -7,7 +7,6 @@ from sortmark.commercial_reports import (
     settlement_status_totals,
     settlements_by_party_month,
 )
-from sortmark.domain_commercial import register_commercial
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.pricing import (
     adjusted_price_cents_per_tonne,
@@ -212,7 +211,6 @@ def test_settlement_totals_exact() -> None:
 @pytest.fixture()
 def cregistry(store: Store) -> SpecRegistry:
     registry = build_registry()
-    register_commercial(registry)
     store.migrate(COMMERCIAL_MIGRATIONS)
     return registry
 

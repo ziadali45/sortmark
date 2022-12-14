@@ -3,7 +3,6 @@
 import pytest
 
 from sortmark.app import build_registry
-from sortmark.domain_people import register_people
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.gate import (
     check_in_vehicle,
@@ -59,7 +58,6 @@ from sortmark.transitions import transition_record
 
 def seed(store: Store) -> tuple[SpecRegistry, dict[str, int]]:
     registry = build_registry()
-    register_people(registry)
     store.migrate(PEOPLE_MIGRATIONS)
     ids: dict[str, int] = {}
     for code, city in (("MRF1", "Leeds"), ("MRF2", "Hull")):
