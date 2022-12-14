@@ -3,7 +3,6 @@
 import pytest
 
 from sortmark.app import build_registry
-from sortmark.domain_people import register_people
 from sortmark.errors import AuthorizationError, ConflictError, TransitionError, ValidationError
 from sortmark.people import (
     activate_user,
@@ -29,7 +28,6 @@ from sortmark.transitions import transition_record
 
 def seed(store: Store) -> tuple[SpecRegistry, dict[str, int]]:
     registry = build_registry()
-    register_people(registry)
     store.migrate(PEOPLE_MIGRATIONS)
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}

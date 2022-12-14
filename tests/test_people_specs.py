@@ -14,8 +14,7 @@ from sortmark.transitions import transition_record, update_record
 
 def people_registry(store: Store) -> SpecRegistry:
     registry = build_registry()
-    register_people(registry)
-    assert store.migrate(PEOPLE_MIGRATIONS) == [8, 9]
+    assert store.migrate(PEOPLE_MIGRATIONS) == []
     return registry
 
 
@@ -56,7 +55,7 @@ def test_people_migrations_apply_once(store: Store) -> None:
     } <= tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
-    assert registry.names()[-6:] == ("role", "user", "shift", "gate-pass", "vehicle", "visitor")
+    assert registry.names()[15:21] == ("role", "user", "shift", "gate-pass", "vehicle", "visitor")
 
 
 def test_people_specs_tables_and_references() -> None:

@@ -13,7 +13,6 @@ from sortmark.transitions import transition_record
 @pytest.fixture()
 def env_registry(store: Store) -> SpecRegistry:
     registry = build_registry()
-    register_env(registry)
     store.migrate(ENV_MIGRATIONS)
     return registry
 
@@ -60,7 +59,7 @@ def make_site(store: Store, registry: SpecRegistry, operator_id: int) -> dict[st
 
 
 def test_env_migrations_apply_once(store: Store) -> None:
-    assert store.migrate(ENV_MIGRATIONS) == [10, 11]
+    assert [version for version, _ in ENV_MIGRATIONS] == [10, 11]
     assert store.migrate(ENV_MIGRATIONS) == []
     tables = store.table_names()
     for table in (

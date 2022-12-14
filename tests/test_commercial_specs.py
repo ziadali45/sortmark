@@ -13,7 +13,6 @@ from sortmark.transitions import transition_record
 @pytest.fixture()
 def cregistry(store: Store) -> SpecRegistry:
     registry = build_registry()
-    register_commercial(registry)
     store.migrate(COMMERCIAL_MIGRATIONS)
     return registry
 
@@ -46,8 +45,6 @@ def seed_party_material(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 def test_migration_versions_are_12_and_13(store: Store) -> None:
     assert [version for version, _ in COMMERCIAL_MIGRATIONS] == [12, 13]
-    applied = store.migrate(COMMERCIAL_MIGRATIONS)
-    assert applied == [12, 13]
     assert store.migrate(COMMERCIAL_MIGRATIONS) == []
     tables = store.table_names()
     for table in (
