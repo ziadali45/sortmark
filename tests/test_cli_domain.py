@@ -90,7 +90,8 @@ def test_assign_role_and_authorize_via_cli(
     rows = headcount["rows"]
     assert isinstance(rows, list)
     assert rows[0]["role_code"] == "GATE"
-    assert rows[0]["users"] == 1
+    assert rows[0]["assigned_users"] == 1
+    assert rows[0]["active_users"] == 1
     invoke(
         capsys,
         db,
