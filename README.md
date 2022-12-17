@@ -3,8 +3,9 @@
 Materials recovery facility operations in a single Python CLI backed by
 SQLite: inbound loads and weighbridge tickets, material catalogue,
 sorting lines, bale production and grading, outbound shipments,
-equipment and maintenance, incidents, mass-balance reporting, and
-integer-cent invoicing.
+equipment and maintenance, incidents, mass-balance reporting,
+integer-cent invoicing, people/shifts/gate control, residue and
+environmental compliance, and buyer settlements and payments.
 
 ## Quick start
 
@@ -22,20 +23,30 @@ integer kilograms unless a field name says otherwise.
 
 ## Commands
 
-Entity groups (each with `add`, `list`, `show`, `update`, and
-`transition` where the entity has a status): `facility`, `material`,
-`party`, `line`, `load`, `bale`, `shipment`, `equipment`, `incident`,
-`sample`, `work-order`, `invoice`, `movement`, `run`, `contract`.
+189 leaf commands in total. Entity groups (each with `add`, `list`,
+`show`, `update`, and `transition` where the entity has a status):
+`facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
+`equipment`, `incident`, `sample`, `work-order`, `invoice`,
+`movement`, `run`, `contract`, `role`, `user`, `shift`, `gate-pass`,
+`vehicle`, `visitor`, `disposal-site`, `residue-load`,
+`emission-reading`, `effluent-sample`, `noise-reading`,
+`permit-condition`, `price-index`, `settlement`, `payment`,
+`credit-note`, `rebate`, `deduction`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
-`price-shipment`, `mass-balance`, `equipment-due`, `status-counts`,
+`price-shipment`, `assign-role`, `revoke-role`, `authorize`,
+`expire-passes`, `overdue-passes`, `overdue-visitors`, `diversion`,
+`permit-due`, `receivables-ageing`, `settlements-report`,
+`headcount`, `mass-balance`, `equipment-due`, `status-counts`,
 `audit`, `export`, `import`, `backup`, `init`, `health`, `metrics`.
+See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
 
 - `src/sortmark/` — package source (store, record engine, domain, CLI)
 - `tests/` — pytest suite with exact-value assertions
-- `docs/` — architecture, security and operations notes
+- `docs/` — architecture, data model, commands, security and
+  operations notes
 
 ## Development
 
