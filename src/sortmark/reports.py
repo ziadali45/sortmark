@@ -2,7 +2,45 @@
 
 from __future__ import annotations
 
+from sortmark.errors import ValidationError
 from sortmark.store import Store
+
+STATUS_TABLES = frozenset(
+    {
+        "facilities",
+        "materials",
+        "parties",
+        "sorting_lines",
+        "inbound_loads",
+        "bales",
+        "shipments",
+        "equipment",
+        "incidents",
+        "quality_samples",
+        "work_orders",
+        "invoices",
+        "contracts",
+        "line_runs",
+        "roles",
+        "users",
+        "shifts",
+        "gate_passes",
+        "vehicles",
+        "visitors",
+        "disposal_sites",
+        "residue_loads",
+        "emission_readings",
+        "effluent_samples",
+        "noise_readings",
+        "permit_conditions",
+        "price_indexes",
+        "settlements",
+        "payments",
+        "credit_notes",
+        "rebates",
+        "deductions",
+    }
+)
 
 
 def mass_balance(store: Store, facility_id: int | None = None) -> dict[str, object]:
@@ -39,22 +77,8 @@ def recovery_rate_bp(inbound_kg: int, baled_kg: int) -> int:
 
 
 def status_counts(store: Store, table: str) -> list[dict[str, object]]:
-    allowed = {
-        "facilities",
-        "materials",
-        "parties",
-        "sorting_lines",
-        "inbound_loads",
-        "bales",
-        "shipments",
-        "equipment",
-        "incidents",
-        "quality_samples",
-        "work_orders",
-        "invoices",
-    }
-    if table not in allowed:
-        raise ValueError(f"unknown table {table}")
+    if table not in STATUS_TABLES:
+        raise ValidationError(f"unknown status table {table}")
     return store.query(
         f"SELECT status, COUNT(*) AS records FROM {table} GROUP BY status ORDER BY status"
     )
