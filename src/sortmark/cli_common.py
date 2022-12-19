@@ -80,6 +80,8 @@ def add_entity_group(
     update = actions.add_parser("update", help=f"update a {spec.name}")
     update.add_argument("id", type=int)
     for field_spec in spec.fields:
+        if field_spec.name == spec.status_field:
+            continue  # status moves via the transition subcommand only
         update.add_argument(
             f"--{field_spec.name.replace('_', '-')}",
             dest=field_spec.name,
