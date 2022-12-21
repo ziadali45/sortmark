@@ -59,11 +59,23 @@ def expire_gate_passes(
         "SELECT id FROM gate_passes WHERE status = 'issued' AND valid_to < ? ORDER BY id",
         (on_date,),
     )
-    expired: list[int] = []
-    for row in rows:
-        pass_id = int(str(row["id"]))
-        transition_record(store, registry, "gate-pass", pass_id, "expired", actor=actor)
-        expired.append(pass_id)
+    expired = [int(str(row["id"])) for row in rows]
+    # One transaction for the whole sweep: every expiry and its
+    # audit row lands together or not at all.
+    with store.transaction() as conn:
+        for pass_id in expired:
+            conn.execute(
+                "UPDATE gate_passes SET status = 'expired' WHERE id = ?",
+                (pass_id,),
+            )
+            record_audit(
+                conn,
+                actor=actor,
+                action="transition",
+                entity="gate-pass",
+                record_id=pass_id,
+                detail={"from": "issued", "to": "expired"},
+            )
     return expired
 
 
