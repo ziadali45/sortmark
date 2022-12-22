@@ -1,7 +1,7 @@
 """Commercial schema: price indexes, settlements and payments.
 
 Migration versions are global and append-only; the commercial slice
-owns versions 12 and 13. Money is integer cents, weights integer
+owns versions 12 to 14. Money is integer cents, weights integer
 kilograms and percentages integer basis points throughout, matching
 the rest of the schema. References are real foreign keys so a
 settlement can never point at a party or shipment that does not
@@ -105,6 +105,14 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_rebates_party_period ON rebates (party_id, period_start)",
             "CREATE INDEX idx_deductions_settlement ON deductions (settlement_id)",
             "CREATE INDEX idx_deductions_party_kind ON deductions (party_id, kind)",
+        ],
+    ),
+    (
+        14,
+        [
+            "ALTER TABLE settlements ADD COLUMN price_cents_per_tonne INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE settlements ADD COLUMN rebate_rate_bp INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE settlements ADD COLUMN shipment_count INTEGER NOT NULL DEFAULT 0",
         ],
     ),
 )

@@ -44,7 +44,7 @@ def seed_party_material(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def test_migration_versions_are_12_and_13(store: Store) -> None:
-    assert [version for version, _ in COMMERCIAL_MIGRATIONS] == [12, 13]
+    assert [version for version, _ in COMMERCIAL_MIGRATIONS] == [12, 13, 14]
     assert store.migrate(COMMERCIAL_MIGRATIONS) == []
     tables = store.table_names()
     for table in (
