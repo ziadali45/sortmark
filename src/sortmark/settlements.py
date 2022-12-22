@@ -213,15 +213,12 @@ def build_settlement(
         "period_start": period_start,
         "period_end": period_end,
         "total_kg": totals.total_kg,
+        "price_cents_per_tonne": price,
+        "rebate_rate_bp": totals.rebate_rate_bp,
+        "shipment_count": shipments,
         "gross_cents": totals.gross_cents,
         "deductions_cents": totals.deductions_cents,
         "rebate_cents": totals.rebate_cents,
         "net_cents": totals.net_cents,
     }
-    record = create_record(store, registry, "settlement", values, actor=actor)
-    record.update(
-        price_cents_per_tonne=price,
-        rebate_rate_bp=totals.rebate_rate_bp,
-        shipment_count=shipments,
-    )
-    return record
+    return create_record(store, registry, "settlement", values, actor=actor)
