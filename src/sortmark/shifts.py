@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from sortmark.errors import ConflictError, ValidationError
+from sortmark.money import div_half_up
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -88,7 +89,7 @@ def shift_pay_cents(
     overtime = overtime_minutes(net, standard)
     numerator = regular * hourly_rate_cents * 10_000 + overtime * hourly_rate_cents * overtime_bp
     denominator = 60 * 10_000
-    return (numerator + denominator // 2) // denominator
+    return div_half_up(numerator, denominator)
 
 
 def shift_interval(shift_date: str, start_minute: int, end_minute: int) -> tuple[int, int]:

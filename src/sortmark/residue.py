@@ -16,6 +16,8 @@ from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.loads import net_weight_kg
+from sortmark.money import bp_share_cents, kg_value_cents
+from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -32,17 +34,9 @@ class DisposalCost:
     total_cents: int
 
 
-def _require_non_negative(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValidationError(f"{name} must be a non-negative integer")
-    return value
-
-
 def weight_charge_cents(net_kg: int, rate_cents_per_tonne: int) -> int:
     """Per-tonne charge for ``net_kg``, rounded half-up to cents."""
-    _require_non_negative("net_kg", net_kg)
-    _require_non_negative("rate_cents_per_tonne", rate_cents_per_tonne)
-    return (net_kg * rate_cents_per_tonne + 500) // 1000
+    return kg_value_cents(net_kg, rate_cents_per_tonne)
 
 
 def disposal_cost(
@@ -58,7 +52,7 @@ def disposal_cost(
         raise ValidationError("tax_bp must be between 0 and 10000")
     weight = weight_charge_cents(net_kg, rate_cents_per_tonne)
     subtotal = weight + gate_fee_cents
-    tax = (subtotal * tax_bp + 5_000) // 10_000
+    tax = bp_share_cents(subtotal, tax_bp)
     return DisposalCost(
         weight_cents=weight,
         gate_fee_cents=gate_fee_cents,
