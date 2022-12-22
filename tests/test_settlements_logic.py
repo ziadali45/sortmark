@@ -19,7 +19,7 @@ from sortmark.pricing import (
     price_for_kg,
     weighted_price_cents_per_tonne,
 )
-from sortmark.records import create_record
+from sortmark.records import create_record, get_record
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.settlements import (
     RebateTier,
@@ -291,6 +291,11 @@ def test_build_settlement_from_delivered_only(store: Store, cregistry: SpecRegis
     assert record["net_cents"] == 789_216
     assert record["shipment_count"] == 2
     assert record["status"] == "draft"
+    stored = get_record(store, cregistry, "settlement", int(str(record["id"])))
+    assert stored["price_cents_per_tonne"] == 13_200
+    assert stored["rebate_rate_bp"] == 100
+    assert stored["shipment_count"] == 2
+    assert stored["net_cents"] == 789_216
     audits = store.query(
         "SELECT action FROM audit_log WHERE entity = 'settlement' AND record_id = ?",
         (record["id"],),
