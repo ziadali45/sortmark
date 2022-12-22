@@ -8,6 +8,7 @@ kilograms times cents-per-tonne, divided by 1000, rounded half up.
 
 from __future__ import annotations
 
+from sortmark.money import kg_value_cents
 from sortmark.records import get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -42,7 +43,7 @@ def grade_bale(
 
 def shipment_value_cents(total_kg: int, price_cents_per_tonne: int) -> int:
     """Exact integer-cent value, rounding half a cent up."""
-    return (total_kg * price_cents_per_tonne + 500) // 1000
+    return kg_value_cents(total_kg, price_cents_per_tonne)
 
 
 def price_shipment(

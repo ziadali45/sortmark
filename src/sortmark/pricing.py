@@ -14,24 +14,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError
-
-BP_WHOLE = 10_000
-KG_PER_TONNE = 1_000
-
-
-def _div_half_up(numerator: int, denominator: int) -> int:
-    """Integer division rounding half away from zero; denominator > 0."""
-    if denominator <= 0:
-        raise ValidationError("denominator must be positive")
-    if numerator >= 0:
-        return (numerator + denominator // 2) // denominator
-    return -((-numerator + denominator // 2) // denominator)
-
-
-def _require_non_negative(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValidationError(f"{name} must be a non-negative integer")
-    return value
+from sortmark.money import BP_WHOLE, KG_PER_TONNE
+from sortmark.money import div_half_up as _div_half_up
+from sortmark.money import require_non_negative as _require_non_negative
 
 
 def index_movement_bp(old_cents_per_tonne: int, new_cents_per_tonne: int) -> int:
