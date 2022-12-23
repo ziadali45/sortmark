@@ -445,3 +445,37 @@ def test_credit_notes_outstanding_report(store: Store, cregistry: SpecRegistry) 
     assert rows[0]["amount_cents"] == 20_000
     assert rows[0]["applied_cents"] == 12_000
     assert rows[0]["outstanding_cents"] == 8_000
+
+
+def test_allocate_payment_rolls_back_on_mid_loop_conflict(
+    store: Store, cregistry: SpecRegistry
+) -> None:
+    ids = seed_invoices(store, cregistry)
+    # Pre-create the code the second allocation would use, so the
+    # first allocation succeeds and the second conflicts.
+    create_record(
+        store,
+        cregistry,
+        "payment",
+        {
+            "code": f"PAY-X-{ids['inv_b']}",
+            "party_id": ids["party_id"],
+            "amount_cents": 1,
+            "received_on": "2026-12-01",
+        },
+    )
+    with pytest.raises(ConflictError):
+        allocate_payment(
+            store,
+            cregistry,
+            code_prefix="PAY-X",
+            party_id=ids["party_id"],
+            amount_cents=65_000,
+            received_on="2026-12-20",
+        )
+    # Nothing from the failed allocation survived: no first payment,
+    # first invoice still issued and fully outstanding.
+    codes = [row["code"] for row in store.query("SELECT code FROM payments ORDER BY id")]
+    assert codes == [f"PAY-X-{ids['inv_b']}"]
+    assert get_record(store, cregistry, "invoice", ids["inv_a"])["status"] == "issued"
+    assert invoice_outstanding(store, ids["inv_a"]) == 50_000
