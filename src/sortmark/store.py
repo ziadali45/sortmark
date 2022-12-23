@@ -28,6 +28,7 @@ class Store:
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.execute("PRAGMA journal_mode = WAL")
         self._closed = False
+        self._txn_depth = 0
 
     def close(self) -> None:
         if not self._closed:
@@ -40,6 +41,7 @@ class Store:
             self._conn.row_factory = sqlite3.Row
             self._conn.execute("PRAGMA foreign_keys = ON")
             self._closed = False
+            self._txn_depth = 0
 
     def __enter__(self) -> Store:
         return self
@@ -49,14 +51,42 @@ class Store:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        """Run statements atomically; roll back on any exception."""
+        """Run statements atomically; roll back on any exception.
+
+        Reentrant: a nested transaction runs under a savepoint, so a
+        multi-step operation can wrap record-engine calls (each of
+        which opens its own transaction) and still commit or roll
+        back as one unit. Only the outermost exit commits.
+        """
+        if self._txn_depth == 0:
+            self._txn_depth = 1
+            if not self._conn.in_transaction:
+                # Explicit BEGIN so a nested savepoint RELEASE can
+                # never commit the outer unit early.
+                self._conn.execute("BEGIN")
+            try:
+                yield self._conn
+            except BaseException:
+                self._conn.rollback()
+                raise
+            else:
+                self._conn.commit()
+            finally:
+                self._txn_depth = 0
+            return
+        savepoint = f"sortmark_sp_{self._txn_depth}"
+        self._conn.execute(f"SAVEPOINT {savepoint}")
+        self._txn_depth += 1
         try:
             yield self._conn
         except BaseException:
-            self._conn.rollback()
+            self._conn.execute(f"ROLLBACK TO {savepoint}")
+            self._conn.execute(f"RELEASE {savepoint}")
             raise
         else:
-            self._conn.commit()
+            self._conn.execute(f"RELEASE {savepoint}")
+        finally:
+            self._txn_depth -= 1
 
     def execute(self, sql: str, params: Sequence[object] = ()) -> sqlite3.Cursor:
         return self._conn.execute(sql, params)
