@@ -185,32 +185,33 @@ def allocate_payment(
         raise ValidationError("code_prefix must be at most 24 characters")
     result = allocate_oldest_first(amount_cents, open_invoices(store, party_id))
     records: list[dict[str, object]] = []
-    for item in result.allocations:
-        values: dict[str, object] = {
-            "code": f"{code_prefix}-{item.invoice_id}",
-            "party_id": party_id,
-            "invoice_id": item.invoice_id,
-            "amount_cents": item.allocated_cents,
-            "allocated_cents": item.allocated_cents,
-            "method": method,
-            "received_on": received_on,
-            "reference": reference,
-            "status": "allocated",
-        }
-        records.append(create_record(store, registry, "payment", values, actor=actor))
-        if item.remaining_cents == 0:
-            transition_record(store, registry, "invoice", item.invoice_id, "paid", actor=actor)
     unallocated: dict[str, object] | None = None
-    if result.unallocated_cents > 0:
-        values = {
-            "code": f"{code_prefix}-UNALLOC",
-            "party_id": party_id,
-            "amount_cents": result.unallocated_cents,
-            "method": method,
-            "received_on": received_on,
-            "reference": reference,
-        }
-        unallocated = create_record(store, registry, "payment", values, actor=actor)
+    with store.transaction():
+        for item in result.allocations:
+            values: dict[str, object] = {
+                "code": f"{code_prefix}-{item.invoice_id}",
+                "party_id": party_id,
+                "invoice_id": item.invoice_id,
+                "amount_cents": item.allocated_cents,
+                "allocated_cents": item.allocated_cents,
+                "method": method,
+                "received_on": received_on,
+                "reference": reference,
+                "status": "allocated",
+            }
+            records.append(create_record(store, registry, "payment", values, actor=actor))
+            if item.remaining_cents == 0:
+                transition_record(store, registry, "invoice", item.invoice_id, "paid", actor=actor)
+        if result.unallocated_cents > 0:
+            values = {
+                "code": f"{code_prefix}-UNALLOC",
+                "party_id": party_id,
+                "amount_cents": result.unallocated_cents,
+                "method": method,
+                "received_on": received_on,
+                "reference": reference,
+            }
+            unallocated = create_record(store, registry, "payment", values, actor=actor)
     return {
         "allocations": records,
         "allocated_cents": result.allocated_cents,
@@ -251,19 +252,20 @@ def apply_credit_note(
     if amount > owed:
         raise ConflictError(f"amount {amount} exceeds invoice outstanding {owed}")
     applied = int(str(note["applied_cents"])) + amount
-    update_record(
-        store,
-        registry,
-        "credit-note",
-        credit_note_id,
-        {"applied_cents": applied, "invoice_id": invoice_id},
-        actor=actor,
-    )
     target = "applied" if applied == int(str(note["amount_cents"])) else "partially_applied"
-    if target != note["status"]:
-        transition_record(store, registry, "credit-note", credit_note_id, target, actor=actor)
-    if amount == owed:
-        transition_record(store, registry, "invoice", invoice_id, "paid", actor=actor)
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "credit-note",
+            credit_note_id,
+            {"applied_cents": applied, "invoice_id": invoice_id},
+            actor=actor,
+        )
+        if target != note["status"]:
+            transition_record(store, registry, "credit-note", credit_note_id, target, actor=actor)
+        if amount == owed:
+            transition_record(store, registry, "invoice", invoice_id, "paid", actor=actor)
     result = get_record(store, registry, "credit-note", credit_note_id)
     result["applied_now_cents"] = amount
     result["invoice_outstanding_cents"] = owed - amount
