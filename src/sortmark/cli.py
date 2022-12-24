@@ -18,6 +18,7 @@ from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
 from sortmark.cli_common import add_entity_group, emit
 from sortmark.cli_domain import add_domain_commands
+from sortmark.cli_ops import add_ops_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
 from sortmark.observability import COMMAND_SECONDS, COMMANDS, health, render_metrics
@@ -133,6 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
         handler=lambda store, reg, args: {"bytes": backup_database(store, args.path)}
     )
     add_domain_commands(subparsers)
+    add_ops_commands(subparsers)
     return parser
 
 
