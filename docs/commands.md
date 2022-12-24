@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 189 leaf commands. Every command prints JSON to
+`sortmark` has 193 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`)
 and `--actor NAME` (recorded in the audit log, default `cli`).
@@ -50,6 +50,13 @@ sortmark --db plant.db bale list --limit 50
 - `permit-due` — open permit conditions due within a horizon.
 - `receivables-ageing` — outstanding invoice cents by ageing bucket.
 - `settlements-report` — settlements by party and month.
+- `allocate-payment` — allocate a payment oldest-first across a
+  party's open invoices, atomically; remainder stays unallocated.
+- `build-settlement` — settle delivered shipments for a party,
+  material and period at an index-adjusted price.
+- `invoice-shipment` — invoice a priced shipment with tax in bp.
+- `apply-credit-note` — apply a credit note to an invoice, capped
+  by both balances.
 - `headcount` — users holding each role, split by active count.
 
 ## Reports and administration

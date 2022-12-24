@@ -23,7 +23,7 @@ integer kilograms unless a field name says otherwise.
 
 ## Commands
 
-189 leaf commands in total. Entity groups (each with `add`, `list`,
+193 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -37,7 +37,9 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
 `expire-passes`, `overdue-passes`, `overdue-visitors`, `diversion`,
 `permit-due`, `receivables-ageing`, `settlements-report`,
-`headcount`, `mass-balance`, `equipment-due`, `status-counts`,
+`allocate-payment`, `build-settlement`, `invoice-shipment`,
+`apply-credit-note`, `headcount`, `mass-balance`, `equipment-due`,
+`status-counts`,
 `audit`, `export`, `import`, `backup`, `init`, `health`, `metrics`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
