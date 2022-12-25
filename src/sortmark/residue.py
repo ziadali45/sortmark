@@ -198,10 +198,11 @@ def accept_residue_load(
         raise ValidationError(
             f"accepted_on ({accepted_on}) is before dispatched_on ({load['dispatched_on']})"
         )
-    transition_record(store, registry, "residue-load", load_id, "accepted", actor=actor)
-    return update_record(
-        store, registry, "residue-load", load_id, {"accepted_on": accepted_on}, actor=actor
-    )
+    with store.transaction():
+        transition_record(store, registry, "residue-load", load_id, "accepted", actor=actor)
+        return update_record(
+            store, registry, "residue-load", load_id, {"accepted_on": accepted_on}, actor=actor
+        )
 
 
 def reject_residue_load(

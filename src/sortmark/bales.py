@@ -35,9 +35,10 @@ def grade_bale(
         int(str(material["target_contamination_bp"])),
         int(str(material["reject_contamination_bp"])),
     )
-    updated = update_record(store, registry, "bale", bale_id, {"grade": grade}, actor=actor)
-    if grade == "reject" and updated["status"] == "stored":
-        updated = transition_record(store, registry, "bale", bale_id, "rejected", actor=actor)
+    with store.transaction():
+        updated = update_record(store, registry, "bale", bale_id, {"grade": grade}, actor=actor)
+        if grade == "reject" and updated["status"] == "stored":
+            updated = transition_record(store, registry, "bale", bale_id, "rejected", actor=actor)
     return updated
 
 
