@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 193 leaf commands. Every command prints JSON to
+`sortmark` has 203 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`)
 and `--actor NAME` (recorded in the audit log, default `cli`).
@@ -57,6 +57,17 @@ sortmark --db plant.db bale list --limit 50
 - `invoice-shipment` — invoice a priced shipment with tax in bp.
 - `apply-credit-note` — apply a credit note to an invoice, capped
   by both balances.
+- `schedule-shift` — roster a shift after user, facility, line and
+  overlap checks.
+- `check-in-vehicle` / `check-out-vehicle` — weighbridge movements
+  with payload computation and a gate movement log.
+- `sign-in-visitor` / `sign-out-visitor` — visitor sign-in against
+  an active host, and sign-out.
+- `issue-gate-pass` / `revoke-gate-pass` — issue a drafted pass
+  after window checks, or revoke it.
+- `activate-user` / `suspend-user` / `deactivate-user` — user
+  lifecycle; deactivation revokes every role, and the last active
+  admin cannot be suspended or deactivated.
 - `headcount` — users holding each role, split by active count.
 
 ## Reports and administration

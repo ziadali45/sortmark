@@ -31,7 +31,7 @@ def top_level_commands() -> list[str]:
 
 def test_leaf_command_count_is_pinned() -> None:
     leaves = leaf_commands(build_parser())
-    assert len(leaves) == 193
+    assert len(leaves) == 203
     assert "facility add" in leaves
     assert "deduction transition" in leaves
     assert "movement transition" not in leaves  # movement has no status
@@ -41,11 +41,11 @@ def test_readme_mentions_every_top_level_command() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     missing = [name for name in top_level_commands() if f"`{name}`" not in readme]
     assert missing == []
-    assert "193 leaf commands" in readme
+    assert "203 leaf commands" in readme
 
 
 def test_commands_doc_mentions_every_top_level_command() -> None:
     doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
     missing = [name for name in top_level_commands() if f"`{name}`" not in doc]
     assert missing == []
-    assert "193 leaf commands" in doc
+    assert "203 leaf commands" in doc
