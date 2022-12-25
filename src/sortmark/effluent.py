@@ -91,11 +91,12 @@ def assess_sample(
         int(str(sample["limit_milli"])),
     )
     target = "noncompliant" if classification == "noncompliant" else "compliant"
-    transition_record(store, registry, "effluent-sample", sample_id, target, actor=actor)
     due = retest_due_on(str(sample["sampled_on"]), classification)
-    updated = update_record(
-        store, registry, "effluent-sample", sample_id, {"retest_due_on": due}, actor=actor
-    )
+    with store.transaction():
+        transition_record(store, registry, "effluent-sample", sample_id, target, actor=actor)
+        updated = update_record(
+            store, registry, "effluent-sample", sample_id, {"retest_due_on": due}, actor=actor
+        )
     return updated, classification
 
 
@@ -112,8 +113,9 @@ def record_sample(
         int(str(values.get("value_milli", 0))),
         int(str(values.get("limit_milli", 0))),
     )
-    sample = create_record(store, registry, "effluent-sample", dict(values), actor=actor)
-    return assess_sample(store, registry, int(str(sample["id"])), actor=actor)
+    with store.transaction():
+        sample = create_record(store, registry, "effluent-sample", dict(values), actor=actor)
+        return assess_sample(store, registry, int(str(sample["id"])), actor=actor)
 
 
 def schedule_retest(

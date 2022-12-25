@@ -146,32 +146,33 @@ def check_in_vehicle(
         if not pass_valid_on(gate_pass, moved_at[:10]):
             raise ConflictError(f"gate pass {gate_pass['code']} is not valid on {moved_at[:10]}")
     payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
-    update_record(
-        store,
-        registry,
-        "vehicle",
-        vehicle_id,
-        {
-            "facility_id": facility_id,
-            "last_gross_kg": gross_kg,
-            "last_payload_kg": payload,
-            "checked_in_at": moved_at,
-            "checked_out_at": "",
-        },
-        actor=actor,
-    )
-    updated = transition_record(store, registry, "vehicle", vehicle_id, "on_site", actor=actor)
-    _record_movement(
-        store,
-        facility_id=facility_id,
-        vehicle_id=vehicle_id,
-        pass_id=pass_id,
-        direction="in",
-        gross_kg=gross_kg,
-        payload=payload,
-        moved_at=moved_at,
-        actor=actor,
-    )
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "vehicle",
+            vehicle_id,
+            {
+                "facility_id": facility_id,
+                "last_gross_kg": gross_kg,
+                "last_payload_kg": payload,
+                "checked_in_at": moved_at,
+                "checked_out_at": "",
+            },
+            actor=actor,
+        )
+        updated = transition_record(store, registry, "vehicle", vehicle_id, "on_site", actor=actor)
+        _record_movement(
+            store,
+            facility_id=facility_id,
+            vehicle_id=vehicle_id,
+            pass_id=pass_id,
+            direction="in",
+            gross_kg=gross_kg,
+            payload=payload,
+            moved_at=moved_at,
+            actor=actor,
+        )
     return updated
 
 
@@ -192,26 +193,27 @@ def check_out_vehicle(
     if moved_at < str(vehicle["checked_in_at"]):
         raise ValidationError("check-out time precedes check-in time")
     payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
-    update_record(
-        store,
-        registry,
-        "vehicle",
-        vehicle_id,
-        {"last_gross_kg": gross_kg, "last_payload_kg": payload, "checked_out_at": moved_at},
-        actor=actor,
-    )
-    updated = transition_record(store, registry, "vehicle", vehicle_id, "off_site", actor=actor)
-    _record_movement(
-        store,
-        facility_id=int(str(vehicle["facility_id"])),
-        vehicle_id=vehicle_id,
-        pass_id=None,
-        direction="out",
-        gross_kg=gross_kg,
-        payload=payload,
-        moved_at=moved_at,
-        actor=actor,
-    )
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "vehicle",
+            vehicle_id,
+            {"last_gross_kg": gross_kg, "last_payload_kg": payload, "checked_out_at": moved_at},
+            actor=actor,
+        )
+        updated = transition_record(store, registry, "vehicle", vehicle_id, "off_site", actor=actor)
+        _record_movement(
+            store,
+            facility_id=int(str(vehicle["facility_id"])),
+            vehicle_id=vehicle_id,
+            pass_id=None,
+            direction="out",
+            gross_kg=gross_kg,
+            payload=payload,
+            moved_at=moved_at,
+            actor=actor,
+        )
     return updated
 
 
@@ -226,10 +228,11 @@ def sign_in_visitor(
     host = get_record(store, registry, "user", int(str(visitor["host_user_id"])))
     if host["status"] != "active":
         raise ConflictError(f"host {host['code']} is not active")
-    update_record(
-        store, registry, "visitor", visitor_id, {"signed_in_at": signed_in_at}, actor=actor
-    )
-    return transition_record(store, registry, "visitor", visitor_id, "signed_in", actor=actor)
+    with store.transaction():
+        update_record(
+            store, registry, "visitor", visitor_id, {"signed_in_at": signed_in_at}, actor=actor
+        )
+        return transition_record(store, registry, "visitor", visitor_id, "signed_in", actor=actor)
 
 
 def sign_out_visitor(
@@ -241,10 +244,11 @@ def sign_out_visitor(
         raise ConflictError(f"visitor {visitor['code']} is not signed in")
     if signed_out_at < str(visitor["signed_in_at"]):
         raise ValidationError("sign-out time precedes sign-in time")
-    update_record(
-        store, registry, "visitor", visitor_id, {"signed_out_at": signed_out_at}, actor=actor
-    )
-    return transition_record(store, registry, "visitor", visitor_id, "signed_out", actor=actor)
+    with store.transaction():
+        update_record(
+            store, registry, "visitor", visitor_id, {"signed_out_at": signed_out_at}, actor=actor
+        )
+        return transition_record(store, registry, "visitor", visitor_id, "signed_out", actor=actor)
 
 
 def visitor_dwell_minutes(visitor: dict[str, object], now: str) -> int:
