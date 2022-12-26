@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 203 leaf commands. Every command prints JSON to
+`sortmark` has 211 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`)
 and `--actor NAME` (recorded in the audit log, default `cli`).
@@ -68,6 +68,17 @@ sortmark --db plant.db bale list --limit 50
 - `activate-user` / `suspend-user` / `deactivate-user` — user
   lifecycle; deactivation revokes every role, and the last active
   admin cannot be suspended or deactivated.
+- `plan-residue` — plan a residue load with net weight and an
+  estimated disposal cost from the destination site's rates.
+- `dispatch-residue` / `accept-residue` / `reject-residue` —
+  dispatch enforcing site status and daily capacity, then record
+  acceptance or rejection at the site.
+- `record-emission` — record a reading with its classification
+  computed from value against limit, never supplied.
+- `record-effluent` — record and assess a sample in one step;
+  returns the sample and its classification.
+- `schedule-retest` / `overdue-retests` — move a noncompliant
+  sample to retest pending; list samples past their retest date.
 - `headcount` — users holding each role, split by active count.
 
 ## Reports and administration
