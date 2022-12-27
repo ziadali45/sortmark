@@ -160,7 +160,8 @@ def schedule_shift(
     if clashes:
         codes = ", ".join(str(row["code"]) for row in clashes)
         raise ConflictError(f"shift overlaps existing shift(s): {codes}")
-    return create_record(store, registry, "shift", values, actor=actor)
+    prepared = {key: value for key, value in values.items() if value is not None}
+    return create_record(store, registry, "shift", prepared, actor=actor)
 
 
 def confirm_shift(
