@@ -143,7 +143,7 @@ def plan_residue_load(
     """
     site = get_record(store, registry, "disposal-site", int(str(values["disposal_site_id"])))
     net = residue_net_kg(int(str(values.get("gross_kg", 0))), int(str(values.get("tare_kg", 0))))
-    prepared = dict(values)
+    prepared = {key: value for key, value in values.items() if value is not None}
     prepared["net_kg"] = net
     prepared["cost_cents"] = disposal_cost_cents(
         net,
