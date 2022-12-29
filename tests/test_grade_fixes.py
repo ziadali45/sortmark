@@ -1,8 +1,13 @@
 """Regression tests for verified interim-grade findings."""
 
+import json
+import logging
+from pathlib import Path
+
 import pytest
 
 from sortmark.app import build_registry
+from sortmark.cli import main
 from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record
 from sortmark.reports import status_counts
@@ -99,3 +104,47 @@ def test_import_runs_field_validators(store: Store, registry: SpecRegistry) -> N
     assert import_data(store, registry, good) == {"facilities": 1}
     row = store.query_one("SELECT code, name FROM facilities WHERE id = 7")
     assert row == {"code": "MRF7", "name": "South"}
+
+
+def test_cli_actor_reaches_audit_and_errors_are_json(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    db = tmp_path / "plant.db"
+    argv = ["--db", str(db), "--actor", "ada"]
+    assert main([*argv, "init"]) == 0
+    capsys.readouterr()
+    assert (
+        main(
+            [
+                *argv,
+                "facility",
+                "add",
+                "--code",
+                "MRF1",
+                "--name",
+                "North",
+                "--city",
+                "Leeds",
+            ]
+        )
+        == 0
+    )
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["code"] == "MRF1"
+    log_events = [json.loads(record.getMessage()) for record in caplog.records]
+    completed = [event for event in log_events if event["event"] == "command_completed"]
+    assert completed[-1]["command"] == "facility"
+    assert completed[-1]["actor"] == "ada"
+    assert completed[-1]["level"] == "info"
+    assert main([*argv, "audit"]) == 0
+    audit = json.loads(capsys.readouterr().out)
+    actors = {event["actor"] for event in audit["events"]}
+    assert actors == {"ada"}
+    assert main([*argv, "status-counts", "nope"]) == 1
+    err_lines = capsys.readouterr().err.splitlines()
+    payload = json.loads(err_lines[-1])
+    assert payload["error"] == "validation_error"
+    assert "unknown status table" in payload["message"]

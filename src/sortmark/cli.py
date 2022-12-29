@@ -9,6 +9,7 @@ errors print a JSON object to stderr and exit 1.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 
@@ -21,7 +22,14 @@ from sortmark.cli_domain import add_domain_commands
 from sortmark.cli_ops import add_ops_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
-from sortmark.observability import COMMAND_SECONDS, COMMANDS, health, render_metrics
+from sortmark.observability import (
+    COMMAND_SECONDS,
+    COMMANDS,
+    configure_logging,
+    get_logger,
+    health,
+    render_metrics,
+)
 from sortmark.reports import equipment_due, mass_balance, status_counts
 from sortmark.transfer import backup_database, read_import, write_export
 
@@ -141,6 +149,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    configure_logging()
+    logger = get_logger()
     registry = build_registry()
     store = open_store(args.db)
     started = time.monotonic()
@@ -148,12 +158,14 @@ def main(argv: list[str] | None = None) -> int:
         result = args.handler(store, registry, args)
     except SortmarkError as exc:
         COMMANDS.labels(command=args.command, outcome="error").inc()
-        print(exc.to_dict(), file=sys.stderr)
+        logger.warning("command_failed", command=args.command, actor=args.actor, error=exc.code)
+        print(json.dumps(exc.to_dict(), sort_keys=True), file=sys.stderr)
         return 1
     finally:
         COMMAND_SECONDS.labels(command=args.command).observe(time.monotonic() - started)
         store.close()
     COMMANDS.labels(command=args.command, outcome="ok").inc()
+    logger.info("command_completed", command=args.command, actor=args.actor)
     emit(result)
     return 0
 
