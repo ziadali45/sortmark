@@ -55,7 +55,7 @@ def add_entity_group(
     _add_field_flags(add, spec)
     add.set_defaults(
         handler=lambda store, registry, args: create_record(
-            store, registry, spec.name, _values_from_args(spec, args)
+            store, registry, spec.name, _values_from_args(spec, args), actor=args.actor
         )
     )
 
@@ -90,7 +90,7 @@ def add_entity_group(
         )
     update.set_defaults(
         handler=lambda store, registry, args: update_record(
-            store, registry, spec.name, args.id, _values_from_args(spec, args)
+            store, registry, spec.name, args.id, _values_from_args(spec, args), actor=args.actor
         )
     )
 
@@ -100,6 +100,6 @@ def add_entity_group(
         move.add_argument("target")
         move.set_defaults(
             handler=lambda store, registry, args: transition_record(
-                store, registry, spec.name, args.id, args.target
+                store, registry, spec.name, args.id, args.target, actor=args.actor
             )
         )
