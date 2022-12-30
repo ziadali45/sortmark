@@ -148,3 +148,95 @@ def test_cli_actor_reaches_audit_and_errors_are_json(
     payload = json.loads(err_lines[-1])
     assert payload["error"] == "validation_error"
     assert "unknown status table" in payload["message"]
+
+
+def test_as_user_enforces_role_permissions(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = tmp_path / "plant.db"
+    base = ["--db", str(db)]
+    assert main([*base, "init"]) == 0
+    assert (
+        main([*base, "facility", "add", "--code", "MRF1", "--name", "North", "--city", "Leeds"])
+        == 0
+    )
+    assert (
+        main(
+            [
+                *base,
+                "role",
+                "add",
+                "--code",
+                "GATE",
+                "--name",
+                "Gate keeper",
+                "--permissions",
+                "gate.issue,report.view",
+            ]
+        )
+        == 0
+    )
+    assert (
+        main(
+            [
+                *base,
+                "user",
+                "add",
+                "--code",
+                "ADA",
+                "--name",
+                "Ada",
+                "--email",
+                "ada@example.com",
+                "--facility-id",
+                "1",
+                "--status",
+                "active",
+            ]
+        )
+        == 0
+    )
+    assert (
+        main([*base, "assign-role", "--user-id", "1", "--role-id", "1", "--on", "2026-12-25"]) == 0
+    )
+    assert (
+        main(
+            [
+                *base,
+                "gate-pass",
+                "add",
+                "--code",
+                "GP1",
+                "--facility-id",
+                "1",
+                "--holder-name",
+                "Sam",
+                "--purpose",
+                "delivery",
+                "--valid-from",
+                "2026-12-26",
+                "--valid-to",
+                "2026-12-27",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    as_user = [*base, "--as-user", "1"]
+    assert main([*as_user, "issue-gate-pass", "--pass-id", "1", "--on", "2026-12-26"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "issued"
+    assert main([*as_user, "health"]) == 0
+    capsys.readouterr()
+    denied = main(
+        [*as_user, "facility", "add", "--code", "MRF2", "--name", "South", "--city", "Hull"]
+    )
+    assert denied == 1
+    payload = json.loads(capsys.readouterr().err.splitlines()[-1])
+    assert payload == {
+        "error": "not_authorized",
+        "message": "user 1 lacks permission record.write",
+    }
+    assert main([*as_user, "facility", "list"]) == 1
+    capsys.readouterr()
+    assert main([*base, "--as-user", "999", "health"]) == 1
+    capsys.readouterr()
