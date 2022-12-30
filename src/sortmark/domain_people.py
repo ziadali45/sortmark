@@ -38,6 +38,12 @@ PERMISSIONS = (
     "bale.grade",
     "shipment.dispatch",
     "invoice.issue",
+    "commercial.write",
+    "residue.write",
+    "env.write",
+    "record.read",
+    "record.write",
+    "data.admin",
     "report.view",
     "*",
 )
