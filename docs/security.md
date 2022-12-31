@@ -7,6 +7,14 @@ credential store, and no multi-tenant boundary to enforce.
 - The `--actor` flag is attribution for the audit log, not
   authentication. Treat the database file and its backups as the
   security boundary and protect them with filesystem permissions.
+- `--as-user ID` turns on authorization for that invocation: the
+  user must be active and hold, through an assigned role, the
+  permission mapped to the command (`record.read`/`record.write`
+  for entity groups, a named permission per domain command; see
+  `COMMAND_PERMISSIONS` in `cli.py`). It is still not
+  authentication — anyone with shell access can omit the flag —
+  but it makes role permissions enforceable in scripted workflows
+  that always pass it.
 - All SQL values are bound parameters. Table and column names come
   only from entity specs defined in code, never from caller input;
   report table names are checked against an allowlist.
