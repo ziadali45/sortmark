@@ -2,8 +2,10 @@
 
 `sortmark` has 211 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
-flags come before the command: `--db PATH` (default `sortmark.db`)
-and `--actor NAME` (recorded in the audit log, default `cli`).
+flags come before the command: `--db PATH` (default `sortmark.db`),
+`--actor NAME` (recorded in the audit log, default `cli`) and
+`--as-user ID` (require that active user's role permission for the
+command; see `docs/security.md`).
 
 ## Entity groups
 
