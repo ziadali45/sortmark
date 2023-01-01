@@ -19,8 +19,6 @@ from sortmark.gate import (
     check_out_vehicle,
     issue_gate_pass,
     revoke_gate_pass,
-    sign_in_visitor,
-    sign_out_visitor,
 )
 from sortmark.invoicing import invoice_for_shipment
 from sortmark.payments import allocate_payment, apply_credit_note
@@ -35,6 +33,7 @@ from sortmark.settlements import build_settlement
 from sortmark.shifts import schedule_shift
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.visitors import sign_in_visitor, sign_out_visitor
 
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
