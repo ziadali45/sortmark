@@ -11,9 +11,10 @@ import argparse
 
 from sortmark.commercial_reports import receivables_ageing, settlements_by_party_month
 from sortmark.env_reports import diversion_summary, permit_conditions_due
-from sortmark.gate import expire_gate_passes, overdue_visitors
+from sortmark.gate import expire_gate_passes
 from sortmark.people import assign_role, authorize, revoke_role
 from sortmark.people_reports import headcount_by_role, overdue_passes
+from sortmark.visitors import overdue_visitors
 
 
 def _add_assign_role(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

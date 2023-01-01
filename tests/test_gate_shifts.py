@@ -9,13 +9,9 @@ from sortmark.gate import (
     check_out_vehicle,
     expire_gate_passes,
     issue_gate_pass,
-    overdue_visitors,
     pass_valid_on,
     payload_kg,
     revoke_gate_pass,
-    sign_in_visitor,
-    sign_out_visitor,
-    visitor_dwell_minutes,
 )
 from sortmark.people import activate_user, assign_role
 from sortmark.people_reports import (
@@ -54,6 +50,12 @@ from sortmark.shifts import (
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
+from sortmark.visitors import (
+    overdue_visitors,
+    sign_in_visitor,
+    sign_out_visitor,
+    visitor_dwell_minutes,
+)
 
 
 def seed(store: Store) -> tuple[SpecRegistry, dict[str, int]]:
