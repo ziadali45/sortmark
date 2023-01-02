@@ -24,6 +24,12 @@ uv sync --extra dev
 Every command prints JSON. Money is always integer cents; weights are
 integer kilograms unless a field name says otherwise.
 
+Configuration is two optional environment variables (see
+`.env.example`): `SORTMARK_DB` and `SORTMARK_ACTOR` set the defaults
+for `--db` and `--actor`; flags win. `docker compose run --rm
+sortmark health` runs the CLI in a container with the database on a
+named volume.
+
 ## Commands
 
 211 leaf commands in total. Entity groups (each with `add`, `list`,
