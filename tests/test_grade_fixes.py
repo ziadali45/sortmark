@@ -240,3 +240,21 @@ def test_as_user_enforces_role_permissions(
     capsys.readouterr()
     assert main([*base, "--as-user", "999", "health"]) == 1
     capsys.readouterr()
+
+
+def test_env_defaults_for_db_and_actor(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = tmp_path / "env.db"
+    monkeypatch.setenv("SORTMARK_DB", str(db))
+    monkeypatch.setenv("SORTMARK_ACTOR", "env-actor")
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["facility", "add", "--code", "MRF1", "--name", "North", "--city", "Leeds"]) == 0
+    capsys.readouterr()
+    assert main(["audit"]) == 0
+    audit = json.loads(capsys.readouterr().out)
+    assert {event["actor"] for event in audit["events"]} == {"env-actor"}
+    assert db.exists()

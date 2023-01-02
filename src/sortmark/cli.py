@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -102,8 +103,16 @@ def permission_for_command(command: str, action: str | None) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sortmark", description=__doc__)
-    parser.add_argument("--db", default="sortmark.db", help="SQLite database path")
-    parser.add_argument("--actor", default="cli", help="actor recorded in audit log")
+    parser.add_argument(
+        "--db",
+        default=os.environ.get("SORTMARK_DB", "sortmark.db"),
+        help="SQLite database path (default $SORTMARK_DB or sortmark.db)",
+    )
+    parser.add_argument(
+        "--actor",
+        default=os.environ.get("SORTMARK_ACTOR", "cli"),
+        help="actor recorded in audit log (default $SORTMARK_ACTOR or cli)",
+    )
     parser.add_argument(
         "--as-user",
         type=int,

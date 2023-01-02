@@ -23,7 +23,7 @@ jobs:
       - name: Tests with coverage
         run: >-
           uv run python -m pytest --cov=sortmark
-          --cov-report=term-missing --cov-fail-under=92
+          --cov-report=term-missing --cov-fail-under=95
       - name: Dependency audit
         run: uv run pip-audit
       - name: Docker image
