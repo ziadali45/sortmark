@@ -3,6 +3,29 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- People and gate: roles, users, shifts, gate passes, vehicles,
+  visitors, with permission checks, rostering and weighbridge
+  movements.
+- Residue and environment: disposal sites, residue loads with
+  itemised cost, emission and effluent classification, permit
+  conditions.
+- Commercial: price indexes, settlements, payments allocated
+  oldest-first, credit notes, rebates and deductions.
+- Operational CLI commands for the domain logic (211 leaf
+  commands), `--as-user` permission enforcement, and
+  `SORTMARK_DB`/`SORTMARK_ACTOR` environment defaults.
+
+### Fixed
+
+- Status changes only via transitions; multi-step operations are
+  single transactions; import validates columns and values against
+  entity specs; settlement price, rebate rate and shipment count
+  persist; one shared rounding rule for all money arithmetic.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added
