@@ -60,14 +60,35 @@ def import_data(store: Store, registry: SpecRegistry, payload: dict[str, object]
             if not isinstance(rows, list):
                 raise ValidationError(f"{table} must be a list")
             conn.execute(f"DELETE FROM {table}")
+            spec = known[table]
+            allowed = {"id", "created_at", *spec.field_names()}
             for row in rows:
                 if not isinstance(row, dict) or not row:
                     raise ValidationError(f"{table} rows must be non-empty objects")
-                columns = ", ".join(row)
-                marks = ", ".join("?" for _ in row)
+                unknown_columns = set(row) - allowed
+                if unknown_columns:
+                    raise ValidationError(
+                        f"{table} has unknown column(s): {', '.join(sorted(unknown_columns))}"
+                    )
+                cleaned: dict[str, object] = {}
+                for name, value in row.items():
+                    if name == "id":
+                        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                            raise ValidationError(f"{table}.id must be a positive integer")
+                        cleaned[name] = value
+                    elif name == "created_at":
+                        if not isinstance(value, str) or not value.strip():
+                            raise ValidationError(f"{table}.created_at must be text")
+                        cleaned[name] = value
+                    elif value is None:
+                        cleaned[name] = None
+                    else:
+                        cleaned[name] = spec.field(name).validator(name, value)
+                columns = ", ".join(cleaned)
+                marks = ", ".join("?" for _ in cleaned)
                 conn.execute(
                     f"INSERT INTO {table} ({columns}) VALUES ({marks})",
-                    tuple(row.values()),
+                    tuple(cleaned.values()),
                 )
             counts[table] = len(rows)
     violations = store.foreign_key_violations()

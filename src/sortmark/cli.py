@@ -4,11 +4,19 @@ Global flags: ``--db PATH`` (default ``sortmark.db``) and
 ``--actor NAME`` recorded in the audit log. Entity groups are built
 from specs; domain commands sit alongside them. All output is JSON;
 errors print a JSON object to stderr and exit 1.
+
+With ``--as-user ID`` the command also requires the permission
+mapped in :data:`COMMAND_PERMISSIONS` (entity reads need
+``record.read``, entity writes ``record.write``); the user must be
+active and hold the permission through a role. Without it the CLI
+runs under the local trust model in ``docs/security.md``.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 import time
 
@@ -17,17 +25,100 @@ from sortmark.app import build_registry, open_store
 from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
 from sortmark.cli_common import add_entity_group, emit
+from sortmark.cli_domain import add_domain_commands
+from sortmark.cli_ops import add_ops_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
-from sortmark.observability import COMMAND_SECONDS, COMMANDS, health, render_metrics
+from sortmark.observability import (
+    COMMAND_SECONDS,
+    COMMANDS,
+    configure_logging,
+    get_logger,
+    health,
+    render_metrics,
+)
+from sortmark.people import require_permission
 from sortmark.reports import equipment_due, mass_balance, status_counts
 from sortmark.transfer import backup_database, read_import, write_export
+
+COMMAND_PERMISSIONS = {
+    "init": "data.admin",
+    "health": "report.view",
+    "metrics": "report.view",
+    "receive-load": "load.accept",
+    "process-load": "load.accept",
+    "grade-bale": "bale.grade",
+    "price-shipment": "shipment.dispatch",
+    "mass-balance": "report.view",
+    "equipment-due": "report.view",
+    "status-counts": "report.view",
+    "audit": "report.view",
+    "export": "data.admin",
+    "import": "data.admin",
+    "backup": "data.admin",
+    "assign-role": "user.admin",
+    "revoke-role": "user.admin",
+    "authorize": "report.view",
+    "expire-passes": "gate.revoke",
+    "overdue-passes": "report.view",
+    "overdue-visitors": "report.view",
+    "diversion": "report.view",
+    "permit-due": "report.view",
+    "receivables-ageing": "report.view",
+    "settlements-report": "report.view",
+    "headcount": "report.view",
+    "allocate-payment": "commercial.write",
+    "build-settlement": "commercial.write",
+    "invoice-shipment": "invoice.issue",
+    "apply-credit-note": "commercial.write",
+    "schedule-shift": "shift.roster",
+    "check-in-vehicle": "vehicle.checkin",
+    "check-out-vehicle": "vehicle.checkin",
+    "sign-in-visitor": "visitor.signin",
+    "sign-out-visitor": "visitor.signin",
+    "issue-gate-pass": "gate.issue",
+    "revoke-gate-pass": "gate.revoke",
+    "activate-user": "user.admin",
+    "suspend-user": "user.admin",
+    "deactivate-user": "user.admin",
+    "plan-residue": "residue.write",
+    "dispatch-residue": "residue.write",
+    "accept-residue": "residue.write",
+    "reject-residue": "residue.write",
+    "record-emission": "env.write",
+    "record-effluent": "env.write",
+    "schedule-retest": "env.write",
+    "overdue-retests": "report.view",
+}
+
+
+def permission_for_command(command: str, action: str | None) -> str:
+    """Permission a command needs under ``--as-user``."""
+    if command in COMMAND_PERMISSIONS:
+        return COMMAND_PERMISSIONS[command]
+    if action in ("list", "show"):
+        return "record.read"
+    return "record.write"
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sortmark", description=__doc__)
-    parser.add_argument("--db", default="sortmark.db", help="SQLite database path")
-    parser.add_argument("--actor", default="cli", help="actor recorded in audit log")
+    parser.add_argument(
+        "--db",
+        default=os.environ.get("SORTMARK_DB", "sortmark.db"),
+        help="SQLite database path (default $SORTMARK_DB or sortmark.db)",
+    )
+    parser.add_argument(
+        "--actor",
+        default=os.environ.get("SORTMARK_ACTOR", "cli"),
+        help="actor recorded in audit log (default $SORTMARK_ACTOR or cli)",
+    )
+    parser.add_argument(
+        "--as-user",
+        type=int,
+        default=None,
+        help="require this active user's role permission for the command",
+    )
     parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -131,25 +222,37 @@ def build_parser() -> argparse.ArgumentParser:
     backup.set_defaults(
         handler=lambda store, reg, args: {"bytes": backup_database(store, args.path)}
     )
+    add_domain_commands(subparsers)
+    add_ops_commands(subparsers)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    configure_logging()
+    logger = get_logger()
     registry = build_registry()
     store = open_store(args.db)
     started = time.monotonic()
     try:
+        if args.as_user is not None:
+            require_permission(
+                store,
+                args.as_user,
+                permission_for_command(args.command, getattr(args, "action", None)),
+            )
         result = args.handler(store, registry, args)
     except SortmarkError as exc:
         COMMANDS.labels(command=args.command, outcome="error").inc()
-        print(exc.to_dict(), file=sys.stderr)
+        logger.warning("command_failed", command=args.command, actor=args.actor, error=exc.code)
+        print(json.dumps(exc.to_dict(), sort_keys=True), file=sys.stderr)
         return 1
     finally:
         COMMAND_SECONDS.labels(command=args.command).observe(time.monotonic() - started)
         store.close()
     COMMANDS.labels(command=args.command, outcome="ok").inc()
+    logger.info("command_completed", command=args.command, actor=args.actor)
     emit(result)
     return 0
 

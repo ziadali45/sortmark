@@ -1,0 +1,44 @@
+"""Shared exact integer arithmetic for money, weight and rates.
+
+Money is integer cents, weights integer kilograms and percentages
+integer basis points everywhere in Sortmark. Every division that
+produces cents or basis points rounds half away from zero, exactly
+once, through :func:`div_half_up` — the one rounding rule for the
+whole codebase, so a total can always be reproduced from its inputs.
+"""
+
+from __future__ import annotations
+
+from sortmark.errors import ValidationError
+
+BP_WHOLE = 10_000
+KG_PER_TONNE = 1_000
+
+
+def div_half_up(numerator: int, denominator: int) -> int:
+    """Integer division rounding half away from zero; denominator > 0."""
+    if denominator <= 0:
+        raise ValidationError("denominator must be positive")
+    if numerator >= 0:
+        return (numerator + denominator // 2) // denominator
+    return -((-numerator + denominator // 2) // denominator)
+
+
+def require_non_negative(name: str, value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValidationError(f"{name} must be a non-negative integer")
+    return value
+
+
+def kg_value_cents(kg: int, cents_per_tonne: int) -> int:
+    """Value of ``kg`` at a per-tonne price, rounded half-up."""
+    require_non_negative("kg", kg)
+    require_non_negative("cents_per_tonne", cents_per_tonne)
+    return div_half_up(kg * cents_per_tonne, KG_PER_TONNE)
+
+
+def bp_share_cents(cents: int, rate_bp: int) -> int:
+    """``rate_bp`` share of ``cents``, rounded half-up."""
+    require_non_negative("cents", cents)
+    require_non_negative("rate_bp", rate_bp)
+    return div_half_up(cents * rate_bp, BP_WHOLE)

@@ -22,6 +22,8 @@ def update_record(
 ) -> dict[str, object]:
     spec = registry.get(entity)
     get_record(store, registry, entity, record_id)
+    if spec.status_field is not None and spec.status_field in values:
+        raise TransitionError(f"{entity} status changes via transition, not update")
     cleaned = _clean_values(spec, values, partial=True)
     if not cleaned:
         raise ConflictError(f"no fields to update on {entity} {record_id}")
