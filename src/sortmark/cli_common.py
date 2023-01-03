@@ -55,7 +55,7 @@ def add_entity_group(
     _add_field_flags(add, spec)
     add.set_defaults(
         handler=lambda store, registry, args: create_record(
-            store, registry, spec.name, _values_from_args(spec, args)
+            store, registry, spec.name, _values_from_args(spec, args), actor=args.actor
         )
     )
 
@@ -80,6 +80,8 @@ def add_entity_group(
     update = actions.add_parser("update", help=f"update a {spec.name}")
     update.add_argument("id", type=int)
     for field_spec in spec.fields:
+        if field_spec.name == spec.status_field:
+            continue  # status moves via the transition subcommand only
         update.add_argument(
             f"--{field_spec.name.replace('_', '-')}",
             dest=field_spec.name,
@@ -88,7 +90,7 @@ def add_entity_group(
         )
     update.set_defaults(
         handler=lambda store, registry, args: update_record(
-            store, registry, spec.name, args.id, _values_from_args(spec, args)
+            store, registry, spec.name, args.id, _values_from_args(spec, args), actor=args.actor
         )
     )
 
@@ -98,6 +100,6 @@ def add_entity_group(
         move.add_argument("target")
         move.set_defaults(
             handler=lambda store, registry, args: transition_record(
-                store, registry, spec.name, args.id, args.target
+                store, registry, spec.name, args.id, args.target, actor=args.actor
             )
         )

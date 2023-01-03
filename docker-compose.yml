@@ -1,0 +1,15 @@
+# Run the Sortmark CLI in a container with the database on a volume:
+#   docker compose run --rm sortmark init
+#   docker compose run --rm sortmark health
+services:
+  sortmark:
+    build: .
+    image: sortmark:local
+    environment:
+      SORTMARK_DB: /data/plant.db
+      SORTMARK_ACTOR: ${SORTMARK_ACTOR:-cli}
+    volumes:
+      - sortmark-data:/data
+
+volumes:
+  sortmark-data:

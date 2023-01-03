@@ -1,0 +1,213 @@
+"""Gate operations: passes and vehicle movements.
+
+Vehicles check in/out over the weighbridge (gross must cover tare,
+payload must fit capacity) and every movement lands in
+``gate_movements``. Visitor sign-in lives in ``visitors.py``.
+"""
+
+from __future__ import annotations
+
+from sortmark.audit import record_audit
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import get_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import require_date, require_datetime, require_int
+
+
+def pass_valid_on(gate_pass: dict[str, object], on_date: str) -> bool:
+    """An issued pass whose window contains ``on_date`` (inclusive)."""
+    require_date("on_date", on_date)
+    return gate_pass["status"] == "issued" and str(gate_pass["valid_from"]) <= on_date <= str(
+        gate_pass["valid_to"]
+    )
+
+
+def issue_gate_pass(
+    store: Store, registry: SpecRegistry, pass_id: int, *, on_date: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Issue a drafted pass after window and facility checks."""
+    require_date("on_date", on_date)
+    gate_pass = get_record(store, registry, "gate-pass", pass_id)
+    if str(gate_pass["valid_from"]) > str(gate_pass["valid_to"]):
+        raise ConflictError(f"gate pass {gate_pass['code']} window ends before it starts")
+    if str(gate_pass["valid_to"]) < on_date:
+        raise ConflictError(f"gate pass {gate_pass['code']} window already ended")
+    facility = get_record(store, registry, "facility", int(str(gate_pass["facility_id"])))
+    if facility["status"] != "active":
+        raise ConflictError(f"facility {facility['code']} is not active")
+    return transition_record(store, registry, "gate-pass", pass_id, "issued", actor=actor)
+
+
+def revoke_gate_pass(
+    store: Store, registry: SpecRegistry, pass_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    return transition_record(store, registry, "gate-pass", pass_id, "revoked", actor=actor)
+
+
+def expire_gate_passes(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> list[int]:
+    """Expire every issued pass whose window ended before ``on_date``."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT id FROM gate_passes WHERE status = 'issued' AND valid_to < ? ORDER BY id",
+        (on_date,),
+    )
+    expired = [int(str(row["id"])) for row in rows]
+    # One transaction for the whole sweep: every expiry and its
+    # audit row lands together or not at all.
+    with store.transaction() as conn:
+        for pass_id in expired:
+            conn.execute(
+                "UPDATE gate_passes SET status = 'expired' WHERE id = ?",
+                (pass_id,),
+            )
+            record_audit(
+                conn,
+                actor=actor,
+                action="transition",
+                entity="gate-pass",
+                record_id=pass_id,
+                detail={"from": "issued", "to": "expired"},
+            )
+    return expired
+
+
+def payload_kg(gross_kg: int, tare_kg: int, capacity_kg: int) -> int:
+    """Weighbridge payload with tare and capacity checks, exact kg."""
+    require_int("gross_kg", gross_kg, minimum=0)
+    require_int("tare_kg", tare_kg, minimum=0)
+    require_int("capacity_kg", capacity_kg, minimum=0)
+    if gross_kg < tare_kg:
+        raise ValidationError(f"gross_kg {gross_kg} is below tare_kg {tare_kg}")
+    payload = gross_kg - tare_kg
+    if payload > capacity_kg:
+        raise ConflictError(f"payload {payload} kg exceeds capacity {capacity_kg} kg")
+    return payload
+
+
+def _record_movement(
+    store: Store,
+    *,
+    facility_id: int,
+    vehicle_id: int,
+    pass_id: int | None,
+    direction: str,
+    gross_kg: int,
+    payload: int,
+    moved_at: str,
+    actor: str,
+) -> None:
+    with store.transaction() as conn:
+        conn.execute(
+            "INSERT INTO gate_movements (facility_id, vehicle_id, pass_id, direction, "
+            "gross_kg, payload_kg, moved_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (facility_id, vehicle_id, pass_id, direction, gross_kg, payload, moved_at),
+        )
+        record_audit(
+            conn,
+            actor=actor,
+            action=f"gate_{direction}",
+            entity="vehicle",
+            record_id=vehicle_id,
+            detail={"facility_id": facility_id, "gross_kg": gross_kg, "payload_kg": payload},
+        )
+
+
+def check_in_vehicle(
+    store: Store,
+    registry: SpecRegistry,
+    vehicle_id: int,
+    facility_id: int,
+    *,
+    gross_kg: int,
+    at: str,
+    pass_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Check a vehicle in over the weighbridge, optionally on a pass."""
+    moved_at = require_datetime("at", at)
+    vehicle = get_record(store, registry, "vehicle", vehicle_id)
+    if vehicle["status"] != "off_site":
+        raise ConflictError(f"vehicle {vehicle['code']} is already on site")
+    facility = get_record(store, registry, "facility", facility_id)
+    if facility["status"] != "active":
+        raise ConflictError(f"facility {facility['code']} is not active")
+    if pass_id is not None:
+        gate_pass = get_record(store, registry, "gate-pass", pass_id)
+        if int(str(gate_pass["facility_id"])) != facility_id:
+            raise ConflictError(f"gate pass {gate_pass['code']} is for another facility")
+        if not pass_valid_on(gate_pass, moved_at[:10]):
+            raise ConflictError(f"gate pass {gate_pass['code']} is not valid on {moved_at[:10]}")
+    payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "vehicle",
+            vehicle_id,
+            {
+                "facility_id": facility_id,
+                "last_gross_kg": gross_kg,
+                "last_payload_kg": payload,
+                "checked_in_at": moved_at,
+                "checked_out_at": "",
+            },
+            actor=actor,
+        )
+        updated = transition_record(store, registry, "vehicle", vehicle_id, "on_site", actor=actor)
+        _record_movement(
+            store,
+            facility_id=facility_id,
+            vehicle_id=vehicle_id,
+            pass_id=pass_id,
+            direction="in",
+            gross_kg=gross_kg,
+            payload=payload,
+            moved_at=moved_at,
+            actor=actor,
+        )
+    return updated
+
+
+def check_out_vehicle(
+    store: Store,
+    registry: SpecRegistry,
+    vehicle_id: int,
+    *,
+    gross_kg: int,
+    at: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Check a vehicle out; it must be on site and leave after arrival."""
+    moved_at = require_datetime("at", at)
+    vehicle = get_record(store, registry, "vehicle", vehicle_id)
+    if vehicle["status"] != "on_site":
+        raise ConflictError(f"vehicle {vehicle['code']} is not on site")
+    if moved_at < str(vehicle["checked_in_at"]):
+        raise ValidationError("check-out time precedes check-in time")
+    payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "vehicle",
+            vehicle_id,
+            {"last_gross_kg": gross_kg, "last_payload_kg": payload, "checked_out_at": moved_at},
+            actor=actor,
+        )
+        updated = transition_record(store, registry, "vehicle", vehicle_id, "off_site", actor=actor)
+        _record_movement(
+            store,
+            facility_id=int(str(vehicle["facility_id"])),
+            vehicle_id=vehicle_id,
+            pass_id=None,
+            direction="out",
+            gross_kg=gross_kg,
+            payload=payload,
+            moved_at=moved_at,
+            actor=actor,
+        )
+    return updated
