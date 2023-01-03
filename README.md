@@ -3,39 +3,68 @@
 Materials recovery facility operations in a single Python CLI backed by
 SQLite: inbound loads and weighbridge tickets, material catalogue,
 sorting lines, bale production and grading, outbound shipments,
-equipment and maintenance, incidents, mass-balance reporting, and
-integer-cent invoicing.
+equipment and maintenance, incidents, mass-balance reporting,
+integer-cent invoicing, people/shifts/gate control, residue and
+environmental compliance, and buyer settlements and payments.
 
 ## Quick start
 
+Dependencies are pinned in `uv.lock`; `uv sync` is the canonical
+install (CI and the Docker image use it). A plain pip editable
+install also works for development, but does not honour the lock.
+
 ```bash
-python -m venv .venv
-.venv/bin/pip install -e ".[dev]"
-sortmark --db plant.db init
-sortmark --db plant.db facility add --code MRF1 --name "North Plant" --city Leeds
-sortmark --db plant.db material add --code PET --name "PET bottles" --category plastic
-sortmark --db plant.db health
+uv sync --extra dev
+.venv/bin/sortmark --db plant.db init
+.venv/bin/sortmark --db plant.db facility add --code MRF1 --name "North Plant" --city Leeds
+.venv/bin/sortmark --db plant.db material add --code PET --name "PET bottles" --category plastic
+.venv/bin/sortmark --db plant.db health
 ```
 
 Every command prints JSON. Money is always integer cents; weights are
 integer kilograms unless a field name says otherwise.
 
+Configuration is two optional environment variables (see
+`.env.example`): `SORTMARK_DB` and `SORTMARK_ACTOR` set the defaults
+for `--db` and `--actor`; flags win. `docker compose run --rm
+sortmark health` runs the CLI in a container with the database on a
+named volume.
+
 ## Commands
 
-Entity groups (each with `add`, `list`, `show`, `update`, and
-`transition` where the entity has a status): `facility`, `material`,
-`party`, `line`, `load`, `bale`, `shipment`, `equipment`, `incident`,
-`sample`, `work-order`, `invoice`, `movement`, `run`, `contract`.
+211 leaf commands in total. Entity groups (each with `add`, `list`,
+`show`, `update`, and `transition` where the entity has a status):
+`facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
+`equipment`, `incident`, `sample`, `work-order`, `invoice`,
+`movement`, `run`, `contract`, `role`, `user`, `shift`, `gate-pass`,
+`vehicle`, `visitor`, `disposal-site`, `residue-load`,
+`emission-reading`, `effluent-sample`, `noise-reading`,
+`permit-condition`, `price-index`, `settlement`, `payment`,
+`credit-note`, `rebate`, `deduction`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
-`price-shipment`, `mass-balance`, `equipment-due`, `status-counts`,
+`price-shipment`, `assign-role`, `revoke-role`, `authorize`,
+`expire-passes`, `overdue-passes`, `overdue-visitors`, `diversion`,
+`permit-due`, `receivables-ageing`, `settlements-report`,
+`allocate-payment`, `build-settlement`, `invoice-shipment`,
+`apply-credit-note`, `schedule-shift`, `check-in-vehicle`,
+`check-out-vehicle`, `sign-in-visitor`, `sign-out-visitor`,
+`issue-gate-pass`, `revoke-gate-pass`, `activate-user`,
+`suspend-user`, `deactivate-user`, `plan-residue`,
+`dispatch-residue`, `accept-residue`, `reject-residue`,
+`record-emission`, `record-effluent`, `schedule-retest`,
+`overdue-retests`, `headcount`, `mass-balance`,
+`equipment-due`,
+`status-counts`,
 `audit`, `export`, `import`, `backup`, `init`, `health`, `metrics`.
+See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
 
 - `src/sortmark/` — package source (store, record engine, domain, CLI)
 - `tests/` — pytest suite with exact-value assertions
-- `docs/` — architecture, security and operations notes
+- `docs/` — architecture, data model, commands, security and
+  operations notes
 
 ## Development
 

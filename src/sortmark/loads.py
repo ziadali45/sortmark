@@ -34,15 +34,17 @@ def receive_load(
 ) -> dict[str, object]:
     gross = int(str(values.get("gross_kg", 0)))
     tare = int(str(values.get("tare_kg", 0)))
-    prepared = dict(values)
-    prepared["net_kg"] = net_weight_kg(gross, tare)
-    load = create_record(store, registry, "load", prepared, actor=actor)
-    material = get_record(store, registry, "material", int(str(load["material_id"])))
+    material = get_record(store, registry, "material", int(str(values.get("material_id", 0))))
     decision = acceptance_decision(
-        int(str(load["contamination_bp"])),
+        int(str(values.get("contamination_bp", 0))),
         int(str(material["reject_contamination_bp"])),
     )
-    return transition_record(store, registry, "load", int(str(load["id"])), decision, actor=actor)
+    prepared = dict(values)
+    prepared["net_kg"] = net_weight_kg(gross, tare)
+    prepared["status"] = decision
+    # One insert in one transaction with its audit row: the decision
+    # is made before the write, so no orphan received load can remain.
+    return create_record(store, registry, "load", prepared, actor=actor)
 
 
 def process_load(

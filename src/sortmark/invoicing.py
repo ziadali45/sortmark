@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from sortmark.money import bp_share_cents
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -9,7 +10,7 @@ from sortmark.transitions import update_record
 
 
 def tax_cents(amount_cents: int, tax_bp: int) -> int:
-    return (amount_cents * tax_bp + 5_000) // 10_000
+    return bp_share_cents(amount_cents, tax_bp)
 
 
 def invoice_total_cents(amount_cents: int, tax_bp: int) -> int:

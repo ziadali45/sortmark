@@ -42,3 +42,22 @@ def test_query_one_and_integrity(tmp_path: Path) -> None:
     store.reopen()
     assert store.scalar("SELECT kg FROM thing") == 42
     store.close()
+
+
+def test_nested_transaction_rolls_back_as_one_unit(tmp_path: Path) -> None:
+    store = Store(tmp_path / "plant.db")
+    store.migrate(MIGRATIONS)
+    with pytest.raises(RuntimeError), store.transaction() as outer:
+        outer.execute("INSERT INTO thing (name) VALUES ('outer')")
+        with store.transaction() as inner:
+            inner.execute("INSERT INTO thing (name) VALUES ('inner')")
+        raise RuntimeError("boom")
+    assert store.scalar("SELECT COUNT(*) FROM thing") == 0
+    with store.transaction() as outer:
+        outer.execute("INSERT INTO thing (name) VALUES ('outer')")
+        with pytest.raises(RuntimeError), store.transaction() as inner:
+            inner.execute("INSERT INTO thing (name) VALUES ('inner')")
+            raise RuntimeError("inner boom")
+    rows = store.query("SELECT name FROM thing ORDER BY id")
+    assert rows == [{"name": "outer"}]
+    store.close()

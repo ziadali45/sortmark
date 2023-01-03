@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from functools import partial
-
-from sortmark.specs import EntitySpec, FieldSpec, SpecRegistry
-from sortmark.validation import (
-    optional_text,
-    require_cents,
-    require_choice,
-    require_code,
-    require_int,
-    require_percent_bp,
-    require_text,
+from sortmark.spec_helpers import (
+    bp_field,
+    cents_field,
+    choice_field,
+    code_field,
+    int_field,
+    optional_text_field,
+    ref_field,
+    status_field,
+    text_field,
 )
+from sortmark.specs import EntitySpec, SpecRegistry
 
 MATERIAL_CATEGORIES = (
     "plastic",
@@ -31,16 +31,11 @@ FACILITY_SPEC = EntitySpec(
     name="facility",
     table="facilities",
     fields=(
-        FieldSpec("code", require_code),
-        FieldSpec("name", require_text),
-        FieldSpec("city", require_text),
-        FieldSpec("permit_ref", optional_text, required=False, default=""),
-        FieldSpec(
-            "status",
-            partial(require_choice, choices=("active", "suspended", "closed")),
-            required=False,
-            default="active",
-        ),
+        code_field(),
+        text_field("name"),
+        text_field("city"),
+        optional_text_field("permit_ref"),
+        status_field(("active", "suspended", "closed"), "active"),
     ),
     status_field="status",
     transitions={
@@ -54,36 +49,13 @@ MATERIAL_SPEC = EntitySpec(
     name="material",
     table="materials",
     fields=(
-        FieldSpec("code", require_code),
-        FieldSpec("name", require_text),
-        FieldSpec("category", partial(require_choice, choices=MATERIAL_CATEGORIES)),
-        FieldSpec(
-            "target_contamination_bp",
-            require_percent_bp,
-            required=False,
-            default=500,
-            cli_type=int,
-        ),
-        FieldSpec(
-            "reject_contamination_bp",
-            require_percent_bp,
-            required=False,
-            default=2500,
-            cli_type=int,
-        ),
-        FieldSpec(
-            "price_cents_per_tonne",
-            require_cents,
-            required=False,
-            default=0,
-            cli_type=int,
-        ),
-        FieldSpec(
-            "status",
-            partial(require_choice, choices=("active", "retired")),
-            required=False,
-            default="active",
-        ),
+        code_field(),
+        text_field("name"),
+        choice_field("category", MATERIAL_CATEGORIES),
+        bp_field("target_contamination_bp", default=500),
+        bp_field("reject_contamination_bp", default=2500),
+        cents_field("price_cents_per_tonne"),
+        status_field(("active", "retired"), "active"),
     ),
     status_field="status",
     transitions={"active": ("retired",), "retired": ("active",)},
@@ -93,19 +65,11 @@ PARTY_SPEC = EntitySpec(
     name="party",
     table="parties",
     fields=(
-        FieldSpec("code", require_code),
-        FieldSpec("name", require_text),
-        FieldSpec(
-            "kind",
-            partial(require_choice, choices=("supplier", "buyer", "haulier", "council")),
-        ),
-        FieldSpec("contact_email", optional_text, required=False, default=""),
-        FieldSpec(
-            "status",
-            partial(require_choice, choices=("active", "suspended")),
-            required=False,
-            default="active",
-        ),
+        code_field(),
+        text_field("name"),
+        choice_field("kind", ("supplier", "buyer", "haulier", "council")),
+        optional_text_field("contact_email"),
+        status_field(("active", "suspended"), "active"),
     ),
     status_field="status",
     transitions={"active": ("suspended",), "suspended": ("active",)},
@@ -115,25 +79,11 @@ LINE_SPEC = EntitySpec(
     name="line",
     table="sorting_lines",
     fields=(
-        FieldSpec("code", require_code),
-        FieldSpec(
-            "facility_id",
-            partial(require_int, minimum=1),
-            reference="facility",
-            cli_type=int,
-        ),
-        FieldSpec("name", require_text),
-        FieldSpec(
-            "capacity_kg_per_hour",
-            partial(require_int, minimum=1),
-            cli_type=int,
-        ),
-        FieldSpec(
-            "status",
-            partial(require_choice, choices=("running", "maintenance", "stopped")),
-            required=False,
-            default="running",
-        ),
+        code_field(),
+        ref_field("facility_id", "facility"),
+        text_field("name"),
+        int_field("capacity_kg_per_hour", minimum=1),
+        status_field(("running", "maintenance", "stopped"), "running"),
     ),
     status_field="status",
     transitions={

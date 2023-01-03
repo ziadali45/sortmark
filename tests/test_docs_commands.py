@@ -1,0 +1,51 @@
+"""README and docs/commands.md stay in step with the real parser."""
+
+import argparse
+from pathlib import Path
+
+from sortmark.cli import build_parser
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def leaf_commands(parser: argparse.ArgumentParser, prefix: str = "") -> list[str]:
+    leaves: list[str] = []
+    has_subparsers = False
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            has_subparsers = True
+            for name, subparser in action.choices.items():
+                leaves.extend(leaf_commands(subparser, f"{prefix}{name} "))
+    if not has_subparsers:
+        leaves.append(prefix.strip())
+    return leaves
+
+
+def top_level_commands() -> list[str]:
+    parser = build_parser()
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return sorted(action.choices)
+    raise AssertionError("parser has no subcommands")
+
+
+def test_leaf_command_count_is_pinned() -> None:
+    leaves = leaf_commands(build_parser())
+    assert len(leaves) == 211
+    assert "facility add" in leaves
+    assert "deduction transition" in leaves
+    assert "movement transition" not in leaves  # movement has no status
+
+
+def test_readme_mentions_every_top_level_command() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    missing = [name for name in top_level_commands() if f"`{name}`" not in readme]
+    assert missing == []
+    assert "211 leaf commands" in readme
+
+
+def test_commands_doc_mentions_every_top_level_command() -> None:
+    doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
+    missing = [name for name in top_level_commands() if f"`{name}`" not in doc]
+    assert missing == []
+    assert "211 leaf commands" in doc
