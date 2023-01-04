@@ -42,3 +42,18 @@ def bp_share_cents(cents: int, rate_bp: int) -> int:
     require_non_negative("cents", cents)
     require_non_negative("rate_bp", rate_bp)
     return div_half_up(cents * rate_bp, BP_WHOLE)
+
+
+def ratio_bp(numerator: int, denominator: int) -> int:
+    """``numerator`` as basis points of ``denominator``, floored.
+
+    Flooring is deliberate for reported rates: a diversion, yield or
+    availability figure never overstates performance. A zero
+    denominator reports zero rather than dividing; the result may
+    exceed 10000 when the numerator is the larger figure.
+    """
+    require_non_negative("numerator", numerator)
+    require_non_negative("denominator", denominator)
+    if denominator == 0:
+        return 0
+    return numerator * BP_WHOLE // denominator

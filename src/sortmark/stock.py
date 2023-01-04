@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
+from sortmark.money import ratio_bp
 from sortmark.records import get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -25,7 +26,7 @@ def run_yield_bp(input_kg: int, output_kg: int) -> int:
         return 0
     if output_kg > input_kg:
         raise ValidationError("output_kg cannot exceed input_kg")
-    return output_kg * 10_000 // input_kg
+    return ratio_bp(output_kg, input_kg)
 
 
 def run_summary(store: Store, registry: SpecRegistry, run_id: int) -> dict[str, object]:
