@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError
+from sortmark.money import ratio_bp
 from sortmark.records import create_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -35,7 +36,7 @@ def _require_reading(value_milli: int, limit_milli: int) -> None:
 def utilisation_bp(value_milli: int, limit_milli: int) -> int:
     """Reading as basis points of its limit, floored; may exceed 10000."""
     _require_reading(value_milli, limit_milli)
-    return value_milli * 10_000 // limit_milli
+    return ratio_bp(value_milli, limit_milli)
 
 
 def exceedance_bp(value_milli: int, limit_milli: int) -> int:
@@ -43,7 +44,7 @@ def exceedance_bp(value_milli: int, limit_milli: int) -> int:
     _require_reading(value_milli, limit_milli)
     if value_milli <= limit_milli:
         return 0
-    return (value_milli - limit_milli) * 10_000 // limit_milli
+    return ratio_bp(value_milli - limit_milli, limit_milli)
 
 
 def classify_reading(value_milli: int, limit_milli: int) -> str:

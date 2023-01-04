@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.loads import net_weight_kg
-from sortmark.money import bp_share_cents, kg_value_cents
+from sortmark.money import bp_share_cents, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
@@ -91,18 +91,14 @@ def diversion_rate_bp(diverted_kg: int, total_kg: int) -> int:
     _require_non_negative("total_kg", total_kg)
     if diverted_kg > total_kg:
         raise ValidationError(f"diverted_kg ({diverted_kg}) cannot exceed total_kg ({total_kg})")
-    if total_kg == 0:
-        return 0
-    return diverted_kg * 10_000 // total_kg
+    return ratio_bp(diverted_kg, total_kg)
 
 
 def residue_share_bp(residue_kg: int, inbound_kg: int) -> int:
     """Residue share of inbound weight in basis points, floored."""
     _require_non_negative("residue_kg", residue_kg)
     _require_non_negative("inbound_kg", inbound_kg)
-    if inbound_kg == 0:
-        return 0
-    return residue_kg * 10_000 // inbound_kg
+    return ratio_bp(residue_kg, inbound_kg)
 
 
 def diversion_from_residue_bp(residue_kg: int, inbound_kg: int) -> int:
@@ -115,7 +111,7 @@ def diversion_from_residue_bp(residue_kg: int, inbound_kg: int) -> int:
     _require_non_negative("inbound_kg", inbound_kg)
     if inbound_kg == 0 or residue_kg >= inbound_kg:
         return 0
-    return (inbound_kg - residue_kg) * 10_000 // inbound_kg
+    return ratio_bp(inbound_kg - residue_kg, inbound_kg)
 
 
 def site_day_kg(store: Store, disposal_site_id: int, on_date: str) -> int:
