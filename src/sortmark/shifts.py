@@ -8,15 +8,13 @@ half-up rounding applied once to the whole shift.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
-from sortmark.validation import require_date, require_int
+from sortmark.validation import add_days, parse_date, require_date, require_int
 
 STANDARD_SHIFT_MINUTES = 480
 DEFAULT_OVERTIME_BP = 15_000  # 150.00% of the hourly rate
@@ -94,7 +92,7 @@ def shift_pay_cents(
 
 def shift_interval(shift_date: str, start_minute: int, end_minute: int) -> tuple[int, int]:
     """Absolute minute interval; overnight ends land on the next day."""
-    day = date.fromisoformat(require_date("shift_date", shift_date))
+    day = parse_date("shift_date", shift_date)
     start = day.toordinal() * MINUTES_PER_DAY + start_minute
     return start, start + gross_minutes(start_minute, end_minute)
 
@@ -118,12 +116,15 @@ def find_overlaps(
     Only the user's shifts on the neighbouring dates are loaded, so
     overnight spill in both directions is covered without a scan.
     """
-    day = date.fromisoformat(require_date("shift_date", shift_date))
     proposed = shift_interval(shift_date, start_minute, end_minute)
     rows = store.query(
         "SELECT * FROM shifts WHERE user_id = ? AND shift_date BETWEEN ? AND ? "
         "AND status IN ('scheduled', 'confirmed', 'completed') ORDER BY id",
-        (user_id, (day - timedelta(days=1)).isoformat(), (day + timedelta(days=1)).isoformat()),
+        (
+            user_id,
+            add_days("shift_date", shift_date, -1),
+            add_days("shift_date", shift_date, 1),
+        ),
     )
     clashes: list[dict[str, object]] = []
     for row in rows:
