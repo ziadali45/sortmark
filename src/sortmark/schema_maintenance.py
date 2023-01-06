@@ -51,4 +51,40 @@ MAINTENANCE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_work_orders_schedule ON work_orders (schedule_id, status)",
         ],
     ),
+    (
+        16,
+        [
+            "CREATE TABLE spare_parts ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "name TEXT NOT NULL, "
+            "category TEXT NOT NULL DEFAULT 'other', "
+            "unit TEXT NOT NULL DEFAULT 'each', "
+            "stock_qty INTEGER NOT NULL DEFAULT 0, "
+            "reorder_point INTEGER NOT NULL DEFAULT 0, "
+            "reorder_qty INTEGER NOT NULL DEFAULT 0, "
+            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "supplier_id INTEGER REFERENCES parties(id), "
+            "bin_location TEXT NOT NULL DEFAULT '', "
+            "lead_time_days INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'active')",
+            "CREATE INDEX idx_spare_parts_facility ON spare_parts (facility_id, status)",
+            "CREATE INDEX idx_spare_parts_reorder ON spare_parts (status, stock_qty)",
+            "CREATE TABLE work_order_parts ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "work_order_id INTEGER NOT NULL REFERENCES work_orders(id), "
+            "spare_part_id INTEGER NOT NULL REFERENCES spare_parts(id), "
+            "qty INTEGER NOT NULL, "
+            "returned_qty INTEGER NOT NULL DEFAULT 0, "
+            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "line_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "issued_on TEXT NOT NULL, "
+            "returned_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'issued')",
+            "CREATE INDEX idx_work_order_parts_order ON work_order_parts (work_order_id, status)",
+            "CREATE INDEX idx_work_order_parts_part ON work_order_parts (spare_part_id, issued_on)",
+        ],
+    ),
 )
