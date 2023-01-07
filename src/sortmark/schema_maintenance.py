@@ -87,4 +87,40 @@ MAINTENANCE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_work_order_parts_part ON work_order_parts (spare_part_id, issued_on)",
         ],
     ),
+    (
+        17,
+        [
+            "CREATE TABLE spare_movements ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "spare_part_id INTEGER NOT NULL REFERENCES spare_parts(id), "
+            "work_order_id INTEGER REFERENCES work_orders(id), "
+            "kind TEXT NOT NULL, "
+            "qty_delta INTEGER NOT NULL, "
+            "balance_after INTEGER NOT NULL DEFAULT 0, "
+            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "value_cents INTEGER NOT NULL DEFAULT 0, "
+            "reference TEXT NOT NULL DEFAULT '', "
+            "occurred_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "CREATE INDEX idx_spare_movements_part ON spare_movements (spare_part_id, occurred_on)",
+            "CREATE INDEX idx_spare_movements_kind ON spare_movements (kind, occurred_on)",
+            "CREATE TABLE downtime_events ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "equipment_id INTEGER NOT NULL REFERENCES equipment(id), "
+            "work_order_id INTEGER REFERENCES work_orders(id), "
+            "kind TEXT NOT NULL DEFAULT 'unplanned', "
+            "cause TEXT NOT NULL DEFAULT 'other', "
+            "occurred_on TEXT NOT NULL, "
+            "start_minute INTEGER NOT NULL DEFAULT 0, "
+            "duration_minutes INTEGER NOT NULL DEFAULT 0, "
+            "planned_minutes INTEGER NOT NULL DEFAULT 0, "
+            "lost_kg INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "CREATE INDEX idx_downtime_events_equipment "
+            "ON downtime_events (equipment_id, occurred_on)",
+            "CREATE INDEX idx_downtime_events_kind ON downtime_events (kind, occurred_on)",
+        ],
+    ),
 )
