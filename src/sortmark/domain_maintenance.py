@@ -115,7 +115,60 @@ WORK_ORDER_SPEC = EntitySpec(
     },
 )
 
-MAINTENANCE_SPECS = (SCHEDULE_SPEC, WORK_ORDER_SPEC)
+SPARE_PART_SPEC = EntitySpec(
+    name="spare-part",
+    table="spare_parts",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        text_field("name"),
+        choice_field("category", SPARE_CATEGORIES, default="other"),
+        choice_field("unit", SPARE_UNITS, default="each"),
+        int_field("stock_qty", minimum=0, default=0),
+        int_field("reorder_point", minimum=0, default=0),
+        int_field("reorder_qty", minimum=0, default=0),
+        cents_field("unit_cost_cents"),
+        optional_ref_field("supplier_id", "party"),
+        optional_text_field("bin_location"),
+        int_field("lead_time_days", minimum=0, default=0),
+        status_field(("active", "quarantined", "obsolete"), "active"),
+    ),
+    status_field="status",
+    transitions={
+        "active": ("quarantined", "obsolete"),
+        "quarantined": ("active", "obsolete"),
+        "obsolete": (),
+    },
+)
+
+WORK_ORDER_PART_SPEC = EntitySpec(
+    name="work-order-part",
+    table="work_order_parts",
+    fields=(
+        code_field(),
+        ref_field("work_order_id", "work-order"),
+        ref_field("spare_part_id", "spare-part"),
+        int_field("qty", minimum=1),
+        int_field("returned_qty", minimum=0, default=0),
+        cents_field("unit_cost_cents"),
+        cents_field("line_cost_cents"),
+        date_field("issued_on"),
+        optional_text_field("returned_on"),
+        status_field(
+            ("reserved", "issued", "partially_returned", "returned"),
+            "issued",
+        ),
+    ),
+    status_field="status",
+    transitions={
+        "reserved": ("issued", "returned"),
+        "issued": ("partially_returned", "returned"),
+        "partially_returned": ("returned",),
+        "returned": (),
+    },
+)
+
+MAINTENANCE_SPECS = (SCHEDULE_SPEC, WORK_ORDER_SPEC, SPARE_PART_SPEC, WORK_ORDER_PART_SPEC)
 
 
 def register_maintenance(registry: SpecRegistry) -> None:
