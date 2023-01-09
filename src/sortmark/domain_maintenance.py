@@ -15,6 +15,8 @@ from sortmark.spec_helpers import (
     code_field,
     date_field,
     int_field,
+    kg_field,
+    minute_of_day_field,
     optional_ref_field,
     optional_text_field,
     ref_field,
@@ -168,7 +170,54 @@ WORK_ORDER_PART_SPEC = EntitySpec(
     },
 )
 
-MAINTENANCE_SPECS = (SCHEDULE_SPEC, WORK_ORDER_SPEC, SPARE_PART_SPEC, WORK_ORDER_PART_SPEC)
+SPARE_MOVEMENT_SPEC = EntitySpec(
+    name="spare-movement",
+    table="spare_movements",
+    fields=(
+        code_field(),
+        ref_field("spare_part_id", "spare-part"),
+        optional_ref_field("work_order_id", "work-order"),
+        choice_field("kind", MOVEMENT_KINDS),
+        int_field("qty_delta"),
+        int_field("balance_after", minimum=0, default=0),
+        cents_field("unit_cost_cents"),
+        int_field("value_cents", default=0),
+        optional_text_field("reference"),
+        date_field("occurred_on"),
+        status_field(("recorded", "void"), "recorded"),
+    ),
+    status_field="status",
+    transitions={"recorded": ("void",), "void": ()},
+)
+
+DOWNTIME_SPEC = EntitySpec(
+    name="downtime-event",
+    table="downtime_events",
+    fields=(
+        code_field(),
+        ref_field("equipment_id", "equipment"),
+        optional_ref_field("work_order_id", "work-order"),
+        choice_field("kind", DOWNTIME_KINDS, default="unplanned"),
+        choice_field("cause", DOWNTIME_CAUSES, default="other"),
+        date_field("occurred_on"),
+        minute_of_day_field("start_minute"),
+        int_field("duration_minutes", minimum=0, default=0),
+        int_field("planned_minutes", minimum=0, default=0),
+        kg_field("lost_kg", default=0),
+        status_field(("recorded", "verified", "void"), "recorded"),
+    ),
+    status_field="status",
+    transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
+)
+
+MAINTENANCE_SPECS = (
+    SCHEDULE_SPEC,
+    WORK_ORDER_SPEC,
+    SPARE_PART_SPEC,
+    WORK_ORDER_PART_SPEC,
+    SPARE_MOVEMENT_SPEC,
+    DOWNTIME_SPEC,
+)
 
 
 def register_maintenance(registry: SpecRegistry) -> None:
