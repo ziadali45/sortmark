@@ -40,6 +40,11 @@ STATUS_TABLES = frozenset(
         "credit_notes",
         "rebates",
         "deductions",
+        "maintenance_schedules",
+        "spare_parts",
+        "work_order_parts",
+        "spare_movements",
+        "downtime_events",
     }
 )
 
