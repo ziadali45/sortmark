@@ -8,8 +8,6 @@ The wildcard ``*`` grants every permission.
 
 from __future__ import annotations
 
-from functools import partial
-
 from sortmark.errors import ValidationError
 from sortmark.spec_helpers import (
     choice_field,
@@ -17,6 +15,7 @@ from sortmark.spec_helpers import (
     date_field,
     int_field,
     kg_field,
+    minute_of_day_field,
     optional_ref_field,
     optional_text_field,
     ref_field,
@@ -24,7 +23,7 @@ from sortmark.spec_helpers import (
     text_field,
 )
 from sortmark.specs import EntitySpec, FieldSpec, SpecRegistry
-from sortmark.validation import optional_text, require_int, require_text
+from sortmark.validation import optional_text, require_text
 
 PERMISSIONS = (
     "user.admin",
@@ -72,15 +71,6 @@ def validate_email(field: str, value: object) -> str:
     if not sep or not local or "." not in domain or domain.startswith("."):
         raise ValidationError(f"{field} must be an email address")
     return text
-
-
-def minute_of_day_field(name: str) -> FieldSpec:
-    """Minutes since midnight, 0..1439; overnight ends wrap in logic."""
-    return FieldSpec(
-        name,
-        partial(require_int, minimum=0, maximum=1439),
-        cli_type=int,
-    )
 
 
 ROLE_SPEC = EntitySpec(
