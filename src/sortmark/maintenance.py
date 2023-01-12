@@ -15,8 +15,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.domain_maintenance import PRIORITIES
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
+from sortmark.records import create_record, get_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import add_days, days_between, require_date
 
 # Days from opening to due date, by priority. Critical work is due
@@ -244,3 +248,117 @@ def downtime_end_minute(start_minute: int, duration_minutes: int) -> int:
         raise ValidationError("start_minute must be between 0 and 1439")
     require_non_negative("duration_minutes", duration_minutes)
     return (start_minute + duration_minutes) % 1440
+
+
+def _row_int(row: dict[str, object], key: str) -> int:
+    return int(str(row[key]))
+
+
+def _check_assignee(store: Store, registry: SpecRegistry, values: dict[str, object]) -> None:
+    user_id = values.get("assigned_user_id")
+    if user_id is None:
+        return
+    user = get_record(store, registry, "user", int(str(user_id)))
+    if user["status"] != "active":
+        raise ConflictError(f"user {user['code']} is {user['status']}, cannot take work")
+
+
+def open_work_order(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Open a work order, deriving its due date from priority.
+
+    An explicit ``due_on`` wins over the service level. Preventive
+    and inspection work cannot be opened on out-of-service kit;
+    breakdown and corrective work can, since that is the repair.
+    """
+    prepared = {key: value for key, value in values.items() if value is not None}
+    priority = str(prepared.get("priority", "normal"))
+    _require_priority(priority)
+    if not prepared.get("due_on"):
+        prepared["due_on"] = due_on_for_priority(priority, str(prepared.get("opened_on", "")))
+    else:
+        require_date("due_on", prepared["due_on"])
+    equipment = get_record(store, registry, "equipment", int(str(prepared["equipment_id"])))
+    kind = str(prepared.get("kind", "corrective"))
+    if equipment["status"] == "out_of_service" and kind in ("preventive", "inspection"):
+        raise ConflictError(f"equipment {equipment['code']} is out_of_service")
+    _check_assignee(store, registry, prepared)
+    return create_record(store, registry, "work-order", prepared, actor=actor)
+
+
+def _release_equipment(
+    store: Store, registry: SpecRegistry, equipment_id: int, *, actor: str
+) -> None:
+    """Return kit to operational when no work remains in progress."""
+    equipment = get_record(store, registry, "equipment", equipment_id)
+    if equipment["status"] != "maintenance":
+        return
+    active = store.scalar(
+        "SELECT COUNT(*) FROM work_orders WHERE equipment_id = ? AND status = 'in_progress'",
+        (equipment_id,),
+    )
+    if int(str(active)) == 0:
+        transition_record(store, registry, "equipment", equipment_id, "operational", actor=actor)
+
+
+def start_work_order(
+    store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Start work; operational equipment moves to maintenance with it."""
+    order = get_record(store, registry, "work-order", work_order_id)
+    equipment_id = _row_int(order, "equipment_id")
+    equipment = get_record(store, registry, "equipment", equipment_id)
+    with store.transaction():
+        started = transition_record(
+            store, registry, "work-order", work_order_id, "in_progress", actor=actor
+        )
+        if equipment["status"] == "operational":
+            transition_record(
+                store, registry, "equipment", equipment_id, "maintenance", actor=actor
+            )
+    return started
+
+
+def hold_work_order(
+    store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Park work (waiting on parts or access); kit stays in maintenance."""
+    return transition_record(store, registry, "work-order", work_order_id, "on_hold", actor=actor)
+
+
+def resume_work_order(
+    store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Resume held work, moving the equipment back to maintenance."""
+    return start_work_order(store, registry, work_order_id, actor=actor)
+
+
+def cancel_work_order(
+    store: Store,
+    registry: SpecRegistry,
+    work_order_id: int,
+    *,
+    closed_on: str = "",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Cancel work and release the equipment if nothing else is running."""
+    order = get_record(store, registry, "work-order", work_order_id)
+    if closed_on:
+        require_date("closed_on", closed_on)
+        if closed_on < str(order["opened_on"]):
+            raise ValidationError("closed_on is before opened_on")
+    with store.transaction():
+        cancelled = transition_record(
+            store, registry, "work-order", work_order_id, "cancelled", actor=actor
+        )
+        if closed_on:
+            cancelled = update_record(
+                store, registry, "work-order", work_order_id, {"closed_on": closed_on}, actor=actor
+            )
+        _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
+    return cancelled
