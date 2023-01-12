@@ -116,3 +116,131 @@ def next_due_on(last_done_on: str, interval_days: int) -> str:
     if isinstance(interval_days, bool) or not isinstance(interval_days, int) or interval_days < 1:
         raise ValidationError("interval_days must be a positive integer")
     return add_days("last_done_on", last_done_on, interval_days)
+
+
+@dataclass(frozen=True)
+class ScheduleDue:
+    """Where a preventive schedule sits against a date."""
+
+    state: str  # scheduled, due_soon, due, overdue
+    days_until_due: int  # negative once overdue
+    escalation: str  # priority a generated work order should carry
+
+
+def schedule_due(next_due: str, lead_days: int, on_date: str, interval_days: int) -> ScheduleDue:
+    """Classify a schedule: overdue, due today, inside lead, or later.
+
+    Escalation for overdue work rises with how much of the interval
+    has been missed: any miss is high, a quarter interval urgent,
+    half an interval or more critical.
+    """
+    require_non_negative("lead_days", lead_days)
+    if isinstance(interval_days, bool) or not isinstance(interval_days, int) or interval_days < 1:
+        raise ValidationError("interval_days must be a positive integer")
+    days_until = days_between("on_date", on_date, "next_due_on", next_due)
+    if days_until < 0:
+        overdue = -days_until
+        if overdue * 2 >= interval_days:
+            escalation = "critical"
+        elif overdue * 4 >= interval_days:
+            escalation = "urgent"
+        else:
+            escalation = "high"
+        return ScheduleDue(state="overdue", days_until_due=days_until, escalation=escalation)
+    if days_until == 0:
+        return ScheduleDue(state="due", days_until_due=0, escalation="high")
+    if days_until <= lead_days:
+        return ScheduleDue(state="due_soon", days_until_due=days_until, escalation="normal")
+    return ScheduleDue(state="scheduled", days_until_due=days_until, escalation="normal")
+
+
+def reorder_needed(stock_qty: int, reorder_point: int) -> bool:
+    """True at or below the reorder point (zero point means unset)."""
+    require_non_negative("stock_qty", stock_qty)
+    require_non_negative("reorder_point", reorder_point)
+    return reorder_point > 0 and stock_qty <= reorder_point
+
+
+def suggested_reorder_qty(stock_qty: int, reorder_point: int, reorder_qty: int) -> int:
+    """Units to order to get back above the point by the batch size.
+
+    Ordering ``reorder_qty`` when set; otherwise enough to reach
+    twice the reorder point. Zero when no reorder is needed.
+    """
+    require_non_negative("reorder_qty", reorder_qty)
+    if not reorder_needed(stock_qty, reorder_point):
+        return 0
+    if reorder_qty > 0:
+        return reorder_qty
+    return 2 * reorder_point - stock_qty
+
+
+def stock_value_cents(stock_qty: int, unit_cost_cents: int) -> int:
+    """Inventory value of a spare line at its unit cost, exact."""
+    return parts_line_cost_cents(stock_qty, unit_cost_cents)
+
+
+def weighted_average_cost_cents(
+    stock_qty: int, unit_cost_cents: int, received_qty: int, received_unit_cost_cents: int
+) -> int:
+    """Blended unit cost after a receipt, half-up to whole cents."""
+    require_non_negative("stock_qty", stock_qty)
+    require_non_negative("unit_cost_cents", unit_cost_cents)
+    require_non_negative("received_unit_cost_cents", received_unit_cost_cents)
+    if isinstance(received_qty, bool) or not isinstance(received_qty, int) or received_qty < 1:
+        raise ValidationError("received_qty must be a positive integer")
+    total_value = stock_qty * unit_cost_cents + received_qty * received_unit_cost_cents
+    return div_half_up(total_value, stock_qty + received_qty)
+
+
+def availability_bp(planned_minutes: int, downtime_minutes: int) -> int:
+    """Uptime share of planned minutes in basis points, floored.
+
+    Exact integer arithmetic: 960 planned and 96 down is 9000 bp.
+    Downtime beyond the plan is a caller error here; reports clamp
+    before calling so a bad event cannot hide in an aggregate.
+    """
+    require_non_negative("planned_minutes", planned_minutes)
+    require_non_negative("downtime_minutes", downtime_minutes)
+    if downtime_minutes > planned_minutes:
+        raise ValidationError("downtime_minutes cannot exceed planned_minutes")
+    if planned_minutes == 0:
+        return 0
+    return ratio_bp(planned_minutes - downtime_minutes, planned_minutes)
+
+
+def downtime_share_bp(planned_minutes: int, downtime_minutes: int) -> int:
+    """Downtime share of planned minutes; complements availability."""
+    require_non_negative("planned_minutes", planned_minutes)
+    require_non_negative("downtime_minutes", downtime_minutes)
+    if downtime_minutes > planned_minutes:
+        raise ValidationError("downtime_minutes cannot exceed planned_minutes")
+    return ratio_bp(downtime_minutes, planned_minutes)
+
+
+def mttr_minutes(total_downtime_minutes: int, failures: int) -> int:
+    """Mean time to repair, half-up; zero failures reports zero."""
+    require_non_negative("total_downtime_minutes", total_downtime_minutes)
+    require_non_negative("failures", failures)
+    if failures == 0:
+        return 0
+    return div_half_up(total_downtime_minutes, failures)
+
+
+def mtbf_minutes(operating_minutes: int, failures: int) -> int:
+    """Mean operating minutes between failures, half-up."""
+    require_non_negative("operating_minutes", operating_minutes)
+    require_non_negative("failures", failures)
+    if failures == 0:
+        return 0
+    return div_half_up(operating_minutes, failures)
+
+
+def downtime_end_minute(start_minute: int, duration_minutes: int) -> int:
+    """Minute of day downtime ends, wrapping past midnight."""
+    if isinstance(start_minute, bool) or not isinstance(start_minute, int):
+        raise ValidationError("start_minute must be an integer")
+    if not 0 <= start_minute <= 1439:
+        raise ValidationError("start_minute must be between 0 and 1439")
+    require_non_negative("duration_minutes", duration_minutes)
+    return (start_minute + duration_minutes) % 1440
