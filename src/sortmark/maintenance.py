@@ -362,3 +362,120 @@ def cancel_work_order(
             )
         _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
     return cancelled
+
+
+def work_order_parts_cents(store: Store, work_order_id: int) -> int:
+    """Net parts cost from issued lines, after returns, in cents."""
+    total = store.scalar(
+        "SELECT COALESCE(SUM(line_cost_cents), 0) FROM work_order_parts WHERE work_order_id = ?",
+        (work_order_id,),
+    )
+    return int(str(total))
+
+
+def _advance_schedule(
+    store: Store, registry: SpecRegistry, schedule_id: int, done_on: str, *, actor: str
+) -> dict[str, object]:
+    schedule = get_record(store, registry, "maintenance-schedule", schedule_id)
+    if schedule["status"] == "retired":
+        raise ConflictError(f"schedule {schedule['code']} is retired")
+    return update_record(
+        store,
+        registry,
+        "maintenance-schedule",
+        schedule_id,
+        {
+            "last_done_on": done_on,
+            "next_due_on": next_due_on(done_on, _row_int(schedule, "interval_days")),
+        },
+        actor=actor,
+    )
+
+
+def complete_schedule(
+    store: Store,
+    registry: SpecRegistry,
+    schedule_id: int,
+    *,
+    done_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark preventive work done; next due rolls one interval on.
+
+    The equipment's last-service date moves with it, so the older
+    equipment-due report and the schedule never disagree.
+    """
+    require_date("done_on", done_on)
+    schedule = get_record(store, registry, "maintenance-schedule", schedule_id)
+    with store.transaction():
+        advanced = _advance_schedule(store, registry, schedule_id, done_on, actor=actor)
+        update_record(
+            store,
+            registry,
+            "equipment",
+            _row_int(schedule, "equipment_id"),
+            {"last_service_on": done_on},
+            actor=actor,
+        )
+    return advanced
+
+
+def complete_work_order(
+    store: Store,
+    registry: SpecRegistry,
+    work_order_id: int,
+    *,
+    closed_on: str,
+    labour_minutes: int | None = None,
+    labour_rate_cents_per_hour: int | None = None,
+    downtime_minutes: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Complete in-progress work with exact labour and parts costing.
+
+    One transaction: cost fields, the done transition, equipment
+    release and any linked schedule advancing. Completing work
+    that never started fails the transition and rolls the costing
+    back with it, leaving the record untouched.
+    """
+    require_date("closed_on", closed_on)
+    order = get_record(store, registry, "work-order", work_order_id)
+    if closed_on < str(order["opened_on"]):
+        raise ValidationError("closed_on is before opened_on")
+    minutes = _row_int(order, "labour_minutes") if labour_minutes is None else labour_minutes
+    rate = (
+        _row_int(order, "labour_rate_cents_per_hour")
+        if labour_rate_cents_per_hour is None
+        else labour_rate_cents_per_hour
+    )
+    downtime = _row_int(order, "downtime_minutes") if downtime_minutes is None else downtime_minutes
+    require_non_negative("downtime_minutes", downtime)
+    cost = work_order_cost(minutes, rate, work_order_parts_cents(store, work_order_id))
+    values: dict[str, object] = {
+        "closed_on": closed_on,
+        "labour_minutes": minutes,
+        "labour_rate_cents_per_hour": rate,
+        "labour_cost_cents": cost.labour_cents,
+        "parts_cost_cents": cost.parts_cents,
+        "total_cost_cents": cost.total_cents,
+        "downtime_minutes": downtime,
+    }
+    with store.transaction():
+        update_record(store, registry, "work-order", work_order_id, values, actor=actor)
+        completed = transition_record(
+            store, registry, "work-order", work_order_id, "done", actor=actor
+        )
+        if order["schedule_id"] is not None:
+            _advance_schedule(
+                store, registry, _row_int(order, "schedule_id"), closed_on, actor=actor
+            )
+            update_record(
+                store,
+                registry,
+                "equipment",
+                _row_int(order, "equipment_id"),
+                {"last_service_on": closed_on},
+                actor=actor,
+            )
+        _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
+    return completed
