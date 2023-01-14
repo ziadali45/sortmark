@@ -479,3 +479,102 @@ def complete_work_order(
             )
         _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
     return completed
+
+
+def generate_due_work_orders(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    on_date: str,
+    code_prefix: str,
+    actor: str = "cli",
+) -> list[dict[str, object]]:
+    """Raise preventive work orders for schedules inside their lead.
+
+    A schedule with work already open is skipped, so running this
+    daily never duplicates. Priority comes from how overdue the
+    schedule is; the whole batch is one transaction.
+    """
+    require_date("on_date", on_date)
+    if not code_prefix or len(code_prefix) > 12:
+        raise ValidationError("code_prefix must be 1 to 12 characters")
+    schedules = store.query(
+        "SELECT * FROM maintenance_schedules WHERE status = 'active' ORDER BY next_due_on, code"
+    )
+    created: list[dict[str, object]] = []
+    with store.transaction():
+        for schedule in schedules:
+            due = schedule_due(
+                str(schedule["next_due_on"]),
+                _row_int(schedule, "lead_days"),
+                on_date,
+                _row_int(schedule, "interval_days"),
+            )
+            if due.state == "scheduled":
+                continue
+            open_count = store.scalar(
+                "SELECT COUNT(*) FROM work_orders WHERE schedule_id = ? "
+                "AND status IN ('open', 'in_progress', 'on_hold')",
+                (schedule["id"],),
+            )
+            if int(str(open_count)) > 0:
+                continue
+            values: dict[str, object] = {
+                "code": f"{code_prefix}-{schedule['code']}",
+                "equipment_id": schedule["equipment_id"],
+                "title": schedule["title"],
+                "kind": "preventive",
+                "priority": due.escalation,
+                "assigned_user_id": schedule["assigned_user_id"],
+                "schedule_id": schedule["id"],
+                "opened_on": on_date,
+                "due_on": schedule["next_due_on"],
+                "estimated_minutes": schedule["estimated_minutes"],
+            }
+            created.append(open_work_order(store, registry, values, actor=actor))
+    return created
+
+
+def escalate_overdue_work_orders(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    on_date: str,
+    actor: str = "cli",
+) -> list[dict[str, object]]:
+    """Raise priority on open work past its due date, in one batch.
+
+    Returns one row per order actually raised; orders already at
+    their escalated priority are left alone, so a second run on
+    the same date returns an empty list.
+    """
+    require_date("on_date", on_date)
+    orders = store.query(
+        "SELECT * FROM work_orders WHERE status IN ('open', 'in_progress', 'on_hold') "
+        "AND due_on != '' AND due_on < date(?) ORDER BY due_on, code",
+        (on_date,),
+    )
+    raised: list[dict[str, object]] = []
+    with store.transaction():
+        for order in orders:
+            target = escalated_priority(str(order["priority"]), str(order["due_on"]), on_date)
+            if priority_rank(target) <= priority_rank(str(order["priority"])):
+                continue
+            update_record(
+                store,
+                registry,
+                "work-order",
+                _row_int(order, "id"),
+                {"priority": target},
+                actor=actor,
+            )
+            raised.append(
+                {
+                    "id": order["id"],
+                    "code": order["code"],
+                    "from_priority": order["priority"],
+                    "to_priority": target,
+                    "days_overdue": work_order_days_overdue(str(order["due_on"]), on_date),
+                }
+            )
+    return raised
