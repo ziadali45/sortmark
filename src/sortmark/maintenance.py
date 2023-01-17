@@ -887,3 +887,79 @@ def adjust_spare_stock(
             actor=actor,
         )
     return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
+
+
+def record_downtime(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a downtime event, accumulating onto its work order.
+
+    Duration cannot exceed the planned minutes it is measured
+    against, and a linked work order must belong to the same
+    equipment, so availability figures stay honest.
+    """
+    prepared = {key: value for key, value in values.items() if value is not None}
+    duration = int(str(prepared.get("duration_minutes", 0)))
+    planned = int(str(prepared.get("planned_minutes", 0)))
+    require_non_negative("duration_minutes", duration)
+    require_non_negative("planned_minutes", planned)
+    if planned > 0 and duration > planned:
+        raise ValidationError("duration_minutes cannot exceed planned_minutes")
+    downtime_end_minute(int(str(prepared.get("start_minute", 0))), duration)
+    order: dict[str, object] | None = None
+    if prepared.get("work_order_id") is not None:
+        order = get_record(store, registry, "work-order", int(str(prepared["work_order_id"])))
+        if _row_int(order, "equipment_id") != int(str(prepared["equipment_id"])):
+            raise ConflictError("downtime equipment does not match the work order")
+    with store.transaction():
+        event = create_record(store, registry, "downtime-event", prepared, actor=actor)
+        if order is not None:
+            update_record(
+                store,
+                registry,
+                "work-order",
+                _row_int(order, "id"),
+                {"downtime_minutes": _row_int(order, "downtime_minutes") + duration},
+                actor=actor,
+            )
+    result = dict(event)
+    result["end_minute"] = downtime_end_minute(int(str(event["start_minute"])), duration)
+    if planned > 0:
+        result["availability_bp"] = availability_bp(planned, duration)
+    return result
+
+
+def verify_downtime(
+    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Verify a recorded downtime event for reporting."""
+    return transition_record(store, registry, "downtime-event", event_id, "verified", actor=actor)
+
+
+def overdue_schedules(store: Store, on_date: str) -> list[dict[str, object]]:
+    """Active schedules past due, most overdue first, with escalation."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT s.*, e.code AS equipment_code FROM maintenance_schedules s "
+        "JOIN equipment e ON e.id = s.equipment_id "
+        "WHERE s.status = 'active' AND s.next_due_on < date(?) "
+        "ORDER BY s.next_due_on, s.code",
+        (on_date,),
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        due = schedule_due(
+            str(row["next_due_on"]),
+            _row_int(row, "lead_days"),
+            on_date,
+            _row_int(row, "interval_days"),
+        )
+        enriched = dict(row)
+        enriched["days_overdue"] = -due.days_until_due
+        enriched["escalation"] = due.escalation
+        result.append(enriched)
+    return result
