@@ -125,3 +125,87 @@ def mttr_by_equipment(store: Store) -> list[dict[str, object]]:
         "WHERE w.status = 'done' AND w.kind IN ('breakdown', 'corrective') "
         "GROUP BY e.code ORDER BY mttr_minutes DESC, e.code"
     )
+
+
+def availability_by_equipment(
+    store: Store, *, facility_id: int | None = None
+) -> list[dict[str, object]]:
+    """Planned vs downtime minutes and availability bp per equipment.
+
+    Only verified or recorded events with a planned-minutes basis
+    count. Downtime is clamped to the plan in SQL so one bad event
+    cannot push availability below zero in the aggregate.
+    """
+    clause = "AND e.facility_id = ?" if facility_id is not None else ""
+    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    return store.query(
+        "SELECT e.code AS equipment_code, COUNT(*) AS events, "
+        "SUM(d.planned_minutes) AS planned_minutes, "
+        "SUM(d.duration_minutes) AS downtime_minutes, "
+        "SUM(d.lost_kg) AS lost_kg, "
+        "CASE WHEN SUM(d.planned_minutes) > 0 THEN "
+        "(SUM(d.planned_minutes) - MIN(SUM(d.duration_minutes), SUM(d.planned_minutes))) "
+        "* 10000 / SUM(d.planned_minutes) ELSE 0 END AS availability_bp "
+        "FROM downtime_events d JOIN equipment e ON e.id = d.equipment_id "
+        "WHERE d.status != 'void' AND d.planned_minutes > 0 "
+        f"{clause} GROUP BY e.code ORDER BY availability_bp, e.code",
+        params,
+    )
+
+
+def downtime_by_kind(store: Store, month: str | None = None) -> list[dict[str, object]]:
+    """Downtime events and minutes per kind, optionally one month."""
+    _check_month(month)
+    clause = "AND substr(occurred_on, 1, 7) = ?" if month is not None else ""
+    params: tuple[object, ...] = (month,) if month is not None else ()
+    return store.query(
+        "SELECT kind, COUNT(*) AS events, SUM(duration_minutes) AS downtime_minutes, "
+        "SUM(lost_kg) AS lost_kg, MAX(duration_minutes) AS longest_minutes, "
+        "CAST(AVG(duration_minutes) AS INTEGER) AS avg_minutes "
+        f"FROM downtime_events WHERE status != 'void' {clause} "
+        "GROUP BY kind ORDER BY downtime_minutes DESC, kind",
+        params,
+    )
+
+
+def downtime_by_cause(store: Store) -> list[dict[str, object]]:
+    """Downtime minutes per cause; the Pareto view for reliability."""
+    return store.query(
+        "SELECT cause, COUNT(*) AS events, SUM(duration_minutes) AS downtime_minutes, "
+        "SUM(lost_kg) AS lost_kg "
+        "FROM downtime_events WHERE status != 'void' "
+        "GROUP BY cause ORDER BY downtime_minutes DESC, cause"
+    )
+
+
+def low_stock_report(store: Store, *, facility_id: int | None = None) -> list[dict[str, object]]:
+    """Active spares at or below reorder point, with order quantity.
+
+    Suggested quantity mirrors the logic rule: the configured
+    reorder batch, else enough to reach twice the reorder point.
+    """
+    clause = "AND facility_id = ?" if facility_id is not None else ""
+    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    return store.query(
+        "SELECT id, code, name, category, stock_qty, reorder_point, "
+        "reorder_qty, unit_cost_cents, lead_time_days, bin_location, "
+        "CASE WHEN reorder_qty > 0 THEN reorder_qty "
+        "ELSE 2 * reorder_point - stock_qty END AS suggested_order_qty, "
+        "CASE WHEN reorder_qty > 0 THEN reorder_qty "
+        "ELSE 2 * reorder_point - stock_qty END * unit_cost_cents "
+        "AS suggested_order_cents "
+        "FROM spare_parts WHERE status = 'active' AND reorder_point > 0 "
+        f"AND stock_qty <= reorder_point {clause} "
+        "ORDER BY stock_qty, code",
+        params,
+    )
+
+
+def spare_value_by_category(store: Store) -> list[dict[str, object]]:
+    """Stock units and inventory value cents per spare category."""
+    return store.query(
+        "SELECT category, COUNT(*) AS parts, SUM(stock_qty) AS stock_qty, "
+        "SUM(stock_qty * unit_cost_cents) AS value_cents "
+        "FROM spare_parts WHERE status != 'obsolete' "
+        "GROUP BY category ORDER BY value_cents DESC, category"
+    )
