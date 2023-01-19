@@ -209,3 +209,80 @@ def spare_value_by_category(store: Store) -> list[dict[str, object]]:
         "FROM spare_parts WHERE status != 'obsolete' "
         "GROUP BY category ORDER BY value_cents DESC, category"
     )
+
+
+def spare_consumption_by_part(store: Store) -> list[dict[str, object]]:
+    """Net issued quantity and cost per spare part, dearest first."""
+    return store.query(
+        "SELECT p.code AS part_code, p.name AS part_name, "
+        "COUNT(*) AS lines, SUM(l.qty - l.returned_qty) AS net_qty, "
+        "SUM(l.line_cost_cents) AS net_cost_cents "
+        "FROM work_order_parts l JOIN spare_parts p ON p.id = l.spare_part_id "
+        "GROUP BY p.code, p.name ORDER BY net_cost_cents DESC, p.code"
+    )
+
+
+def spare_movements_by_kind(store: Store, month: str | None = None) -> list[dict[str, object]]:
+    """Ledger movements per kind: units in/out and value cents."""
+    _check_month(month)
+    clause = "AND substr(occurred_on, 1, 7) = ?" if month is not None else ""
+    params: tuple[object, ...] = (month,) if month is not None else ()
+    return store.query(
+        "SELECT kind, COUNT(*) AS movements, SUM(qty_delta) AS net_qty, "
+        "SUM(value_cents) AS net_value_cents "
+        f"FROM spare_movements WHERE status != 'void' {clause} "
+        "GROUP BY kind ORDER BY kind",
+        params,
+    )
+
+
+def schedule_compliance(store: Store, on_date: str) -> dict[str, object]:
+    """Active schedules split by due state on a date, with compliance bp.
+
+    Compliant means not overdue; the rate is floored basis points,
+    and an empty schedule book reports full compliance.
+    """
+    require_date("on_date", on_date)
+    row = store.query_one(
+        "SELECT COUNT(*) AS active, "
+        "SUM(next_due_on < date(?)) AS overdue, "
+        "SUM(next_due_on = date(?)) AS due_today, "
+        "SUM(next_due_on > date(?) AND next_due_on <= date(?, '+' || lead_days || ' days')) "
+        "AS due_soon "
+        "FROM maintenance_schedules WHERE status = 'active'",
+        (on_date, on_date, on_date, on_date),
+    )
+    result: dict[str, object] = dict(row) if row is not None else {}
+    for key in ("active", "overdue", "due_today", "due_soon"):
+        result[key] = int(str(result.get(key) or 0))
+    active = int(str(result["active"]))
+    overdue = int(str(result["overdue"]))
+    result["compliance_bp"] = (active - overdue) * 10_000 // active if active else 10_000
+    return result
+
+
+def maintenance_summary(store: Store, on_date: str) -> dict[str, object]:
+    """One-screen maintenance position for a date."""
+    require_date("on_date", on_date)
+    row = store.query_one(
+        "SELECT "
+        "(SELECT COUNT(*) FROM work_orders "
+        "WHERE status IN ('open', 'in_progress', 'on_hold')) AS open_work_orders, "
+        "(SELECT COUNT(*) FROM work_orders WHERE status IN ('open', 'in_progress', 'on_hold') "
+        "AND due_on != '' AND due_on < date(?)) AS overdue_work_orders, "
+        "(SELECT COUNT(*) FROM maintenance_schedules WHERE status = 'active' "
+        "AND next_due_on < date(?)) AS overdue_schedules, "
+        "(SELECT COUNT(*) FROM spare_parts WHERE status = 'active' "
+        "AND reorder_point > 0 AND stock_qty <= reorder_point) AS low_stock_parts, "
+        "(SELECT COALESCE(SUM(total_cost_cents), 0) FROM work_orders "
+        "WHERE status = 'done') AS completed_cost_cents, "
+        "(SELECT COALESCE(SUM(stock_qty * unit_cost_cents), 0) FROM spare_parts "
+        "WHERE status != 'obsolete') AS spare_value_cents",
+        (on_date, on_date),
+    )
+    result: dict[str, object] = {"on_date": on_date}
+    if row is not None:
+        result.update(row)
+    result["schedule_compliance"] = schedule_compliance(store, on_date)
+    result["labour_parts"] = labour_parts_split(store)
+    return result
