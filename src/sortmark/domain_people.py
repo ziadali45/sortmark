@@ -40,6 +40,7 @@ PERMISSIONS = (
     "commercial.write",
     "residue.write",
     "env.write",
+    "maintenance.write",
     "record.read",
     "record.write",
     "data.admin",

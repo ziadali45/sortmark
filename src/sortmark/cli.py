@@ -26,6 +26,7 @@ from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
 from sortmark.cli_common import add_entity_group, emit
 from sortmark.cli_domain import add_domain_commands
+from sortmark.cli_maintenance import add_maintenance_commands
 from sortmark.cli_ops import add_ops_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
@@ -89,6 +90,26 @@ COMMAND_PERMISSIONS = {
     "record-effluent": "env.write",
     "schedule-retest": "env.write",
     "overdue-retests": "report.view",
+    "open-work-order": "maintenance.write",
+    "start-work-order": "maintenance.write",
+    "hold-work-order": "maintenance.write",
+    "resume-work-order": "maintenance.write",
+    "cancel-work-order": "maintenance.write",
+    "complete-work-order": "maintenance.write",
+    "generate-due-work": "maintenance.write",
+    "escalate-work-orders": "maintenance.write",
+    "complete-schedule": "maintenance.write",
+    "overdue-schedules": "report.view",
+    "receive-spare": "maintenance.write",
+    "issue-spare": "maintenance.write",
+    "return-spare": "maintenance.write",
+    "adjust-spare": "maintenance.write",
+    "record-downtime": "maintenance.write",
+    "verify-downtime": "maintenance.write",
+    "low-stock": "report.view",
+    "availability-report": "report.view",
+    "overdue-work-orders": "report.view",
+    "maintenance-report": "report.view",
 }
 
 
@@ -224,6 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_domain_commands(subparsers)
     add_ops_commands(subparsers)
+    add_maintenance_commands(subparsers)
     return parser
 
 
