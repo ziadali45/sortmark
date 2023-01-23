@@ -58,7 +58,9 @@ def test_escalation_steps_and_idempotence() -> None:
     assert escalated_priority("low", "2026-12-01", "2027-02-01") == "critical"
     assert escalated_priority("critical", "2026-12-01", "2027-02-01") == "critical"
     once = escalated_priority("normal", "2026-12-28", "2027-01-01")
-    assert escalated_priority(once, "2026-12-28", "2027-01-01") == "critical"
+    assert escalated_priority(once, "2026-12-28", "2027-01-01") == once
+    assert escalated_priority("low", "2026-12-28", "2026-12-29") == "high"
+    assert escalated_priority("urgent", "2026-12-28", "2026-12-29") == "urgent"
 
 
 def test_labour_and_parts_costing_exact_cents() -> None:

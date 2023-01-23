@@ -62,14 +62,19 @@ def work_order_days_overdue(due_on: str, on_date: str) -> int:
 
 
 def escalated_priority(priority: str, due_on: str, on_date: str) -> str:
-    """Priority after ageing past due: +1 at 1, 4, 8 and 15 days over.
+    """Priority floor after ageing past due.
 
-    Escalation never lowers a priority and never passes critical,
-    so re-running it on the same date is idempotent.
+    One day over floors at high, four at urgent, eight at
+    critical. Escalation never lowers a priority, and because it
+    is a floor rather than a step, re-running it on the same date
+    is idempotent.
     """
     overdue = work_order_days_overdue(due_on, on_date)
-    steps = sum(1 for threshold in (1, 4, 8, 15) if overdue >= threshold)
-    return priority_at_rank(priority_rank(priority) + steps)
+    floor = "low"
+    for threshold, level in ((1, "high"), (4, "urgent"), (8, "critical")):
+        if overdue >= threshold:
+            floor = level
+    return priority_at_rank(max(priority_rank(priority), priority_rank(floor)))
 
 
 def labour_cost_cents(labour_minutes: int, rate_cents_per_hour: int) -> int:
