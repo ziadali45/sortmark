@@ -2,29 +2,70 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
     availability_bp,
+    cancel_work_order,
+    complete_work_order,
     cost_variance_bp,
     downtime_end_minute,
     downtime_share_bp,
     due_on_for_priority,
     escalated_priority,
+    hold_work_order,
     labour_cost_cents,
     mtbf_minutes,
     mttr_minutes,
     next_due_on,
+    open_work_order,
     parts_line_cost_cents,
     priority_at_rank,
     priority_rank,
     reorder_needed,
+    resume_work_order,
     schedule_due,
+    start_work_order,
     stock_value_cents,
     suggested_reorder_qty,
     weighted_average_cost_cents,
     work_order_cost,
     work_order_days_overdue,
 )
+from sortmark.records import create_record, get_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
+
+
+def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    facility = create_record(
+        store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
+    )
+    equipment_values = {
+        "code": "BALER1",
+        "facility_id": facility["id"],
+        "name": "Main baler",
+        "kind": "baler",
+        "installed_on": "2024-03-01",
+    }
+    equipment = create_record(store, registry, "equipment", equipment_values)
+    user_values = {
+        "code": "ADA",
+        "name": "Ada Fitter",
+        "email": "ada@example.com",
+        "facility_id": facility["id"],
+        "status": "active",
+    }
+    user = create_record(store, registry, "user", user_values)
+    supplier = create_record(
+        store, registry, "party", {"code": "PARTSCO", "name": "Parts Co", "kind": "supplier"}
+    )
+    return {
+        "facility_id": int(str(facility["id"])),
+        "equipment_id": int(str(equipment["id"])),
+        "user_id": int(str(user["id"])),
+        "supplier_id": int(str(supplier["id"])),
+    }
 
 
 def test_priority_ranks_and_sla_due_dates() -> None:
@@ -140,3 +181,106 @@ def test_availability_and_reliability_exact() -> None:
         availability_bp(60, 61)
     with pytest.raises(ValidationError, match="start_minute"):
         downtime_end_minute(1440, 10)
+
+
+def test_open_start_hold_complete_work_order(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    order = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-1",
+            "equipment_id": ids["equipment_id"],
+            "title": "Replace ram seal",
+            "priority": "high",
+            "assigned_user_id": ids["user_id"],
+            "opened_on": "2026-12-25",
+            "estimated_minutes": 120,
+        },
+        actor="fitter",
+    )
+    assert order["due_on"] == "2026-12-28"
+    assert order["status"] == "open"
+    order_id = int(str(order["id"]))
+    with pytest.raises(TransitionError):
+        complete_work_order(store, registry, order_id, closed_on="2026-12-26", labour_minutes=90)
+    untouched = get_record(store, registry, "work-order", order_id)
+    assert untouched["status"] == "open"
+    assert untouched["labour_minutes"] == 0
+    assert untouched["closed_on"] == ""
+    started = start_work_order(store, registry, order_id, actor="fitter")
+    assert started["status"] == "in_progress"
+    equipment = get_record(store, registry, "equipment", ids["equipment_id"])
+    assert equipment["status"] == "maintenance"
+    assert hold_work_order(store, registry, order_id)["status"] == "on_hold"
+    assert resume_work_order(store, registry, order_id)["status"] == "in_progress"
+    done = complete_work_order(
+        store,
+        registry,
+        order_id,
+        closed_on="2026-12-26",
+        labour_minutes=90,
+        labour_rate_cents_per_hour=6000,
+        downtime_minutes=95,
+        actor="fitter",
+    )
+    assert done["status"] == "done"
+    assert done["labour_cost_cents"] == 9000
+    assert done["parts_cost_cents"] == 0
+    assert done["total_cost_cents"] == 9000
+    assert done["downtime_minutes"] == 95
+    equipment = get_record(store, registry, "equipment", ids["equipment_id"])
+    assert equipment["status"] == "operational"
+    audits = store.query("SELECT action, actor FROM audit_log WHERE entity = 'work-order'")
+    actions = [row["action"] for row in audits]
+    assert actions == ["create", "transition", "transition", "transition", "update", "transition"]
+    assert audits[0]["actor"] == "fitter"
+
+
+def test_open_work_order_guards_and_cancel(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    transition_record(store, registry, "user", ids["user_id"], "suspended")
+    with pytest.raises(ConflictError, match="cannot take work"):
+        open_work_order(
+            store,
+            registry,
+            {
+                "code": "WO-BAD",
+                "equipment_id": ids["equipment_id"],
+                "title": "No fitter",
+                "assigned_user_id": ids["user_id"],
+                "opened_on": "2026-12-25",
+            },
+        )
+    transition_record(store, registry, "equipment", ids["equipment_id"], "out_of_service")
+    with pytest.raises(ConflictError, match="out_of_service"):
+        open_work_order(
+            store,
+            registry,
+            {
+                "code": "WO-PM",
+                "equipment_id": ids["equipment_id"],
+                "title": "Preventive on dead kit",
+                "kind": "preventive",
+                "opened_on": "2026-12-25",
+            },
+        )
+    order = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-FIX",
+            "equipment_id": ids["equipment_id"],
+            "title": "Repair drive",
+            "kind": "breakdown",
+            "priority": "critical",
+            "opened_on": "2026-12-25",
+            "due_on": "2026-12-27",
+        },
+    )
+    assert order["due_on"] == "2026-12-27"
+    cancelled = cancel_work_order(store, registry, int(str(order["id"])), closed_on="2026-12-26")
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["closed_on"] == "2026-12-26"
+    with pytest.raises(ValidationError, match="closed_on is before opened_on"):
+        cancel_work_order(store, registry, int(str(order["id"])), closed_on="2026-12-20")
