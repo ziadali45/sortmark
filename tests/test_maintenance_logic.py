@@ -6,18 +6,22 @@ from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
     availability_bp,
     cancel_work_order,
+    complete_schedule,
     complete_work_order,
     cost_variance_bp,
     downtime_end_minute,
     downtime_share_bp,
     due_on_for_priority,
+    escalate_overdue_work_orders,
     escalated_priority,
+    generate_due_work_orders,
     hold_work_order,
     labour_cost_cents,
     mtbf_minutes,
     mttr_minutes,
     next_due_on,
     open_work_order,
+    overdue_schedules,
     parts_line_cost_cents,
     priority_at_rank,
     priority_rank,
@@ -284,3 +288,115 @@ def test_open_work_order_guards_and_cancel(store: Store, registry: SpecRegistry)
     assert cancelled["closed_on"] == "2026-12-26"
     with pytest.raises(ValidationError, match="closed_on is before opened_on"):
         cancel_work_order(store, registry, int(str(order["id"])), closed_on="2026-12-20")
+
+
+def make_schedule(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str, next_due: str
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "maintenance-schedule",
+        {
+            "code": code,
+            "equipment_id": ids["equipment_id"],
+            "title": f"Service {code}",
+            "interval_days": 30,
+            "lead_days": 7,
+            "next_due_on": next_due,
+            "estimated_minutes": 60,
+            "assigned_user_id": ids["user_id"],
+        },
+    )
+
+
+def test_generate_due_work_orders_and_complete_advances_schedule(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_plant(store, registry)
+    overdue = make_schedule(store, registry, ids, "PM-OLD", "2026-12-10")
+    make_schedule(store, registry, ids, "PM-SOON", "2027-01-01")
+    make_schedule(store, registry, ids, "PM-LATER", "2027-03-01")
+    paused = make_schedule(store, registry, ids, "PM-PAUSED", "2026-12-01")
+    transition_record(store, registry, "maintenance-schedule", int(str(paused["id"])), "paused")
+    created = generate_due_work_orders(
+        store, registry, on_date="2026-12-25", code_prefix="PM", actor="planner"
+    )
+    assert [row["code"] for row in created] == ["PM-PM-OLD", "PM-PM-SOON"]
+    assert created[0]["priority"] == "critical"
+    assert created[0]["kind"] == "preventive"
+    assert created[0]["due_on"] == "2026-12-10"
+    assert created[0]["assigned_user_id"] == ids["user_id"]
+    assert created[1]["priority"] == "normal"
+    again = generate_due_work_orders(store, registry, on_date="2026-12-25", code_prefix="PM")
+    assert again == []
+    listed = overdue_schedules(store, "2026-12-25")
+    assert [row["code"] for row in listed] == ["PM-OLD"]
+    assert listed[0]["days_overdue"] == 15
+    assert listed[0]["escalation"] == "critical"
+    assert listed[0]["equipment_code"] == "BALER1"
+    order_id = int(str(created[0]["id"]))
+    start_work_order(store, registry, order_id)
+    complete_work_order(
+        store,
+        registry,
+        order_id,
+        closed_on="2026-12-26",
+        labour_minutes=60,
+        labour_rate_cents_per_hour=6000,
+    )
+    schedule = get_record(store, registry, "maintenance-schedule", int(str(overdue["id"])))
+    assert schedule["last_done_on"] == "2026-12-26"
+    assert schedule["next_due_on"] == "2027-01-25"
+    equipment = get_record(store, registry, "equipment", ids["equipment_id"])
+    assert equipment["last_service_on"] == "2026-12-26"
+    assert equipment["status"] == "operational"
+
+
+def test_complete_schedule_and_escalate_overdue(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    schedule = make_schedule(store, registry, ids, "PM-1", "2027-01-10")
+    advanced = complete_schedule(store, registry, int(str(schedule["id"])), done_on="2026-12-25")
+    assert advanced["last_done_on"] == "2026-12-25"
+    assert advanced["next_due_on"] == "2027-01-24"
+    order = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-LATE",
+            "equipment_id": ids["equipment_id"],
+            "title": "Late job",
+            "priority": "normal",
+            "opened_on": "2026-12-01",
+            "due_on": "2026-12-08",
+        },
+    )
+    fresh = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-FRESH",
+            "equipment_id": ids["equipment_id"],
+            "title": "Fresh job",
+            "priority": "low",
+            "opened_on": "2026-12-24",
+        },
+    )
+    raised = escalate_overdue_work_orders(store, registry, on_date="2026-12-25", actor="planner")
+    assert raised == [
+        {
+            "id": order["id"],
+            "code": "WO-LATE",
+            "from_priority": "normal",
+            "to_priority": "critical",
+            "days_overdue": 17,
+        }
+    ]
+    assert escalate_overdue_work_orders(store, registry, on_date="2026-12-25") == []
+    unchanged = get_record(store, registry, "work-order", int(str(fresh["id"])))
+    assert unchanged["priority"] == "low"
+    transition_record(store, registry, "maintenance-schedule", int(str(schedule["id"])), "retired")
+    with pytest.raises(ConflictError, match="retired"):
+        complete_schedule(store, registry, int(str(schedule["id"])), done_on="2026-12-26")
+    with pytest.raises(ValidationError, match="code_prefix"):
+        generate_due_work_orders(store, registry, on_date="2026-12-25", code_prefix="")
