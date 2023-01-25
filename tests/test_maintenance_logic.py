@@ -4,6 +4,7 @@ import pytest
 
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
+    adjust_spare_stock,
     availability_bp,
     cancel_work_order,
     complete_schedule,
@@ -27,12 +28,15 @@ from sortmark.maintenance import (
     priority_at_rank,
     priority_rank,
     receive_spare,
+    record_downtime,
     reorder_needed,
     resume_work_order,
+    return_spare,
     schedule_due,
     start_work_order,
     stock_value_cents,
     suggested_reorder_qty,
+    verify_downtime,
     weighted_average_cost_cents,
     work_order_cost,
     work_order_days_overdue,
@@ -530,4 +534,130 @@ def test_issue_spare_updates_stock_cost_and_ledger(store: Store, registry: SpecR
             spare_part_id=int(str(spare["id"])),
             qty=1,
             issued_on="2026-12-25",
+        )
+
+
+def test_return_spare_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    spare = make_spare(store, registry, ids)
+    order = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-1",
+            "equipment_id": ids["equipment_id"],
+            "title": "Bearing swap",
+            "opened_on": "2026-12-25",
+        },
+    )
+    issued = issue_spare(
+        store,
+        registry,
+        code="WOP-1",
+        work_order_id=int(str(order["id"])),
+        spare_part_id=int(str(spare["id"])),
+        qty=3,
+        issued_on="2026-12-25",
+    )
+    line = issued["line"]
+    assert isinstance(line, dict)
+    line_id = int(str(line["id"]))
+    partial = return_spare(store, registry, line_id, code="RET-1", qty=1, returned_on="2026-12-26")
+    assert partial["status"] == "partially_returned"
+    assert partial["stock_qty"] == 2
+    assert partial["parts_cost_cents"] == 2000
+    full = return_spare(store, registry, line_id, code="RET-2", qty=2, returned_on="2026-12-26")
+    assert full["status"] == "returned"
+    assert full["stock_qty"] == 4
+    assert full["parts_cost_cents"] == 0
+    stored_line = get_record(store, registry, "work-order-part", line_id)
+    assert (stored_line["returned_qty"], stored_line["line_cost_cents"]) == (3, 0)
+    with pytest.raises(ConflictError, match="cannot return"):
+        return_spare(store, registry, line_id, code="RET-3", qty=1, returned_on="2026-12-26")
+    kinds = store.query("SELECT kind, qty_delta FROM spare_movements ORDER BY id")
+    assert [(r["kind"], r["qty_delta"]) for r in kinds] == [
+        ("issue", -3),
+        ("return", 1),
+        ("return", 2),
+    ]
+
+
+def test_adjust_and_write_off_spare_stock(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    spare_id = int(str(make_spare(store, registry, ids)["id"]))
+
+    def adjust(code: str, delta: int, kind: str = "adjustment") -> dict[str, object]:
+        return adjust_spare_stock(
+            store,
+            registry,
+            code=code,
+            spare_part_id=spare_id,
+            qty_delta=delta,
+            occurred_on="2026-12-25",
+            kind=kind,
+            reference="stocktake",
+        )
+
+    assert adjust("ADJ-1", -1)["stock_qty"] == 3
+    assert adjust("ADJ-2", -3, "write_off")["stock_qty"] == 0
+    with pytest.raises(ConflictError, match="would go negative"):
+        adjust("ADJ-3", -1)
+    with pytest.raises(ValidationError, match="write_off qty_delta"):
+        adjust("ADJ-4", 1, "write_off")
+    with pytest.raises(ValidationError, match="non-zero"):
+        adjust("ADJ-5", 0)
+    with pytest.raises(ValidationError, match="kind must be"):
+        adjust("ADJ-6", 1, "receipt")
+
+
+def test_record_and_verify_downtime(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    order = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-1",
+            "equipment_id": ids["equipment_id"],
+            "title": "Drive fault",
+            "kind": "breakdown",
+            "opened_on": "2026-12-25",
+        },
+    )
+    event = record_downtime(
+        store,
+        registry,
+        {
+            "code": "DT-1",
+            "equipment_id": ids["equipment_id"],
+            "work_order_id": order["id"],
+            "kind": "breakdown",
+            "cause": "mechanical",
+            "occurred_on": "2026-12-25",
+            "start_minute": 600,
+            "duration_minutes": 96,
+            "planned_minutes": 960,
+            "lost_kg": 4200,
+        },
+        actor="ops",
+    )
+    assert (event["status"], event["end_minute"], event["availability_bp"]) == (
+        "recorded",
+        696,
+        9000,
+    )
+    updated = get_record(store, registry, "work-order", int(str(order["id"])))
+    assert updated["downtime_minutes"] == 96
+    assert verify_downtime(store, registry, int(str(event["id"])))["status"] == "verified"
+    with pytest.raises(ValidationError, match="cannot exceed planned"):
+        record_downtime(
+            store,
+            registry,
+            {
+                "code": "DT-BAD",
+                "equipment_id": ids["equipment_id"],
+                "occurred_on": "2026-12-25",
+                "start_minute": 0,
+                "duration_minutes": 61,
+                "planned_minutes": 60,
+            },
         )
