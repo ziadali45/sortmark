@@ -16,6 +16,7 @@ from sortmark.maintenance import (
     escalated_priority,
     generate_due_work_orders,
     hold_work_order,
+    issue_spare,
     labour_cost_cents,
     mtbf_minutes,
     mttr_minutes,
@@ -25,6 +26,7 @@ from sortmark.maintenance import (
     parts_line_cost_cents,
     priority_at_rank,
     priority_rank,
+    receive_spare,
     reorder_needed,
     resume_work_order,
     schedule_due,
@@ -400,3 +402,132 @@ def test_complete_schedule_and_escalate_overdue(store: Store, registry: SpecRegi
         complete_schedule(store, registry, int(str(schedule["id"])), done_on="2026-12-26")
     with pytest.raises(ValidationError, match="code_prefix"):
         generate_due_work_orders(store, registry, on_date="2026-12-25", code_prefix="")
+
+
+def make_spare(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "spare-part",
+        {
+            "code": "BRG-6205",
+            "facility_id": ids["facility_id"],
+            "name": "Bearing 6205",
+            "category": "bearing",
+            "stock_qty": 4,
+            "reorder_point": 2,
+            "reorder_qty": 6,
+            "unit_cost_cents": 1000,
+            "supplier_id": ids["supplier_id"],
+        },
+    )
+
+
+def test_receive_spare_blends_cost_and_rolls_back(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    spare = make_spare(store, registry, ids)
+    spare_id = int(str(spare["id"]))
+    result = receive_spare(
+        store,
+        registry,
+        code="RCV-1",
+        spare_part_id=spare_id,
+        qty=6,
+        unit_cost_cents=2000,
+        occurred_on="2026-12-25",
+        reference="PO-9",
+        actor="stores",
+    )
+    assert result["stock_qty"] == 10
+    part = get_record(store, registry, "spare-part", spare_id)
+    assert part["stock_qty"] == 10
+    assert part["unit_cost_cents"] == 1600
+    movement = result["movement"]
+    assert isinstance(movement, dict)
+    assert movement["kind"] == "receipt"
+    assert movement["qty_delta"] == 6
+    assert movement["balance_after"] == 10
+    assert movement["value_cents"] == 12000
+    with pytest.raises(ConflictError, match="conflicts"):
+        receive_spare(
+            store,
+            registry,
+            code="RCV-1",
+            spare_part_id=spare_id,
+            qty=5,
+            unit_cost_cents=3000,
+            occurred_on="2026-12-26",
+        )
+    part = get_record(store, registry, "spare-part", spare_id)
+    assert part["stock_qty"] == 10
+    assert part["unit_cost_cents"] == 1600
+    movements = store.query("SELECT code FROM spare_movements ORDER BY id")
+    assert [row["code"] for row in movements] == ["RCV-1"]
+    with pytest.raises(ValidationError, match="qty must be a positive"):
+        receive_spare(
+            store,
+            registry,
+            code="RCV-2",
+            spare_part_id=spare_id,
+            qty=0,
+            unit_cost_cents=100,
+            occurred_on="2026-12-26",
+        )
+
+
+def test_issue_spare_updates_stock_cost_and_ledger(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    spare = make_spare(store, registry, ids)
+    order = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-1",
+            "equipment_id": ids["equipment_id"],
+            "title": "Bearing swap",
+            "opened_on": "2026-12-25",
+        },
+    )
+    result = issue_spare(
+        store,
+        registry,
+        code="WOP-1",
+        work_order_id=int(str(order["id"])),
+        spare_part_id=int(str(spare["id"])),
+        qty=3,
+        issued_on="2026-12-25",
+        actor="stores",
+    )
+    assert result["stock_qty"] == 1
+    assert result["parts_cost_cents"] == 3000
+    assert result["total_cost_cents"] == 3000
+    assert result["reorder_needed"] is True
+    part = get_record(store, registry, "spare-part", int(str(spare["id"])))
+    assert part["stock_qty"] == 1
+    updated = get_record(store, registry, "work-order", int(str(order["id"])))
+    assert updated["parts_cost_cents"] == 3000
+    movements = store.query("SELECT code, kind, qty_delta, balance_after FROM spare_movements")
+    assert movements == [
+        {"code": "WOP-1-MOV", "kind": "issue", "qty_delta": -3, "balance_after": 1}
+    ]
+    with pytest.raises(ConflictError, match="has 1 in stock, need 2"):
+        issue_spare(
+            store,
+            registry,
+            code="WOP-2",
+            work_order_id=int(str(order["id"])),
+            spare_part_id=int(str(spare["id"])),
+            qty=2,
+            issued_on="2026-12-25",
+        )
+    transition_record(store, registry, "spare-part", int(str(spare["id"])), "quarantined")
+    with pytest.raises(ConflictError, match="quarantined"):
+        issue_spare(
+            store,
+            registry,
+            code="WOP-3",
+            work_order_id=int(str(order["id"])),
+            spare_part_id=int(str(spare["id"])),
+            qty=1,
+            issued_on="2026-12-25",
+        )
