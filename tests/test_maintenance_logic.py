@@ -41,6 +41,24 @@ from sortmark.maintenance import (
     work_order_cost,
     work_order_days_overdue,
 )
+from sortmark.maintenance_reports import (
+    availability_by_equipment,
+    downtime_by_cause,
+    downtime_by_kind,
+    labour_parts_split,
+    low_stock_report,
+    maintenance_summary,
+    mttr_by_equipment,
+    overdue_work_orders,
+    schedule_compliance,
+    spare_consumption_by_part,
+    spare_movements_by_kind,
+    spare_value_by_category,
+    work_order_cost_by_equipment,
+    work_order_cost_by_month,
+    work_orders_by_priority,
+    work_orders_by_status,
+)
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -661,3 +679,125 @@ def test_record_and_verify_downtime(store: Store, registry: SpecRegistry) -> Non
                 "planned_minutes": 60,
             },
         )
+
+
+def test_maintenance_reports_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    spare = make_spare(store, registry, ids)
+    order = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-1",
+            "equipment_id": ids["equipment_id"],
+            "title": "Bearing swap",
+            "kind": "breakdown",
+            "priority": "urgent",
+            "opened_on": "2026-12-20",
+        },
+    )
+    start_work_order(store, registry, int(str(order["id"])))
+    issue_spare(
+        store,
+        registry,
+        code="WOP-1",
+        work_order_id=int(str(order["id"])),
+        spare_part_id=int(str(spare["id"])),
+        qty=3,
+        issued_on="2026-12-20",
+    )
+    record_downtime(
+        store,
+        registry,
+        {
+            "code": "DT-1",
+            "equipment_id": ids["equipment_id"],
+            "work_order_id": order["id"],
+            "kind": "breakdown",
+            "cause": "mechanical",
+            "occurred_on": "2026-12-20",
+            "start_minute": 600,
+            "duration_minutes": 96,
+            "planned_minutes": 960,
+            "lost_kg": 4200,
+        },
+    )
+    complete_work_order(
+        store,
+        registry,
+        int(str(order["id"])),
+        closed_on="2026-12-21",
+        labour_minutes=90,
+        labour_rate_cents_per_hour=6000,
+    )
+    late = open_work_order(
+        store,
+        registry,
+        {
+            "code": "WO-LATE",
+            "equipment_id": ids["equipment_id"],
+            "title": "Late job",
+            "priority": "high",
+            "opened_on": "2026-12-01",
+            "due_on": "2026-12-04",
+        },
+    )
+    assert late["status"] == "open"
+    make_schedule(store, registry, ids, "PM-OLD", "2026-12-10")
+    make_schedule(store, registry, ids, "PM-OK", "2027-02-01")
+    by_status = {row["status"]: row for row in work_orders_by_status(store)}
+    assert by_status["done"]["total_cents"] == 12000
+    assert by_status["done"]["labour_cents"] == 9000
+    assert by_status["done"]["parts_cents"] == 3000
+    assert by_status["open"]["work_orders"] == 1
+    assert work_orders_by_priority(store) == [
+        {"priority": "high", "work_orders": 1, "in_progress": 0, "on_hold": 0}
+    ]
+    overdue = overdue_work_orders(store, "2026-12-25")
+    assert [(row["code"], row["days_overdue"]) for row in overdue] == [("WO-LATE", 21)]
+    cost = work_order_cost_by_equipment(store)
+    assert cost[0]["equipment_code"] == "BALER1"
+    assert cost[0]["total_cents"] == 12000
+    assert cost[0]["avg_total_cents"] == 12000
+    assert cost[0]["downtime_minutes"] == 96
+    by_month = work_order_cost_by_month(store, "2026-12")
+    assert [(row["month"], row["kind"], row["total_cents"]) for row in by_month] == [
+        ("2026-12", "breakdown", 12000)
+    ]
+    split = labour_parts_split(store)
+    assert (split["labour_bp"], split["parts_bp"], split["total_cents"]) == (7500, 2500, 12000)
+    assert mttr_by_equipment(store)[0]["mttr_minutes"] == 96
+    availability = availability_by_equipment(store)
+    assert availability[0]["availability_bp"] == 9000
+    assert availability[0]["lost_kg"] == 4200
+    assert downtime_by_kind(store, "2026-12")[0]["downtime_minutes"] == 96
+    assert downtime_by_cause(store)[0]["cause"] == "mechanical"
+    low = low_stock_report(store)
+    assert [(row["code"], row["stock_qty"], row["suggested_order_qty"]) for row in low] == [
+        ("BRG-6205", 1, 6)
+    ]
+    assert low[0]["suggested_order_cents"] == 6000
+    assert spare_value_by_category(store)[0]["value_cents"] == 1000
+    consumption = spare_consumption_by_part(store)
+    assert (consumption[0]["net_qty"], consumption[0]["net_cost_cents"]) == (3, 3000)
+    movements = spare_movements_by_kind(store, "2026-12")
+    assert [(row["kind"], row["net_qty"], row["net_value_cents"]) for row in movements] == [
+        ("issue", -3, -3000)
+    ]
+    compliance = schedule_compliance(store, "2026-12-25")
+    assert (compliance["active"], compliance["overdue"], compliance["compliance_bp"]) == (
+        2,
+        1,
+        5000,
+    )
+    summary = maintenance_summary(store, "2026-12-25")
+    assert summary["open_work_orders"] == 1
+    assert summary["overdue_work_orders"] == 1
+    assert summary["overdue_schedules"] == 1
+    assert summary["low_stock_parts"] == 1
+    assert summary["completed_cost_cents"] == 12000
+    assert summary["spare_value_cents"] == 1000
+    with pytest.raises(ValidationError, match="month must be YYYY-MM"):
+        work_order_cost_by_month(store, "2026-13")
+    with pytest.raises(ValidationError, match="month must be YYYY-MM"):
+        downtime_by_kind(store, "Dec 2026")
