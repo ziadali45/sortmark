@@ -1,7 +1,11 @@
 """Maintenance logic: exact pure rules and transactional operations."""
 
+import json
+from pathlib import Path
+
 import pytest
 
+from sortmark.cli import main, permission_for_command
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
     adjust_spare_stock,
@@ -801,3 +805,150 @@ def test_maintenance_reports_exact(store: Store, registry: SpecRegistry) -> None
         work_order_cost_by_month(store, "2026-13")
     with pytest.raises(ValidationError, match="month must be YYYY-MM"):
         downtime_by_kind(store, "Dec 2026")
+
+
+def invoke_cli(capsys: pytest.CaptureFixture[str], db: Path, *argv: str) -> dict[str, object]:
+    assert main(["--db", str(db), "--actor", "cli-test", *argv]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert isinstance(result, dict)
+    return result
+
+
+def test_maintenance_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "plant.db"
+    init = invoke_cli(capsys, db, "init")
+    assert init == {"migrations": list(range(1, 18))}
+    invoke_cli(
+        capsys, db, "facility", "add", "--code", "MRF1", "--name", "North", "--city", "Leeds"
+    )
+    invoke_cli(
+        capsys,
+        db,
+        "equipment",
+        "add",
+        "--code",
+        "BALER1",
+        "--facility-id",
+        "1",
+        "--name",
+        "Main baler",
+        "--kind",
+        "baler",
+        "--installed-on",
+        "2024-03-01",
+    )
+    invoke_cli(
+        capsys,
+        db,
+        "spare-part",
+        "add",
+        "--code",
+        "BRG-6205",
+        "--facility-id",
+        "1",
+        "--name",
+        "Bearing",
+        "--category",
+        "bearing",
+        "--stock-qty",
+        "4",
+        "--reorder-point",
+        "2",
+        "--reorder-qty",
+        "6",
+        "--unit-cost-cents",
+        "1000",
+    )
+    order = invoke_cli(
+        capsys,
+        db,
+        "open-work-order",
+        "--code",
+        "WO-1",
+        "--equipment-id",
+        "1",
+        "--title",
+        "Bearing swap",
+        "--priority",
+        "high",
+        "--opened-on",
+        "2026-12-25",
+    )
+    assert order["due_on"] == "2026-12-28"
+    assert order["status"] == "open"
+    started = invoke_cli(capsys, db, "start-work-order", "--work-order-id", "1")
+    assert started["status"] == "in_progress"
+    issued = invoke_cli(
+        capsys,
+        db,
+        "issue-spare",
+        "--code",
+        "WOP-1",
+        "--work-order-id",
+        "1",
+        "--spare-part-id",
+        "1",
+        "--qty",
+        "3",
+        "--issued-on",
+        "2026-12-25",
+    )
+    assert issued["stock_qty"] == 1
+    assert issued["parts_cost_cents"] == 3000
+    assert issued["reorder_needed"] is True
+    downtime = invoke_cli(
+        capsys,
+        db,
+        "record-downtime",
+        "--code",
+        "DT-1",
+        "--equipment-id",
+        "1",
+        "--work-order-id",
+        "1",
+        "--kind",
+        "breakdown",
+        "--cause",
+        "mechanical",
+        "--occurred-on",
+        "2026-12-25",
+        "--start-minute",
+        "600",
+        "--duration-minutes",
+        "96",
+        "--planned-minutes",
+        "960",
+    )
+    assert downtime["availability_bp"] == 9000
+    done = invoke_cli(
+        capsys,
+        db,
+        "complete-work-order",
+        "--work-order-id",
+        "1",
+        "--closed-on",
+        "2026-12-26",
+        "--labour-minutes",
+        "90",
+        "--labour-rate-cents-per-hour",
+        "6000",
+    )
+    assert done["total_cost_cents"] == 12000
+    assert done["downtime_minutes"] == 96
+    low = invoke_cli(capsys, db, "low-stock")
+    parts = low["parts"]
+    assert isinstance(parts, list)
+    assert parts[0]["code"] == "BRG-6205"
+    report = invoke_cli(capsys, db, "maintenance-report", "--on", "2026-12-26")
+    assert report["completed_cost_cents"] == 12000
+    assert report["low_stock_parts"] == 1
+    availability = invoke_cli(capsys, db, "availability-report")
+    equipment = availability["equipment"]
+    assert isinstance(equipment, list)
+    assert equipment[0]["availability_bp"] == 9000
+    assert permission_for_command("issue-spare", None) == "maintenance.write"
+    assert permission_for_command("maintenance-report", None) == "report.view"
+    assert permission_for_command("spare-part", "list") == "record.read"
+    assert permission_for_command("spare-part", "update") == "record.write"
+    with pytest.raises(SystemExit):  # argparse: update has no --status flag
+        main(["--db", str(db), "work-order", "update", "1", "--status", "open"])
