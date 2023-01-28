@@ -92,6 +92,15 @@ def optional_ref_field(name: str, entity: str) -> FieldSpec:
     )
 
 
+def minute_of_day_field(name: str) -> FieldSpec:
+    """Minutes since midnight, 0..1439; overnight ends wrap in logic."""
+    return FieldSpec(
+        name,
+        partial(require_int, minimum=0, maximum=1439),
+        cli_type=int,
+    )
+
+
 def status_field(choices: tuple[str, ...], default: str) -> FieldSpec:
     return FieldSpec(
         "status",

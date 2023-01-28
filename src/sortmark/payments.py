@@ -9,14 +9,13 @@ cents by how far past terms they are.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
 
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.validation import require_date
+from sortmark.validation import add_days, days_between
 
 AGEING_BUCKETS = ("current", "1_30", "31_60", "61_90", "over_90")
 
@@ -94,15 +93,12 @@ def allocate_oldest_first(amount_cents: int, invoices: list[OpenInvoice]) -> All
 def due_date(issued_on: str, terms_days: int = 30) -> str:
     if terms_days < 0:
         raise ValidationError("terms_days must be non-negative")
-    issued = date.fromisoformat(require_date("issued_on", issued_on))
-    return (issued + timedelta(days=terms_days)).isoformat()
+    return add_days("issued_on", issued_on, terms_days)
 
 
 def days_overdue(issued_on: str, as_of: str, terms_days: int = 30) -> int:
     """Days past terms; zero or negative while still within terms."""
-    due = date.fromisoformat(due_date(issued_on, terms_days))
-    current = date.fromisoformat(require_date("as_of", as_of))
-    return (current - due).days
+    return days_between("due_on", due_date(issued_on, terms_days), "as_of", as_of)
 
 
 def ageing_bucket(days: int) -> str:

@@ -7,7 +7,7 @@ message and return the cleaned value, so specs stay declarative.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sortmark.errors import ValidationError
 
@@ -75,6 +75,23 @@ def require_date(field: str, value: object) -> str:
     except ValueError:
         raise ValidationError(f"{field} must be an ISO date (YYYY-MM-DD)") from None
     return parsed.isoformat()
+
+
+def parse_date(field: str, value: object) -> date:
+    """Validate an ISO date and return it as a ``date``."""
+    return date.fromisoformat(require_date(field, value))
+
+
+def add_days(field: str, value: object, days: int) -> str:
+    """ISO date ``days`` after ``value``; negative moves backwards."""
+    if isinstance(days, bool) or not isinstance(days, int):
+        raise ValidationError("days must be an integer")
+    return (parse_date(field, value) + timedelta(days=days)).isoformat()
+
+
+def days_between(start_field: str, start: object, end_field: str, end: object) -> int:
+    """Whole days from ``start`` to ``end``; negative when reversed."""
+    return (parse_date(end_field, end) - parse_date(start_field, start)).days
 
 
 def require_datetime(field: str, value: object) -> str:
