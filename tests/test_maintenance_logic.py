@@ -66,6 +66,7 @@ from sortmark.maintenance_reports import (
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transfer import export_data, import_data
 from sortmark.transitions import transition_record
 
 
@@ -952,3 +953,37 @@ def test_maintenance_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert permission_for_command("spare-part", "update") == "record.write"
     with pytest.raises(SystemExit):  # argparse: update has no --status flag
         main(["--db", str(db), "work-order", "update", "1", "--status", "open"])
+
+
+def test_maintenance_import_validation_inherited(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    make_spare(store, registry, ids)
+    payload = export_data(store, registry)
+    tables = payload["tables"]
+    assert isinstance(tables, dict)
+    for table in ("maintenance_schedules", "spare_parts", "downtime_events"):
+        assert table in tables
+    bad_status = {
+        "format": "sortmark-export-1",
+        "tables": {
+            "spare_parts": [
+                {
+                    "id": 99,
+                    "code": "BAD1",
+                    "facility_id": ids["facility_id"],
+                    "name": "Bad",
+                    "status": "lost",
+                }
+            ]
+        },
+    }
+    with pytest.raises(ValidationError, match="status must be one of"):
+        import_data(store, registry, bad_status)
+    bad_column = {
+        "format": "sortmark-export-1",
+        "tables": {"spare_parts": [{"id": 98, "code": "BAD2", "secret": "x"}]},
+    }
+    with pytest.raises(ValidationError, match="unknown column"):
+        import_data(store, registry, bad_column)
+    rows = store.query("SELECT code, stock_qty FROM spare_parts ORDER BY id")
+    assert rows == [{"code": "BRG-6205", "stock_qty": 4}]
