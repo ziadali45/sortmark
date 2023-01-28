@@ -10,14 +10,13 @@ calendar arithmetic on the sampled date.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-
 from sortmark.emissions import utilisation_bp
 from sortmark.errors import ValidationError
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
+from sortmark.validation import add_days
 
 PH_MIN_MILLI = 6_500
 PH_MAX_MILLI = 9_000
@@ -64,11 +63,7 @@ def retest_due_on(sampled_on: str, classification: str) -> str:
     days = RETEST_DAYS[classification]
     if days == 0:
         return ""
-    try:
-        sampled = date.fromisoformat(sampled_on)
-    except ValueError:
-        raise ValidationError(f"sampled_on must be an ISO date, got {sampled_on}") from None
-    return (sampled + timedelta(days=days)).isoformat()
+    return add_days("sampled_on", sampled_on, days)
 
 
 def assess_sample(
