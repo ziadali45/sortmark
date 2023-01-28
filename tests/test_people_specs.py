@@ -55,7 +55,7 @@ def test_people_migrations_apply_once(store: Store) -> None:
     } <= tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
-    assert registry.names()[15:21] == ("role", "user", "shift", "gate-pass", "vehicle", "visitor")
+    assert registry.names()[14:20] == ("role", "user", "shift", "gate-pass", "vehicle", "visitor")
 
 
 def test_people_specs_tables_and_references() -> None:

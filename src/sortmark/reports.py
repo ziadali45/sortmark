@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
+from sortmark.money import ratio_bp
 from sortmark.store import Store
 
 STATUS_TABLES = frozenset(
@@ -39,6 +40,11 @@ STATUS_TABLES = frozenset(
         "credit_notes",
         "rebates",
         "deductions",
+        "maintenance_schedules",
+        "spare_parts",
+        "work_order_parts",
+        "spare_movements",
+        "downtime_events",
     }
 )
 
@@ -73,7 +79,7 @@ def recovery_rate_bp(inbound_kg: int, baled_kg: int) -> int:
     """Baled share of inbound weight in basis points; 0 if no inbound."""
     if inbound_kg <= 0:
         return 0
-    return baled_kg * 10_000 // inbound_kg
+    return ratio_bp(baled_kg, inbound_kg)
 
 
 def status_counts(store: Store, table: str) -> list[dict[str, object]]:
