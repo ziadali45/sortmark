@@ -42,3 +42,17 @@ def bp_share_cents(cents: int, rate_bp: int) -> int:
     require_non_negative("cents", cents)
     require_non_negative("rate_bp", rate_bp)
     return div_half_up(cents * rate_bp, BP_WHOLE)
+
+
+def share_bp(part: int, whole: int) -> int:
+    """``part`` as a floored basis-point share of ``whole``.
+
+    Flooring is deliberate for reported rates: a share never
+    overstates the part. A non-positive whole reports zero rather
+    than dividing, and a part above the whole (stock drawdown,
+    residue against a quiet month) reports above 10000 so callers
+    can clamp where their domain requires it.
+    """
+    if whole <= 0:
+        return 0
+    return part * BP_WHOLE // whole

@@ -3,7 +3,13 @@
 import pytest
 
 from sortmark.errors import ValidationError
-from sortmark.money import bp_share_cents, div_half_up, kg_value_cents, require_non_negative
+from sortmark.money import (
+    bp_share_cents,
+    div_half_up,
+    kg_value_cents,
+    require_non_negative,
+    share_bp,
+)
 
 
 def test_div_half_up_rounds_half_away_from_zero() -> None:
@@ -44,3 +50,13 @@ def test_require_non_negative_rejects_bool_negative_and_float() -> None:
             require_non_negative("kg", bad)
     with pytest.raises(ValidationError, match="kg must be a non-negative integer"):
         require_non_negative("kg", 1.5)  # type: ignore[arg-type]
+
+
+def test_share_bp_floors_and_guards_zero_whole() -> None:
+    assert share_bp(1, 3) == 3333
+    assert share_bp(2, 3) == 6666
+    assert share_bp(3, 3) == 10_000
+    assert share_bp(0, 3) == 0
+    assert share_bp(5, 0) == 0
+    assert share_bp(5, -1) == 0
+    assert share_bp(15, 10) == 15_000
