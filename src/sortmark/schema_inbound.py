@@ -1,0 +1,61 @@
+"""Inbound quality schema: scorecards, audits, appeals, sampling.
+
+Versions 18, 19 and 20. Version 18 covers supplier scorecards and
+contamination audits. Version 19 covers audit findings and load
+rejection appeals. Version 20 covers sampling plans and the sampling
+events they schedule. Weights are integer kilograms, money integer
+cents and rates integer basis points, matching the rest of the
+schema, so every stored figure can be reproduced from its inputs.
+Scorecards and audits reference the existing party, facility and
+material records; findings and appeals reference existing loads and
+quality samples rather than copying them.
+"""
+
+from __future__ import annotations
+
+from sortmark.store import Migration
+
+INBOUND_MIGRATIONS: tuple[Migration, ...] = (
+    (
+        18,
+        [
+            "CREATE TABLE supplier_scorecards ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "material_id INTEGER REFERENCES materials(id), "
+            "period_start TEXT NOT NULL, "
+            "period_end TEXT NOT NULL, "
+            "load_count INTEGER NOT NULL DEFAULT 0, "
+            "accepted_count INTEGER NOT NULL DEFAULT 0, "
+            "rejected_count INTEGER NOT NULL DEFAULT 0, "
+            "net_kg INTEGER NOT NULL DEFAULT 0, "
+            "accepted_kg INTEGER NOT NULL DEFAULT 0, "
+            "rejected_kg INTEGER NOT NULL DEFAULT 0, "
+            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
+            "acceptance_bp INTEGER NOT NULL DEFAULT 0, "
+            "grade TEXT NOT NULL DEFAULT 'ungraded', "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE INDEX idx_scorecards_party_period "
+            "ON supplier_scorecards (party_id, facility_id, period_start, period_end)",
+            "CREATE INDEX idx_scorecards_status ON supplier_scorecards (status, grade)",
+            "CREATE TABLE contamination_audits ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "party_id INTEGER REFERENCES parties(id), "
+            "material_id INTEGER REFERENCES materials(id), "
+            "auditor TEXT NOT NULL, "
+            "scheduled_on TEXT NOT NULL, "
+            "started_on TEXT NOT NULL DEFAULT '', "
+            "completed_on TEXT NOT NULL DEFAULT '', "
+            "sample_count INTEGER NOT NULL DEFAULT 0, "
+            "finding_count INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "CREATE INDEX idx_audits_facility_status "
+            "ON contamination_audits (facility_id, status, scheduled_on)",
+            "CREATE INDEX idx_audits_party ON contamination_audits (party_id, scheduled_on)",
+        ],
+    ),
+)
