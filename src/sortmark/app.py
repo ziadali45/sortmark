@@ -8,6 +8,7 @@ from sortmark.audit import AUDIT_MIGRATION
 from sortmark.domain_commercial import register_commercial
 from sortmark.domain_core import register_core
 from sortmark.domain_env import register_env
+from sortmark.domain_inbound import register_inbound
 from sortmark.domain_ops import register_ops
 from sortmark.domain_people import register_people
 from sortmark.domain_quality import register_quality
@@ -15,6 +16,7 @@ from sortmark.domain_stock import register_stock
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.schema_core import CORE_MIGRATIONS
 from sortmark.schema_env import ENV_MIGRATIONS
+from sortmark.schema_inbound import INBOUND_MIGRATIONS
 from sortmark.schema_ops import OPS_MIGRATIONS
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.schema_quality import QUALITY_MIGRATIONS
@@ -32,6 +34,7 @@ def build_registry() -> SpecRegistry:
     register_people(registry)
     register_env(registry)
     register_commercial(registry)
+    register_inbound(registry)
     return registry
 
 
@@ -45,6 +48,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *PEOPLE_MIGRATIONS,
         *ENV_MIGRATIONS,
         *COMMERCIAL_MIGRATIONS,
+        *INBOUND_MIGRATIONS,
     )
 
 
