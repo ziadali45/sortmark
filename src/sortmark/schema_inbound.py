@@ -58,4 +58,40 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_audits_party ON contamination_audits (party_id, scheduled_on)",
         ],
     ),
+    (
+        19,
+        [
+            "CREATE TABLE audit_findings ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "audit_id INTEGER NOT NULL REFERENCES contamination_audits(id), "
+            "load_id INTEGER REFERENCES inbound_loads(id), "
+            "sample_id INTEGER REFERENCES quality_samples(id), "
+            "category TEXT NOT NULL, "
+            "severity TEXT NOT NULL DEFAULT 'minor', "
+            "title TEXT NOT NULL, "
+            "due_on TEXT NOT NULL, "
+            "corrective_action TEXT NOT NULL DEFAULT '', "
+            "closed_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'open')",
+            "CREATE INDEX idx_findings_audit ON audit_findings (audit_id, status)",
+            "CREATE INDEX idx_findings_due ON audit_findings (status, due_on)",
+            "CREATE TABLE rejection_appeals ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "load_id INTEGER NOT NULL REFERENCES inbound_loads(id), "
+            "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "grounds TEXT NOT NULL, "
+            "fee_cents INTEGER NOT NULL DEFAULT 0, "
+            "reversal_cents INTEGER NOT NULL DEFAULT 0, "
+            "reversal_bp INTEGER NOT NULL DEFAULT 0, "
+            "outcome TEXT NOT NULL DEFAULT 'pending', "
+            "lodged_on TEXT NOT NULL, "
+            "decided_on TEXT NOT NULL DEFAULT '', "
+            "decision_note TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'submitted')",
+            "CREATE INDEX idx_appeals_load ON rejection_appeals (load_id, status)",
+            "CREATE INDEX idx_appeals_party ON rejection_appeals (party_id, lodged_on)",
+        ],
+    ),
 )
