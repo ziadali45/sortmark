@@ -50,11 +50,13 @@ def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def test_inbound_migrations_apply_once(store: Store) -> None:
-    assert [version for version, _ in INBOUND_MIGRATIONS] == [18]
+    assert [version for version, _ in INBOUND_MIGRATIONS] == [18, 19]
     assert store.migrate(INBOUND_MIGRATIONS) == []
     tables = store.table_names()
     assert "supplier_scorecards" in tables
     assert "contamination_audits" in tables
+    assert "audit_findings" in tables
+    assert "rejection_appeals" in tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
 
