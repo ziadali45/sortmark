@@ -249,3 +249,118 @@ def make_audit(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dic
             "scheduled_on": "2026-12-10",
         },
     )
+
+
+def test_finding_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+    ids = seed_plant(store, inbound_registry)
+    audit = make_audit(store, inbound_registry, ids)
+    load = make_load(store, inbound_registry, ids, "LD-1", contamination_bp=3200, status="rejected")
+    finding = create_record(
+        store,
+        inbound_registry,
+        "audit-finding",
+        {
+            "code": "FND-1",
+            "audit_id": int(str(audit["id"])),
+            "load_id": int(str(load["id"])),
+            "category": "contamination",
+            "severity": "critical",
+            "title": "Prohibited items in load",
+            "due_on": "2026-12-20",
+        },
+    )
+    assert finding["status"] == "open"
+    assert finding["sample_id"] is None
+    assert finding["corrective_action"] == ""
+    assert finding["closed_on"] == ""
+    finding_id = int(str(finding["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, inbound_registry, "audit-finding", finding_id, "closed")
+    for target in ("acknowledged", "corrected", "acknowledged", "corrected", "verified", "closed"):
+        finding = transition_record(store, inbound_registry, "audit-finding", finding_id, target)
+    assert finding["status"] == "closed"
+    with pytest.raises(TransitionError):
+        transition_record(store, inbound_registry, "audit-finding", finding_id, "open")
+
+
+def test_finding_escalation_and_bad_category(store: Store, inbound_registry: SpecRegistry) -> None:
+    ids = seed_plant(store, inbound_registry)
+    audit = make_audit(store, inbound_registry, ids)
+    finding = create_record(
+        store,
+        inbound_registry,
+        "audit-finding",
+        {
+            "code": "FND-2",
+            "audit_id": int(str(audit["id"])),
+            "category": "documentation",
+            "title": "Missing transfer notes",
+            "due_on": "2026-12-20",
+        },
+    )
+    assert finding["severity"] == "minor"
+    finding_id = int(str(finding["id"]))
+    escalated = transition_record(store, inbound_registry, "audit-finding", finding_id, "escalated")
+    assert escalated["status"] == "escalated"
+    corrected = transition_record(store, inbound_registry, "audit-finding", finding_id, "corrected")
+    assert corrected["status"] == "corrected"
+    with pytest.raises(ValidationError, match="category must be one of"):
+        create_record(
+            store,
+            inbound_registry,
+            "audit-finding",
+            {
+                "code": "FND-3",
+                "audit_id": int(str(audit["id"])),
+                "category": "smell",
+                "title": "Odour",
+                "due_on": "2026-12-20",
+            },
+        )
+    with pytest.raises(ValidationError, match="references missing contamination-audit"):
+        create_record(
+            store,
+            inbound_registry,
+            "audit-finding",
+            {
+                "code": "FND-4",
+                "audit_id": 999,
+                "category": "other",
+                "title": "Orphan",
+                "due_on": "2026-12-20",
+            },
+        )
+
+
+def test_appeal_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+    ids = seed_plant(store, inbound_registry)
+    load = make_load(store, inbound_registry, ids, "LD-2", contamination_bp=3200, status="rejected")
+    appeal = create_record(
+        store,
+        inbound_registry,
+        "rejection-appeal",
+        {
+            "code": "APL-1",
+            "load_id": int(str(load["id"])),
+            "party_id": ids["supplier_id"],
+            "grounds": "Sample was not representative",
+            "fee_cents": 12_500,
+            "lodged_on": "2026-12-05",
+        },
+    )
+    assert appeal["status"] == "submitted"
+    assert appeal["outcome"] == "pending"
+    assert appeal["reversal_cents"] == 0
+    assert appeal["reversal_bp"] == 0
+    assert appeal["decided_on"] == ""
+    appeal_id = int(str(appeal["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, inbound_registry, "rejection-appeal", appeal_id, "decided")
+    review = transition_record(
+        store, inbound_registry, "rejection-appeal", appeal_id, "under_review"
+    )
+    assert review["status"] == "under_review"
+    decided = transition_record(store, inbound_registry, "rejection-appeal", appeal_id, "decided")
+    assert decided["status"] == "decided"
+    with pytest.raises(TransitionError):
+        transition_record(store, inbound_registry, "rejection-appeal", appeal_id, "withdrawn")
