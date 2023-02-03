@@ -205,3 +205,47 @@ def test_audit_cancel_and_missing_facility(store: Store, inbound_registry: SpecR
                 "scheduled_on": "2027-01-10",
             },
         )
+
+
+def make_load(
+    store: Store,
+    registry: SpecRegistry,
+    ids: dict[str, int],
+    code: str,
+    *,
+    contamination_bp: int = 400,
+    net_kg: int = 10_000,
+    status: str = "accepted",
+    arrived_on: str = "2026-12-01",
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "load",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "party_id": ids["supplier_id"],
+            "material_id": ids["material_id"],
+            "gross_kg": net_kg + 12_000,
+            "tare_kg": 12_000,
+            "net_kg": net_kg,
+            "contamination_bp": contamination_bp,
+            "arrived_on": arrived_on,
+            "status": status,
+        },
+    )
+
+
+def make_audit(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "contamination-audit",
+        {
+            "code": "AUD-1",
+            "facility_id": ids["facility_id"],
+            "auditor": "J. Hart",
+            "scheduled_on": "2026-12-10",
+        },
+    )
