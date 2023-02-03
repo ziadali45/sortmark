@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from sortmark.spec_helpers import (
     bp_field,
+    cents_field,
     choice_field,
     code_field,
     date_field,
@@ -85,9 +86,81 @@ CONTAMINATION_AUDIT_SPEC = EntitySpec(
     },
 )
 
+FINDING_CATEGORIES = (
+    "contamination",
+    "moisture",
+    "prohibited_item",
+    "documentation",
+    "weighbridge",
+    "housekeeping",
+    "other",
+)
+
+FINDING_SEVERITIES = ("minor", "major", "critical")
+
+AUDIT_FINDING_SPEC = EntitySpec(
+    name="audit-finding",
+    table="audit_findings",
+    fields=(
+        code_field(),
+        ref_field("audit_id", "contamination-audit"),
+        optional_ref_field("load_id", "load"),
+        optional_ref_field("sample_id", "sample"),
+        choice_field("category", FINDING_CATEGORIES),
+        choice_field("severity", FINDING_SEVERITIES, default="minor"),
+        text_field("title"),
+        date_field("due_on"),
+        optional_text_field("corrective_action"),
+        optional_text_field("closed_on"),
+        status_field(
+            ("open", "acknowledged", "corrected", "verified", "closed", "escalated"),
+            "open",
+        ),
+    ),
+    status_field="status",
+    transitions={
+        "open": ("acknowledged", "escalated"),
+        "acknowledged": ("corrected", "escalated"),
+        "corrected": ("verified", "acknowledged"),
+        "verified": ("closed",),
+        "escalated": ("acknowledged", "corrected"),
+        "closed": (),
+    },
+)
+
+APPEAL_OUTCOMES = ("pending", "upheld", "overturned", "partial")
+
+REJECTION_APPEAL_SPEC = EntitySpec(
+    name="rejection-appeal",
+    table="rejection_appeals",
+    fields=(
+        code_field(),
+        ref_field("load_id", "load"),
+        ref_field("party_id", "party"),
+        text_field("grounds"),
+        cents_field("fee_cents"),
+        cents_field("reversal_cents"),
+        bp_field("reversal_bp"),
+        choice_field("outcome", APPEAL_OUTCOMES, default="pending"),
+        date_field("lodged_on"),
+        optional_text_field("decided_on"),
+        optional_text_field("decision_note"),
+        status_field(("submitted", "under_review", "decided", "withdrawn"), "submitted"),
+    ),
+    status_field="status",
+    transitions={
+        "submitted": ("under_review", "withdrawn"),
+        "under_review": ("decided", "withdrawn"),
+        "decided": (),
+        "withdrawn": (),
+    },
+)
+
 INBOUND_SPECS = (
     SUPPLIER_SCORECARD_SPEC,
     CONTAMINATION_AUDIT_SPEC,
+    AUDIT_FINDING_SPEC,
+    REJECTION_APPEAL_SPEC,
 )
 
 
