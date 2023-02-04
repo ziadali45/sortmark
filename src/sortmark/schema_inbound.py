@@ -94,4 +94,35 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_appeals_party ON rejection_appeals (party_id, lodged_on)",
         ],
     ),
+    (
+        20,
+        [
+            "CREATE TABLE sampling_plans ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "material_id INTEGER NOT NULL REFERENCES materials(id), "
+            "party_id INTEGER REFERENCES parties(id), "
+            "expected_period_kg INTEGER NOT NULL DEFAULT 0, "
+            "period_days INTEGER NOT NULL DEFAULT 30, "
+            "sample_kg INTEGER NOT NULL DEFAULT 0, "
+            "samples_per_period INTEGER NOT NULL DEFAULT 0, "
+            "interval_days INTEGER NOT NULL DEFAULT 0, "
+            "min_load_kg INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE INDEX idx_sampling_plans_scope "
+            "ON sampling_plans (facility_id, material_id, status)",
+            "CREATE TABLE sampling_events ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "plan_id INTEGER NOT NULL REFERENCES sampling_plans(id), "
+            "load_id INTEGER REFERENCES inbound_loads(id), "
+            "sample_id INTEGER REFERENCES quality_samples(id), "
+            "due_on TEXT NOT NULL, "
+            "collected_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'due')",
+            "CREATE INDEX idx_sampling_events_plan ON sampling_events (plan_id, status)",
+            "CREATE INDEX idx_sampling_events_due ON sampling_events (status, due_on)",
+        ],
+    ),
 )
