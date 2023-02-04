@@ -50,13 +50,15 @@ def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def test_inbound_migrations_apply_once(store: Store) -> None:
-    assert [version for version, _ in INBOUND_MIGRATIONS] == [18, 19]
+    assert [version for version, _ in INBOUND_MIGRATIONS] == [18, 19, 20]
     assert store.migrate(INBOUND_MIGRATIONS) == []
     tables = store.table_names()
     assert "supplier_scorecards" in tables
     assert "contamination_audits" in tables
     assert "audit_findings" in tables
     assert "rejection_appeals" in tables
+    assert "sampling_plans" in tables
+    assert "sampling_events" in tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
 
@@ -364,3 +366,52 @@ def test_appeal_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegis
     assert decided["status"] == "decided"
     with pytest.raises(TransitionError):
         transition_record(store, inbound_registry, "rejection-appeal", appeal_id, "withdrawn")
+
+
+def test_appeal_withdraw_and_bad_outcome(store: Store, inbound_registry: SpecRegistry) -> None:
+    ids = seed_plant(store, inbound_registry)
+    load = make_load(store, inbound_registry, ids, "LD-3", contamination_bp=3200, status="rejected")
+    appeal = create_record(
+        store,
+        inbound_registry,
+        "rejection-appeal",
+        {
+            "code": "APL-2",
+            "load_id": int(str(load["id"])),
+            "party_id": ids["supplier_id"],
+            "grounds": "Weighbridge error",
+            "lodged_on": "2026-12-05",
+        },
+    )
+    withdrawn = transition_record(
+        store, inbound_registry, "rejection-appeal", int(str(appeal["id"])), "withdrawn"
+    )
+    assert withdrawn["status"] == "withdrawn"
+    with pytest.raises(ValidationError, match="outcome must be one of"):
+        create_record(
+            store,
+            inbound_registry,
+            "rejection-appeal",
+            {
+                "code": "APL-3",
+                "load_id": int(str(load["id"])),
+                "party_id": ids["supplier_id"],
+                "grounds": "x",
+                "outcome": "maybe",
+                "lodged_on": "2026-12-05",
+            },
+        )
+    with pytest.raises(ValidationError, match="fee_cents must be at least 0"):
+        create_record(
+            store,
+            inbound_registry,
+            "rejection-appeal",
+            {
+                "code": "APL-4",
+                "load_id": int(str(load["id"])),
+                "party_id": ids["supplier_id"],
+                "grounds": "x",
+                "fee_cents": -1,
+                "lodged_on": "2026-12-05",
+            },
+        )
