@@ -156,11 +156,59 @@ REJECTION_APPEAL_SPEC = EntitySpec(
     },
 )
 
+SAMPLING_PLAN_SPEC = EntitySpec(
+    name="sampling-plan",
+    table="sampling_plans",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        ref_field("material_id", "material"),
+        optional_ref_field("party_id", "party"),
+        kg_field("expected_period_kg", default=0),
+        int_field("period_days", minimum=1, default=30),
+        kg_field("sample_kg", default=0),
+        int_field("samples_per_period", minimum=0, default=0),
+        int_field("interval_days", minimum=0, default=0),
+        kg_field("min_load_kg", default=0),
+        status_field(("draft", "active", "retired"), "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("active", "retired"),
+        "active": ("retired",),
+        "retired": (),
+    },
+)
+
+SAMPLING_EVENT_SPEC = EntitySpec(
+    name="sampling-event",
+    table="sampling_events",
+    fields=(
+        code_field(),
+        ref_field("plan_id", "sampling-plan"),
+        optional_ref_field("load_id", "load"),
+        optional_ref_field("sample_id", "sample"),
+        date_field("due_on"),
+        optional_text_field("collected_on"),
+        status_field(("due", "collected", "verified", "missed", "waived"), "due"),
+    ),
+    status_field="status",
+    transitions={
+        "due": ("collected", "missed", "waived"),
+        "collected": ("verified", "waived"),
+        "missed": ("waived",),
+        "verified": (),
+        "waived": (),
+    },
+)
+
 INBOUND_SPECS = (
     SUPPLIER_SCORECARD_SPEC,
     CONTAMINATION_AUDIT_SPEC,
     AUDIT_FINDING_SPEC,
     REJECTION_APPEAL_SPEC,
+    SAMPLING_PLAN_SPEC,
+    SAMPLING_EVENT_SPEC,
 )
 
 
