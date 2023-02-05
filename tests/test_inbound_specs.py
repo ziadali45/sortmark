@@ -65,8 +65,15 @@ def test_inbound_migrations_apply_once(store: Store) -> None:
 
 def test_register_inbound_entities(store: Store, inbound_registry: SpecRegistry) -> None:
     names = inbound_registry.names()
-    assert "supplier-scorecard" in names
-    assert "contamination-audit" in names
+    for name in (
+        "supplier-scorecard",
+        "contamination-audit",
+        "audit-finding",
+        "rejection-appeal",
+        "sampling-plan",
+        "sampling-event",
+    ):
+        assert name in names
     with pytest.raises(ValueError, match="duplicate entity spec"):
         register_inbound(inbound_registry)
 
@@ -414,4 +421,97 @@ def test_appeal_withdraw_and_bad_outcome(store: Store, inbound_registry: SpecReg
                 "fee_cents": -1,
                 "lodged_on": "2026-12-05",
             },
+        )
+
+
+def make_plan(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "sampling-plan",
+        {
+            "code": "PLAN-1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "expected_period_kg": 120_000,
+        },
+    )
+
+
+def test_sampling_plan_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+    ids = seed_plant(store, inbound_registry)
+    plan = make_plan(store, inbound_registry, ids)
+    assert plan["status"] == "draft"
+    assert plan["party_id"] is None
+    assert plan["period_days"] == 30
+    assert plan["sample_kg"] == 0
+    assert plan["samples_per_period"] == 0
+    assert plan["interval_days"] == 0
+    plan_id = int(str(plan["id"]))
+    active = transition_record(store, inbound_registry, "sampling-plan", plan_id, "active")
+    assert active["status"] == "active"
+    retired = transition_record(store, inbound_registry, "sampling-plan", plan_id, "retired")
+    assert retired["status"] == "retired"
+    with pytest.raises(TransitionError):
+        transition_record(store, inbound_registry, "sampling-plan", plan_id, "active")
+    with pytest.raises(ValidationError, match="period_days must be at least 1"):
+        create_record(
+            store,
+            inbound_registry,
+            "sampling-plan",
+            {
+                "code": "PLAN-BAD",
+                "facility_id": ids["facility_id"],
+                "material_id": ids["material_id"],
+                "period_days": 0,
+            },
+        )
+
+
+def test_sampling_event_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+    ids = seed_plant(store, inbound_registry)
+    plan = make_plan(store, inbound_registry, ids)
+    load = make_load(store, inbound_registry, ids, "LD-4")
+    event = create_record(
+        store,
+        inbound_registry,
+        "sampling-event",
+        {
+            "code": "EVT-1",
+            "plan_id": int(str(plan["id"])),
+            "load_id": int(str(load["id"])),
+            "due_on": "2026-12-03",
+        },
+    )
+    assert event["status"] == "due"
+    assert event["sample_id"] is None
+    assert event["collected_on"] == ""
+    event_id = int(str(event["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, inbound_registry, "sampling-event", event_id, "verified")
+    collected = transition_record(store, inbound_registry, "sampling-event", event_id, "collected")
+    assert collected["status"] == "collected"
+    verified = transition_record(store, inbound_registry, "sampling-event", event_id, "verified")
+    assert verified["status"] == "verified"
+    missed = create_record(
+        store,
+        inbound_registry,
+        "sampling-event",
+        {"code": "EVT-2", "plan_id": int(str(plan["id"])), "due_on": "2026-12-04"},
+    )
+    missed_id = int(str(missed["id"]))
+    assert (
+        transition_record(store, inbound_registry, "sampling-event", missed_id, "missed")["status"]
+        == "missed"
+    )
+    assert (
+        transition_record(store, inbound_registry, "sampling-event", missed_id, "waived")["status"]
+        == "waived"
+    )
+    with pytest.raises(ValidationError, match="references missing sampling-plan"):
+        create_record(
+            store,
+            inbound_registry,
+            "sampling-event",
+            {"code": "EVT-3", "plan_id": 999, "due_on": "2026-12-04"},
         )
