@@ -33,6 +33,11 @@ from sortmark.money import (
     kg_value_cents,
     require_non_negative,
 )
+from sortmark.records import create_record, get_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
+from sortmark.validation import require_date
 
 # (exclusive upper bound kg, samples per period, sample kg) bands.
 SAMPLING_BANDS: tuple[tuple[int, int, int], ...] = (
@@ -206,3 +211,112 @@ def reversal_for(fee_cents: int, outcome: str, reversal_bp: int = 0) -> tuple[in
             raise ValidationError("reversal_bp must be between 1 and 9999 for a partial outcome")
         return (bp_share_cents(fee_cents, reversal_bp), reversal_bp)
     raise ValidationError(f"outcome must be upheld, overturned or partial, not {outcome}")
+
+
+def _int(row: dict[str, object], key: str) -> int:
+    return int(str(row[key]))
+
+
+def _check_date_order(start_field: str, start: str, end_field: str, end: str) -> None:
+    require_date(start_field, start)
+    require_date(end_field, end)
+    if end < start:
+        raise ValidationError(f"{end_field} ({end}) is before {start_field} ({start})")
+
+
+def build_scorecard(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    party_id: int,
+    facility_id: int,
+    period_start: str,
+    period_end: str,
+    material_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Build a draft scorecard from decided loads in a period.
+
+    Only decided loads count: accepted and processed loads are the
+    accepted side, rejected loads the other; a load still merely
+    received has no verdict yet and is excluded. The party must be a
+    supplier or council, the kinds that deliver inbound material.
+    """
+    _check_date_order("period_start", period_start, "period_end", period_end)
+    party = get_record(store, registry, "party", party_id)
+    if party["kind"] not in ("supplier", "council"):
+        raise ValidationError(f"party {party['code']} is a {party['kind']}, not a supplier")
+    get_record(store, registry, "facility", facility_id)
+    if material_id is not None:
+        get_record(store, registry, "material", material_id)
+    clause = "AND material_id = ?" if material_id is not None else ""
+    params: tuple[object, ...] = (party_id, facility_id, period_start, period_end)
+    if material_id is not None:
+        params = (*params, material_id)
+    loads = store.query(
+        "SELECT net_kg, contamination_bp, status FROM inbound_loads "
+        "WHERE party_id = ? AND facility_id = ? "
+        "AND arrived_on BETWEEN ? AND ? "
+        f"AND status IN ('accepted', 'processed', 'rejected') {clause}",
+        params,
+    )
+    accepted = [load for load in loads if load["status"] in ("accepted", "processed")]
+    rejected = [load for load in loads if load["status"] == "rejected"]
+    contamination = weighted_contamination_bp(
+        (_int(load, "net_kg"), _int(load, "contamination_bp")) for load in loads
+    )
+    acceptance = acceptance_bp(len(accepted), len(loads))
+    values: dict[str, object] = {
+        "code": code,
+        "party_id": party_id,
+        "facility_id": facility_id,
+        "period_start": period_start,
+        "period_end": period_end,
+        "load_count": len(loads),
+        "accepted_count": len(accepted),
+        "rejected_count": len(rejected),
+        "net_kg": sum(_int(load, "net_kg") for load in loads),
+        "accepted_kg": sum(_int(load, "net_kg") for load in accepted),
+        "rejected_kg": sum(_int(load, "net_kg") for load in rejected),
+        "contamination_bp": contamination,
+        "acceptance_bp": acceptance,
+        "grade": grade_for(contamination, acceptance) if loads else "ungraded",
+    }
+    if material_id is not None:
+        values["material_id"] = material_id
+    return create_record(store, registry, "supplier-scorecard", values, actor=actor)
+
+
+def publish_scorecard(
+    store: Store, registry: SpecRegistry, scorecard_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Publish a draft scorecard, superseding the previous edition.
+
+    Any other published scorecard for the same party, facility,
+    period and material scope is superseded in the same transaction,
+    so there is never a moment with two published editions — and if
+    this scorecard cannot publish, the old edition stays published.
+    """
+    card = get_record(store, registry, "supplier-scorecard", scorecard_id)
+    with store.transaction():
+        others = store.query(
+            "SELECT id FROM supplier_scorecards WHERE id != ? AND party_id = ? "
+            "AND facility_id = ? AND period_start = ? AND period_end = ? "
+            "AND material_id IS ? AND status = 'published'",
+            (
+                scorecard_id,
+                card["party_id"],
+                card["facility_id"],
+                card["period_start"],
+                card["period_end"],
+                card["material_id"],
+            ),
+        )
+        for other in others:
+            transition_record(
+                store, registry, "supplier-scorecard", _int(other, "id"), "superseded", actor=actor
+            )
+        return transition_record(
+            store, registry, "supplier-scorecard", scorecard_id, "published", actor=actor
+        )
