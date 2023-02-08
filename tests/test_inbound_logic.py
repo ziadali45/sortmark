@@ -1,12 +1,16 @@
 """Inbound quality logic: exact rates, lifecycles, transactions."""
 
 import pytest
+from tests.test_inbound_specs import make_load, seed_plant
 
-from sortmark.errors import ValidationError
+from sortmark.app import build_registry
+from sortmark.errors import TransitionError, ValidationError
 from sortmark.inbound_quality import (
     acceptance_bp,
+    build_scorecard,
     classify_contamination,
     grade_for,
+    publish_scorecard,
     rate_bp,
     rejection_bp,
     rejection_fee_cents,
@@ -18,6 +22,15 @@ from sortmark.inbound_quality import (
     sampling_interval_days,
     weighted_contamination_bp,
 )
+from sortmark.records import get_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
+
+
+@pytest.fixture()
+def registry(store: Store) -> SpecRegistry:
+    return build_registry()
 
 
 def test_weighted_contamination_exact() -> None:
@@ -129,3 +142,139 @@ def test_rejection_fee_and_reversal_exact() -> None:
         reversal_for(13_750, "partial", 10_000)
     with pytest.raises(ValidationError, match="outcome must be"):
         reversal_for(13_750, "pending")
+
+
+def seed_december_loads(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+    # 19 accepted at 400 bp, 1 rejected at 3200 bp, each 10,000 kg:
+    # weighted contamination = (19*400 + 3200) / 20 = 540 bp.
+    for index in range(19):
+        make_load(store, registry, ids, f"LD-A{index:02d}", contamination_bp=400)
+    make_load(store, registry, ids, "LD-R01", contamination_bp=3_200, status="rejected")
+    # Excluded: still received, and outside the period.
+    make_load(store, registry, ids, "LD-P01", contamination_bp=9_000, status="received")
+    make_load(store, registry, ids, "LD-N01", contamination_bp=9_000, arrived_on="2026-11-30")
+
+
+def test_build_scorecard_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    seed_december_loads(store, registry, ids)
+    card = build_scorecard(
+        store,
+        registry,
+        code="SC-DEC",
+        party_id=ids["supplier_id"],
+        facility_id=ids["facility_id"],
+        period_start="2026-12-01",
+        period_end="2026-12-31",
+    )
+    assert card["status"] == "draft"
+    assert card["load_count"] == 20
+    assert card["accepted_count"] == 19
+    assert card["rejected_count"] == 1
+    assert card["net_kg"] == 200_000
+    assert card["accepted_kg"] == 190_000
+    assert card["rejected_kg"] == 10_000
+    assert card["contamination_bp"] == 540
+    assert card["acceptance_bp"] == 9_500
+    # 540 bp misses the a band on contamination alone.
+    assert card["grade"] == "b"
+    reread = get_record(store, registry, "supplier-scorecard", int(str(card["id"])))
+    assert reread["contamination_bp"] == 540
+    assert reread["grade"] == "b"
+
+
+def test_build_scorecard_empty_period_and_material_scope(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_plant(store, registry)
+    seed_december_loads(store, registry, ids)
+    empty = build_scorecard(
+        store,
+        registry,
+        code="SC-FEB",
+        party_id=ids["supplier_id"],
+        facility_id=ids["facility_id"],
+        period_start="2027-02-01",
+        period_end="2027-02-28",
+    )
+    assert empty["load_count"] == 0
+    assert empty["grade"] == "ungraded"
+    assert empty["contamination_bp"] == 0
+    assert empty["acceptance_bp"] == 0
+    scoped = build_scorecard(
+        store,
+        registry,
+        code="SC-DEC-PAPER",
+        party_id=ids["supplier_id"],
+        facility_id=ids["facility_id"],
+        period_start="2026-12-01",
+        period_end="2026-12-31",
+        material_id=ids["material_id"],
+    )
+    assert scoped["material_id"] == ids["material_id"]
+    assert scoped["load_count"] == 20
+
+
+def test_build_scorecard_rejects_buyer_and_bad_period(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    with pytest.raises(ValidationError, match="not a supplier"):
+        build_scorecard(
+            store,
+            registry,
+            code="SC-BUY",
+            party_id=ids["buyer_id"],
+            facility_id=ids["facility_id"],
+            period_start="2026-12-01",
+            period_end="2026-12-31",
+        )
+    with pytest.raises(ValidationError, match="is before period_start"):
+        build_scorecard(
+            store,
+            registry,
+            code="SC-BAD",
+            party_id=ids["supplier_id"],
+            facility_id=ids["facility_id"],
+            period_start="2026-12-31",
+            period_end="2026-12-01",
+        )
+
+
+def build_december_card(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str
+) -> int:
+    card = build_scorecard(
+        store,
+        registry,
+        code=code,
+        party_id=ids["supplier_id"],
+        facility_id=ids["facility_id"],
+        period_start="2026-12-01",
+        period_end="2026-12-31",
+    )
+    return int(str(card["id"]))
+
+
+def test_publish_scorecard_supersedes_previous(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    seed_december_loads(store, registry, ids)
+    first = build_december_card(store, registry, ids, "SC-V1")
+    second = build_december_card(store, registry, ids, "SC-V2")
+    assert publish_scorecard(store, registry, first)["status"] == "published"
+    assert publish_scorecard(store, registry, second)["status"] == "published"
+    assert get_record(store, registry, "supplier-scorecard", first)["status"] == "superseded"
+    assert get_record(store, registry, "supplier-scorecard", second)["status"] == "published"
+
+
+def test_publish_scorecard_rolls_back_on_failure(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    seed_december_loads(store, registry, ids)
+    first = build_december_card(store, registry, ids, "SC-V1")
+    second = build_december_card(store, registry, ids, "SC-V2")
+    publish_scorecard(store, registry, first)
+    # Force the abnormal state publish must survive: both published.
+    transition_record(store, registry, "supplier-scorecard", second, "published")
+    with pytest.raises(TransitionError):
+        publish_scorecard(store, registry, second)
+    # The supersede of the first edition rolled back with the failure.
+    assert get_record(store, registry, "supplier-scorecard", first)["status"] == "published"
+    assert get_record(store, registry, "supplier-scorecard", second)["status"] == "published"
