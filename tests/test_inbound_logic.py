@@ -1,16 +1,24 @@
 """Inbound quality logic: exact rates, lifecycles, transactions."""
 
 import pytest
-from tests.test_inbound_specs import make_load, seed_plant
+from tests.test_inbound_specs import make_audit, make_load, seed_plant
 
 from sortmark.app import build_registry
-from sortmark.errors import TransitionError, ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.inbound_quality import (
     acceptance_bp,
+    acknowledge_finding,
     build_scorecard,
+    cancel_audit,
     classify_contamination,
+    close_finding,
+    complete_audit,
+    correct_finding,
+    escalate_finding,
     grade_for,
+    overdue_findings,
     publish_scorecard,
+    raise_finding,
     rate_bp,
     rejection_bp,
     rejection_fee_cents,
@@ -20,9 +28,11 @@ from sortmark.inbound_quality import (
     sampling_band,
     sampling_due_dates,
     sampling_interval_days,
+    start_audit,
+    verify_finding,
     weighted_contamination_bp,
 )
-from sortmark.records import get_record
+from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -278,3 +288,141 @@ def test_publish_scorecard_rolls_back_on_failure(store: Store, registry: SpecReg
     # The supersede of the first edition rolled back with the failure.
     assert get_record(store, registry, "supplier-scorecard", first)["status"] == "published"
     assert get_record(store, registry, "supplier-scorecard", second)["status"] == "published"
+
+
+def make_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "sample",
+        {
+            "code": "SMP-1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "sample_kg": 50,
+            "contamination_bp": 3_200,
+            "sampled_on": "2026-12-10",
+        },
+    )
+
+
+def test_audit_lifecycle_with_findings(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    audit = make_audit(store, registry, ids)
+    audit_id = int(str(audit["id"]))
+    with pytest.raises(ConflictError, match="not in_progress"):
+        raise_finding(
+            store,
+            registry,
+            {
+                "code": "FND-EARLY",
+                "audit_id": audit_id,
+                "category": "other",
+                "title": "Too early",
+                "due_on": "2026-12-20",
+            },
+        )
+    started = start_audit(store, registry, audit_id, on_date="2026-12-10")
+    assert (started["status"], started["started_on"]) == ("in_progress", "2026-12-10")
+    sample = make_sample(store, registry, ids)
+    finding = raise_finding(
+        store,
+        registry,
+        {
+            "code": "FND-1",
+            "audit_id": audit_id,
+            "sample_id": int(str(sample["id"])),
+            "category": "contamination",
+            "severity": "critical",
+            "title": "Battery in paper load",
+            "due_on": "2026-12-12",
+        },
+    )
+    finding_id = int(str(finding["id"]))
+    assert get_record(store, registry, "contamination-audit", audit_id)["finding_count"] == 1
+    with pytest.raises(ConflictError, match="1 open critical finding"):
+        complete_audit(store, registry, audit_id, on_date="2026-12-11")
+    assert get_record(store, registry, "contamination-audit", audit_id)["status"] == "in_progress"
+    assert acknowledge_finding(store, registry, finding_id)["status"] == "acknowledged"
+    corrected = correct_finding(
+        store, registry, finding_id, corrective_action="Supplier retrained drivers"
+    )
+    assert corrected["corrective_action"] == "Supplier retrained drivers"
+    assert verify_finding(store, registry, finding_id)["status"] == "verified"
+    completed = complete_audit(store, registry, audit_id, on_date="2026-12-11")
+    assert completed["status"] == "completed"
+    assert completed["completed_on"] == "2026-12-11"
+    assert (completed["finding_count"], completed["sample_count"]) == (1, 1)
+    closed = close_finding(store, registry, finding_id, on_date="2026-12-12")
+    assert (closed["status"], closed["closed_on"]) == ("closed", "2026-12-12")
+
+
+def test_finding_escalation_overdue_and_cancel(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    audit = make_audit(store, registry, ids)
+    audit_id = int(str(audit["id"]))
+    start_audit(store, registry, audit_id, on_date="2026-12-10")
+    finding = raise_finding(
+        store,
+        registry,
+        {
+            "code": "FND-9",
+            "audit_id": audit_id,
+            "category": "housekeeping",
+            "severity": "major",
+            "title": "Bales blocking fire exit",
+            "due_on": "2026-12-12",
+        },
+    )
+    finding_id = int(str(finding["id"]))
+    assert escalate_finding(store, registry, finding_id)["status"] == "escalated"
+    assert overdue_findings(store, "2026-12-12") == []
+    overdue = overdue_findings(store, "2026-12-13")
+    assert [(row["code"], row["audit_code"]) for row in overdue] == [("FND-9", "AUD-1")]
+    with pytest.raises(ValidationError, match="corrective_action must be"):
+        correct_finding(store, registry, finding_id, corrective_action="  ")
+    assert get_record(store, registry, "audit-finding", finding_id)["status"] == "escalated"
+    cancelled = cancel_audit(store, registry, audit_id)
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(TransitionError):
+        start_audit(store, registry, audit_id, on_date="2026-12-14")
+
+
+def test_raise_finding_rejects_other_facility_load(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    other = create_record(
+        store, registry, "facility", {"code": "MRF2", "name": "South", "city": "York"}
+    )
+    foreign_load = create_record(
+        store,
+        registry,
+        "load",
+        {
+            "code": "LD-FOREIGN",
+            "facility_id": int(str(other["id"])),
+            "party_id": ids["supplier_id"],
+            "material_id": ids["material_id"],
+            "gross_kg": 20_000,
+            "tare_kg": 10_000,
+            "net_kg": 10_000,
+            "arrived_on": "2026-12-01",
+            "status": "rejected",
+        },
+    )
+    audit = make_audit(store, registry, ids)
+    audit_id = int(str(audit["id"]))
+    start_audit(store, registry, audit_id, on_date="2026-12-10")
+    with pytest.raises(ValidationError, match="different facility"):
+        raise_finding(
+            store,
+            registry,
+            {
+                "code": "FND-X",
+                "audit_id": audit_id,
+                "load_id": int(str(foreign_load["id"])),
+                "category": "contamination",
+                "title": "Wrong site",
+                "due_on": "2026-12-20",
+            },
+        )
+    assert get_record(store, registry, "contamination-audit", audit_id)["finding_count"] == 0
