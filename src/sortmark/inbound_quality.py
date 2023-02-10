@@ -431,3 +431,73 @@ def raise_finding(
             actor=actor,
         )
         return finding
+
+
+def acknowledge_finding(
+    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Acknowledge an open or escalated finding."""
+    return transition_record(
+        store, registry, "audit-finding", finding_id, "acknowledged", actor=actor
+    )
+
+
+def escalate_finding(
+    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Escalate an open or acknowledged finding."""
+    return transition_record(store, registry, "audit-finding", finding_id, "escalated", actor=actor)
+
+
+def correct_finding(
+    store: Store,
+    registry: SpecRegistry,
+    finding_id: int,
+    *,
+    corrective_action: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record the corrective action and mark the finding corrected."""
+    if not corrective_action.strip():
+        raise ValidationError("corrective_action must be a non-empty string")
+    with store.transaction():
+        transition_record(store, registry, "audit-finding", finding_id, "corrected", actor=actor)
+        return update_record(
+            store,
+            registry,
+            "audit-finding",
+            finding_id,
+            {"corrective_action": corrective_action},
+            actor=actor,
+        )
+
+
+def verify_finding(
+    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Verify a corrected finding; it can then be closed."""
+    return transition_record(store, registry, "audit-finding", finding_id, "verified", actor=actor)
+
+
+def close_finding(
+    store: Store, registry: SpecRegistry, finding_id: int, *, on_date: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Close a verified finding, stamping the closure date."""
+    require_date("on_date", on_date)
+    with store.transaction():
+        transition_record(store, registry, "audit-finding", finding_id, "closed", actor=actor)
+        return update_record(
+            store, registry, "audit-finding", finding_id, {"closed_on": on_date}, actor=actor
+        )
+
+
+def overdue_findings(store: Store, on_date: str) -> list[dict[str, object]]:
+    """Unverified findings past their due date, oldest first."""
+    require_date("on_date", on_date)
+    return store.query(
+        "SELECT f.*, a.code AS audit_code FROM audit_findings f "
+        "JOIN contamination_audits a ON a.id = f.audit_id "
+        "WHERE f.due_on < ? AND f.status NOT IN ('verified', 'closed') "
+        "ORDER BY f.due_on, f.id",
+        (on_date,),
+    )
