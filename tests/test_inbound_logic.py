@@ -14,8 +14,10 @@ from sortmark.inbound_quality import (
     close_finding,
     complete_audit,
     correct_finding,
+    decide_appeal,
     escalate_finding,
     grade_for,
+    lodge_appeal,
     overdue_findings,
     publish_scorecard,
     raise_finding,
@@ -24,6 +26,7 @@ from sortmark.inbound_quality import (
     rejection_fee_cents,
     required_samples,
     reversal_for,
+    review_appeal,
     sample_size_kg,
     sampling_band,
     sampling_due_dates,
@@ -31,6 +34,7 @@ from sortmark.inbound_quality import (
     start_audit,
     verify_finding,
     weighted_contamination_bp,
+    withdraw_appeal,
 )
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
@@ -426,3 +430,144 @@ def test_raise_finding_rejects_other_facility_load(store: Store, registry: SpecR
             },
         )
     assert get_record(store, registry, "contamination-audit", audit_id)["finding_count"] == 0
+
+
+def lodge_rejected_appeal(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "APL-1"
+) -> dict[str, object]:
+    load = make_load(
+        store,
+        registry,
+        ids,
+        f"LD-{code}",
+        contamination_bp=3_200,
+        net_kg=12_500,
+        status="rejected",
+        arrived_on="2026-12-01",
+    )
+    return lodge_appeal(
+        store,
+        registry,
+        code=code,
+        load_id=int(str(load["id"])),
+        grounds="Sample taken from the top layer only",
+        lodged_on="2026-12-05",
+        fee_cents_per_tonne=900,
+        flat_fee_cents=2_500,
+    )
+
+
+def test_lodge_appeal_prices_fee_from_net_weight(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    appeal = lodge_rejected_appeal(store, registry, ids)
+    # 12,500 kg at 900 cents/tonne = 11,250, plus 2,500 flat.
+    assert appeal["fee_cents"] == 13_750
+    assert appeal["party_id"] == ids["supplier_id"]
+    assert (appeal["status"], appeal["outcome"]) == ("submitted", "pending")
+    assert appeal["reversal_cents"] == 0
+
+
+def test_appeal_partial_decision_exact_reversal(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    appeal = lodge_rejected_appeal(store, registry, ids)
+    appeal_id = int(str(appeal["id"]))
+    with pytest.raises(TransitionError):
+        decide_appeal(
+            store,
+            registry,
+            appeal_id,
+            outcome="partial",
+            decided_on="2026-12-09",
+            reversal_bp=4_000,
+        )
+    assert review_appeal(store, registry, appeal_id)["status"] == "under_review"
+    decided = decide_appeal(
+        store,
+        registry,
+        appeal_id,
+        outcome="partial",
+        decided_on="2026-12-09",
+        reversal_bp=4_000,
+        decision_note="Sampling was unrepresentative in part",
+    )
+    assert decided["status"] == "decided"
+    assert decided["outcome"] == "partial"
+    assert decided["reversal_cents"] == 5_500
+    assert decided["reversal_bp"] == 4_000
+    assert decided["decided_on"] == "2026-12-09"
+    reread = get_record(store, registry, "rejection-appeal", appeal_id)
+    assert reread["reversal_cents"] == 5_500
+
+
+def test_appeal_upheld_and_overturned(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    upheld = lodge_rejected_appeal(store, registry, ids, "APL-U")
+    review_appeal(store, registry, int(str(upheld["id"])))
+    decided = decide_appeal(
+        store, registry, int(str(upheld["id"])), outcome="upheld", decided_on="2026-12-09"
+    )
+    assert (decided["reversal_cents"], decided["reversal_bp"]) == (0, 0)
+    overturned = lodge_rejected_appeal(store, registry, ids, "APL-O")
+    review_appeal(store, registry, int(str(overturned["id"])))
+    decided = decide_appeal(
+        store, registry, int(str(overturned["id"])), outcome="overturned", decided_on="2026-12-09"
+    )
+    assert (decided["reversal_cents"], decided["reversal_bp"]) == (13_750, 10_000)
+
+
+def test_lodge_appeal_guards(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    accepted = make_load(store, registry, ids, "LD-ACC", status="accepted")
+    with pytest.raises(ConflictError, match="not rejected"):
+        lodge_appeal(
+            store,
+            registry,
+            code="APL-ACC",
+            load_id=int(str(accepted["id"])),
+            grounds="x",
+            lodged_on="2026-12-05",
+        )
+    rejected = make_load(store, registry, ids, "LD-REJ", contamination_bp=3_200, status="rejected")
+    load_id = int(str(rejected["id"]))
+    with pytest.raises(ValidationError, match="appeal window"):
+        lodge_appeal(
+            store, registry, code="APL-LATE", load_id=load_id, grounds="x", lodged_on="2026-12-30"
+        )
+    appeal = lodge_appeal(
+        store, registry, code="APL-OK", load_id=load_id, grounds="x", lodged_on="2026-12-29"
+    )
+    with pytest.raises(ConflictError, match="already has appeal APL-OK"):
+        lodge_appeal(
+            store, registry, code="APL-DUP", load_id=load_id, grounds="x", lodged_on="2026-12-29"
+        )
+    assert withdraw_appeal(store, registry, int(str(appeal["id"])))["status"] == "withdrawn"
+    relodged = lodge_appeal(
+        store,
+        registry,
+        code="APL-AGAIN",
+        load_id=load_id,
+        grounds="New evidence",
+        lodged_on="2026-12-29",
+    )
+    assert relodged["status"] == "submitted"
+
+
+def test_decide_appeal_failure_leaves_appeal_unchanged(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_plant(store, registry)
+    appeal = lodge_rejected_appeal(store, registry, ids)
+    appeal_id = int(str(appeal["id"]))
+    review_appeal(store, registry, appeal_id)
+    with pytest.raises(ValidationError, match="between 1 and 9999"):
+        decide_appeal(
+            store, registry, appeal_id, outcome="partial", decided_on="2026-12-09", reversal_bp=0
+        )
+    with pytest.raises(ValidationError, match="is before lodged_on"):
+        decide_appeal(store, registry, appeal_id, outcome="upheld", decided_on="2026-12-04")
+    reread = get_record(store, registry, "rejection-appeal", appeal_id)
+    assert (reread["status"], reread["outcome"], reread["reversal_cents"]) == (
+        "under_review",
+        "pending",
+        0,
+    )
