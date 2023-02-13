@@ -692,3 +692,103 @@ def schedule_sampling_events(
                 )
             )
     return events
+
+
+def assign_sampling_event(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    plan_id: int,
+    due_on: str,
+    load_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Assign one sampling event, optionally against a specific load.
+
+    The plan must be active and the load must match the plan's
+    facility, material and party scope and meet its minimum load
+    weight, so small or foreign loads cannot discharge the duty.
+    """
+    plan = get_record(store, registry, "sampling-plan", plan_id)
+    if plan["status"] != "active":
+        raise ConflictError(f"sampling plan {plan['code']} is {plan['status']}, not active")
+    require_date("due_on", due_on)
+    values: dict[str, object] = {"code": code, "plan_id": plan_id, "due_on": due_on}
+    if load_id is not None:
+        load = get_record(store, registry, "load", load_id)
+        if load["facility_id"] != plan["facility_id"] or load["material_id"] != plan["material_id"]:
+            raise ValidationError("load does not match the sampling plan facility/material")
+        if plan["party_id"] is not None and load["party_id"] != plan["party_id"]:
+            raise ValidationError("load does not match the sampling plan party")
+        if _int(load, "net_kg") < _int(plan, "min_load_kg"):
+            raise ValidationError(
+                f"load net_kg ({load['net_kg']}) is below plan minimum {plan['min_load_kg']}"
+            )
+        values["load_id"] = load_id
+    return create_record(store, registry, "sampling-event", values, actor=actor)
+
+
+def collect_sampling_event(
+    store: Store,
+    registry: SpecRegistry,
+    event_id: int,
+    *,
+    sample_id: int,
+    collected_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Collect a due event against a quality sample, atomically."""
+    event = get_record(store, registry, "sampling-event", event_id)
+    plan = get_record(store, registry, "sampling-plan", _int(event, "plan_id"))
+    sample = get_record(store, registry, "sample", sample_id)
+    if sample["facility_id"] != plan["facility_id"] or sample["material_id"] != plan["material_id"]:
+        raise ValidationError("sample does not match the sampling plan facility/material")
+    require_date("collected_on", collected_on)
+    with store.transaction():
+        transition_record(store, registry, "sampling-event", event_id, "collected", actor=actor)
+        return update_record(
+            store,
+            registry,
+            "sampling-event",
+            event_id,
+            {"sample_id": sample_id, "collected_on": collected_on},
+            actor=actor,
+        )
+
+
+def verify_sampling_event(
+    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Verify a collected event once its sample is verified."""
+    event = get_record(store, registry, "sampling-event", event_id)
+    if event["sample_id"] is None:
+        raise ConflictError(f"sampling event {event['code']} has no sample to verify")
+    sample = get_record(store, registry, "sample", int(str(event["sample_id"])))
+    if sample["status"] != "verified":
+        raise ConflictError(f"sample {sample['code']} is {sample['status']}, not verified")
+    return transition_record(store, registry, "sampling-event", event_id, "verified", actor=actor)
+
+
+def waive_sampling_event(
+    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Waive a due, collected or missed sampling event."""
+    return transition_record(store, registry, "sampling-event", event_id, "waived", actor=actor)
+
+
+def sweep_missed_sampling_events(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> int:
+    """Mark every due event past its due date missed; return count."""
+    require_date("on_date", on_date)
+    overdue = store.query(
+        "SELECT id FROM sampling_events WHERE status = 'due' AND due_on < ? ORDER BY id",
+        (on_date,),
+    )
+    with store.transaction():
+        for event in overdue:
+            transition_record(
+                store, registry, "sampling-event", _int(event, "id"), "missed", actor=actor
+            )
+    return len(overdue)
