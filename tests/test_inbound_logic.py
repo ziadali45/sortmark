@@ -8,12 +8,16 @@ from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.inbound_quality import (
     acceptance_bp,
     acknowledge_finding,
+    activate_sampling_plan,
+    assign_sampling_event,
     build_scorecard,
     cancel_audit,
     classify_contamination,
     close_finding,
+    collect_sampling_event,
     complete_audit,
     correct_finding,
+    create_sampling_plan,
     decide_appeal,
     escalate_finding,
     grade_for,
@@ -31,8 +35,12 @@ from sortmark.inbound_quality import (
     sampling_band,
     sampling_due_dates,
     sampling_interval_days,
+    schedule_sampling_events,
     start_audit,
+    sweep_missed_sampling_events,
     verify_finding,
+    verify_sampling_event,
+    waive_sampling_event,
     weighted_contamination_bp,
     withdraw_appeal,
 )
@@ -571,3 +579,146 @@ def test_decide_appeal_failure_leaves_appeal_unchanged(
         "pending",
         0,
     )
+
+
+def make_active_plan(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "PLAN-1"
+) -> dict[str, object]:
+    plan = create_sampling_plan(
+        store,
+        registry,
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "expected_period_kg": 120_000,
+            "period_days": 30,
+            "min_load_kg": 5_000,
+        },
+    )
+    return activate_sampling_plan(store, registry, int(str(plan["id"])))
+
+
+def test_create_sampling_plan_sizes_by_band(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    plan = create_sampling_plan(
+        store,
+        registry,
+        {
+            "code": "PLAN-1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "expected_period_kg": 120_000,
+            "period_days": 30,
+        },
+    )
+    assert plan["status"] == "draft"
+    assert (plan["samples_per_period"], plan["sample_kg"], plan["interval_days"]) == (4, 50, 7)
+    small = create_sampling_plan(
+        store,
+        registry,
+        {
+            "code": "PLAN-2",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "expected_period_kg": 8_000,
+            "period_days": 30,
+        },
+    )
+    assert (small["samples_per_period"], small["sample_kg"], small["interval_days"]) == (1, 25, 30)
+
+
+def test_activate_plan_retires_previous_and_rolls_back(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_plant(store, registry)
+    first = make_active_plan(store, registry, ids, "PLAN-1")
+    second = make_active_plan(store, registry, ids, "PLAN-2")
+    assert (
+        get_record(store, registry, "sampling-plan", int(str(first["id"])))["status"] == "retired"
+    )
+    assert second["status"] == "active"
+    with pytest.raises(TransitionError):
+        activate_sampling_plan(store, registry, int(str(second["id"])))
+    assert (
+        get_record(store, registry, "sampling-plan", int(str(second["id"])))["status"] == "active"
+    )
+
+
+def test_schedule_and_collect_sampling_events(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    plan = make_active_plan(store, registry, ids)
+    events = schedule_sampling_events(
+        store, registry, int(str(plan["id"])), code_prefix="EVT-DEC", start_on="2026-12-01"
+    )
+    assert [event["code"] for event in events] == [
+        "EVT-DEC-01",
+        "EVT-DEC-02",
+        "EVT-DEC-03",
+        "EVT-DEC-04",
+    ]
+    assert [event["due_on"] for event in events] == [
+        "2026-12-01",
+        "2026-12-08",
+        "2026-12-15",
+        "2026-12-22",
+    ]
+    sample = make_sample(store, registry, ids)
+    first_id = int(str(events[0]["id"]))
+    collected = collect_sampling_event(
+        store, registry, first_id, sample_id=int(str(sample["id"])), collected_on="2026-12-01"
+    )
+    assert (collected["status"], collected["sample_id"]) == ("collected", sample["id"])
+    with pytest.raises(ConflictError, match="not verified"):
+        verify_sampling_event(store, registry, first_id)
+    transition_record(store, registry, "sample", int(str(sample["id"])), "verified")
+    assert verify_sampling_event(store, registry, first_id)["status"] == "verified"
+    assert sweep_missed_sampling_events(store, registry, on_date="2026-12-16") == 2
+    assert (
+        get_record(store, registry, "sampling-event", int(str(events[3]["id"])))["status"] == "due"
+    )
+    assert waive_sampling_event(store, registry, int(str(events[1]["id"])))["status"] == "waived"
+
+
+def test_assign_sampling_event_guards(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    plan = make_active_plan(store, registry, ids)
+    plan_id = int(str(plan["id"]))
+    small_load = make_load(store, registry, ids, "LD-SMALL", net_kg=4_000)
+    with pytest.raises(ValidationError, match="below plan minimum"):
+        assign_sampling_event(
+            store,
+            registry,
+            code="EVT-S",
+            plan_id=plan_id,
+            due_on="2026-12-03",
+            load_id=int(str(small_load["id"])),
+        )
+    big_load = make_load(store, registry, ids, "LD-BIG", net_kg=9_000)
+    event = assign_sampling_event(
+        store,
+        registry,
+        code="EVT-B",
+        plan_id=plan_id,
+        due_on="2026-12-03",
+        load_id=int(str(big_load["id"])),
+    )
+    assert (event["status"], event["load_id"]) == ("due", big_load["id"])
+    draft = create_sampling_plan(
+        store,
+        registry,
+        {
+            "code": "PLAN-DRAFT",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "expected_period_kg": 120_000,
+        },
+    )
+    with pytest.raises(ConflictError, match="not active"):
+        assign_sampling_event(
+            store, registry, code="EVT-D", plan_id=int(str(draft["id"])), due_on="2026-12-03"
+        )
+    with pytest.raises(ConflictError, match="not active"):
+        schedule_sampling_events(
+            store, registry, int(str(draft["id"])), code_prefix="EVT-X", start_on="2026-12-01"
+        )
