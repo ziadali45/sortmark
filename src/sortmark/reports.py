@@ -40,6 +40,12 @@ STATUS_TABLES = frozenset(
         "credit_notes",
         "rebates",
         "deductions",
+        "supplier_scorecards",
+        "contamination_audits",
+        "audit_findings",
+        "rejection_appeals",
+        "sampling_plans",
+        "sampling_events",
     }
 )
 
