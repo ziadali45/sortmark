@@ -44,7 +44,17 @@ from sortmark.inbound_quality import (
     weighted_contamination_bp,
     withdraw_appeal,
 )
+from sortmark.inbound_reports import (
+    appeal_outcomes,
+    audit_summary,
+    contamination_trend,
+    findings_summary,
+    published_scorecards,
+    sampling_compliance,
+    supplier_quality,
+)
 from sortmark.records import create_record, get_record
+from sortmark.reports import status_counts
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -722,3 +732,137 @@ def test_assign_sampling_event_guards(store: Store, registry: SpecRegistry) -> N
         schedule_sampling_events(
             store, registry, int(str(draft["id"])), code_prefix="EVT-X", start_on="2026-12-01"
         )
+
+
+def test_supplier_quality_and_trend_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    seed_december_loads(store, registry, ids)
+    rows = supplier_quality(store, period_start="2026-12-01", period_end="2026-12-31")
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["party_code"] == "CITYCO"
+    assert (row["load_count"], row["accepted_count"], row["rejected_count"]) == (20, 19, 1)
+    assert row["net_kg"] == 200_000
+    assert row["contamination_bp"] == 540
+    assert row["acceptance_bp"] == 9_500
+    assert row["grade"] == "b"
+    assert supplier_quality(store, facility_id=999) == []
+    trend = contamination_trend(store)
+    december = [item for item in trend if item["month"] == "2026-12"]
+    assert len(december) == 1
+    assert december[0]["material_code"] == "MIXPAPER"
+    assert december[0]["contamination_bp"] == 540
+    november = [item for item in trend if item["month"] == "2026-11"]
+    assert november[0]["contamination_bp"] == 9_000
+
+
+def test_published_scorecards_report(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    seed_december_loads(store, registry, ids)
+    card_id = build_december_card(store, registry, ids, "SC-V1")
+    assert published_scorecards(store) == []
+    publish_scorecard(store, registry, card_id)
+    rows = published_scorecards(store, facility_id=ids["facility_id"])
+    assert len(rows) == 1
+    assert rows[0]["code"] == "SC-V1"
+    assert rows[0]["party_code"] == "CITYCO"
+    assert rows[0]["grade"] == "b"
+    assert rows[0]["contamination_bp"] == 540
+
+
+def test_findings_and_audit_summaries(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    audit = make_audit(store, registry, ids)
+    audit_id = int(str(audit["id"]))
+    start_audit(store, registry, audit_id, on_date="2026-12-10")
+    raise_finding(
+        store,
+        registry,
+        {
+            "code": "FND-1",
+            "audit_id": audit_id,
+            "category": "contamination",
+            "severity": "critical",
+            "title": "Battery",
+            "due_on": "2026-12-12",
+        },
+    )
+    raise_finding(
+        store,
+        registry,
+        {
+            "code": "FND-2",
+            "audit_id": audit_id,
+            "category": "housekeeping",
+            "severity": "minor",
+            "title": "Litter",
+            "due_on": "2026-12-20",
+        },
+    )
+    summary = findings_summary(store, "2026-12-13")
+    assert summary["overdue"] == 1
+    assert summary["open_by_severity"] == [
+        {"severity": "critical", "findings": 1},
+        {"severity": "minor", "findings": 1},
+    ]
+    audits = audit_summary(store)
+    assert audits["audits_by_status"] == [{"status": "in_progress", "audits": 1}]
+    assert audits["findings_by_category"] == [
+        {"category": "contamination", "findings": 1},
+        {"category": "housekeeping", "findings": 1},
+    ]
+    assert status_counts(store, "audit_findings") == [{"status": "open", "records": 2}]
+
+
+def test_appeal_outcomes_report(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    partial = lodge_rejected_appeal(store, registry, ids, "APL-P")
+    review_appeal(store, registry, int(str(partial["id"])))
+    decide_appeal(
+        store,
+        registry,
+        int(str(partial["id"])),
+        outcome="partial",
+        decided_on="2026-12-09",
+        reversal_bp=4_000,
+    )
+    upheld = lodge_rejected_appeal(store, registry, ids, "APL-U")
+    review_appeal(store, registry, int(str(upheld["id"])))
+    decide_appeal(
+        store, registry, int(str(upheld["id"])), outcome="upheld", decided_on="2026-12-09"
+    )
+    report = appeal_outcomes(store)
+    assert report["fee_cents"] == 27_500
+    assert report["reversal_cents"] == 5_500
+    # 5500 / 27500 = 2000 bp exactly.
+    assert report["reversal_share_bp"] == 2_000
+    assert report["by_outcome"] == [
+        {"outcome": "partial", "appeals": 1, "fee_cents": 13_750, "reversal_cents": 5_500},
+        {"outcome": "upheld", "appeals": 1, "fee_cents": 13_750, "reversal_cents": 0},
+    ]
+
+
+def test_sampling_compliance_report(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    plan = make_active_plan(store, registry, ids)
+    events = schedule_sampling_events(
+        store, registry, int(str(plan["id"])), code_prefix="EVT-DEC", start_on="2026-12-01"
+    )
+    sample = make_sample(store, registry, ids)
+    collect_sampling_event(
+        store,
+        registry,
+        int(str(events[0]["id"])),
+        sample_id=int(str(sample["id"])),
+        collected_on="2026-12-01",
+    )
+    waive_sampling_event(store, registry, int(str(events[1]["id"])))
+    sweep_missed_sampling_events(store, registry, on_date="2026-12-16")
+    rows = sampling_compliance(store, facility_id=ids["facility_id"])
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["plan_code"] == "PLAN-1"
+    assert (row["events"], row["done"], row["missed"], row["waived"], row["due"]) == (4, 1, 1, 1, 1)
+    # 1 done of 3 non-waived, floored: 3333 bp.
+    assert row["compliance_bp"] == 3_333
+    assert sampling_compliance(store, facility_id=999) == []
