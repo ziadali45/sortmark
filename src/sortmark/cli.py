@@ -105,6 +105,14 @@ COMMAND_PERMISSIONS = {
     "review-appeal": "quality.write",
     "withdraw-appeal": "quality.write",
     "decide-appeal": "quality.write",
+    "create-sampling-plan": "quality.write",
+    "activate-sampling-plan": "quality.write",
+    "schedule-sampling": "quality.write",
+    "assign-sample": "quality.write",
+    "collect-sample": "quality.write",
+    "verify-sample-event": "quality.write",
+    "waive-sample-event": "quality.write",
+    "sweep-missed-samples": "quality.write",
 }
 
 
