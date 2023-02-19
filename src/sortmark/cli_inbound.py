@@ -19,11 +19,15 @@ from sortmark.inbound_quality import (
     close_finding,
     complete_audit,
     correct_finding,
+    decide_appeal,
     escalate_finding,
+    lodge_appeal,
     publish_scorecard,
     raise_finding,
+    review_appeal,
     start_audit,
     verify_finding,
+    withdraw_appeal,
 )
 
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
@@ -140,8 +144,59 @@ def _add_finding_commands(subparsers: SubParsers) -> None:
     )
 
 
+def _add_appeal_commands(subparsers: SubParsers) -> None:
+    lodge = subparsers.add_parser("lodge-appeal", help="appeal a rejected load")
+    lodge.add_argument("--code", required=True)
+    lodge.add_argument("--load-id", type=int, required=True)
+    lodge.add_argument("--grounds", required=True)
+    lodge.add_argument("--lodged-on", required=True, help="ISO date")
+    lodge.add_argument("--fee-cents-per-tonne", type=int, default=0)
+    lodge.add_argument("--flat-fee-cents", type=int, default=0)
+    lodge.set_defaults(
+        handler=lambda store, reg, args: lodge_appeal(
+            store,
+            reg,
+            code=args.code,
+            load_id=args.load_id,
+            grounds=args.grounds,
+            lodged_on=args.lodged_on,
+            fee_cents_per_tonne=args.fee_cents_per_tonne,
+            flat_fee_cents=args.flat_fee_cents,
+            actor=args.actor,
+        )
+    )
+    for name, func, help_text in (
+        ("review-appeal", review_appeal, "move an appeal under review"),
+        ("withdraw-appeal", withdraw_appeal, "withdraw an appeal"),
+    ):
+        cmd = subparsers.add_parser(name, help=help_text)
+        cmd.add_argument("--appeal-id", type=int, required=True)
+        cmd.set_defaults(
+            handler=lambda store, reg, args, f=func: f(store, reg, args.appeal_id, actor=args.actor)
+        )
+    decide = subparsers.add_parser("decide-appeal", help="decide an appeal and reverse its fee")
+    decide.add_argument("--appeal-id", type=int, required=True)
+    decide.add_argument("--outcome", required=True, help="upheld, overturned or partial")
+    decide.add_argument("--decided-on", required=True, help="ISO date")
+    decide.add_argument("--reversal-bp", type=int, default=0)
+    decide.add_argument("--decision-note", default="")
+    decide.set_defaults(
+        handler=lambda store, reg, args: decide_appeal(
+            store,
+            reg,
+            args.appeal_id,
+            outcome=args.outcome,
+            decided_on=args.decided_on,
+            reversal_bp=args.reversal_bp,
+            decision_note=args.decision_note,
+            actor=args.actor,
+        )
+    )
+
+
 def add_inbound_commands(subparsers: SubParsers) -> None:
     """Register inbound quality commands on the parser."""
     _add_scorecard_commands(subparsers)
     _add_audit_commands(subparsers)
     _add_finding_commands(subparsers)
+    _add_appeal_commands(subparsers)

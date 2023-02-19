@@ -101,6 +101,10 @@ COMMAND_PERMISSIONS = {
     "verify-finding": "quality.write",
     "correct-finding": "quality.write",
     "close-finding": "quality.write",
+    "lodge-appeal": "quality.write",
+    "review-appeal": "quality.write",
+    "withdraw-appeal": "quality.write",
+    "decide-appeal": "quality.write",
 }
 
 
