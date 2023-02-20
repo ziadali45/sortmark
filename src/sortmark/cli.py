@@ -113,6 +113,12 @@ COMMAND_PERMISSIONS = {
     "verify-sample-event": "quality.write",
     "waive-sample-event": "quality.write",
     "sweep-missed-samples": "quality.write",
+    "supplier-quality": "report.view",
+    "contamination-trend": "report.view",
+    "published-scorecards": "report.view",
+    "findings-summary": "report.view",
+    "appeal-outcomes": "report.view",
+    "sampling-compliance": "report.view",
 }
 
 
