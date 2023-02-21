@@ -1,9 +1,13 @@
 """Inbound quality logic: exact rates, lifecycles, transactions."""
 
+import json
+from pathlib import Path
+
 import pytest
 from tests.test_inbound_specs import make_audit, make_load, seed_plant
 
 from sortmark.app import build_registry
+from sortmark.cli import main
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.inbound_quality import (
     acceptance_bp,
@@ -866,3 +870,88 @@ def test_sampling_compliance_report(store: Store, registry: SpecRegistry) -> Non
     # 1 done of 3 non-waived, floored: 3333 bp.
     assert row["compliance_bp"] == 3_333
     assert sampling_compliance(store, facility_id=999) == []
+
+
+def invoke(capsys: pytest.CaptureFixture[str], db: Path, *argv: str) -> object:
+    assert main(["--db", str(db), *argv]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def seed_cli_plant(capsys: pytest.CaptureFixture[str], db: Path) -> dict[str, int]:
+    facility = invoke(
+        capsys, db, "facility", "add", "--code", "MRF1", "--name", "North", "--city", "Leeds"
+    )
+    party = invoke(
+        capsys, db, "party", "add", "--code", "CITYCO", "--name", "City Co", "--kind", "supplier"
+    )
+    material = invoke(
+        capsys,
+        db,
+        "material",
+        "add",
+        "--code",
+        "MIXPAPER",
+        "--name",
+        "Paper",
+        "--category",
+        "paper",
+    )
+    assert isinstance(facility, dict) and isinstance(party, dict) and isinstance(material, dict)
+    return {
+        "facility_id": int(str(facility["id"])),
+        "party_id": int(str(party["id"])),
+        "material_id": int(str(material["id"])),
+    }
+
+
+def test_cli_scorecard_and_reports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "plant.db"
+    ids = seed_cli_plant(capsys, db)
+    load = invoke(
+        capsys,
+        db,
+        "receive-load",
+        "--code",
+        "LD-1",
+        "--facility-id",
+        str(ids["facility_id"]),
+        "--party-id",
+        str(ids["party_id"]),
+        "--material-id",
+        str(ids["material_id"]),
+        "--gross-kg",
+        "22000",
+        "--tare-kg",
+        "12000",
+        "--contamination-bp",
+        "400",
+        "--arrived-on",
+        "2026-12-01",
+    )
+    assert isinstance(load, dict) and load["status"] == "accepted"
+    card = invoke(
+        capsys,
+        db,
+        "build-scorecard",
+        "--code",
+        "SC-DEC",
+        "--party-id",
+        str(ids["party_id"]),
+        "--facility-id",
+        str(ids["facility_id"]),
+        "--period-start",
+        "2026-12-01",
+        "--period-end",
+        "2026-12-31",
+    )
+    assert isinstance(card, dict)
+    assert (card["contamination_bp"], card["acceptance_bp"], card["grade"]) == (400, 10_000, "a")
+    published = invoke(capsys, db, "publish-scorecard", "--scorecard-id", str(card["id"]))
+    assert isinstance(published, dict) and published["status"] == "published"
+    rows = invoke(capsys, db, "supplier-quality")
+    assert isinstance(rows, dict)
+    assert rows["rows"][0]["grade"] == "a"
+    cards = invoke(capsys, db, "published-scorecards")
+    assert isinstance(cards, dict) and cards["rows"][0]["code"] == "SC-DEC"
+    trend = invoke(capsys, db, "contamination-trend")
+    assert isinstance(trend, dict) and trend["rows"][0]["contamination_bp"] == 400
