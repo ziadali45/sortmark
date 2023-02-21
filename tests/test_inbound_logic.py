@@ -7,7 +7,7 @@ import pytest
 from tests.test_inbound_specs import make_audit, make_load, seed_plant
 
 from sortmark.app import build_registry
-from sortmark.cli import main
+from sortmark.cli import COMMAND_PERMISSIONS, main, permission_for_command
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.inbound_quality import (
     acceptance_bp,
@@ -955,3 +955,99 @@ def test_cli_scorecard_and_reports(tmp_path: Path, capsys: pytest.CaptureFixture
     assert isinstance(cards, dict) and cards["rows"][0]["code"] == "SC-DEC"
     trend = invoke(capsys, db, "contamination-trend")
     assert isinstance(trend, dict) and trend["rows"][0]["contamination_bp"] == 400
+
+
+def test_cli_appeal_sampling_and_permissions(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = tmp_path / "plant.db"
+    ids = seed_cli_plant(capsys, db)
+    load = invoke(
+        capsys,
+        db,
+        "receive-load",
+        "--code",
+        "LD-R",
+        "--facility-id",
+        str(ids["facility_id"]),
+        "--party-id",
+        str(ids["party_id"]),
+        "--material-id",
+        str(ids["material_id"]),
+        "--gross-kg",
+        "24500",
+        "--tare-kg",
+        "12000",
+        "--contamination-bp",
+        "3200",
+        "--arrived-on",
+        "2026-12-01",
+    )
+    assert isinstance(load, dict) and load["status"] == "rejected"
+    appeal = invoke(
+        capsys,
+        db,
+        "lodge-appeal",
+        "--code",
+        "APL-1",
+        "--load-id",
+        str(load["id"]),
+        "--grounds",
+        "Unrepresentative sample",
+        "--lodged-on",
+        "2026-12-05",
+        "--fee-cents-per-tonne",
+        "900",
+        "--flat-fee-cents",
+        "2500",
+    )
+    assert isinstance(appeal, dict) and appeal["fee_cents"] == 13_750
+    invoke(capsys, db, "review-appeal", "--appeal-id", str(appeal["id"]))
+    decided = invoke(
+        capsys,
+        db,
+        "decide-appeal",
+        "--appeal-id",
+        str(appeal["id"]),
+        "--outcome",
+        "partial",
+        "--decided-on",
+        "2026-12-09",
+        "--reversal-bp",
+        "4000",
+    )
+    assert isinstance(decided, dict) and decided["reversal_cents"] == 5_500
+    outcomes = invoke(capsys, db, "appeal-outcomes")
+    assert isinstance(outcomes, dict) and outcomes["reversal_share_bp"] == 4_000
+    plan = invoke(
+        capsys,
+        db,
+        "create-sampling-plan",
+        "--code",
+        "PLAN-1",
+        "--facility-id",
+        str(ids["facility_id"]),
+        "--material-id",
+        str(ids["material_id"]),
+        "--expected-period-kg",
+        "120000",
+    )
+    assert isinstance(plan, dict) and plan["samples_per_period"] == 4
+    invoke(capsys, db, "activate-sampling-plan", "--plan-id", str(plan["id"]))
+    scheduled = invoke(
+        capsys,
+        db,
+        "schedule-sampling",
+        "--plan-id",
+        str(plan["id"]),
+        "--code-prefix",
+        "EVT-DEC",
+        "--start-on",
+        "2026-12-01",
+    )
+    assert isinstance(scheduled, dict) and len(scheduled["events"]) == 4
+    compliance = invoke(capsys, db, "sampling-compliance")
+    assert isinstance(compliance, dict) and compliance["rows"][0]["compliance_bp"] == 0
+    assert permission_for_command("decide-appeal", None) == "quality.write"
+    assert permission_for_command("supplier-quality", None) == "report.view"
+    assert COMMAND_PERMISSIONS["build-scorecard"] == "quality.write"
