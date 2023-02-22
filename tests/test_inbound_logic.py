@@ -1051,3 +1051,106 @@ def test_cli_appeal_sampling_and_permissions(
     assert permission_for_command("decide-appeal", None) == "quality.write"
     assert permission_for_command("supplier-quality", None) == "report.view"
     assert COMMAND_PERMISSIONS["build-scorecard"] == "quality.write"
+
+
+def test_sampling_scope_guards(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    with pytest.raises(ValidationError, match="target_bp must be between"):
+        classify_contamination(100, -1, 2_500)
+    empty_plan = create_sampling_plan(
+        store,
+        registry,
+        {
+            "code": "PLAN-EMPTY",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "expected_period_kg": 0,
+        },
+    )
+    activate_sampling_plan(store, registry, int(str(empty_plan["id"])))
+    with pytest.raises(ConflictError, match="requires no samples"):
+        schedule_sampling_events(
+            store,
+            registry,
+            int(str(empty_plan["id"])),
+            code_prefix="EVT-E",
+            start_on="2026-12-01",
+        )
+    plan = create_sampling_plan(
+        store,
+        registry,
+        {
+            "code": "PLAN-PARTY",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "party_id": ids["buyer_id"],
+            "expected_period_kg": 120_000,
+        },
+    )
+    activate_sampling_plan(store, registry, int(str(plan["id"])))
+    load = make_load(store, registry, ids, "LD-SCOPE")
+    with pytest.raises(ValidationError, match="does not match the sampling plan party"):
+        assign_sampling_event(
+            store,
+            registry,
+            code="EVT-P",
+            plan_id=int(str(plan["id"])),
+            due_on="2026-12-03",
+            load_id=int(str(load["id"])),
+        )
+    other_material = create_record(
+        store,
+        registry,
+        "material",
+        {"code": "GLASS", "name": "Glass", "category": "glass"},
+    )
+    glass_load = create_record(
+        store,
+        registry,
+        "load",
+        {
+            "code": "LD-GLASS",
+            "facility_id": ids["facility_id"],
+            "party_id": ids["supplier_id"],
+            "material_id": int(str(other_material["id"])),
+            "gross_kg": 22_000,
+            "tare_kg": 12_000,
+            "net_kg": 10_000,
+            "arrived_on": "2026-12-01",
+            "status": "accepted",
+        },
+    )
+    with pytest.raises(ValidationError, match="facility/material"):
+        assign_sampling_event(
+            store,
+            registry,
+            code="EVT-G",
+            plan_id=int(str(plan["id"])),
+            due_on="2026-12-03",
+            load_id=int(str(glass_load["id"])),
+        )
+    event = assign_sampling_event(
+        store, registry, code="EVT-NONE", plan_id=int(str(plan["id"])), due_on="2026-12-03"
+    )
+    with pytest.raises(ConflictError, match="has no sample to verify"):
+        verify_sampling_event(store, registry, int(str(event["id"])))
+    glass_sample = create_record(
+        store,
+        registry,
+        "sample",
+        {
+            "code": "SMP-GLASS",
+            "facility_id": ids["facility_id"],
+            "material_id": int(str(other_material["id"])),
+            "sample_kg": 50,
+            "sampled_on": "2026-12-03",
+        },
+    )
+    with pytest.raises(ValidationError, match="sample does not match"):
+        collect_sampling_event(
+            store,
+            registry,
+            int(str(event["id"])),
+            sample_id=int(str(glass_sample["id"])),
+            collected_on="2026-12-03",
+        )
