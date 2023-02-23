@@ -14,7 +14,7 @@ def invoke(capsys: pytest.CaptureFixture[str], db: Path, *argv: str) -> object:
 def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "plant.db"
     init = invoke(capsys, db, "init")
-    assert init == {"migrations": list(range(1, 18))}
+    assert init == {"migrations": list(range(1, 21))}
     facility = invoke(
         capsys,
         db,
