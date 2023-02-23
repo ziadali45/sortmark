@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from sortmark.spec_helpers import (
+    RECORDED_TRANSITIONS,
     bp_field,
     cents_field,
     code_field,
     date_field,
     kg_field,
     optional_ref_field,
+    recorded_status_field,
     ref_field,
     status_field,
 )
@@ -25,10 +27,10 @@ SAMPLE_SPEC = EntitySpec(
         bp_field("contamination_bp"),
         bp_field("moisture_bp"),
         date_field("sampled_on"),
-        status_field(("recorded", "verified", "void"), "recorded"),
+        recorded_status_field(),
     ),
     status_field="status",
-    transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
+    transitions=dict(RECORDED_TRANSITIONS),
 )
 
 INVOICE_SPEC = EntitySpec(

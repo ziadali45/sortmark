@@ -26,6 +26,7 @@ from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
 from sortmark.cli_common import add_entity_group, emit
 from sortmark.cli_domain import add_domain_commands
+from sortmark.cli_inbound import add_inbound_commands
 from sortmark.cli_maintenance import add_maintenance_commands
 from sortmark.cli_ops import add_ops_commands
 from sortmark.errors import SortmarkError
@@ -110,6 +111,35 @@ COMMAND_PERMISSIONS = {
     "availability-report": "report.view",
     "overdue-work-orders": "report.view",
     "maintenance-report": "report.view",
+    "build-scorecard": "quality.write",
+    "publish-scorecard": "quality.write",
+    "start-audit": "quality.write",
+    "complete-audit": "quality.write",
+    "cancel-audit": "quality.write",
+    "raise-finding": "quality.write",
+    "acknowledge-finding": "quality.write",
+    "escalate-finding": "quality.write",
+    "verify-finding": "quality.write",
+    "correct-finding": "quality.write",
+    "close-finding": "quality.write",
+    "lodge-appeal": "quality.write",
+    "review-appeal": "quality.write",
+    "withdraw-appeal": "quality.write",
+    "decide-appeal": "quality.write",
+    "create-sampling-plan": "quality.write",
+    "activate-sampling-plan": "quality.write",
+    "schedule-sampling": "quality.write",
+    "assign-sample": "quality.write",
+    "collect-sample": "quality.write",
+    "verify-sample-event": "quality.write",
+    "waive-sample-event": "quality.write",
+    "sweep-missed-samples": "quality.write",
+    "supplier-quality": "report.view",
+    "contamination-trend": "report.view",
+    "published-scorecards": "report.view",
+    "findings-summary": "report.view",
+    "appeal-outcomes": "report.view",
+    "sampling-compliance": "report.view",
 }
 
 
@@ -246,6 +276,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_domain_commands(subparsers)
     add_ops_commands(subparsers)
     add_maintenance_commands(subparsers)
+    add_inbound_commands(subparsers)
     return parser
 
 

@@ -57,3 +57,17 @@ def ratio_bp(numerator: int, denominator: int) -> int:
     if denominator == 0:
         return 0
     return numerator * BP_WHOLE // denominator
+
+
+def share_bp(part: int, whole: int) -> int:
+    """``part`` as a floored basis-point share of ``whole``.
+
+    Flooring is deliberate for reported rates: a share never
+    overstates the part. A non-positive whole reports zero rather
+    than dividing, and a part above the whole (stock drawdown,
+    residue against a quiet month) reports above 10000 so callers
+    can clamp where their domain requires it.
+    """
+    if whole <= 0:
+        return 0
+    return part * BP_WHOLE // whole

@@ -45,6 +45,12 @@ STATUS_TABLES = frozenset(
         "work_order_parts",
         "spare_movements",
         "downtime_events",
+        "supplier_scorecards",
+        "contamination_audits",
+        "audit_findings",
+        "rejection_appeals",
+        "sampling_plans",
+        "sampling_events",
     }
 )
 

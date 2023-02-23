@@ -50,7 +50,7 @@ def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
 def test_maintenance_migrations_apply_once(store: Store) -> None:
     assert [version for version, _ in MAINTENANCE_MIGRATIONS] == [15, 16, 17]
     assert store.migrate(MAINTENANCE_MIGRATIONS) == []
-    assert store.applied_migrations()[-3:] == [15, 16, 17]
+    assert [v for v in store.applied_migrations() if v in (15, 16, 17)] == [15, 16, 17]
     tables = store.table_names()
     for table in (
         "maintenance_schedules",
@@ -76,7 +76,9 @@ def test_register_maintenance_adds_six_entities(registry: SpecRegistry) -> None:
         ("spare-movement", "spare_movements"),
         ("downtime-event", "downtime_events"),
     ]
-    assert registry.names()[-6:] == tuple(spec.name for spec in MAINTENANCE_SPECS)
+    names = registry.names()
+    start = names.index("maintenance-schedule")
+    assert names[start : start + 6] == tuple(spec.name for spec in MAINTENANCE_SPECS)
     with pytest.raises(ValueError, match="duplicate entity spec"):
         register_maintenance(registry)
     assert build_registry().get("work-order").status_field == "status"
