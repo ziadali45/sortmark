@@ -11,6 +11,7 @@ is integer tenths of a decibel, matching the schema.
 from __future__ import annotations
 
 from sortmark.spec_helpers import (
+    RECORDED_TRANSITIONS,
     bp_field,
     cents_field,
     choice_field,
@@ -20,6 +21,7 @@ from sortmark.spec_helpers import (
     kg_field,
     optional_ref_field,
     optional_text_field,
+    recorded_status_field,
     ref_field,
     status_field,
     text_field,
@@ -128,10 +130,10 @@ EMISSION_READING_SPEC = EntitySpec(
             ("unclassified", "compliant", "warning", "breach", "severe"),
             default="unclassified",
         ),
-        status_field(("recorded", "verified", "void"), "recorded"),
+        recorded_status_field(),
     ),
     status_field="status",
-    transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
+    transitions=dict(RECORDED_TRANSITIONS),
 )
 
 
@@ -173,10 +175,10 @@ NOISE_READING_SPEC = EntitySpec(
         int_field("limit_tenths", minimum=1, default=700),
         choice_field("period", ("day", "evening", "night"), default="day"),
         date_field("measured_on"),
-        status_field(("recorded", "verified", "void"), "recorded"),
+        recorded_status_field(),
     ),
     status_field="status",
-    transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
+    transitions=dict(RECORDED_TRANSITIONS),
 )
 
 PERMIT_CONDITION_SPEC = EntitySpec(

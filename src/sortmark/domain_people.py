@@ -41,6 +41,7 @@ PERMISSIONS = (
     "residue.write",
     "env.write",
     "maintenance.write",
+    "quality.write",
     "record.read",
     "record.write",
     "data.admin",

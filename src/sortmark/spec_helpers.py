@@ -108,3 +108,17 @@ def status_field(choices: tuple[str, ...], default: str) -> FieldSpec:
         required=False,
         default=default,
     )
+
+
+RECORDED_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "recorded": ("verified", "void"),
+    "verified": ("void",),
+    "void": (),
+}
+"""Lifecycle shared by readings and samples: recorded, then verified
+or voided; a verified record can still be voided, never edited back."""
+
+
+def recorded_status_field() -> FieldSpec:
+    """Status field for the recorded/verified/void lifecycle."""
+    return status_field(("recorded", "verified", "void"), "recorded")
