@@ -60,4 +60,55 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_transport_units_status ON transport_units (status)",
         ],
     ),
+    (
+        22,
+        [
+            "CREATE TABLE dispatch_bookings ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            "carrier_id INTEGER NOT NULL REFERENCES carriers(id), "
+            "rate_id INTEGER REFERENCES haulage_rates(id), "
+            "unit_id INTEGER REFERENCES transport_units(id), "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "destination TEXT NOT NULL, "
+            "destination_country TEXT NOT NULL DEFAULT '', "
+            "export_flag TEXT NOT NULL DEFAULT 'domestic', "
+            "planned_on TEXT NOT NULL, "
+            "dispatched_on TEXT NOT NULL DEFAULT '', "
+            "delivered_on TEXT NOT NULL DEFAULT '', "
+            "distance_km INTEGER NOT NULL DEFAULT 0, "
+            "capacity_kg INTEGER NOT NULL DEFAULT 0, "
+            "booked_kg INTEGER NOT NULL DEFAULT 0, "
+            "bale_count INTEGER NOT NULL DEFAULT 0, "
+            "quoted_cents INTEGER NOT NULL DEFAULT 0, "
+            "surcharge_cents INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE TABLE booking_bales ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "booking_id INTEGER NOT NULL REFERENCES dispatch_bookings(id), "
+            "bale_id INTEGER NOT NULL REFERENCES bales(id), "
+            "weight_kg INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'allocated')",
+            "CREATE TABLE unit_movements ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "unit_id INTEGER NOT NULL REFERENCES transport_units(id), "
+            "booking_id INTEGER REFERENCES dispatch_bookings(id), "
+            "from_location TEXT NOT NULL, "
+            "to_location TEXT NOT NULL, "
+            "moved_on TEXT NOT NULL, "
+            "arrived_on TEXT NOT NULL DEFAULT '', "
+            "distance_km INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'planned')",
+            "CREATE INDEX idx_dispatch_bookings_shipment ON dispatch_bookings (shipment_id)",
+            "CREATE INDEX idx_dispatch_bookings_carrier_planned "
+            "ON dispatch_bookings (carrier_id, planned_on)",
+            "CREATE INDEX idx_booking_bales_booking ON booking_bales (booking_id)",
+            "CREATE INDEX idx_booking_bales_bale ON booking_bales (bale_id)",
+            "CREATE INDEX idx_unit_movements_unit ON unit_movements (unit_id, moved_on)",
+        ],
+    ),
 )
