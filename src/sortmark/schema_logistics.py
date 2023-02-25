@@ -111,4 +111,32 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_unit_movements_unit ON unit_movements (unit_id, moved_on)",
         ],
     ),
+    (
+        23,
+        [
+            "CREATE TABLE export_documents ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            "booking_id INTEGER REFERENCES dispatch_bookings(id), "
+            "doc_type TEXT NOT NULL, "
+            "requirement TEXT NOT NULL DEFAULT 'required', "
+            "reference TEXT NOT NULL DEFAULT '', "
+            "issued_on TEXT NOT NULL DEFAULT '', "
+            "expires_on TEXT NOT NULL DEFAULT '', "
+            "verified_by TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'pending')",
+            "CREATE INDEX idx_export_documents_shipment ON export_documents (shipment_id, status)",
+            "CREATE INDEX idx_export_documents_booking ON export_documents (booking_id)",
+            "CREATE INDEX idx_dispatch_bookings_status_planned "
+            "ON dispatch_bookings (status, planned_on)",
+            "CREATE INDEX idx_dispatch_bookings_unit ON dispatch_bookings (unit_id)",
+            "CREATE INDEX idx_haulage_rates_validity "
+            "ON haulage_rates (status, valid_from, valid_to)",
+            "CREATE INDEX idx_carriers_status ON carriers (status)",
+            "CREATE INDEX idx_transport_units_carrier ON transport_units (carrier_id)",
+            "CREATE INDEX idx_unit_movements_booking ON unit_movements (booking_id)",
+            "CREATE INDEX idx_booking_bales_status ON booking_bales (status)",
+        ],
+    ),
 )
