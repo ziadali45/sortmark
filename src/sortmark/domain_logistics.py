@@ -105,3 +105,70 @@ TRANSPORT_UNIT_SPEC = EntitySpec(
         "retired": (),
     },
 )
+
+BOOKING_STATUSES = (
+    "draft",
+    "booked",
+    "loading",
+    "dispatched",
+    "delivered",
+    "cancelled",
+    "failed",
+)
+
+DISPATCH_BOOKING_SPEC = EntitySpec(
+    name="dispatch-booking",
+    table="dispatch_bookings",
+    fields=(
+        code_field(),
+        ref_field("shipment_id", "shipment"),
+        ref_field("carrier_id", "carrier"),
+        optional_ref_field("rate_id", "haulage-rate"),
+        optional_ref_field("unit_id", "transport-unit"),
+        ref_field("facility_id", "facility"),
+        text_field("destination"),
+        optional_text_field("destination_country"),
+        choice_field("export_flag", ("domestic", "export"), default="domestic"),
+        date_field("planned_on"),
+        optional_text_field("dispatched_on"),
+        optional_text_field("delivered_on"),
+        int_field("distance_km", minimum=0, default=0),
+        kg_field("capacity_kg", default=0),
+        kg_field("booked_kg", default=0),
+        int_field("bale_count", minimum=0, default=0),
+        cents_field("quoted_cents"),
+        cents_field("surcharge_cents"),
+        cents_field("total_cents"),
+        status_field(BOOKING_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("booked", "cancelled"),
+        "booked": ("loading", "cancelled", "failed"),
+        "loading": ("dispatched", "cancelled", "failed"),
+        "dispatched": ("delivered", "failed"),
+        "delivered": (),
+        "cancelled": (),
+        "failed": (),
+    },
+    order_by="planned_on, id",
+)
+
+BOOKING_BALE_SPEC = EntitySpec(
+    name="booking-bale",
+    table="booking_bales",
+    fields=(
+        code_field(),
+        ref_field("booking_id", "dispatch-booking"),
+        ref_field("bale_id", "bale"),
+        kg_field("weight_kg", default=0),
+        status_field(("allocated", "loaded", "removed", "shipped"), "allocated"),
+    ),
+    status_field="status",
+    transitions={
+        "allocated": ("loaded", "removed"),
+        "loaded": ("shipped", "removed"),
+        "removed": (),
+        "shipped": (),
+    },
+)
