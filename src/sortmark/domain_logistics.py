@@ -27,7 +27,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 CARRIER_MODES = ("road", "rail", "sea")
 
@@ -172,3 +172,82 @@ BOOKING_BALE_SPEC = EntitySpec(
         "shipped": (),
     },
 )
+
+UNIT_MOVEMENT_SPEC = EntitySpec(
+    name="unit-movement",
+    table="unit_movements",
+    fields=(
+        code_field(),
+        ref_field("unit_id", "transport-unit"),
+        optional_ref_field("booking_id", "dispatch-booking"),
+        text_field("from_location"),
+        text_field("to_location"),
+        date_field("moved_on"),
+        optional_text_field("arrived_on"),
+        int_field("distance_km", minimum=0, default=0),
+        status_field(("planned", "in_transit", "arrived", "cancelled"), "planned"),
+    ),
+    status_field="status",
+    transitions={
+        "planned": ("in_transit", "cancelled"),
+        "in_transit": ("arrived",),
+        "arrived": (),
+        "cancelled": (),
+    },
+    order_by="moved_on, id",
+)
+
+EXPORT_DOC_TYPES = (
+    "customs_declaration",
+    "bill_of_lading",
+    "packing_list",
+    "certificate_of_origin",
+    "waste_transfer_note",
+    "commercial_invoice",
+    "phytosanitary_certificate",
+    "insurance_certificate",
+)
+
+EXPORT_DOCUMENT_SPEC = EntitySpec(
+    name="export-document",
+    table="export_documents",
+    fields=(
+        code_field(),
+        ref_field("shipment_id", "shipment"),
+        optional_ref_field("booking_id", "dispatch-booking"),
+        choice_field("doc_type", EXPORT_DOC_TYPES),
+        choice_field("requirement", ("required", "optional"), default="required"),
+        optional_text_field("reference"),
+        optional_text_field("issued_on"),
+        optional_text_field("expires_on"),
+        optional_text_field("verified_by"),
+        status_field(
+            ("pending", "prepared", "verified", "rejected", "waived", "expired"),
+            "pending",
+        ),
+    ),
+    status_field="status",
+    transitions={
+        "pending": ("prepared", "waived"),
+        "prepared": ("verified", "rejected", "waived"),
+        "verified": ("expired",),
+        "rejected": ("prepared", "waived"),
+        "waived": (),
+        "expired": (),
+    },
+)
+
+LOGISTICS_SPECS = (
+    CARRIER_SPEC,
+    HAULAGE_RATE_SPEC,
+    TRANSPORT_UNIT_SPEC,
+    DISPATCH_BOOKING_SPEC,
+    BOOKING_BALE_SPEC,
+    UNIT_MOVEMENT_SPEC,
+    EXPORT_DOCUMENT_SPEC,
+)
+
+
+def register_logistics(registry: SpecRegistry) -> None:
+    for spec in LOGISTICS_SPECS:
+        registry.register(spec)
