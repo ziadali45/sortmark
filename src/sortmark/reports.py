@@ -39,6 +39,13 @@ STATUS_TABLES = frozenset(
         "credit_notes",
         "rebates",
         "deductions",
+        "carriers",
+        "haulage_rates",
+        "transport_units",
+        "dispatch_bookings",
+        "booking_bales",
+        "unit_movements",
+        "export_documents",
     }
 )
 
