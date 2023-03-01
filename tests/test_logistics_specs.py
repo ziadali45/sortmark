@@ -2,10 +2,12 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_logistics import LOGISTICS_SPECS, register_logistics
-from sortmark.records import create_record
+from sortmark.errors import TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code, list_records
 from sortmark.schema_logistics import LOGISTICS_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
@@ -128,3 +130,90 @@ def test_register_logistics_adds_seven_entities(registry: SpecRegistry) -> None:
     with pytest.raises(ValueError):
         register_logistics(registry)
     assert build_registry().names()[-7:] == registry.names()[-7:]
+
+
+def test_carrier_defaults_lifecycle_and_bad_values(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    assert carrier["mode"] == "road"
+    assert carrier["status"] == "active"
+    assert carrier["max_payload_kg"] == 29000
+    cid = int(str(carrier["id"]))
+    assert get_by_code(store, registry, "carrier", "car1")["id"] == cid
+    suspended = transition_record(store, registry, "carrier", cid, "suspended")
+    assert suspended["status"] == "suspended"
+    assert transition_record(store, registry, "carrier", cid, "active")["status"] == "active"
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "carrier", cid, {"status": "retired"})
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "carrier",
+            {"code": "CAR2", "party_id": ids["haulier_id"], "mode": "air"},
+        )
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "carrier", {"code": "CAR3", "party_id": 9999})
+
+
+def test_haulage_rate_and_transport_unit_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    rate = create_record(
+        store,
+        registry,
+        "haulage-rate",
+        {
+            "code": "RATE1",
+            "carrier_id": int(str(carrier["id"])),
+            "facility_id": ids["facility_id"],
+            "origin": "Leeds",
+            "destination": "Rotterdam",
+            "distance_km": 640,
+            "rate_cents_per_tonne_km": 12,
+            "min_charge_cents": 45000,
+            "fuel_surcharge_bp": 850,
+            "valid_from": "2026-12-01",
+            "valid_to": "2027-03-31",
+        },
+    )
+    assert rate["status"] == "draft"
+    assert rate["rate_cents_per_tonne_km"] == 12
+    rid = int(str(rate["id"]))
+    assert transition_record(store, registry, "haulage-rate", rid, "active")["status"] == "active"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "haulage-rate",
+            {
+                "code": "RATE2",
+                "carrier_id": int(str(carrier["id"])),
+                "origin": "Leeds",
+                "destination": "Hull",
+                "distance_km": 0,
+                "valid_from": "2026-12-01",
+                "valid_to": "2027-03-31",
+            },
+        )
+    unit = create_record(
+        store,
+        registry,
+        "transport-unit",
+        {
+            "code": "TRL1",
+            "carrier_id": int(str(carrier["id"])),
+            "facility_id": ids["facility_id"],
+            "capacity_kg": 28000,
+            "tare_kg": 6500,
+        },
+    )
+    assert unit["kind"] == "trailer"
+    assert unit["status"] == "available"
+    uid = int(str(unit["id"]))
+    assert transition_record(store, registry, "transport-unit", uid, "loading")["status"] == (
+        "loading"
+    )
+    moved = transition_record(store, registry, "transport-unit", uid, "in_transit")
+    assert moved["status"] == "in_transit"
+    assert len(list_records(store, registry, "transport-unit")) == 1
