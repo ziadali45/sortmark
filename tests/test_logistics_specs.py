@@ -217,3 +217,132 @@ def test_haulage_rate_and_transport_unit_specs(store: Store, registry: SpecRegis
     moved = transition_record(store, registry, "transport-unit", uid, "in_transit")
     assert moved["status"] == "in_transit"
     assert len(list_records(store, registry, "transport-unit")) == 1
+
+
+def seed_booking(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+    carrier = seed_carrier(store, registry, ids)
+    return create_record(
+        store,
+        registry,
+        "dispatch-booking",
+        {
+            "code": "BOOK1",
+            "shipment_id": ids["shipment_id"],
+            "carrier_id": int(str(carrier["id"])),
+            "facility_id": ids["facility_id"],
+            "destination": "Rotterdam",
+            "destination_country": "NL",
+            "export_flag": "export",
+            "planned_on": "2026-12-28",
+            "distance_km": 640,
+            "capacity_kg": 28000,
+        },
+    )
+
+
+def test_dispatch_booking_and_booking_bale_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    booking = seed_booking(store, registry, ids)
+    assert booking["status"] == "draft"
+    assert booking["booked_kg"] == 0
+    assert booking["rate_id"] is None
+    assert booking["unit_id"] is None
+    bid = int(str(booking["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "dispatch-booking", bid, "dispatched")
+    assert transition_record(store, registry, "dispatch-booking", bid, "booked")["status"] == (
+        "booked"
+    )
+    allocation = create_record(
+        store,
+        registry,
+        "booking-bale",
+        {
+            "code": "BB1",
+            "booking_id": bid,
+            "bale_id": ids["bale_id"],
+            "weight_kg": 12000,
+        },
+    )
+    assert allocation["status"] == "allocated"
+    aid = int(str(allocation["id"]))
+    assert transition_record(store, registry, "booking-bale", aid, "loaded")["status"] == "loaded"
+    assert transition_record(store, registry, "booking-bale", aid, "shipped")["status"] == (
+        "shipped"
+    )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "dispatch-booking",
+            {
+                "code": "BOOK2",
+                "shipment_id": ids["shipment_id"],
+                "carrier_id": int(str(booking["carrier_id"])),
+                "facility_id": ids["facility_id"],
+                "destination": "Hull",
+                "export_flag": "smuggled",
+                "planned_on": "2026-12-29",
+            },
+        )
+
+
+def test_unit_movement_and_export_document_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    booking = seed_booking(store, registry, ids)
+    unit = create_record(
+        store,
+        registry,
+        "transport-unit",
+        {"code": "CONT1", "kind": "container", "capacity_kg": 26000},
+    )
+    movement = create_record(
+        store,
+        registry,
+        "unit-movement",
+        {
+            "code": "MOV1",
+            "unit_id": int(str(unit["id"])),
+            "booking_id": int(str(booking["id"])),
+            "from_location": "Leeds",
+            "to_location": "Rotterdam",
+            "moved_on": "2026-12-28",
+            "distance_km": 640,
+        },
+    )
+    assert movement["status"] == "planned"
+    mid = int(str(movement["id"]))
+    transit = transition_record(store, registry, "unit-movement", mid, "in_transit")
+    assert transit["status"] == "in_transit"
+    assert transition_record(store, registry, "unit-movement", mid, "arrived")["status"] == (
+        "arrived"
+    )
+    document = create_record(
+        store,
+        registry,
+        "export-document",
+        {
+            "code": "DOC1",
+            "shipment_id": ids["shipment_id"],
+            "booking_id": int(str(booking["id"])),
+            "doc_type": "customs_declaration",
+        },
+    )
+    assert document["requirement"] == "required"
+    assert document["status"] == "pending"
+    did = int(str(document["id"]))
+    prepared = transition_record(store, registry, "export-document", did, "prepared")
+    assert prepared["status"] == "prepared"
+    verified = transition_record(store, registry, "export-document", did, "verified")
+    assert verified["status"] == "verified"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "export-document",
+            {
+                "code": "DOC2",
+                "shipment_id": ids["shipment_id"],
+                "doc_type": "passport",
+            },
+        )
