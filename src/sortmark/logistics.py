@@ -122,3 +122,78 @@ def carrier_blockers(carrier: dict[str, object], on_date: str) -> tuple[str, ...
     elif insurance < on_date:
         blockers.append(f"carrier {carrier['code']} insurance expired {insurance}")
     return tuple(blockers)
+
+
+def rate_blockers(rate: dict[str, object], *, carrier_id: int, on_date: str) -> tuple[str, ...]:
+    """Reasons a haulage rate cannot price a booking on ``on_date``."""
+    require_date("on_date", on_date)
+    blockers: list[str] = []
+    if int(str(rate["carrier_id"])) != carrier_id:
+        blockers.append(f"rate {rate['code']} belongs to another carrier")
+    if rate["status"] != "active":
+        blockers.append(f"rate {rate['code']} is {rate['status']}, not active")
+    if str(rate["valid_from"]) > on_date:
+        blockers.append(f"rate {rate['code']} is not valid until {rate['valid_from']}")
+    if str(rate["valid_to"]) < on_date:
+        blockers.append(f"rate {rate['code']} expired {rate['valid_to']}")
+    return tuple(blockers)
+
+
+def required_doc_types(export_flag: str) -> tuple[str, ...]:
+    """Document types a shipment must clear before dispatch."""
+    if export_flag == "export":
+        return EXPORT_DOC_TYPES_REQUIRED
+    if export_flag == "domestic":
+        return DOMESTIC_DOC_TYPES
+    raise ValidationError(f"export_flag must be domestic or export, not {export_flag}")
+
+
+@dataclass(frozen=True)
+class ChecklistStatus:
+    """Completeness of one shipment's document checklist."""
+
+    required: int
+    cleared: int
+    outstanding: tuple[str, ...]
+    complete: bool
+
+
+def checklist_status(
+    documents: list[dict[str, object]], *, export_flag: str, on_date: str
+) -> ChecklistStatus:
+    """Judge a checklist against the required types for its flag.
+
+    A required type clears only when a document of that type is
+    verified (and unexpired on ``on_date``) or explicitly waived.
+    Pending, prepared, rejected and expired documents, and types
+    with no document at all, stay outstanding by name so the gate
+    can say exactly what is missing.
+    """
+    require_date("on_date", on_date)
+    required = required_doc_types(export_flag)
+    cleared_types: set[str] = set()
+    for document in documents:
+        if document["requirement"] != "required":
+            continue
+        doc_type = str(document["doc_type"])
+        if document["status"] == "waived":
+            cleared_types.add(doc_type)
+        elif document["status"] == "verified":
+            expires = str(document["expires_on"])
+            if not expires or expires >= on_date:
+                cleared_types.add(doc_type)
+    outstanding = tuple(doc_type for doc_type in required if doc_type not in cleared_types)
+    return ChecklistStatus(
+        required=len(required),
+        cleared=len(required) - len(outstanding),
+        outstanding=outstanding,
+        complete=not outstanding,
+    )
+
+
+def document_blockers(
+    documents: list[dict[str, object]], *, export_flag: str, on_date: str
+) -> tuple[str, ...]:
+    """Human-readable dispatch blockers from an incomplete checklist."""
+    status = checklist_status(documents, export_flag=export_flag, on_date=on_date)
+    return tuple(f"export document {doc_type} is not verified" for doc_type in status.outstanding)
