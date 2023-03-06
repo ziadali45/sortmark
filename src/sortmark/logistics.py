@@ -401,3 +401,134 @@ def remove_bale(
             actor=actor,
         )
     return removed
+
+
+def shipment_documents(
+    store: Store, registry: SpecRegistry, shipment_id: int
+) -> list[dict[str, object]]:
+    """Every checklist document recorded against a shipment."""
+    return list_records(
+        store, registry, "export-document", filters={"shipment_id": shipment_id}, limit=10000
+    )
+
+
+def create_export_checklist(
+    store: Store,
+    registry: SpecRegistry,
+    shipment_id: int,
+    *,
+    code_prefix: str,
+    export_flag: str,
+    booking_id: int | None = None,
+    include_optional: bool = False,
+    actor: str = "cli",
+) -> list[dict[str, object]]:
+    """Create the required checklist for a shipment in one transaction.
+
+    Types already on the checklist are skipped, so re-running after
+    adding a booking tops the list up instead of duplicating it.
+    Optional types are added only when asked for, marked optional
+    so they never block dispatch.
+    """
+    get_record(store, registry, "shipment", shipment_id)
+    required = required_doc_types(export_flag)
+    existing = {str(row["doc_type"]) for row in shipment_documents(store, registry, shipment_id)}
+    created: list[dict[str, object]] = []
+    with store.transaction():
+        for doc_type in required:
+            if doc_type in existing:
+                continue
+            created.append(
+                create_record(
+                    store,
+                    registry,
+                    "export-document",
+                    {
+                        "code": f"{code_prefix}-{doc_type.upper()}",
+                        "shipment_id": shipment_id,
+                        "booking_id": booking_id,
+                        "doc_type": doc_type,
+                        "requirement": "required",
+                    },
+                    actor=actor,
+                )
+            )
+        if include_optional:
+            for doc_type in OPTIONAL_DOC_TYPES:
+                if doc_type in existing:
+                    continue
+                created.append(
+                    create_record(
+                        store,
+                        registry,
+                        "export-document",
+                        {
+                            "code": f"{code_prefix}-{doc_type.upper()}",
+                            "shipment_id": shipment_id,
+                            "booking_id": booking_id,
+                            "doc_type": doc_type,
+                            "requirement": "optional",
+                        },
+                        actor=actor,
+                    )
+                )
+    return created
+
+
+def prepare_document(
+    store: Store,
+    registry: SpecRegistry,
+    document_id: int,
+    *,
+    reference: str,
+    issued_on: str,
+    expires_on: str = "",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark a pending or rejected document prepared with its dates."""
+    require_date("issued_on", issued_on)
+    if expires_on:
+        require_date("expires_on", expires_on)
+        if expires_on < issued_on:
+            raise ValidationError("expires_on is before issued_on")
+    if not reference.strip():
+        raise ValidationError("reference must be a non-empty string")
+    with store.transaction():
+        transition_record(store, registry, "export-document", document_id, "prepared", actor=actor)
+        return update_record(
+            store,
+            registry,
+            "export-document",
+            document_id,
+            {"reference": reference, "issued_on": issued_on, "expires_on": expires_on},
+            actor=actor,
+        )
+
+
+def verify_document(
+    store: Store,
+    registry: SpecRegistry,
+    document_id: int,
+    *,
+    verified_by: str,
+    on_date: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Verify a prepared document; expired paper cannot verify."""
+    require_date("on_date", on_date)
+    document = get_record(store, registry, "export-document", document_id)
+    expires = str(document["expires_on"])
+    if expires and expires < on_date:
+        raise ConflictError(f"document {document['code']} expired {expires}")
+    if not verified_by.strip():
+        raise ValidationError("verified_by must be a non-empty string")
+    with store.transaction():
+        transition_record(store, registry, "export-document", document_id, "verified", actor=actor)
+        return update_record(
+            store,
+            registry,
+            "export-document",
+            document_id,
+            {"verified_by": verified_by},
+            actor=actor,
+        )
