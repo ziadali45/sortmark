@@ -16,8 +16,21 @@ from sortmark.cli_ops import SubParsers
 from sortmark.logistics import (
     allocate_bale,
     book_dispatch,
+    cancel_booking,
+    create_export_checklist,
+    deliver_booking,
+    dispatch_booking,
+    prepare_document,
     quote_haulage,
     start_loading,
+    verify_document,
+)
+from sortmark.logistics_reports import (
+    booking_status_totals,
+    carrier_utilisation,
+    export_completeness,
+    haulage_cost_by_carrier,
+    overdue_bookings,
 )
 
 
@@ -96,3 +109,113 @@ def _add_start_loading(subparsers: SubParsers) -> None:
             store, reg, args.booking_id, actor=args.actor
         )
     )
+
+
+def _add_dispatch_ops(subparsers: SubParsers) -> None:
+    dispatch = subparsers.add_parser("dispatch-booking", help="dispatch a loading booking")
+    dispatch.add_argument("--booking-id", type=int, required=True)
+    dispatch.add_argument("--dispatched-on", required=True, help="ISO date")
+    dispatch.add_argument("--movement-code", default=None)
+    dispatch.set_defaults(
+        handler=lambda store, reg, args: dispatch_booking(
+            store,
+            reg,
+            args.booking_id,
+            dispatched_on=args.dispatched_on,
+            movement_code=args.movement_code,
+            actor=args.actor,
+        )
+    )
+    deliver = subparsers.add_parser("deliver-booking", help="deliver a dispatched booking")
+    deliver.add_argument("--booking-id", type=int, required=True)
+    deliver.add_argument("--delivered-on", required=True, help="ISO date")
+    deliver.set_defaults(
+        handler=lambda store, reg, args: deliver_booking(
+            store, reg, args.booking_id, delivered_on=args.delivered_on, actor=args.actor
+        )
+    )
+    cancel = subparsers.add_parser("cancel-booking", help="cancel a booking before dispatch")
+    cancel.add_argument("--booking-id", type=int, required=True)
+    cancel.set_defaults(
+        handler=lambda store, reg, args: cancel_booking(
+            store, reg, args.booking_id, actor=args.actor
+        )
+    )
+
+
+def _add_export_ops(subparsers: SubParsers) -> None:
+    checklist = subparsers.add_parser("export-checklist", help="create a shipment checklist")
+    checklist.add_argument("--code-prefix", required=True)
+    checklist.add_argument("--shipment-id", type=int, required=True)
+    checklist.add_argument("--booking-id", type=int, default=None)
+    checklist.add_argument("--export-flag", default="export")
+    checklist.add_argument("--include-optional", action="store_true")
+    checklist.set_defaults(
+        handler=lambda store, reg, args: {
+            "documents": create_export_checklist(
+                store,
+                reg,
+                args.shipment_id,
+                code_prefix=args.code_prefix,
+                export_flag=args.export_flag,
+                booking_id=args.booking_id,
+                include_optional=args.include_optional,
+                actor=args.actor,
+            )
+        }
+    )
+    prepare = subparsers.add_parser("prepare-export-doc", help="prepare an export document")
+    prepare.add_argument("--document-id", type=int, required=True)
+    prepare.add_argument("--reference", required=True)
+    prepare.add_argument("--issued-on", required=True, help="ISO date")
+    prepare.add_argument("--expires-on", default="")
+    prepare.set_defaults(
+        handler=lambda store, reg, args: prepare_document(
+            store,
+            reg,
+            args.document_id,
+            reference=args.reference,
+            issued_on=args.issued_on,
+            expires_on=args.expires_on,
+            actor=args.actor,
+        )
+    )
+    verify = subparsers.add_parser("verify-export-doc", help="verify a prepared export document")
+    verify.add_argument("--document-id", type=int, required=True)
+    verify.add_argument("--verified-by", required=True)
+    verify.add_argument("--on", required=True, help="ISO date")
+    verify.set_defaults(
+        handler=lambda store, reg, args: verify_document(
+            store,
+            reg,
+            args.document_id,
+            verified_by=args.verified_by,
+            on_date=args.on,
+            actor=args.actor,
+        )
+    )
+
+
+def _add_logistics_report(subparsers: SubParsers) -> None:
+    cmd = subparsers.add_parser("logistics-report", help="haulage cost and compliance report")
+    cmd.add_argument("--on", required=True, help="ISO date for overdue bookings")
+    cmd.set_defaults(
+        handler=lambda store, reg, args: {
+            "cost_by_carrier": haulage_cost_by_carrier(store),
+            "carrier_utilisation": carrier_utilisation(store),
+            "booking_status": booking_status_totals(store),
+            "export_completeness": export_completeness(store),
+            "overdue_bookings": overdue_bookings(store, on_date=args.on),
+        }
+    )
+
+
+def add_logistics_commands(subparsers: SubParsers) -> None:
+    """Register logistics domain commands on the parser."""
+    _add_quote_haulage(subparsers)
+    _add_book_dispatch(subparsers)
+    _add_allocate_bale(subparsers)
+    _add_start_loading(subparsers)
+    _add_dispatch_ops(subparsers)
+    _add_export_ops(subparsers)
+    _add_logistics_report(subparsers)
