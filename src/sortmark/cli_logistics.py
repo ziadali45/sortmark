@@ -112,7 +112,7 @@ def _add_start_loading(subparsers: SubParsers) -> None:
 
 
 def _add_dispatch_ops(subparsers: SubParsers) -> None:
-    dispatch = subparsers.add_parser("dispatch-booking", help="dispatch a loading booking")
+    dispatch = subparsers.add_parser("dispatch-load", help="dispatch a loading booking")
     dispatch.add_argument("--booking-id", type=int, required=True)
     dispatch.add_argument("--dispatched-on", required=True, help="ISO date")
     dispatch.add_argument("--movement-code", default=None)
@@ -126,7 +126,7 @@ def _add_dispatch_ops(subparsers: SubParsers) -> None:
             actor=args.actor,
         )
     )
-    deliver = subparsers.add_parser("deliver-booking", help="deliver a dispatched booking")
+    deliver = subparsers.add_parser("deliver-load", help="deliver a dispatched booking")
     deliver.add_argument("--booking-id", type=int, required=True)
     deliver.add_argument("--delivered-on", required=True, help="ISO date")
     deliver.set_defaults(
@@ -134,7 +134,7 @@ def _add_dispatch_ops(subparsers: SubParsers) -> None:
             store, reg, args.booking_id, delivered_on=args.delivered_on, actor=args.actor
         )
     )
-    cancel = subparsers.add_parser("cancel-booking", help="cancel a booking before dispatch")
+    cancel = subparsers.add_parser("cancel-load", help="cancel a booking before dispatch")
     cancel.add_argument("--booking-id", type=int, required=True)
     cancel.set_defaults(
         handler=lambda store, reg, args: cancel_booking(
