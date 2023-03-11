@@ -26,6 +26,7 @@ from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
 from sortmark.cli_common import add_entity_group, emit
 from sortmark.cli_domain import add_domain_commands
+from sortmark.cli_logistics import add_logistics_commands
 from sortmark.cli_ops import add_ops_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
@@ -89,6 +90,17 @@ COMMAND_PERMISSIONS = {
     "record-effluent": "env.write",
     "schedule-retest": "env.write",
     "overdue-retests": "report.view",
+    "quote-haulage": "report.view",
+    "book-dispatch": "shipment.dispatch",
+    "allocate-bale": "shipment.dispatch",
+    "start-loading": "shipment.dispatch",
+    "dispatch-load": "shipment.dispatch",
+    "deliver-load": "shipment.dispatch",
+    "cancel-load": "shipment.dispatch",
+    "export-checklist": "shipment.dispatch",
+    "prepare-export-doc": "shipment.dispatch",
+    "verify-export-doc": "shipment.dispatch",
+    "logistics-report": "report.view",
 }
 
 
@@ -224,6 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_domain_commands(subparsers)
     add_ops_commands(subparsers)
+    add_logistics_commands(subparsers)
     return parser
 
 
