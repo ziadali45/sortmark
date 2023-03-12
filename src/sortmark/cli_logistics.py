@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from sortmark.cli_ops import SubParsers
+from sortmark.cli_common import SubParsers
 from sortmark.logistics import (
     allocate_bale,
     book_dispatch,
