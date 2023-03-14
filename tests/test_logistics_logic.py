@@ -3,11 +3,19 @@ import pytest
 from sortmark.errors import ValidationError
 from sortmark.logistics import (
     carrier_blockers,
+    checklist_status,
     cost_per_tonne_cents,
+    document_blockers,
     haulage_base_cents,
     quote_haulage,
+    rate_blockers,
+    required_doc_types,
     utilisation_bp,
 )
+from sortmark.records import create_record
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 
 def test_haulage_base_exact_values() -> None:
@@ -101,3 +109,136 @@ def test_carrier_blockers_cover_status_and_dates() -> None:
     )
     with pytest.raises(ValidationError):
         carrier_blockers(carrier, "28-12-2026")
+
+
+def test_rate_blockers_cover_owner_status_and_window() -> None:
+    rate: dict[str, object] = {
+        "code": "RATE1",
+        "carrier_id": 7,
+        "status": "active",
+        "valid_from": "2026-12-01",
+        "valid_to": "2027-03-31",
+    }
+    assert rate_blockers(rate, carrier_id=7, on_date="2026-12-28") == ()
+    assert rate_blockers(rate, carrier_id=8, on_date="2026-12-28") == (
+        "rate RATE1 belongs to another carrier",
+    )
+    draft = {**rate, "status": "draft"}
+    assert rate_blockers(draft, carrier_id=7, on_date="2026-12-28") == (
+        "rate RATE1 is draft, not active",
+    )
+    early = rate_blockers(rate, carrier_id=7, on_date="2026-11-30")
+    assert early == ("rate RATE1 is not valid until 2026-12-01",)
+    late = rate_blockers(rate, carrier_id=7, on_date="2027-04-01")
+    assert late == ("rate RATE1 expired 2027-03-31",)
+
+
+def test_required_doc_types_by_flag() -> None:
+    assert required_doc_types("domestic") == ("waste_transfer_note", "packing_list")
+    export = required_doc_types("export")
+    assert len(export) == 6
+    assert export[0] == "customs_declaration"
+    assert "commercial_invoice" in export
+    with pytest.raises(ValidationError):
+        required_doc_types("smuggled")
+
+
+def test_checklist_status_cleared_outstanding_expired() -> None:
+    documents: list[dict[str, object]] = [
+        {
+            "doc_type": "waste_transfer_note",
+            "requirement": "required",
+            "status": "verified",
+            "expires_on": "2027-01-31",
+        },
+        {
+            "doc_type": "packing_list",
+            "requirement": "required",
+            "status": "waived",
+            "expires_on": "",
+        },
+        {
+            "doc_type": "insurance_certificate",
+            "requirement": "optional",
+            "status": "pending",
+            "expires_on": "",
+        },
+    ]
+    status = checklist_status(documents, export_flag="domestic", on_date="2026-12-28")
+    assert status.required == 2
+    assert status.cleared == 2
+    assert status.outstanding == ()
+    assert status.complete is True
+    expired = checklist_status(documents, export_flag="domestic", on_date="2027-02-01")
+    assert expired.outstanding == ("waste_transfer_note",)
+    assert expired.complete is False
+    empty = checklist_status([], export_flag="export", on_date="2026-12-28")
+    assert empty.cleared == 0
+    assert len(empty.outstanding) == 6
+    blockers = document_blockers([], export_flag="domestic", on_date="2026-12-28")
+    assert blockers == (
+        "export document waste_transfer_note is not verified",
+        "export document packing_list is not verified",
+    )
+
+
+def seed_rate(
+    store: Store, registry: SpecRegistry, carrier_id: int, *, activate: bool = True
+) -> dict[str, object]:
+    rate = create_record(
+        store,
+        registry,
+        "haulage-rate",
+        {
+            "code": "RATE1",
+            "carrier_id": carrier_id,
+            "origin": "Leeds",
+            "destination": "Rotterdam",
+            "distance_km": 640,
+            "rate_cents_per_tonne_km": 12,
+            "min_charge_cents": 45000,
+            "fuel_surcharge_bp": 850,
+            "valid_from": "2026-12-01",
+            "valid_to": "2027-03-31",
+        },
+    )
+    if activate:
+        rate = transition_record(store, registry, "haulage-rate", int(str(rate["id"])), "active")
+    return rate
+
+
+def seed_unit(
+    store: Store, registry: SpecRegistry, carrier_id: int, ids: dict[str, int]
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "transport-unit",
+        {
+            "code": "TRL1",
+            "carrier_id": carrier_id,
+            "facility_id": ids["facility_id"],
+            "capacity_kg": 28000,
+            "tare_kg": 6500,
+        },
+    )
+
+
+def confirm_shipment(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+    transition_record(store, registry, "shipment", ids["shipment_id"], "confirmed")
+
+
+def second_bale(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> int:
+    bale = create_record(
+        store,
+        registry,
+        "bale",
+        {
+            "code": "BALE2",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "weight_kg": 12000,
+            "produced_on": "2026-12-20",
+        },
+    )
+    return int(str(bale["id"]))
