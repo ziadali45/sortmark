@@ -1,7 +1,8 @@
 import pytest
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.logistics import (
+    book_dispatch,
     carrier_blockers,
     checklist_status,
     cost_per_tonne_cents,
@@ -15,7 +16,8 @@ from sortmark.logistics import (
 from sortmark.records import create_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
+from test_logistics_specs import seed_base, seed_carrier
 
 
 def test_haulage_base_exact_values() -> None:
@@ -242,3 +244,114 @@ def second_bale(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> in
         },
     )
     return int(str(bale["id"]))
+
+
+def booking_values(ids: dict[str, int], carrier_id: int) -> dict[str, object]:
+    return {
+        "code": "BOOK1",
+        "shipment_id": ids["shipment_id"],
+        "carrier_id": carrier_id,
+        "facility_id": ids["facility_id"],
+        "destination": "Rotterdam",
+        "destination_country": "NL",
+        "export_flag": "export",
+        "planned_on": "2026-12-28",
+    }
+
+
+def test_book_dispatch_quotes_from_rate_and_unit_capacity(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    carrier_id = int(str(carrier["id"]))
+    rate = seed_rate(store, registry, carrier_id)
+    unit = seed_unit(store, registry, carrier_id, ids)
+    confirm_shipment(store, registry, ids)
+    values = booking_values(ids, carrier_id)
+    values["rate_id"] = int(str(rate["id"]))
+    values["unit_id"] = int(str(unit["id"]))
+    booking = book_dispatch(store, registry, values)
+    assert booking["status"] == "booked"
+    assert booking["capacity_kg"] == 28000
+    assert booking["distance_km"] == 640
+    assert booking["quoted_cents"] == 184320
+    assert booking["surcharge_cents"] == 15667
+    assert booking["total_cents"] == 199987
+    assert booking["booked_kg"] == 0
+
+
+def test_book_dispatch_refuses_unconfirmed_and_wrong_facility(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    carrier_id = int(str(carrier["id"]))
+    with pytest.raises(ConflictError, match="not confirmed"):
+        book_dispatch(store, registry, booking_values(ids, carrier_id))
+    confirm_shipment(store, registry, ids)
+    other = create_record(
+        store,
+        registry,
+        "facility",
+        {"code": "MRF2", "name": "South Plant", "city": "Hull"},
+    )
+    values = booking_values(ids, carrier_id)
+    values["facility_id"] = int(str(other["id"]))
+    with pytest.raises(ConflictError, match="not at the booking facility"):
+        book_dispatch(store, registry, values)
+
+
+def test_book_dispatch_refuses_noncompliant_carrier_and_export_gap(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    carrier_id = int(str(carrier["id"]))
+    confirm_shipment(store, registry, ids)
+    values = booking_values(ids, carrier_id)
+    values["destination_country"] = ""
+    with pytest.raises(ValidationError, match="destination_country"):
+        book_dispatch(store, registry, values)
+    update_record(
+        store,
+        registry,
+        "carrier",
+        carrier_id,
+        {"insurance_expires_on": "2026-12-01"},
+    )
+    with pytest.raises(ConflictError, match="insurance expired"):
+        book_dispatch(store, registry, booking_values(ids, carrier_id))
+
+
+def test_book_dispatch_refuses_small_capacity_and_bad_rate(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    carrier_id = int(str(carrier["id"]))
+    confirm_shipment(store, registry, ids)
+    values = booking_values(ids, carrier_id)
+    values["capacity_kg"] = 20000
+    with pytest.raises(ConflictError, match="cannot hold shipment"):
+        book_dispatch(store, registry, values)
+    rate = seed_rate(store, registry, carrier_id, activate=False)
+    values = booking_values(ids, carrier_id)
+    values["rate_id"] = int(str(rate["id"]))
+    with pytest.raises(ConflictError, match="not active"):
+        book_dispatch(store, registry, values)
+
+
+def test_book_dispatch_refuses_unavailable_or_foreign_unit(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    carrier_id = int(str(carrier["id"]))
+    confirm_shipment(store, registry, ids)
+    unit = seed_unit(store, registry, carrier_id, ids)
+    transition_record(store, registry, "transport-unit", int(str(unit["id"])), "maintenance")
+    values = booking_values(ids, carrier_id)
+    values["unit_id"] = int(str(unit["id"]))
+    with pytest.raises(ConflictError, match="maintenance"):
+        book_dispatch(store, registry, values)
