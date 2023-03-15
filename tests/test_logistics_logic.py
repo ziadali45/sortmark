@@ -2,6 +2,8 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.logistics import (
+    active_allocations,
+    allocate_bale,
     book_dispatch,
     carrier_blockers,
     checklist_status,
@@ -10,10 +12,11 @@ from sortmark.logistics import (
     haulage_base_cents,
     quote_haulage,
     rate_blockers,
+    remove_bale,
     required_doc_types,
     utilisation_bp,
 )
-from sortmark.records import create_record
+from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -355,3 +358,75 @@ def test_book_dispatch_refuses_unavailable_or_foreign_unit(
     values["unit_id"] = int(str(unit["id"]))
     with pytest.raises(ConflictError, match="maintenance"):
         book_dispatch(store, registry, values)
+
+
+def seed_booked(store: Store, registry: SpecRegistry) -> tuple[dict[str, int], dict[str, object]]:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    carrier_id = int(str(carrier["id"]))
+    rate = seed_rate(store, registry, carrier_id)
+    unit = seed_unit(store, registry, carrier_id, ids)
+    confirm_shipment(store, registry, ids)
+    values = booking_values(ids, carrier_id)
+    values["rate_id"] = int(str(rate["id"]))
+    values["unit_id"] = int(str(unit["id"]))
+    booking = book_dispatch(store, registry, values)
+    ids["carrier_id"] = carrier_id
+    ids["unit_id"] = int(str(unit["id"]))
+    ids["booking_id"] = int(str(booking["id"]))
+    return ids, booking
+
+
+def test_allocate_bale_reserves_and_updates_totals(store: Store, registry: SpecRegistry) -> None:
+    ids, booking = seed_booked(store, registry)
+    allocation = allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
+    assert allocation["status"] == "allocated"
+    assert allocation["weight_kg"] == 12000
+    refreshed = get_record(store, registry, "dispatch-booking", ids["booking_id"])
+    assert refreshed["booked_kg"] == 12000
+    assert refreshed["bale_count"] == 1
+    bale = get_record(store, registry, "bale", ids["bale_id"])
+    assert bale["status"] == "reserved"
+    assert len(active_allocations(store, registry, ids["booking_id"])) == 1
+    assert booking["code"] == "BOOK1"
+
+
+def test_allocate_bale_refuses_duplicate_and_over_shipment(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids, _booking = seed_booked(store, registry)
+    allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
+    with pytest.raises(ConflictError, match="not stored"):
+        allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB2")
+    bale2 = second_bale(store, registry, ids)
+    allocate_bale(store, registry, ids["booking_id"], bale2, code="BB2")
+    third = create_record(
+        store,
+        registry,
+        "bale",
+        {
+            "code": "BALE3",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "weight_kg": 1000,
+            "produced_on": "2026-12-20",
+        },
+    )
+    with pytest.raises(ConflictError, match="would be exceeded"):
+        allocate_bale(store, registry, ids["booking_id"], int(str(third["id"])), code="BB3")
+
+
+def test_remove_bale_releases_reservation(store: Store, registry: SpecRegistry) -> None:
+    ids, _booking = seed_booked(store, registry)
+    allocation = allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
+    removed = remove_bale(store, registry, int(str(allocation["id"])))
+    assert removed["status"] == "removed"
+    bale = get_record(store, registry, "bale", ids["bale_id"])
+    assert bale["status"] == "stored"
+    booking = get_record(store, registry, "dispatch-booking", ids["booking_id"])
+    assert booking["booked_kg"] == 0
+    assert booking["bale_count"] == 0
+    with pytest.raises(ConflictError, match="removed"):
+        remove_bale(store, registry, int(str(allocation["id"])))
+    again = allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB9")
+    assert again["status"] == "allocated"
