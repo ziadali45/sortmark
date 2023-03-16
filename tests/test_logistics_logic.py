@@ -8,13 +8,19 @@ from sortmark.logistics import (
     carrier_blockers,
     checklist_status,
     cost_per_tonne_cents,
+    create_export_checklist,
+    dispatch_booking,
     document_blockers,
     haulage_base_cents,
+    prepare_document,
     quote_haulage,
     rate_blockers,
     remove_bale,
     required_doc_types,
+    shipment_documents,
+    start_loading,
     utilisation_bp,
+    verify_document,
 )
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
@@ -430,3 +436,103 @@ def test_remove_bale_releases_reservation(store: Store, registry: SpecRegistry) 
         remove_bale(store, registry, int(str(allocation["id"])))
     again = allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB9")
     assert again["status"] == "allocated"
+
+
+def clear_checklist(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+    documents = create_export_checklist(
+        store,
+        registry,
+        ids["shipment_id"],
+        code_prefix="DOC",
+        export_flag="export",
+        booking_id=ids["booking_id"],
+    )
+    for document in documents:
+        doc_id = int(str(document["id"]))
+        prepare_document(
+            store,
+            registry,
+            doc_id,
+            reference=f"REF-{document['doc_type']}",
+            issued_on="2026-12-27",
+            expires_on="2027-06-30",
+        )
+        verify_document(store, registry, doc_id, verified_by="gate clerk", on_date="2026-12-27")
+
+
+def test_export_checklist_creation_is_idempotent(store: Store, registry: SpecRegistry) -> None:
+    ids, _booking = seed_booked(store, registry)
+    created = create_export_checklist(
+        store,
+        registry,
+        ids["shipment_id"],
+        code_prefix="DOC",
+        export_flag="export",
+        booking_id=ids["booking_id"],
+        include_optional=True,
+    )
+    assert len(created) == 8
+    assert created[0]["doc_type"] == "customs_declaration"
+    assert created[0]["code"] == "DOC-CUSTOMS_DECLARATION"
+    assert created[-1]["requirement"] == "optional"
+    again = create_export_checklist(
+        store,
+        registry,
+        ids["shipment_id"],
+        code_prefix="DOC",
+        export_flag="export",
+        include_optional=True,
+    )
+    assert again == []
+    assert len(shipment_documents(store, registry, ids["shipment_id"])) == 8
+
+
+def test_prepare_and_verify_document_rules(store: Store, registry: SpecRegistry) -> None:
+    ids, _booking = seed_booked(store, registry)
+    created = create_export_checklist(
+        store, registry, ids["shipment_id"], code_prefix="DOC", export_flag="domestic"
+    )
+    assert len(created) == 2
+    doc_id = int(str(created[0]["id"]))
+    with pytest.raises(ValidationError, match="expires_on is before"):
+        prepare_document(
+            store,
+            registry,
+            doc_id,
+            reference="REF1",
+            issued_on="2026-12-27",
+            expires_on="2026-12-01",
+        )
+    prepared = prepare_document(
+        store,
+        registry,
+        doc_id,
+        reference="REF1",
+        issued_on="2026-12-27",
+        expires_on="2026-12-31",
+    )
+    assert prepared["status"] == "prepared"
+    assert prepared["reference"] == "REF1"
+    with pytest.raises(ConflictError, match="expired"):
+        verify_document(store, registry, doc_id, verified_by="clerk", on_date="2027-01-02")
+    verified = verify_document(store, registry, doc_id, verified_by="clerk", on_date="2026-12-28")
+    assert verified["status"] == "verified"
+    assert verified["verified_by"] == "clerk"
+
+
+def load_full_booking(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+    allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
+    bale2 = second_bale(store, registry, ids)
+    allocate_bale(store, registry, ids["booking_id"], bale2, code="BB2")
+    start_loading(store, registry, ids["booking_id"])
+
+
+def test_dispatch_blocked_until_checklist_complete(store: Store, registry: SpecRegistry) -> None:
+    ids, _booking = seed_booked(store, registry)
+    load_full_booking(store, registry, ids)
+    with pytest.raises(ConflictError, match="customs_declaration is not verified"):
+        dispatch_booking(store, registry, ids["booking_id"], dispatched_on="2026-12-28")
+    booking = get_record(store, registry, "dispatch-booking", ids["booking_id"])
+    assert booking["status"] == "loading"
+    shipment = get_record(store, registry, "shipment", ids["shipment_id"])
+    assert shipment["status"] == "confirmed"
