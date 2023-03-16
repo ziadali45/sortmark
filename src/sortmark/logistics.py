@@ -433,45 +433,23 @@ def create_export_checklist(
     get_record(store, registry, "shipment", shipment_id)
     required = required_doc_types(export_flag)
     existing = {str(row["doc_type"]) for row in shipment_documents(store, registry, shipment_id)}
+    wanted = [(doc_type, "required") for doc_type in required]
+    if include_optional:
+        wanted.extend((doc_type, "optional") for doc_type in OPTIONAL_DOC_TYPES)
     created: list[dict[str, object]] = []
     with store.transaction():
-        for doc_type in required:
+        for doc_type, requirement in wanted:
             if doc_type in existing:
                 continue
-            created.append(
-                create_record(
-                    store,
-                    registry,
-                    "export-document",
-                    {
-                        "code": f"{code_prefix}-{doc_type.upper()}",
-                        "shipment_id": shipment_id,
-                        "booking_id": booking_id,
-                        "doc_type": doc_type,
-                        "requirement": "required",
-                    },
-                    actor=actor,
-                )
-            )
-        if include_optional:
-            for doc_type in OPTIONAL_DOC_TYPES:
-                if doc_type in existing:
-                    continue
-                created.append(
-                    create_record(
-                        store,
-                        registry,
-                        "export-document",
-                        {
-                            "code": f"{code_prefix}-{doc_type.upper()}",
-                            "shipment_id": shipment_id,
-                            "booking_id": booking_id,
-                            "doc_type": doc_type,
-                            "requirement": "optional",
-                        },
-                        actor=actor,
-                    )
-                )
+            values: dict[str, object] = {
+                "code": f"{code_prefix}-{doc_type.upper()}",
+                "shipment_id": shipment_id,
+                "doc_type": doc_type,
+                "requirement": requirement,
+            }
+            if booking_id is not None:
+                values["booking_id"] = booking_id
+            created.append(create_record(store, registry, "export-document", values, actor=actor))
     return created
 
 
