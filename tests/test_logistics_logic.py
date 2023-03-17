@@ -5,10 +5,12 @@ from sortmark.logistics import (
     active_allocations,
     allocate_bale,
     book_dispatch,
+    cancel_booking,
     carrier_blockers,
     checklist_status,
     cost_per_tonne_cents,
     create_export_checklist,
+    deliver_booking,
     dispatch_booking,
     document_blockers,
     haulage_base_cents,
@@ -536,3 +538,91 @@ def test_dispatch_blocked_until_checklist_complete(store: Store, registry: SpecR
     assert booking["status"] == "loading"
     shipment = get_record(store, registry, "shipment", ids["shipment_id"])
     assert shipment["status"] == "confirmed"
+
+
+def test_dispatch_and_deliver_move_everything(store: Store, registry: SpecRegistry) -> None:
+    ids, _booking = seed_booked(store, registry)
+    load_full_booking(store, registry, ids)
+    clear_checklist(store, registry, ids)
+    dispatched = dispatch_booking(
+        store,
+        registry,
+        ids["booking_id"],
+        dispatched_on="2026-12-28",
+        movement_code="MOV1",
+    )
+    assert dispatched["status"] == "dispatched"
+    assert dispatched["dispatched_on"] == "2026-12-28"
+    shipment = get_record(store, registry, "shipment", ids["shipment_id"])
+    assert shipment["status"] == "dispatched"
+    assert shipment["shipped_on"] == "2026-12-28"
+    bale = get_record(store, registry, "bale", ids["bale_id"])
+    assert bale["status"] == "shipped"
+    unit = get_record(store, registry, "transport-unit", ids["unit_id"])
+    assert unit["status"] == "in_transit"
+    movements = store.query("SELECT * FROM unit_movements WHERE code = 'MOV1'")
+    assert len(movements) == 1
+    assert movements[0]["status"] == "in_transit"
+    assert movements[0]["from_location"] == "MRF1"
+    assert movements[0]["to_location"] == "Rotterdam"
+    assert movements[0]["distance_km"] == 640
+    with pytest.raises(ValidationError, match="before dispatched_on"):
+        deliver_booking(store, registry, ids["booking_id"], delivered_on="2026-12-27")
+    delivered = deliver_booking(store, registry, ids["booking_id"], delivered_on="2026-12-30")
+    assert delivered["status"] == "delivered"
+    assert delivered["delivered_on"] == "2026-12-30"
+    assert get_record(store, registry, "shipment", ids["shipment_id"])["status"] == "delivered"
+    assert get_record(store, registry, "transport-unit", ids["unit_id"])["status"] == "available"
+    arrived = store.query("SELECT * FROM unit_movements WHERE code = 'MOV1'")
+    assert arrived[0]["status"] == "arrived"
+    assert arrived[0]["arrived_on"] == "2026-12-30"
+
+
+def test_dispatch_rolls_back_on_movement_code_conflict(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids, _booking = seed_booked(store, registry)
+    load_full_booking(store, registry, ids)
+    clear_checklist(store, registry, ids)
+    create_record(
+        store,
+        registry,
+        "unit-movement",
+        {
+            "code": "MOV1",
+            "unit_id": ids["unit_id"],
+            "from_location": "Leeds",
+            "to_location": "Hull",
+            "moved_on": "2026-12-20",
+        },
+    )
+    with pytest.raises(ConflictError):
+        dispatch_booking(
+            store,
+            registry,
+            ids["booking_id"],
+            dispatched_on="2026-12-28",
+            movement_code="MOV1",
+        )
+    booking = get_record(store, registry, "dispatch-booking", ids["booking_id"])
+    assert booking["status"] == "loading"
+    assert booking["dispatched_on"] == ""
+    assert get_record(store, registry, "shipment", ids["shipment_id"])["status"] == "confirmed"
+    assert get_record(store, registry, "bale", ids["bale_id"])["status"] == "reserved"
+    assert get_record(store, registry, "transport-unit", ids["unit_id"])["status"] == "loading"
+    allocations = active_allocations(store, registry, ids["booking_id"])
+    assert [row["status"] for row in allocations] == ["loaded", "loaded"]
+
+
+def test_cancel_booking_releases_bales_and_unit(store: Store, registry: SpecRegistry) -> None:
+    ids, _booking = seed_booked(store, registry)
+    load_full_booking(store, registry, ids)
+    cancelled = cancel_booking(store, registry, ids["booking_id"])
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["booked_kg"] == 0
+    assert cancelled["bale_count"] == 0
+    assert get_record(store, registry, "bale", ids["bale_id"])["status"] == "stored"
+    assert get_record(store, registry, "transport-unit", ids["unit_id"])["status"] == "available"
+    assert active_allocations(store, registry, ids["booking_id"]) == []
+    with pytest.raises(ConflictError, match="cannot cancel"):
+        cancel_booking(store, registry, ids["booking_id"])
