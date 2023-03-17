@@ -4,6 +4,7 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.logistics import (
     active_allocations,
     allocate_bale,
+    arrive_unit_movement,
     book_dispatch,
     cancel_booking,
     carrier_blockers,
@@ -17,12 +18,26 @@ from sortmark.logistics import (
     prepare_document,
     quote_haulage,
     rate_blockers,
+    record_unit_movement,
     remove_bale,
     required_doc_types,
     shipment_documents,
     start_loading,
     utilisation_bp,
     verify_document,
+)
+from sortmark.logistics_reports import (
+    booking_status_totals,
+    carrier_utilisation,
+    carriers_expiring,
+    empty_running_km,
+    export_completeness,
+    haulage_cost_by_carrier,
+    haulage_cost_by_destination,
+    haulage_cost_by_month,
+    outstanding_documents,
+    overdue_bookings,
+    unit_status_totals,
 )
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
@@ -626,3 +641,105 @@ def test_cancel_booking_releases_bales_and_unit(store: Store, registry: SpecRegi
     assert active_allocations(store, registry, ids["booking_id"]) == []
     with pytest.raises(ConflictError, match="cannot cancel"):
         cancel_booking(store, registry, ids["booking_id"])
+
+
+def seed_dispatched(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    ids, _booking = seed_booked(store, registry)
+    load_full_booking(store, registry, ids)
+    clear_checklist(store, registry, ids)
+    dispatch_booking(
+        store, registry, ids["booking_id"], dispatched_on="2026-12-28", movement_code="MOV1"
+    )
+    return ids
+
+
+def test_record_and_arrive_standalone_unit_movement(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    carrier = seed_carrier(store, registry, ids)
+    unit = seed_unit(store, registry, int(str(carrier["id"])), ids)
+    unit_id = int(str(unit["id"]))
+    with pytest.raises(ValidationError, match="must differ"):
+        record_unit_movement(
+            store,
+            registry,
+            {
+                "code": "MOVX",
+                "unit_id": unit_id,
+                "from_location": "Leeds",
+                "to_location": "Leeds",
+                "moved_on": "2026-12-28",
+            },
+        )
+    movement = record_unit_movement(
+        store,
+        registry,
+        {
+            "code": "MOV9",
+            "unit_id": unit_id,
+            "from_location": "Rotterdam",
+            "to_location": "Leeds",
+            "moved_on": "2026-12-30",
+            "distance_km": 640,
+        },
+    )
+    assert movement["status"] == "in_transit"
+    assert get_record(store, registry, "transport-unit", unit_id)["status"] == "in_transit"
+    with pytest.raises(ValidationError, match="before moved_on"):
+        arrive_unit_movement(store, registry, int(str(movement["id"])), arrived_on="2026-12-29")
+    arrived = arrive_unit_movement(
+        store, registry, int(str(movement["id"])), arrived_on="2026-12-31"
+    )
+    assert arrived["status"] == "arrived"
+    assert arrived["arrived_on"] == "2026-12-31"
+    assert get_record(store, registry, "transport-unit", unit_id)["status"] == "available"
+
+
+def test_haulage_reports_exact_cost_per_tonne(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_dispatched(store, registry)
+    by_carrier = haulage_cost_by_carrier(store)
+    assert len(by_carrier) == 1
+    row = by_carrier[0]
+    assert row["carrier_id"] == ids["carrier_id"]
+    assert row["bookings"] == 1
+    assert row["booked_kg"] == 24000
+    assert row["bales"] == 2
+    assert row["total_cents"] == 199987
+    assert row["cost_cents_per_tonne"] == 8333
+    by_month = haulage_cost_by_month(store)
+    assert by_month[0]["month"] == "2026-12"
+    assert by_month[0]["cost_cents_per_tonne"] == 8333
+    by_destination = haulage_cost_by_destination(store)
+    assert by_destination[0]["destination"] == "Rotterdam"
+    assert by_destination[0]["destination_country"] == "NL"
+    assert by_destination[0]["distance_km"] == 640
+    utilisation = carrier_utilisation(store)
+    assert utilisation[0]["capacity_kg"] == 28000
+    assert utilisation[0]["utilisation_bp"] == 8571
+    statuses = booking_status_totals(store)
+    assert statuses == [
+        {"status": "dispatched", "bookings": 1, "booked_kg": 24000, "total_cents": 199987}
+    ]
+
+
+def test_compliance_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_dispatched(store, registry)
+    completeness = export_completeness(store)
+    assert completeness == [
+        {
+            "shipment_id": ids["shipment_id"],
+            "required_docs": 6,
+            "cleared_docs": 6,
+            "outstanding_docs": 0,
+        }
+    ]
+    assert outstanding_documents(store) == []
+    assert overdue_bookings(store, on_date="2027-01-15") == []
+    units = unit_status_totals(store)
+    assert units == [{"kind": "trailer", "status": "in_transit", "units": 1, "capacity_kg": 28000}]
+    empty = empty_running_km(store)
+    assert empty == [{"unit_id": ids["unit_id"], "empty_km": 0, "loaded_km": 640, "movements": 1}]
+    expiring = carriers_expiring(store, on_date="2027-03-01", within_days=30)
+    assert [row["code"] for row in expiring] == ["CAR1"]
+    assert carriers_expiring(store, on_date="2026-12-01", within_days=30) == []
+    with pytest.raises(ValidationError):
+        carriers_expiring(store, on_date="2026-12-01", within_days=-1)
