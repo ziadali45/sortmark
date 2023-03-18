@@ -1,5 +1,9 @@
+import json
+from pathlib import Path
+
 import pytest
 
+from sortmark.cli import main, permission_for_command
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.logistics import (
     active_allocations,
@@ -743,3 +747,60 @@ def test_compliance_reports(store: Store, registry: SpecRegistry) -> None:
     assert carriers_expiring(store, on_date="2026-12-01", within_days=30) == []
     with pytest.raises(ValidationError):
         carriers_expiring(store, on_date="2026-12-01", within_days=-1)
+
+
+def test_overdue_bookings_report(store: Store, registry: SpecRegistry) -> None:
+    ids, _booking = seed_booked(store, registry)
+    assert overdue_bookings(store, on_date="2026-12-28") == []
+    overdue = overdue_bookings(store, on_date="2027-01-02")
+    assert len(overdue) == 1
+    assert overdue[0]["code"] == "BOOK1"
+    assert overdue[0]["days_overdue"] == 5
+    assert overdue[0]["shipment_id"] == ids["shipment_id"]
+
+
+def test_logistics_cli_permissions() -> None:
+    assert permission_for_command("book-dispatch", None) == "shipment.dispatch"
+    assert permission_for_command("dispatch-load", None) == "shipment.dispatch"
+    assert permission_for_command("verify-export-doc", None) == "shipment.dispatch"
+    assert permission_for_command("quote-haulage", None) == "report.view"
+    assert permission_for_command("logistics-report", None) == "report.view"
+    assert permission_for_command("carrier", "list") == "record.read"
+    assert permission_for_command("carrier", "add") == "record.write"
+
+
+def test_logistics_cli_quote_and_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "plant.db"
+
+    def invoke(*argv: str) -> object:
+        assert main(["--db", str(db), *argv]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    init = invoke("init")
+    assert isinstance(init, dict)
+    assert init["migrations"][-3:] == [21, 22, 23]
+    quote = invoke(
+        "quote-haulage",
+        "--kg",
+        "24000",
+        "--distance-km",
+        "640",
+        "--rate-cents-per-tonne-km",
+        "12",
+        "--min-charge-cents",
+        "45000",
+        "--fuel-surcharge-bp",
+        "850",
+    )
+    assert quote == {
+        "base_cents": 184320,
+        "surcharge_cents": 15667,
+        "total_cents": 199987,
+        "min_charge_applied": False,
+    }
+    report = invoke("logistics-report", "--on", "2026-12-28")
+    assert isinstance(report, dict)
+    assert report["cost_by_carrier"] == []
+    assert report["overdue_bookings"] == []
+    counts = invoke("status-counts", "dispatch_bookings")
+    assert counts == []
