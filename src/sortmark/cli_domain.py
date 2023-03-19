@@ -7,8 +7,7 @@ record engine. Every handler returns JSON-serialisable data.
 
 from __future__ import annotations
 
-import argparse
-
+from sortmark.cli_common import SubParsers
 from sortmark.commercial_reports import receivables_ageing, settlements_by_party_month
 from sortmark.env_reports import diversion_summary, permit_conditions_due
 from sortmark.gate import expire_gate_passes
@@ -17,7 +16,7 @@ from sortmark.people_reports import headcount_by_role, overdue_passes
 from sortmark.visitors import overdue_visitors
 
 
-def _add_assign_role(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def _add_assign_role(subparsers: SubParsers) -> None:
     cmd = subparsers.add_parser("assign-role", help="assign a role to a user")
     cmd.add_argument("--user-id", type=int, required=True)
     cmd.add_argument("--role-id", type=int, required=True)
@@ -29,7 +28,7 @@ def _add_assign_role(subparsers: argparse._SubParsersAction) -> None:  # type: i
     )
 
 
-def _add_revoke_role(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def _add_revoke_role(subparsers: SubParsers) -> None:
     cmd = subparsers.add_parser("revoke-role", help="revoke a role from a user")
     cmd.add_argument("--user-id", type=int, required=True)
     cmd.add_argument("--role-id", type=int, required=True)
@@ -41,7 +40,7 @@ def _add_revoke_role(subparsers: argparse._SubParsersAction) -> None:  # type: i
     )
 
 
-def _add_authorize(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def _add_authorize(subparsers: SubParsers) -> None:
     cmd = subparsers.add_parser("authorize", help="check a user permission")
     cmd.add_argument("--user-id", type=int, required=True)
     cmd.add_argument("--permission", required=True)
@@ -54,7 +53,7 @@ def _add_authorize(subparsers: argparse._SubParsersAction) -> None:  # type: ign
     )
 
 
-def _add_gate_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def _add_gate_commands(subparsers: SubParsers) -> None:
     expire = subparsers.add_parser("expire-passes", help="expire gate passes past validity")
     expire.add_argument("--on", required=True, help="ISO date")
     expire.set_defaults(
@@ -77,7 +76,7 @@ def _add_gate_commands(subparsers: argparse._SubParsersAction) -> None:  # type:
     )
 
 
-def _add_env_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def _add_env_commands(subparsers: SubParsers) -> None:
     diversion = subparsers.add_parser("diversion", help="diversion rate by facility/month")
     diversion.add_argument("--facility-id", type=int, default=None)
     diversion.add_argument("--month", default=None, help="YYYY-MM")
@@ -96,7 +95,7 @@ def _add_env_commands(subparsers: argparse._SubParsersAction) -> None:  # type: 
     )
 
 
-def _add_commercial_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def _add_commercial_commands(subparsers: SubParsers) -> None:
     ageing = subparsers.add_parser("receivables-ageing", help="outstanding invoice ageing")
     ageing.add_argument("--as-of", required=True, help="ISO date")
     ageing.add_argument("--terms-days", type=int, default=30)
@@ -114,7 +113,7 @@ def _add_commercial_commands(subparsers: argparse._SubParsersAction) -> None:  #
     headcount.set_defaults(handler=lambda store, reg, args: {"rows": headcount_by_role(store)})
 
 
-def add_domain_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def add_domain_commands(subparsers: SubParsers) -> None:
     """Register every explicit domain command on the parser."""
     _add_assign_role(subparsers)
     _add_revoke_role(subparsers)

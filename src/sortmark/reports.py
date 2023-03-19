@@ -51,6 +51,13 @@ STATUS_TABLES = frozenset(
         "rejection_appeals",
         "sampling_plans",
         "sampling_events",
+        "carriers",
+        "haulage_rates",
+        "transport_units",
+        "dispatch_bookings",
+        "booking_bales",
+        "unit_movements",
+        "export_documents",
     }
 )
 
