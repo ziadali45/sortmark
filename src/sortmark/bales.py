@@ -9,7 +9,7 @@ kilograms times cents-per-tonne, divided by 1000, rounded half up.
 from __future__ import annotations
 
 from sortmark.money import kg_value_cents
-from sortmark.records import get_record
+from sortmark.records import get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -29,11 +29,11 @@ def grade_bale(
     store: Store, registry: SpecRegistry, bale_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
     bale = get_record(store, registry, "bale", bale_id)
-    material = get_record(store, registry, "material", int(str(bale["material_id"])))
+    material = get_record(store, registry, "material", row_int(bale, "material_id"))
     grade = grade_for(
-        int(str(bale["contamination_bp"])),
-        int(str(material["target_contamination_bp"])),
-        int(str(material["reject_contamination_bp"])),
+        row_int(bale, "contamination_bp"),
+        row_int(material, "target_contamination_bp"),
+        row_int(material, "reject_contamination_bp"),
     )
     with store.transaction():
         updated = update_record(store, registry, "bale", bale_id, {"grade": grade}, actor=actor)
@@ -52,8 +52,8 @@ def price_shipment(
 ) -> dict[str, object]:
     shipment = get_record(store, registry, "shipment", shipment_id)
     total = shipment_value_cents(
-        int(str(shipment["total_kg"])),
-        int(str(shipment["price_cents_per_tonne"])),
+        row_int(shipment, "total_kg"),
+        row_int(shipment, "price_cents_per_tonne"),
     )
     return update_record(
         store, registry, "shipment", shipment_id, {"total_cents": total}, actor=actor

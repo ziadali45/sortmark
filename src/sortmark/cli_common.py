@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Callable
+from typing import TypeAlias
 
 from sortmark.records import count_records, create_record, get_record, list_records
 from sortmark.specs import EntitySpec, SpecRegistry
@@ -18,6 +19,7 @@ from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 
 Handler = Callable[[Store, SpecRegistry, argparse.Namespace], object]
+SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
 
 def emit(payload: object) -> None:
@@ -44,10 +46,7 @@ def _values_from_args(spec: EntitySpec, args: argparse.Namespace) -> dict[str, o
     return values
 
 
-def add_entity_group(
-    subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
-    spec: EntitySpec,
-) -> None:
+def add_entity_group(subparsers: SubParsers, spec: EntitySpec) -> None:
     group = subparsers.add_parser(spec.name, help=f"{spec.name} records")
     actions = group.add_subparsers(dest="action", required=True)
 

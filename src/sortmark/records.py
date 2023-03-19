@@ -16,6 +16,17 @@ from sortmark.specs import EntitySpec, SpecRegistry
 from sortmark.store import Store
 
 
+def row_int(row: dict[str, object], field: str) -> int:
+    """Integer column from a record row, in one place.
+
+    Rows come back as ``dict[str, object]``; every domain module
+    used to spell the cast ``int(str(row[field]))`` inline. The
+    helper keeps that conversion (and its failure mode on a
+    non-integer column) identical everywhere it is used.
+    """
+    return int(str(row[field]))
+
+
 def _clean_values(
     spec: EntitySpec, values: dict[str, object], *, partial: bool
 ) -> dict[str, object]:
