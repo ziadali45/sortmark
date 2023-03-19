@@ -10,8 +10,8 @@ records ``--actor`` in the audit log through the domain functions.
 from __future__ import annotations
 
 import argparse
-from typing import TypeAlias
 
+from sortmark.cli_common import SubParsers
 from sortmark.effluent import overdue_retests, record_sample, schedule_retest
 from sortmark.emissions import record_emission
 from sortmark.gate import (
@@ -34,8 +34,6 @@ from sortmark.shifts import schedule_shift
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.visitors import sign_in_visitor, sign_out_visitor
-
-SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
 
 def _add_allocate_payment(subparsers: SubParsers) -> None:

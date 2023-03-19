@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from sortmark.money import bp_share_cents
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import update_record
@@ -28,14 +28,14 @@ def invoice_for_shipment(
     actor: str = "cli",
 ) -> dict[str, object]:
     shipment = get_record(store, registry, "shipment", shipment_id)
-    amount = int(str(shipment["total_cents"]))
+    amount = row_int(shipment, "total_cents")
     return create_record(
         store,
         registry,
         "invoice",
         {
             "code": code,
-            "party_id": int(str(shipment["party_id"])),
+            "party_id": row_int(shipment, "party_id"),
             "shipment_id": shipment_id,
             "amount_cents": amount,
             "tax_bp": tax_bp,
@@ -50,7 +50,7 @@ def retotal_invoice(
     store: Store, registry: SpecRegistry, invoice_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
     invoice = get_record(store, registry, "invoice", invoice_id)
-    total = invoice_total_cents(int(str(invoice["amount_cents"])), int(str(invoice["tax_bp"])))
+    total = invoice_total_cents(row_int(invoice, "amount_cents"), row_int(invoice, "tax_bp"))
     return update_record(
         store, registry, "invoice", invoice_id, {"total_cents": total}, actor=actor
     )
