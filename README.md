@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-211 leaf commands in total. Entity groups (each with `add`, `list`,
+361 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -40,7 +40,12 @@ named volume.
 `vehicle`, `visitor`, `disposal-site`, `residue-load`,
 `emission-reading`, `effluent-sample`, `noise-reading`,
 `permit-condition`, `price-index`, `settlement`, `payment`,
-`credit-note`, `rebate`, `deduction`.
+`credit-note`, `rebate`, `deduction`, `maintenance-schedule`,
+`spare-part`, `work-order-part`, `spare-movement`, `downtime-event`,
+`supplier-scorecard`, `contamination-audit`, `audit-finding`,
+`rejection-appeal`, `sampling-plan`, `sampling-event`, `carrier`,
+`haulage-rate`, `transport-unit`, `dispatch-booking`, `booking-bale`,
+`unit-movement`, `export-document`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -56,7 +61,26 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `overdue-retests`, `headcount`, `mass-balance`,
 `equipment-due`,
 `status-counts`,
-`audit`, `export`, `import`, `backup`, `init`, `health`, `metrics`.
+`audit`, `export`, `import`, `backup`, `init`, `health`, `metrics`,
+`open-work-order`, `start-work-order`, `hold-work-order`,
+`resume-work-order`, `cancel-work-order`, `complete-work-order`,
+`generate-due-work`, `escalate-work-orders`, `complete-schedule`,
+`overdue-schedules`, `receive-spare`, `issue-spare`, `return-spare`,
+`adjust-spare`, `record-downtime`, `verify-downtime`, `low-stock`,
+`availability-report`, `overdue-work-orders`, `maintenance-report`,
+`build-scorecard`, `publish-scorecard`, `start-audit`,
+`complete-audit`, `cancel-audit`, `raise-finding`,
+`acknowledge-finding`, `escalate-finding`, `verify-finding`,
+`correct-finding`, `close-finding`, `lodge-appeal`, `review-appeal`,
+`withdraw-appeal`, `decide-appeal`, `create-sampling-plan`,
+`activate-sampling-plan`, `schedule-sampling`, `assign-sample`,
+`collect-sample`, `verify-sample-event`, `waive-sample-event`,
+`sweep-missed-samples`, `supplier-quality`, `contamination-trend`,
+`published-scorecards`, `findings-summary`, `appeal-outcomes`,
+`sampling-compliance`, `quote-haulage`, `book-dispatch`,
+`allocate-bale`, `start-loading`, `dispatch-load`, `deliver-load`,
+`cancel-load`, `export-checklist`, `prepare-export-doc`,
+`verify-export-doc`, `logistics-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
