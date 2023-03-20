@@ -12,6 +12,15 @@
    -> paid`.
 5. Watch `equipment-due` for service intervals and keep work orders
    moving; log incidents with severity.
+6. Generate preventive work with `generate-due-work`, issue spares
+   against work orders, and watch `low-stock` and
+   `availability-report`.
+7. Publish supplier scorecards, work audit findings to closure,
+   decide rejection appeals inside their window, and keep sampling
+   events collected and verified.
+8. Book dispatches against compliant carriers, allocate bales,
+   complete the export checklist, then dispatch and deliver; watch
+   `logistics-report` for cost per tonne.
 
 ## Backup and recovery
 

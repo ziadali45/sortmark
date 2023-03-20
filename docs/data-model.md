@@ -86,6 +86,24 @@ below hold for every entity without per-entity code.
   minimum kilograms per month and a start/end window
   (`draft -> active -> expired` or `terminated`).
 
+## Maintenance, inbound quality and logistics
+
+- `maintenance-schedule` / `work-order` / `spare-part` /
+  `work-order-part` / `spare-movement` / `downtime-event` —
+  preventive schedules generate work orders; spare issues charge
+  the work order from a stock ledger in the same transaction;
+  downtime feeds exact availability basis points.
+- `supplier-scorecard` / `contamination-audit` / `audit-finding` /
+  `rejection-appeal` / `sampling-plan` / `sampling-event` —
+  scorecards are built from decided loads only and publishing
+  supersedes the previous edition atomically; appeals persist exact
+  reversal cents; sampling plans retire atomically on activation.
+- `carrier` / `haulage-rate` / `transport-unit` /
+  `dispatch-booking` / `booking-bale` / `unit-movement` /
+  `export-document` — dispatch is gated on carrier compliance,
+  full load and export checklist completeness, and moves booking,
+  shipment, bales and unit in one transaction.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per
