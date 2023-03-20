@@ -34,6 +34,7 @@ from sortmark.money import (
     require_non_negative,
 )
 from sortmark.records import create_record, get_record
+from sortmark.records import row_int as _int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -211,10 +212,6 @@ def reversal_for(fee_cents: int, outcome: str, reversal_bp: int = 0) -> tuple[in
             raise ValidationError("reversal_bp must be between 1 and 9999 for a partial outcome")
         return (bp_share_cents(fee_cents, reversal_bp), reversal_bp)
     raise ValidationError(f"outcome must be upheld, overturned or partial, not {outcome}")
-
-
-def _int(row: dict[str, object], key: str) -> int:
-    return int(str(row[key]))
 
 
 def _check_date_order(start_field: str, start: str, end_field: str, end: str) -> None:

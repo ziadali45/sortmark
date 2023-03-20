@@ -40,6 +40,8 @@ def test_bp_share_cents_exact() -> None:
     assert bp_share_cents(1, 5_000) == 1  # half a cent rounds up
     assert bp_share_cents(1, 4_999) == 0
     assert bp_share_cents(0, 2_100) == 0
+    with pytest.raises(ValidationError, match="between 0 and 10000"):
+        bp_share_cents(10_000, 10_001)
 
 
 def test_require_non_negative_rejects_bool_negative_and_float() -> None:
