@@ -137,16 +137,6 @@ def adjustment_from_index(
     )
 
 
-def bp_share_cents(cents: int, rate_bp: int) -> int:
-    """``rate_bp`` of ``cents``, half-up; rate must be 0..10000."""
-    _require_non_negative("cents", cents)
-    if isinstance(rate_bp, bool) or not isinstance(rate_bp, int):
-        raise ValidationError("rate_bp must be an integer")
-    if rate_bp < 0 or rate_bp > BP_WHOLE:
-        raise ValidationError("rate_bp must be between 0 and 10000")
-    return _div_half_up(cents * rate_bp, BP_WHOLE)
-
-
 def weighted_price_cents_per_tonne(lines: list[tuple[int, int]]) -> int:
     """Kg-weighted average price from ``(kg, cents_per_tonne)`` lines.
 

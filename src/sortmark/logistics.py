@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import bp_share_cents, div_half_up
+from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, list_records
 from sortmark.specs import SpecRegistry
@@ -97,11 +97,7 @@ def utilisation_bp(booked_kg: int, capacity_kg: int) -> int:
     Flooring is deliberate: a reported fill rate never overstates
     how full the unit is. Zero capacity reports zero.
     """
-    _require_non_negative("booked_kg", booked_kg)
-    _require_non_negative("capacity_kg", capacity_kg)
-    if capacity_kg == 0:
-        return 0
-    return booked_kg * 10_000 // capacity_kg
+    return ratio_bp(booked_kg, capacity_kg)
 
 
 def carrier_blockers(carrier: dict[str, object], on_date: str) -> tuple[str, ...]:
@@ -294,10 +290,11 @@ def active_allocations(
     store: Store, registry: SpecRegistry, booking_id: int
 ) -> list[dict[str, object]]:
     """Bale allocations still counting against a booking's capacity."""
-    rows = list_records(
-        store, registry, "booking-bale", filters={"booking_id": booking_id}, limit=10000
+    return store.query(
+        "SELECT * FROM booking_bales WHERE booking_id = ? "
+        "AND status IN ('allocated', 'loaded') ORDER BY id",
+        (booking_id,),
     )
-    return [row for row in rows if row["status"] in ("allocated", "loaded")]
 
 
 def allocate_bale(
