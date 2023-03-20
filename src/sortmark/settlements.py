@@ -11,7 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.pricing import adjusted_price_cents_per_tonne, bp_share_cents, price_for_kg
+from sortmark.money import bp_share_cents
+from sortmark.pricing import adjusted_price_cents_per_tonne, price_for_kg
 from sortmark.records import create_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store

@@ -11,12 +11,9 @@ from __future__ import annotations
 
 from sortmark.inbound_quality import acceptance_bp, grade_for
 from sortmark.money import div_half_up, share_bp
+from sortmark.records import row_int as _int
 from sortmark.store import Store
 from sortmark.validation import require_date
-
-
-def _int(row: dict[str, object], key: str) -> int:
-    return int(str(row[key]))
 
 
 def supplier_quality(

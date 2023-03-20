@@ -18,6 +18,7 @@ from sortmark.domain_maintenance import PRIORITIES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
 from sortmark.records import create_record, get_record
+from sortmark.records import row_int as _row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -253,10 +254,6 @@ def downtime_end_minute(start_minute: int, duration_minutes: int) -> int:
         raise ValidationError("start_minute must be between 0 and 1439")
     require_non_negative("duration_minutes", duration_minutes)
     return (start_minute + duration_minutes) % 1440
-
-
-def _row_int(row: dict[str, object], key: str) -> int:
-    return int(str(row[key]))
 
 
 def _check_assignee(store: Store, registry: SpecRegistry, values: dict[str, object]) -> None:

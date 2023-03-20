@@ -38,9 +38,11 @@ def kg_value_cents(kg: int, cents_per_tonne: int) -> int:
 
 
 def bp_share_cents(cents: int, rate_bp: int) -> int:
-    """``rate_bp`` share of ``cents``, rounded half-up."""
+    """``rate_bp`` share of ``cents``, rounded half-up; rate 0..10000."""
     require_non_negative("cents", cents)
     require_non_negative("rate_bp", rate_bp)
+    if rate_bp > BP_WHOLE:
+        raise ValidationError("rate_bp must be between 0 and 10000")
     return div_half_up(cents * rate_bp, BP_WHOLE)
 
 

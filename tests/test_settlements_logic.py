@@ -8,11 +8,11 @@ from sortmark.commercial_reports import (
     settlements_by_party_month,
 )
 from sortmark.errors import ConflictError, ValidationError
+from sortmark.money import bp_share_cents
 from sortmark.pricing import (
     adjusted_price_cents_per_tonne,
     adjustment_from_index,
     apply_movement_bp,
-    bp_share_cents,
     clamp_movement_bp,
     compound_movement_bp,
     index_movement_bp,
