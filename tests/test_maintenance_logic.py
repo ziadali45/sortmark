@@ -6,16 +6,20 @@ from pathlib import Path
 import pytest
 
 from sortmark.cli import main, permission_for_command
+from sortmark.downtime import (
+    availability_bp,
+    downtime_end_minute,
+    downtime_share_bp,
+    mtbf_minutes,
+    mttr_minutes,
+)
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
     adjust_spare_stock,
-    availability_bp,
     cancel_work_order,
     complete_schedule,
     complete_work_order,
     cost_variance_bp,
-    downtime_end_minute,
-    downtime_share_bp,
     due_on_for_priority,
     escalate_overdue_work_orders,
     escalated_priority,
@@ -23,8 +27,6 @@ from sortmark.maintenance import (
     hold_work_order,
     issue_spare,
     labour_cost_cents,
-    mtbf_minutes,
-    mttr_minutes,
     next_due_on,
     open_work_order,
     overdue_schedules,
