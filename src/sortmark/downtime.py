@@ -9,8 +9,13 @@ accumulates its duration onto a linked work order as one unit.
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
+from sortmark.records import create_record, get_record
+from sortmark.records import row_int as _row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 def availability_bp(planned_minutes: int, downtime_minutes: int) -> int:
@@ -64,3 +69,54 @@ def downtime_end_minute(start_minute: int, duration_minutes: int) -> int:
         raise ValidationError("start_minute must be between 0 and 1439")
     require_non_negative("duration_minutes", duration_minutes)
     return (start_minute + duration_minutes) % 1440
+
+
+def record_downtime(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a downtime event, accumulating onto its work order.
+
+    Duration cannot exceed the planned minutes it is measured
+    against, and a linked work order must belong to the same
+    equipment, so availability figures stay honest.
+    """
+    prepared = {key: value for key, value in values.items() if value is not None}
+    duration = int(str(prepared.get("duration_minutes", 0)))
+    planned = int(str(prepared.get("planned_minutes", 0)))
+    require_non_negative("duration_minutes", duration)
+    require_non_negative("planned_minutes", planned)
+    if planned > 0 and duration > planned:
+        raise ValidationError("duration_minutes cannot exceed planned_minutes")
+    downtime_end_minute(int(str(prepared.get("start_minute", 0))), duration)
+    order: dict[str, object] | None = None
+    if prepared.get("work_order_id") is not None:
+        order = get_record(store, registry, "work-order", int(str(prepared["work_order_id"])))
+        if _row_int(order, "equipment_id") != int(str(prepared["equipment_id"])):
+            raise ConflictError("downtime equipment does not match the work order")
+    with store.transaction():
+        event = create_record(store, registry, "downtime-event", prepared, actor=actor)
+        if order is not None:
+            update_record(
+                store,
+                registry,
+                "work-order",
+                _row_int(order, "id"),
+                {"downtime_minutes": _row_int(order, "downtime_minutes") + duration},
+                actor=actor,
+            )
+    result = dict(event)
+    result["end_minute"] = downtime_end_minute(int(str(event["start_minute"])), duration)
+    if planned > 0:
+        result["availability_bp"] = availability_bp(planned, duration)
+    return result
+
+
+def verify_downtime(
+    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Verify a recorded downtime event for reporting."""
+    return transition_record(store, registry, "downtime-event", event_id, "verified", actor=actor)

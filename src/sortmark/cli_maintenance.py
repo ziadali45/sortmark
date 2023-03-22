@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 from typing import TypeAlias
 
+from sortmark.downtime import record_downtime, verify_downtime
 from sortmark.maintenance import (
     adjust_spare_stock,
     cancel_work_order,
@@ -24,11 +25,9 @@ from sortmark.maintenance import (
     open_work_order,
     overdue_schedules,
     receive_spare,
-    record_downtime,
     resume_work_order,
     return_spare,
     start_work_order,
-    verify_downtime,
 )
 from sortmark.maintenance_reports import (
     availability_by_equipment,
