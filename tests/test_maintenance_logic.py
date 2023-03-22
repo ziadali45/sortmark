@@ -12,6 +12,8 @@ from sortmark.downtime import (
     downtime_share_bp,
     mtbf_minutes,
     mttr_minutes,
+    record_downtime,
+    verify_downtime,
 )
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
@@ -34,7 +36,6 @@ from sortmark.maintenance import (
     priority_at_rank,
     priority_rank,
     receive_spare,
-    record_downtime,
     reorder_needed,
     resume_work_order,
     return_spare,
@@ -42,7 +43,6 @@ from sortmark.maintenance import (
     start_work_order,
     stock_value_cents,
     suggested_reorder_qty,
-    verify_downtime,
     weighted_average_cost_cents,
     work_order_cost,
     work_order_days_overdue,
