@@ -34,7 +34,6 @@ from sortmark.maintenance import (
     overdue_schedules,
     priority_at_rank,
     priority_rank,
-    receive_spare,
     resume_work_order,
     return_spare,
     schedule_due,
@@ -63,6 +62,7 @@ from sortmark.maintenance_reports import (
 from sortmark.records import create_record, get_record
 from sortmark.spares import (
     parts_line_cost_cents,
+    receive_spare,
     reorder_needed,
     stock_value_cents,
     suggested_reorder_qty,

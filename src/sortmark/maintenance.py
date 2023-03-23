@@ -20,9 +20,10 @@ from sortmark.money import div_half_up, ratio_bp, require_non_negative
 from sortmark.records import create_record, get_record
 from sortmark.records import row_int as _row_int
 from sortmark.spares import (
+    _record_movement,
+    _require_positive_qty,
     parts_line_cost_cents,
     reorder_needed,
-    weighted_average_cost_cents,
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -486,96 +487,6 @@ def escalate_overdue_work_orders(
                 }
             )
     return raised
-
-
-def _require_positive_qty(qty: int) -> int:
-    if isinstance(qty, bool) or not isinstance(qty, int) or qty < 1:
-        raise ValidationError("qty must be a positive integer")
-    return qty
-
-
-def _record_movement(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    spare_part_id: int,
-    work_order_id: int | None,
-    kind: str,
-    qty_delta: int,
-    balance_after: int,
-    unit_cost_cents: int,
-    occurred_on: str,
-    reference: str = "",
-    actor: str,
-) -> dict[str, object]:
-    values: dict[str, object] = {
-        "code": code,
-        "spare_part_id": spare_part_id,
-        "kind": kind,
-        "qty_delta": qty_delta,
-        "balance_after": balance_after,
-        "unit_cost_cents": unit_cost_cents,
-        "value_cents": qty_delta * unit_cost_cents,
-        "reference": reference,
-        "occurred_on": occurred_on,
-    }
-    if work_order_id is not None:
-        values["work_order_id"] = work_order_id
-    return create_record(store, registry, "spare-movement", values, actor=actor)
-
-
-def receive_spare(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    spare_part_id: int,
-    qty: int,
-    unit_cost_cents: int,
-    occurred_on: str,
-    reference: str = "",
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Receive stock at a unit cost, blending the stored average.
-
-    Stock, blended cost and the movement ledger move together; a
-    duplicate movement code rolls the receipt back entirely.
-    """
-    _require_positive_qty(qty)
-    require_non_negative("unit_cost_cents", unit_cost_cents)
-    require_date("occurred_on", occurred_on)
-    part = get_record(store, registry, "spare-part", spare_part_id)
-    if part["status"] == "obsolete":
-        raise ConflictError(f"spare part {part['code']} is obsolete")
-    stock_after = _row_int(part, "stock_qty") + qty
-    blended = weighted_average_cost_cents(
-        _row_int(part, "stock_qty"), _row_int(part, "unit_cost_cents"), qty, unit_cost_cents
-    )
-    with store.transaction():
-        updated = update_record(
-            store,
-            registry,
-            "spare-part",
-            spare_part_id,
-            {"stock_qty": stock_after, "unit_cost_cents": blended},
-            actor=actor,
-        )
-        movement = _record_movement(
-            store,
-            registry,
-            code=code,
-            spare_part_id=spare_part_id,
-            work_order_id=None,
-            kind="receipt",
-            qty_delta=qty,
-            balance_after=stock_after,
-            unit_cost_cents=unit_cost_cents,
-            occurred_on=occurred_on,
-            reference=reference,
-            actor=actor,
-        )
-    return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
 
 
 def issue_spare(
