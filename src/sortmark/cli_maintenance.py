@@ -24,7 +24,6 @@ from sortmark.maintenance import (
     issue_spare,
     open_work_order,
     overdue_schedules,
-    receive_spare,
     resume_work_order,
     return_spare,
     start_work_order,
@@ -35,6 +34,7 @@ from sortmark.maintenance_reports import (
     maintenance_summary,
     overdue_work_orders,
 )
+from sortmark.spares import receive_spare
 
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
