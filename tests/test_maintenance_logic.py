@@ -32,18 +32,13 @@ from sortmark.maintenance import (
     next_due_on,
     open_work_order,
     overdue_schedules,
-    parts_line_cost_cents,
     priority_at_rank,
     priority_rank,
     receive_spare,
-    reorder_needed,
     resume_work_order,
     return_spare,
     schedule_due,
     start_work_order,
-    stock_value_cents,
-    suggested_reorder_qty,
-    weighted_average_cost_cents,
     work_order_cost,
     work_order_days_overdue,
 )
@@ -66,6 +61,13 @@ from sortmark.maintenance_reports import (
     work_orders_by_status,
 )
 from sortmark.records import create_record, get_record
+from sortmark.spares import (
+    parts_line_cost_cents,
+    reorder_needed,
+    stock_value_cents,
+    suggested_reorder_qty,
+    weighted_average_cost_cents,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transfer import export_data, import_data
