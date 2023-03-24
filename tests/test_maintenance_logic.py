@@ -17,7 +17,6 @@ from sortmark.downtime import (
 )
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
-    adjust_spare_stock,
     cancel_work_order,
     complete_schedule,
     complete_work_order,
@@ -61,6 +60,7 @@ from sortmark.maintenance_reports import (
 )
 from sortmark.records import create_record, get_record
 from sortmark.spares import (
+    adjust_spare_stock,
     parts_line_cost_cents,
     receive_spare,
     reorder_needed,
