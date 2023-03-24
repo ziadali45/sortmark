@@ -14,7 +14,6 @@ from typing import TypeAlias
 
 from sortmark.downtime import record_downtime, verify_downtime
 from sortmark.maintenance import (
-    adjust_spare_stock,
     cancel_work_order,
     complete_schedule,
     complete_work_order,
@@ -34,7 +33,7 @@ from sortmark.maintenance_reports import (
     maintenance_summary,
     overdue_work_orders,
 )
-from sortmark.spares import receive_spare
+from sortmark.spares import adjust_spare_stock, receive_spare
 
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
