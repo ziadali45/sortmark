@@ -153,3 +153,48 @@ def receive_spare(
             actor=actor,
         )
     return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
+
+
+def adjust_spare_stock(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    spare_part_id: int,
+    qty_delta: int,
+    occurred_on: str,
+    kind: str = "adjustment",
+    reference: str = "",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Stocktake correction or write-off, ledgered like any movement."""
+    if isinstance(qty_delta, bool) or not isinstance(qty_delta, int) or qty_delta == 0:
+        raise ValidationError("qty_delta must be a non-zero integer")
+    if kind not in ("adjustment", "write_off"):
+        raise ValidationError("kind must be adjustment or write_off")
+    if kind == "write_off" and qty_delta > 0:
+        raise ValidationError("write_off qty_delta must be negative")
+    require_date("occurred_on", occurred_on)
+    part = get_record(store, registry, "spare-part", spare_part_id)
+    stock_after = _row_int(part, "stock_qty") + qty_delta
+    if stock_after < 0:
+        raise ConflictError(f"spare part {part['code']} stock would go negative")
+    with store.transaction():
+        updated = update_record(
+            store, registry, "spare-part", spare_part_id, {"stock_qty": stock_after}, actor=actor
+        )
+        movement = _record_movement(
+            store,
+            registry,
+            code=code,
+            spare_part_id=spare_part_id,
+            work_order_id=None,
+            kind=kind,
+            qty_delta=qty_delta,
+            balance_after=stock_after,
+            unit_cost_cents=_row_int(part, "unit_cost_cents"),
+            occurred_on=occurred_on,
+            reference=reference,
+            actor=actor,
+        )
+    return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
