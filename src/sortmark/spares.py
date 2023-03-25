@@ -9,6 +9,7 @@ ledger and updates the work order's parts cost as one unit.
 
 from __future__ import annotations
 
+from sortmark.domain_maintenance import OPEN_WORK_ORDER_STATUSES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, require_non_negative
 from sortmark.records import create_record, get_record
@@ -207,3 +208,88 @@ def work_order_parts_cents(store: Store, work_order_id: int) -> int:
         (work_order_id,),
     )
     return int(str(total))
+
+
+def issue_spare(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    work_order_id: int,
+    spare_part_id: int,
+    qty: int,
+    issued_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue spares to open work at the part's current unit cost.
+
+    One transaction: the part line, the stock decrement, the
+    movement ledger and the work order's parts/total cost. Stock
+    can never go negative and quarantined or obsolete parts
+    cannot be issued.
+    """
+    _require_positive_qty(qty)
+    require_date("issued_on", issued_on)
+    order = get_record(store, registry, "work-order", work_order_id)
+    if order["status"] not in OPEN_WORK_ORDER_STATUSES:
+        raise ConflictError(f"work order {order['code']} is {order['status']}, not open")
+    part = get_record(store, registry, "spare-part", spare_part_id)
+    if part["status"] != "active":
+        raise ConflictError(f"spare part {part['code']} is {part['status']}, cannot issue")
+    stock = _row_int(part, "stock_qty")
+    if qty > stock:
+        raise ConflictError(f"spare part {part['code']} has {stock} in stock, need {qty}")
+    unit_cost = _row_int(part, "unit_cost_cents")
+    line_cost = parts_line_cost_cents(qty, unit_cost)
+    stock_after = stock - qty
+    with store.transaction():
+        line = create_record(
+            store,
+            registry,
+            "work-order-part",
+            {
+                "code": code,
+                "work_order_id": work_order_id,
+                "spare_part_id": spare_part_id,
+                "qty": qty,
+                "unit_cost_cents": unit_cost,
+                "line_cost_cents": line_cost,
+                "issued_on": issued_on,
+            },
+            actor=actor,
+        )
+        update_record(
+            store, registry, "spare-part", spare_part_id, {"stock_qty": stock_after}, actor=actor
+        )
+        _record_movement(
+            store,
+            registry,
+            code=f"{code}-MOV",
+            spare_part_id=spare_part_id,
+            work_order_id=work_order_id,
+            kind="issue",
+            qty_delta=-qty,
+            balance_after=stock_after,
+            unit_cost_cents=unit_cost,
+            occurred_on=issued_on,
+            actor=actor,
+        )
+        parts_cents = work_order_parts_cents(store, work_order_id)
+        updated_order = update_record(
+            store,
+            registry,
+            "work-order",
+            work_order_id,
+            {
+                "parts_cost_cents": parts_cents,
+                "total_cost_cents": _row_int(order, "labour_cost_cents") + parts_cents,
+            },
+            actor=actor,
+        )
+    return {
+        "line": line,
+        "stock_qty": stock_after,
+        "parts_cost_cents": parts_cents,
+        "total_cost_cents": updated_order["total_cost_cents"],
+        "reorder_needed": reorder_needed(stock_after, _row_int(part, "reorder_point")),
+    }

@@ -26,7 +26,6 @@ from sortmark.maintenance import (
     escalated_priority,
     generate_due_work_orders,
     hold_work_order,
-    issue_spare,
     labour_cost_cents,
     next_due_on,
     open_work_order,
@@ -61,6 +60,7 @@ from sortmark.maintenance_reports import (
 from sortmark.records import create_record, get_record
 from sortmark.spares import (
     adjust_spare_stock,
+    issue_spare,
     parts_line_cost_cents,
     receive_spare,
     reorder_needed,
