@@ -26,6 +26,7 @@ from sortmark.spec_helpers import (
 from sortmark.specs import EntitySpec, SpecRegistry
 
 PRIORITIES = ("low", "normal", "high", "urgent", "critical")
+OPEN_WORK_ORDER_STATUSES = ("open", "in_progress", "on_hold")
 WORK_ORDER_KINDS = ("corrective", "preventive", "inspection", "breakdown", "overhaul")
 SCHEDULE_KINDS = (
     "inspection",

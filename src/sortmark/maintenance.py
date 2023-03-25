@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sortmark.domain_maintenance import PRIORITIES
+from sortmark.domain_maintenance import OPEN_WORK_ORDER_STATUSES, PRIORITIES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
 from sortmark.records import create_record, get_record
@@ -24,6 +24,7 @@ from sortmark.spares import (
     _require_positive_qty,
     parts_line_cost_cents,
     reorder_needed,
+    work_order_parts_cents,
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -33,7 +34,6 @@ from sortmark.validation import add_days, days_between, require_date
 # Days from opening to due date, by priority. Critical work is due
 # the day it is opened; low-priority work gets a month.
 PRIORITY_SLA_DAYS = {"critical": 0, "urgent": 1, "high": 3, "normal": 7, "low": 30}
-OPEN_WORK_ORDER_STATUSES = ("open", "in_progress", "on_hold")
 
 
 def _require_priority(priority: str) -> str:
@@ -271,15 +271,6 @@ def cancel_work_order(
             )
         _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
     return cancelled
-
-
-def work_order_parts_cents(store: Store, work_order_id: int) -> int:
-    """Net parts cost from issued lines, after returns, in cents."""
-    total = store.scalar(
-        "SELECT COALESCE(SUM(line_cost_cents), 0) FROM work_order_parts WHERE work_order_id = ?",
-        (work_order_id,),
-    )
-    return int(str(total))
 
 
 def _advance_schedule(
