@@ -198,3 +198,12 @@ def adjust_spare_stock(
             actor=actor,
         )
     return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
+
+
+def work_order_parts_cents(store: Store, work_order_id: int) -> int:
+    """Net parts cost from issued lines, after returns, in cents."""
+    total = store.scalar(
+        "SELECT COALESCE(SUM(line_cost_cents), 0) FROM work_order_parts WHERE work_order_id = ?",
+        (work_order_id,),
+    )
+    return int(str(total))
