@@ -4,7 +4,7 @@ Every figure is computed by SQLite GROUP BY / SUM / COUNT; no
 report loads a table into Python to add it up. Costs are integer
 cents and durations integer minutes, so totals reproduce exactly
 from the stored records. Availability is basis points computed in
-SQL with the same floored division as :mod:`sortmark.maintenance`.
+SQL with the same floored division as :mod:`sortmark.downtime`.
 """
 
 from __future__ import annotations

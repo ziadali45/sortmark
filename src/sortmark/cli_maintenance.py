@@ -1,7 +1,8 @@
 """Maintenance CLI commands: work orders, schedules, spares, downtime.
 
 Entity groups cover record CRUD; these commands run the domain
-rules in :mod:`sortmark.maintenance` and the aggregates in
+rules in :mod:`sortmark.maintenance`, :mod:`sortmark.spares` and
+:mod:`sortmark.downtime`, plus the aggregates in
 :mod:`sortmark.maintenance_reports`, so nothing maintenance is
 library-only. Every handler returns JSON-serialisable data and
 records ``--actor`` through the domain functions.
