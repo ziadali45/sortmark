@@ -1,13 +1,13 @@
-"""Maintenance logic: work orders, schedules, spares, downtime.
+"""Maintenance logic: work orders and preventive schedules.
 
 Pure rules first: priority service levels, escalation as a work
-order ages past its due date, exact integer-cent labour and parts
-costing, preventive-schedule due computation, reorder arithmetic
-and availability in basis points. Database operations below wrap
-the record engine in single transactions, so a multi-step change
-(starting work also moves the equipment, issuing a spare also
-decrements stock and writes the movement ledger) commits or rolls
-back as one unit. Status only ever moves through transitions.
+order ages past its due date, exact integer-cent labour costing
+and preventive-schedule due computation. Spare parts live in
+:mod:`sortmark.spares` and downtime in :mod:`sortmark.downtime`.
+Database operations below wrap the record engine in single
+transactions, so a multi-step change (starting work also moves
+the equipment, completing work also advances its schedule)
+commits or rolls back as one unit.
 """
 
 from __future__ import annotations
