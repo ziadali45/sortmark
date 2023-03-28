@@ -8,17 +8,16 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.cli import COMMAND_PERMISSIONS, main, permission_for_command
 from sortmark.errors import ConflictError, TransitionError, ValidationError
+from sortmark.inbound_audits import cancel_audit, complete_audit, start_audit
 from sortmark.inbound_quality import (
     acceptance_bp,
     acknowledge_finding,
     activate_sampling_plan,
     assign_sampling_event,
     build_scorecard,
-    cancel_audit,
     classify_contamination,
     close_finding,
     collect_sampling_event,
-    complete_audit,
     correct_finding,
     create_sampling_plan,
     decide_appeal,
@@ -39,7 +38,6 @@ from sortmark.inbound_quality import (
     sampling_due_dates,
     sampling_interval_days,
     schedule_sampling_events,
-    start_audit,
     sweep_missed_sampling_events,
     verify_finding,
     verify_sampling_event,
