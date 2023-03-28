@@ -214,7 +214,7 @@ def reversal_for(fee_cents: int, outcome: str, reversal_bp: int = 0) -> tuple[in
     raise ValidationError(f"outcome must be upheld, overturned or partial, not {outcome}")
 
 
-def _check_date_order(start_field: str, start: str, end_field: str, end: str) -> None:
+def check_date_order(start_field: str, start: str, end_field: str, end: str) -> None:
     require_date(start_field, start)
     require_date(end_field, end)
     if end < start:
@@ -240,7 +240,7 @@ def build_scorecard(
     received has no verdict yet and is excluded. The party must be a
     supplier or council, the kinds that deliver inbound material.
     """
-    _check_date_order("period_start", period_start, "period_end", period_end)
+    check_date_order("period_start", period_start, "period_end", period_end)
     party = get_record(store, registry, "party", party_id)
     if party["kind"] not in ("supplier", "council"):
         raise ValidationError(f"party {party['code']} is a {party['kind']}, not a supplier")
@@ -317,80 +317,6 @@ def publish_scorecard(
         return transition_record(
             store, registry, "supplier-scorecard", scorecard_id, "published", actor=actor
         )
-
-
-def start_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
-    """Start a scheduled audit, stamping the start date atomically."""
-    require_date("on_date", on_date)
-    with store.transaction():
-        transition_record(
-            store, registry, "contamination-audit", audit_id, "in_progress", actor=actor
-        )
-        return update_record(
-            store, registry, "contamination-audit", audit_id, {"started_on": on_date}, actor=actor
-        )
-
-
-def complete_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
-    """Complete an audit once no critical finding is still open.
-
-    Finding and distinct-sample counts are stamped from the findings
-    themselves in the same transaction as the status change, so the
-    completed audit always agrees with its findings.
-    """
-    audit = get_record(store, registry, "contamination-audit", audit_id)
-    started_on = str(audit["started_on"])
-    if started_on:
-        _check_date_order("started_on", started_on, "on_date", on_date)
-    else:
-        require_date("on_date", on_date)
-    with store.transaction():
-        open_critical = int(
-            str(
-                store.scalar(
-                    "SELECT COUNT(*) FROM audit_findings WHERE audit_id = ? "
-                    "AND severity = 'critical' AND status NOT IN ('verified', 'closed')",
-                    (audit_id,),
-                )
-            )
-        )
-        if open_critical:
-            raise ConflictError(
-                f"audit {audit['code']} has {open_critical} open critical finding(s)"
-            )
-        counts = store.query_one(
-            "SELECT COUNT(*) AS findings, COUNT(DISTINCT sample_id) AS samples "
-            "FROM audit_findings WHERE audit_id = ?",
-            (audit_id,),
-        )
-        transition_record(
-            store, registry, "contamination-audit", audit_id, "completed", actor=actor
-        )
-        return update_record(
-            store,
-            registry,
-            "contamination-audit",
-            audit_id,
-            {
-                "completed_on": on_date,
-                "finding_count": _int(counts or {}, "findings"),
-                "sample_count": _int(counts or {}, "samples"),
-            },
-            actor=actor,
-        )
-
-
-def cancel_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Cancel a scheduled or in-progress audit."""
-    return transition_record(
-        store, registry, "contamination-audit", audit_id, "cancelled", actor=actor
-    )
 
 
 def raise_finding(
@@ -526,7 +452,7 @@ def lodge_appeal(
     load = get_record(store, registry, "load", load_id)
     if load["status"] != "rejected":
         raise ConflictError(f"load {load['code']} is {load['status']}, not rejected")
-    _check_date_order("arrived_on", str(load["arrived_on"]), "lodged_on", lodged_on)
+    check_date_order("arrived_on", str(load["arrived_on"]), "lodged_on", lodged_on)
     elapsed = (date.fromisoformat(lodged_on) - date.fromisoformat(str(load["arrived_on"]))).days
     if elapsed > APPEAL_WINDOW_DAYS:
         raise ValidationError(
@@ -596,7 +522,7 @@ def decide_appeal(
     change, so a decided appeal always carries its exact reversal.
     """
     appeal = get_record(store, registry, "rejection-appeal", appeal_id)
-    _check_date_order("lodged_on", str(appeal["lodged_on"]), "decided_on", decided_on)
+    check_date_order("lodged_on", str(appeal["lodged_on"]), "decided_on", decided_on)
     reversal_cents, effective_bp = reversal_for(_int(appeal, "fee_cents"), outcome, reversal_bp)
     with store.transaction():
         transition_record(store, registry, "rejection-appeal", appeal_id, "decided", actor=actor)
