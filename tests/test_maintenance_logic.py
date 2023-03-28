@@ -6,42 +6,35 @@ from pathlib import Path
 import pytest
 
 from sortmark.cli import main, permission_for_command
+from sortmark.downtime import (
+    availability_bp,
+    downtime_end_minute,
+    downtime_share_bp,
+    mtbf_minutes,
+    mttr_minutes,
+    record_downtime,
+    verify_downtime,
+)
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.maintenance import (
-    adjust_spare_stock,
-    availability_bp,
     cancel_work_order,
     complete_schedule,
     complete_work_order,
     cost_variance_bp,
-    downtime_end_minute,
-    downtime_share_bp,
     due_on_for_priority,
     escalate_overdue_work_orders,
     escalated_priority,
     generate_due_work_orders,
     hold_work_order,
-    issue_spare,
     labour_cost_cents,
-    mtbf_minutes,
-    mttr_minutes,
     next_due_on,
     open_work_order,
     overdue_schedules,
-    parts_line_cost_cents,
     priority_at_rank,
     priority_rank,
-    receive_spare,
-    record_downtime,
-    reorder_needed,
     resume_work_order,
-    return_spare,
     schedule_due,
     start_work_order,
-    stock_value_cents,
-    suggested_reorder_qty,
-    verify_downtime,
-    weighted_average_cost_cents,
     work_order_cost,
     work_order_days_overdue,
 )
@@ -64,6 +57,17 @@ from sortmark.maintenance_reports import (
     work_orders_by_status,
 )
 from sortmark.records import create_record, get_record
+from sortmark.spares import (
+    adjust_spare_stock,
+    issue_spare,
+    parts_line_cost_cents,
+    receive_spare,
+    reorder_needed,
+    return_spare,
+    stock_value_cents,
+    suggested_reorder_qty,
+    weighted_average_cost_cents,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transfer import export_data, import_data

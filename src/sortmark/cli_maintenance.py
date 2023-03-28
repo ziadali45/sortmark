@@ -1,7 +1,8 @@
 """Maintenance CLI commands: work orders, schedules, spares, downtime.
 
 Entity groups cover record CRUD; these commands run the domain
-rules in :mod:`sortmark.maintenance` and the aggregates in
+rules in :mod:`sortmark.maintenance`, :mod:`sortmark.spares` and
+:mod:`sortmark.downtime`, plus the aggregates in
 :mod:`sortmark.maintenance_reports`, so nothing maintenance is
 library-only. Every handler returns JSON-serialisable data and
 records ``--actor`` through the domain functions.
@@ -12,23 +13,18 @@ from __future__ import annotations
 import argparse
 from typing import TypeAlias
 
+from sortmark.downtime import record_downtime, verify_downtime
 from sortmark.maintenance import (
-    adjust_spare_stock,
     cancel_work_order,
     complete_schedule,
     complete_work_order,
     escalate_overdue_work_orders,
     generate_due_work_orders,
     hold_work_order,
-    issue_spare,
     open_work_order,
     overdue_schedules,
-    receive_spare,
-    record_downtime,
     resume_work_order,
-    return_spare,
     start_work_order,
-    verify_downtime,
 )
 from sortmark.maintenance_reports import (
     availability_by_equipment,
@@ -36,6 +32,7 @@ from sortmark.maintenance_reports import (
     maintenance_summary,
     overdue_work_orders,
 )
+from sortmark.spares import adjust_spare_stock, issue_spare, receive_spare, return_spare
 
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
