@@ -12,8 +12,14 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
+from sortmark.records import create_record, get_record
+from sortmark.records import row_int as _int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
+from sortmark.validation import require_date
 
 # (exclusive upper bound kg, samples per period, sample kg) bands.
 SAMPLING_BANDS: tuple[tuple[int, int, int], ...] = (
@@ -78,3 +84,113 @@ def sampling_due_dates(start_on: str, interval_days: int, count: int) -> list[st
     except ValueError:
         raise ValidationError("start_on must be an ISO date (YYYY-MM-DD)") from None
     return [(start + timedelta(days=interval_days * index)).isoformat() for index in range(count)]
+
+
+def create_sampling_plan(
+    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
+) -> dict[str, object]:
+    """Create a draft sampling plan sized by its tonnage band.
+
+    Sample count and sample kilograms come from the expected period
+    tonnage band and the interval spreads them evenly across the
+    period; callers cannot hand-pick a thinner plan than the band.
+    """
+    expected_kg = int(str(values.get("expected_period_kg", 0)))
+    period_days = int(str(values.get("period_days", 30)))
+    samples, sample_kg = sampling_band(expected_kg)
+    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared["period_days"] = period_days
+    prepared["samples_per_period"] = samples
+    prepared["sample_kg"] = sample_kg
+    prepared["interval_days"] = sampling_interval_days(period_days, samples)
+    return create_record(store, registry, "sampling-plan", prepared, actor=actor)
+
+
+def activate_sampling_plan(
+    store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Activate a draft plan, retiring the plan it replaces.
+
+    Any other active plan for the same facility, material and party
+    scope is retired in the same transaction, so sampling duty is
+    never ambiguous — and a failed activation retires nothing.
+    """
+    plan = get_record(store, registry, "sampling-plan", plan_id)
+    with store.transaction():
+        others = store.query(
+            "SELECT id FROM sampling_plans WHERE id != ? AND facility_id = ? "
+            "AND material_id = ? AND party_id IS ? AND status = 'active'",
+            (plan_id, plan["facility_id"], plan["material_id"], plan["party_id"]),
+        )
+        for other in others:
+            transition_record(
+                store, registry, "sampling-plan", _int(other, "id"), "retired", actor=actor
+            )
+        return transition_record(store, registry, "sampling-plan", plan_id, "active", actor=actor)
+
+
+def schedule_sampling_events(
+    store: Store,
+    registry: SpecRegistry,
+    plan_id: int,
+    *,
+    code_prefix: str,
+    start_on: str,
+    actor: str = "cli",
+) -> list[dict[str, object]]:
+    """Schedule a period of sampling events from an active plan."""
+    plan = get_record(store, registry, "sampling-plan", plan_id)
+    if plan["status"] != "active":
+        raise ConflictError(f"sampling plan {plan['code']} is {plan['status']}, not active")
+    samples = _int(plan, "samples_per_period")
+    if samples == 0:
+        raise ConflictError(f"sampling plan {plan['code']} requires no samples")
+    due_dates = sampling_due_dates(start_on, _int(plan, "interval_days"), samples)
+    events: list[dict[str, object]] = []
+    with store.transaction():
+        for index, due_on in enumerate(due_dates, start=1):
+            events.append(
+                create_record(
+                    store,
+                    registry,
+                    "sampling-event",
+                    {"code": f"{code_prefix}-{index:02d}", "plan_id": plan_id, "due_on": due_on},
+                    actor=actor,
+                )
+            )
+    return events
+
+
+def assign_sampling_event(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    plan_id: int,
+    due_on: str,
+    load_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Assign one sampling event, optionally against a specific load.
+
+    The plan must be active and the load must match the plan's
+    facility, material and party scope and meet its minimum load
+    weight, so small or foreign loads cannot discharge the duty.
+    """
+    plan = get_record(store, registry, "sampling-plan", plan_id)
+    if plan["status"] != "active":
+        raise ConflictError(f"sampling plan {plan['code']} is {plan['status']}, not active")
+    require_date("due_on", due_on)
+    values: dict[str, object] = {"code": code, "plan_id": plan_id, "due_on": due_on}
+    if load_id is not None:
+        load = get_record(store, registry, "load", load_id)
+        if load["facility_id"] != plan["facility_id"] or load["material_id"] != plan["material_id"]:
+            raise ValidationError("load does not match the sampling plan facility/material")
+        if plan["party_id"] is not None and load["party_id"] != plan["party_id"]:
+            raise ValidationError("load does not match the sampling plan party")
+        if _int(load, "net_kg") < _int(plan, "min_load_kg"):
+            raise ValidationError(
+                f"load net_kg ({load['net_kg']}) is below plan minimum {plan['min_load_kg']}"
+            )
+        values["load_id"] = load_id
+    return create_record(store, registry, "sampling-event", values, actor=actor)
