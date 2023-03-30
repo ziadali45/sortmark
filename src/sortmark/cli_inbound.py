@@ -24,16 +24,12 @@ from sortmark.inbound_audits import (
     verify_finding,
 )
 from sortmark.inbound_quality import (
-    activate_sampling_plan,
-    assign_sampling_event,
     build_scorecard,
     collect_sampling_event,
-    create_sampling_plan,
     decide_appeal,
     lodge_appeal,
     publish_scorecard,
     review_appeal,
-    schedule_sampling_events,
     sweep_missed_sampling_events,
     verify_sampling_event,
     waive_sampling_event,
@@ -46,6 +42,12 @@ from sortmark.inbound_reports import (
     published_scorecards,
     sampling_compliance,
     supplier_quality,
+)
+from sortmark.inbound_sampling import (
+    activate_sampling_plan,
+    assign_sampling_event,
+    create_sampling_plan,
+    schedule_sampling_events,
 )
 
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
