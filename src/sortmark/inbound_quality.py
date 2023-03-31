@@ -1,23 +1,18 @@
-"""Inbound quality logic: scorecards, audits, appeals, sampling.
+"""Inbound quality logic: scorecards, appeals and shared helpers.
 
 A supplier scorecard aggregates decided loads (accepted, processed
 or rejected) for one party at one facility over a period: counts and
 kilograms are exact sums, contamination is the kilogram-weighted
 mean in basis points and acceptance is the accepted share of decided
 loads, both rounded half-up exactly once through ``money``. A
-contamination audit raises findings that move through their own
-lifecycle; an audit cannot complete while a critical finding is
-still open. A rejection appeal contests a rejected load: the fee is
-priced from net weight plus a flat charge, and deciding the appeal
-records the outcome and the exact fee reversal in cents. A sampling
-plan derives its sample count, sample size and interval from the
-expected period tonnage band, then schedules sampling events against
-loads and quality samples.
+rejection appeal contests a rejected load: the fee is priced from
+net weight plus a flat charge, and deciding the appeal records the
+outcome and the exact fee reversal in cents. Contamination audits
+live in ``inbound_audits`` and sampling in ``inbound_sampling``.
 
 Status only ever changes through the transition engine, and every
 multi-step operation runs in one transaction, so a failure part-way
-leaves no half-published scorecard, half-decided appeal or
-half-activated plan behind.
+leaves no half-published scorecard or half-decided appeal behind.
 """
 
 from __future__ import annotations
@@ -369,68 +364,3 @@ def decide_appeal(
             },
             actor=actor,
         )
-
-
-def collect_sampling_event(
-    store: Store,
-    registry: SpecRegistry,
-    event_id: int,
-    *,
-    sample_id: int,
-    collected_on: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Collect a due event against a quality sample, atomically."""
-    event = get_record(store, registry, "sampling-event", event_id)
-    plan = get_record(store, registry, "sampling-plan", _int(event, "plan_id"))
-    sample = get_record(store, registry, "sample", sample_id)
-    if sample["facility_id"] != plan["facility_id"] or sample["material_id"] != plan["material_id"]:
-        raise ValidationError("sample does not match the sampling plan facility/material")
-    require_date("collected_on", collected_on)
-    with store.transaction():
-        transition_record(store, registry, "sampling-event", event_id, "collected", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "sampling-event",
-            event_id,
-            {"sample_id": sample_id, "collected_on": collected_on},
-            actor=actor,
-        )
-
-
-def verify_sampling_event(
-    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Verify a collected event once its sample is verified."""
-    event = get_record(store, registry, "sampling-event", event_id)
-    if event["sample_id"] is None:
-        raise ConflictError(f"sampling event {event['code']} has no sample to verify")
-    sample = get_record(store, registry, "sample", int(str(event["sample_id"])))
-    if sample["status"] != "verified":
-        raise ConflictError(f"sample {sample['code']} is {sample['status']}, not verified")
-    return transition_record(store, registry, "sampling-event", event_id, "verified", actor=actor)
-
-
-def waive_sampling_event(
-    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Waive a due, collected or missed sampling event."""
-    return transition_record(store, registry, "sampling-event", event_id, "waived", actor=actor)
-
-
-def sweep_missed_sampling_events(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> int:
-    """Mark every due event past its due date missed; return count."""
-    require_date("on_date", on_date)
-    overdue = store.query(
-        "SELECT id FROM sampling_events WHERE status = 'due' AND due_on < ? ORDER BY id",
-        (on_date,),
-    )
-    with store.transaction():
-        for event in overdue:
-            transition_record(
-                store, registry, "sampling-event", _int(event, "id"), "missed", actor=actor
-            )
-    return len(overdue)
