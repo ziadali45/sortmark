@@ -1,29 +1,24 @@
-"""Inbound quality logic: scorecards, audits, appeals, sampling.
+"""Inbound quality logic: scorecards, appeals and shared helpers.
 
 A supplier scorecard aggregates decided loads (accepted, processed
 or rejected) for one party at one facility over a period: counts and
 kilograms are exact sums, contamination is the kilogram-weighted
 mean in basis points and acceptance is the accepted share of decided
 loads, both rounded half-up exactly once through ``money``. A
-contamination audit raises findings that move through their own
-lifecycle; an audit cannot complete while a critical finding is
-still open. A rejection appeal contests a rejected load: the fee is
-priced from net weight plus a flat charge, and deciding the appeal
-records the outcome and the exact fee reversal in cents. A sampling
-plan derives its sample count, sample size and interval from the
-expected period tonnage band, then schedules sampling events against
-loads and quality samples.
+rejection appeal contests a rejected load: the fee is priced from
+net weight plus a flat charge, and deciding the appeal records the
+outcome and the exact fee reversal in cents. Contamination audits
+live in ``inbound_audits`` and sampling in ``inbound_sampling``.
 
 Status only ever changes through the transition engine, and every
 multi-step operation runs in one transaction, so a failure part-way
-leaves no half-published scorecard, half-decided appeal or
-half-activated plan behind.
+leaves no half-published scorecard or half-decided appeal behind.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import date
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import (
@@ -39,16 +34,6 @@ from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
-
-# (exclusive upper bound kg, samples per period, sample kg) bands.
-SAMPLING_BANDS: tuple[tuple[int, int, int], ...] = (
-    (10_000, 1, 25),
-    (50_000, 2, 50),
-    (200_000, 4, 50),
-    (1_000_000, 8, 100),
-)
-TOP_BAND_SAMPLES = 16
-TOP_BAND_SAMPLE_KG = 100
 
 # (grade, max contamination bp, min acceptance bp), best first.
 GRADE_BANDS: tuple[tuple[str, int, int], ...] = (
@@ -134,60 +119,6 @@ def classify_contamination(contamination_bp: int, target_bp: int, reject_bp: int
     return "within_target"
 
 
-def sampling_band(expected_period_kg: int) -> tuple[int, int]:
-    """``(samples_per_period, sample_kg)`` for an expected tonnage.
-
-    Bands step up at 10, 50, 200 and 1000 tonnes per period. Zero
-    expected tonnage needs no sampling at all; any positive tonnage
-    gets at least one sample, so a small supplier is never unjudged.
-    """
-    require_non_negative("expected_period_kg", expected_period_kg)
-    if expected_period_kg == 0:
-        return (0, 0)
-    for upper_kg, samples, sample_kg in SAMPLING_BANDS:
-        if expected_period_kg < upper_kg:
-            return (samples, sample_kg)
-    return (TOP_BAND_SAMPLES, TOP_BAND_SAMPLE_KG)
-
-
-def required_samples(expected_period_kg: int) -> int:
-    """Samples required in a period at the expected tonnage."""
-    return sampling_band(expected_period_kg)[0]
-
-
-def sample_size_kg(expected_period_kg: int) -> int:
-    """Kilograms per sample at the expected tonnage."""
-    return sampling_band(expected_period_kg)[1]
-
-
-def sampling_interval_days(period_days: int, samples_per_period: int) -> int:
-    """Even spacing of samples across a period, in whole days.
-
-    Floored, so the last sample still falls inside the period, and
-    never below one day however many samples are required.
-    """
-    if isinstance(period_days, bool) or not isinstance(period_days, int) or period_days < 1:
-        raise ValidationError("period_days must be a positive integer")
-    require_non_negative("samples_per_period", samples_per_period)
-    if samples_per_period == 0:
-        return 0
-    return max(1, period_days // samples_per_period)
-
-
-def sampling_due_dates(start_on: str, interval_days: int, count: int) -> list[str]:
-    """ISO due dates for ``count`` samples spaced ``interval_days``."""
-    require_non_negative("count", count)
-    if count == 0:
-        return []
-    if isinstance(interval_days, bool) or not isinstance(interval_days, int) or interval_days < 1:
-        raise ValidationError("interval_days must be a positive integer")
-    try:
-        start = date.fromisoformat(start_on)
-    except ValueError:
-        raise ValidationError("start_on must be an ISO date (YYYY-MM-DD)") from None
-    return [(start + timedelta(days=interval_days * index)).isoformat() for index in range(count)]
-
-
 def rejection_fee_cents(net_kg: int, fee_cents_per_tonne: int, flat_fee_cents: int) -> int:
     """Fee charged for a rejected load: weight charge plus flat fee."""
     require_non_negative("flat_fee_cents", flat_fee_cents)
@@ -214,7 +145,7 @@ def reversal_for(fee_cents: int, outcome: str, reversal_bp: int = 0) -> tuple[in
     raise ValidationError(f"outcome must be upheld, overturned or partial, not {outcome}")
 
 
-def _check_date_order(start_field: str, start: str, end_field: str, end: str) -> None:
+def check_date_order(start_field: str, start: str, end_field: str, end: str) -> None:
     require_date(start_field, start)
     require_date(end_field, end)
     if end < start:
@@ -240,7 +171,7 @@ def build_scorecard(
     received has no verdict yet and is excluded. The party must be a
     supplier or council, the kinds that deliver inbound material.
     """
-    _check_date_order("period_start", period_start, "period_end", period_end)
+    check_date_order("period_start", period_start, "period_end", period_end)
     party = get_record(store, registry, "party", party_id)
     if party["kind"] not in ("supplier", "council"):
         raise ValidationError(f"party {party['code']} is a {party['kind']}, not a supplier")
@@ -319,187 +250,6 @@ def publish_scorecard(
         )
 
 
-def start_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
-    """Start a scheduled audit, stamping the start date atomically."""
-    require_date("on_date", on_date)
-    with store.transaction():
-        transition_record(
-            store, registry, "contamination-audit", audit_id, "in_progress", actor=actor
-        )
-        return update_record(
-            store, registry, "contamination-audit", audit_id, {"started_on": on_date}, actor=actor
-        )
-
-
-def complete_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
-    """Complete an audit once no critical finding is still open.
-
-    Finding and distinct-sample counts are stamped from the findings
-    themselves in the same transaction as the status change, so the
-    completed audit always agrees with its findings.
-    """
-    audit = get_record(store, registry, "contamination-audit", audit_id)
-    started_on = str(audit["started_on"])
-    if started_on:
-        _check_date_order("started_on", started_on, "on_date", on_date)
-    else:
-        require_date("on_date", on_date)
-    with store.transaction():
-        open_critical = int(
-            str(
-                store.scalar(
-                    "SELECT COUNT(*) FROM audit_findings WHERE audit_id = ? "
-                    "AND severity = 'critical' AND status NOT IN ('verified', 'closed')",
-                    (audit_id,),
-                )
-            )
-        )
-        if open_critical:
-            raise ConflictError(
-                f"audit {audit['code']} has {open_critical} open critical finding(s)"
-            )
-        counts = store.query_one(
-            "SELECT COUNT(*) AS findings, COUNT(DISTINCT sample_id) AS samples "
-            "FROM audit_findings WHERE audit_id = ?",
-            (audit_id,),
-        )
-        transition_record(
-            store, registry, "contamination-audit", audit_id, "completed", actor=actor
-        )
-        return update_record(
-            store,
-            registry,
-            "contamination-audit",
-            audit_id,
-            {
-                "completed_on": on_date,
-                "finding_count": _int(counts or {}, "findings"),
-                "sample_count": _int(counts or {}, "samples"),
-            },
-            actor=actor,
-        )
-
-
-def cancel_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Cancel a scheduled or in-progress audit."""
-    return transition_record(
-        store, registry, "contamination-audit", audit_id, "cancelled", actor=actor
-    )
-
-
-def raise_finding(
-    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
-) -> dict[str, object]:
-    """Raise a finding on an in-progress audit.
-
-    A referenced load or sample must belong to the audited facility,
-    so a finding cannot point at another site's material. The
-    audit's finding count is refreshed in the same transaction.
-    """
-    audit = get_record(store, registry, "contamination-audit", int(str(values.get("audit_id", 0))))
-    if audit["status"] != "in_progress":
-        raise ConflictError(f"audit {audit['code']} is {audit['status']}, not in_progress")
-    for key, entity in (("load_id", "load"), ("sample_id", "sample")):
-        if values.get(key) is not None:
-            record = get_record(store, registry, entity, int(str(values[key])))
-            if record["facility_id"] != audit["facility_id"]:
-                raise ValidationError(f"{key} belongs to a different facility than the audit")
-    with store.transaction():
-        finding = create_record(store, registry, "audit-finding", values, actor=actor)
-        total = int(
-            str(
-                store.scalar(
-                    "SELECT COUNT(*) FROM audit_findings WHERE audit_id = ?", (audit["id"],)
-                )
-            )
-        )
-        update_record(
-            store,
-            registry,
-            "contamination-audit",
-            int(str(audit["id"])),
-            {"finding_count": total},
-            actor=actor,
-        )
-        return finding
-
-
-def acknowledge_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Acknowledge an open or escalated finding."""
-    return transition_record(
-        store, registry, "audit-finding", finding_id, "acknowledged", actor=actor
-    )
-
-
-def escalate_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Escalate an open or acknowledged finding."""
-    return transition_record(store, registry, "audit-finding", finding_id, "escalated", actor=actor)
-
-
-def correct_finding(
-    store: Store,
-    registry: SpecRegistry,
-    finding_id: int,
-    *,
-    corrective_action: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Record the corrective action and mark the finding corrected."""
-    if not corrective_action.strip():
-        raise ValidationError("corrective_action must be a non-empty string")
-    with store.transaction():
-        transition_record(store, registry, "audit-finding", finding_id, "corrected", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "audit-finding",
-            finding_id,
-            {"corrective_action": corrective_action},
-            actor=actor,
-        )
-
-
-def verify_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Verify a corrected finding; it can then be closed."""
-    return transition_record(store, registry, "audit-finding", finding_id, "verified", actor=actor)
-
-
-def close_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
-    """Close a verified finding, stamping the closure date."""
-    require_date("on_date", on_date)
-    with store.transaction():
-        transition_record(store, registry, "audit-finding", finding_id, "closed", actor=actor)
-        return update_record(
-            store, registry, "audit-finding", finding_id, {"closed_on": on_date}, actor=actor
-        )
-
-
-def overdue_findings(store: Store, on_date: str) -> list[dict[str, object]]:
-    """Unverified findings past their due date, oldest first."""
-    require_date("on_date", on_date)
-    return store.query(
-        "SELECT f.*, a.code AS audit_code FROM audit_findings f "
-        "JOIN contamination_audits a ON a.id = f.audit_id "
-        "WHERE f.due_on < ? AND f.status NOT IN ('verified', 'closed') "
-        "ORDER BY f.due_on, f.id",
-        (on_date,),
-    )
-
-
 APPEAL_WINDOW_DAYS = 28
 
 
@@ -526,7 +276,7 @@ def lodge_appeal(
     load = get_record(store, registry, "load", load_id)
     if load["status"] != "rejected":
         raise ConflictError(f"load {load['code']} is {load['status']}, not rejected")
-    _check_date_order("arrived_on", str(load["arrived_on"]), "lodged_on", lodged_on)
+    check_date_order("arrived_on", str(load["arrived_on"]), "lodged_on", lodged_on)
     elapsed = (date.fromisoformat(lodged_on) - date.fromisoformat(str(load["arrived_on"]))).days
     if elapsed > APPEAL_WINDOW_DAYS:
         raise ValidationError(
@@ -596,7 +346,7 @@ def decide_appeal(
     change, so a decided appeal always carries its exact reversal.
     """
     appeal = get_record(store, registry, "rejection-appeal", appeal_id)
-    _check_date_order("lodged_on", str(appeal["lodged_on"]), "decided_on", decided_on)
+    check_date_order("lodged_on", str(appeal["lodged_on"]), "decided_on", decided_on)
     reversal_cents, effective_bp = reversal_for(_int(appeal, "fee_cents"), outcome, reversal_bp)
     with store.transaction():
         transition_record(store, registry, "rejection-appeal", appeal_id, "decided", actor=actor)
@@ -614,178 +364,3 @@ def decide_appeal(
             },
             actor=actor,
         )
-
-
-def create_sampling_plan(
-    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
-) -> dict[str, object]:
-    """Create a draft sampling plan sized by its tonnage band.
-
-    Sample count and sample kilograms come from the expected period
-    tonnage band and the interval spreads them evenly across the
-    period; callers cannot hand-pick a thinner plan than the band.
-    """
-    expected_kg = int(str(values.get("expected_period_kg", 0)))
-    period_days = int(str(values.get("period_days", 30)))
-    samples, sample_kg = sampling_band(expected_kg)
-    prepared = {key: value for key, value in values.items() if value is not None}
-    prepared["period_days"] = period_days
-    prepared["samples_per_period"] = samples
-    prepared["sample_kg"] = sample_kg
-    prepared["interval_days"] = sampling_interval_days(period_days, samples)
-    return create_record(store, registry, "sampling-plan", prepared, actor=actor)
-
-
-def activate_sampling_plan(
-    store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Activate a draft plan, retiring the plan it replaces.
-
-    Any other active plan for the same facility, material and party
-    scope is retired in the same transaction, so sampling duty is
-    never ambiguous — and a failed activation retires nothing.
-    """
-    plan = get_record(store, registry, "sampling-plan", plan_id)
-    with store.transaction():
-        others = store.query(
-            "SELECT id FROM sampling_plans WHERE id != ? AND facility_id = ? "
-            "AND material_id = ? AND party_id IS ? AND status = 'active'",
-            (plan_id, plan["facility_id"], plan["material_id"], plan["party_id"]),
-        )
-        for other in others:
-            transition_record(
-                store, registry, "sampling-plan", _int(other, "id"), "retired", actor=actor
-            )
-        return transition_record(store, registry, "sampling-plan", plan_id, "active", actor=actor)
-
-
-def schedule_sampling_events(
-    store: Store,
-    registry: SpecRegistry,
-    plan_id: int,
-    *,
-    code_prefix: str,
-    start_on: str,
-    actor: str = "cli",
-) -> list[dict[str, object]]:
-    """Schedule a period of sampling events from an active plan."""
-    plan = get_record(store, registry, "sampling-plan", plan_id)
-    if plan["status"] != "active":
-        raise ConflictError(f"sampling plan {plan['code']} is {plan['status']}, not active")
-    samples = _int(plan, "samples_per_period")
-    if samples == 0:
-        raise ConflictError(f"sampling plan {plan['code']} requires no samples")
-    due_dates = sampling_due_dates(start_on, _int(plan, "interval_days"), samples)
-    events: list[dict[str, object]] = []
-    with store.transaction():
-        for index, due_on in enumerate(due_dates, start=1):
-            events.append(
-                create_record(
-                    store,
-                    registry,
-                    "sampling-event",
-                    {"code": f"{code_prefix}-{index:02d}", "plan_id": plan_id, "due_on": due_on},
-                    actor=actor,
-                )
-            )
-    return events
-
-
-def assign_sampling_event(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    plan_id: int,
-    due_on: str,
-    load_id: int | None = None,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Assign one sampling event, optionally against a specific load.
-
-    The plan must be active and the load must match the plan's
-    facility, material and party scope and meet its minimum load
-    weight, so small or foreign loads cannot discharge the duty.
-    """
-    plan = get_record(store, registry, "sampling-plan", plan_id)
-    if plan["status"] != "active":
-        raise ConflictError(f"sampling plan {plan['code']} is {plan['status']}, not active")
-    require_date("due_on", due_on)
-    values: dict[str, object] = {"code": code, "plan_id": plan_id, "due_on": due_on}
-    if load_id is not None:
-        load = get_record(store, registry, "load", load_id)
-        if load["facility_id"] != plan["facility_id"] or load["material_id"] != plan["material_id"]:
-            raise ValidationError("load does not match the sampling plan facility/material")
-        if plan["party_id"] is not None and load["party_id"] != plan["party_id"]:
-            raise ValidationError("load does not match the sampling plan party")
-        if _int(load, "net_kg") < _int(plan, "min_load_kg"):
-            raise ValidationError(
-                f"load net_kg ({load['net_kg']}) is below plan minimum {plan['min_load_kg']}"
-            )
-        values["load_id"] = load_id
-    return create_record(store, registry, "sampling-event", values, actor=actor)
-
-
-def collect_sampling_event(
-    store: Store,
-    registry: SpecRegistry,
-    event_id: int,
-    *,
-    sample_id: int,
-    collected_on: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Collect a due event against a quality sample, atomically."""
-    event = get_record(store, registry, "sampling-event", event_id)
-    plan = get_record(store, registry, "sampling-plan", _int(event, "plan_id"))
-    sample = get_record(store, registry, "sample", sample_id)
-    if sample["facility_id"] != plan["facility_id"] or sample["material_id"] != plan["material_id"]:
-        raise ValidationError("sample does not match the sampling plan facility/material")
-    require_date("collected_on", collected_on)
-    with store.transaction():
-        transition_record(store, registry, "sampling-event", event_id, "collected", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "sampling-event",
-            event_id,
-            {"sample_id": sample_id, "collected_on": collected_on},
-            actor=actor,
-        )
-
-
-def verify_sampling_event(
-    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Verify a collected event once its sample is verified."""
-    event = get_record(store, registry, "sampling-event", event_id)
-    if event["sample_id"] is None:
-        raise ConflictError(f"sampling event {event['code']} has no sample to verify")
-    sample = get_record(store, registry, "sample", int(str(event["sample_id"])))
-    if sample["status"] != "verified":
-        raise ConflictError(f"sample {sample['code']} is {sample['status']}, not verified")
-    return transition_record(store, registry, "sampling-event", event_id, "verified", actor=actor)
-
-
-def waive_sampling_event(
-    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Waive a due, collected or missed sampling event."""
-    return transition_record(store, registry, "sampling-event", event_id, "waived", actor=actor)
-
-
-def sweep_missed_sampling_events(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> int:
-    """Mark every due event past its due date missed; return count."""
-    require_date("on_date", on_date)
-    overdue = store.query(
-        "SELECT id FROM sampling_events WHERE status = 'due' AND due_on < ? ORDER BY id",
-        (on_date,),
-    )
-    with store.transaction():
-        for event in overdue:
-            transition_record(
-                store, registry, "sampling-event", _int(event, "id"), "missed", actor=actor
-            )
-    return len(overdue)
