@@ -5,6 +5,7 @@ import pytest
 
 from sortmark.cli import main, permission_for_command
 from sortmark.errors import ConflictError, ValidationError
+from sortmark.export_docs import checklist_status, document_blockers, required_doc_types
 from sortmark.logistics import (
     active_allocations,
     allocate_bale,
@@ -12,19 +13,16 @@ from sortmark.logistics import (
     book_dispatch,
     cancel_booking,
     carrier_blockers,
-    checklist_status,
     cost_per_tonne_cents,
     create_export_checklist,
     deliver_booking,
     dispatch_booking,
-    document_blockers,
     haulage_base_cents,
     prepare_document,
     quote_haulage,
     rate_blockers,
     record_unit_movement,
     remove_bale,
-    required_doc_types,
     shipment_documents,
     start_loading,
     utilisation_bp,
