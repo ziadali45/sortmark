@@ -13,9 +13,9 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from sortmark.cli_common import SubParsers
+from sortmark.dispatch import allocate_bale
 from sortmark.export_docs import create_export_checklist, prepare_document, verify_document
 from sortmark.logistics import (
-    allocate_bale,
     book_dispatch,
     cancel_booking,
     deliver_booking,
