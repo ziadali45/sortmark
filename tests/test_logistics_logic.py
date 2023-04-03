@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from sortmark.cli import main, permission_for_command
+from sortmark.dispatch import active_allocations, allocate_bale, remove_bale
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.export_docs import (
     checklist_status,
@@ -15,8 +16,6 @@ from sortmark.export_docs import (
     verify_document,
 )
 from sortmark.logistics import (
-    active_allocations,
-    allocate_bale,
     arrive_unit_movement,
     book_dispatch,
     cancel_booking,
@@ -28,7 +27,6 @@ from sortmark.logistics import (
     quote_haulage,
     rate_blockers,
     record_unit_movement,
-    remove_bale,
     start_loading,
     utilisation_bp,
 )
