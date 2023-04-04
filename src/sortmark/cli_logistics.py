@@ -13,16 +13,9 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from sortmark.cli_common import SubParsers
-from sortmark.dispatch import allocate_bale
+from sortmark.dispatch import allocate_bale, cancel_booking, start_loading
 from sortmark.export_docs import create_export_checklist, prepare_document, verify_document
-from sortmark.logistics import (
-    book_dispatch,
-    cancel_booking,
-    deliver_booking,
-    dispatch_booking,
-    quote_haulage,
-    start_loading,
-)
+from sortmark.logistics import book_dispatch, deliver_booking, dispatch_booking, quote_haulage
 from sortmark.logistics_reports import (
     booking_status_totals,
     carrier_utilisation,
