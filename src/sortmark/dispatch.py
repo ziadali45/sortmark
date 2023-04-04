@@ -131,3 +131,76 @@ def remove_bale(
             actor=actor,
         )
     return removed
+
+
+def start_loading(
+    store: Store, registry: SpecRegistry, booking_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Move a booked load to loading: unit and bales follow atomically."""
+    booking = get_record(store, registry, "dispatch-booking", booking_id)
+    allocations = active_allocations(store, registry, booking_id)
+    if not allocations:
+        raise ConflictError(f"booking {booking['code']} has no bales allocated")
+    with store.transaction():
+        loading = transition_record(
+            store, registry, "dispatch-booking", booking_id, "loading", actor=actor
+        )
+        if booking["unit_id"] is not None:
+            transition_record(
+                store,
+                registry,
+                "transport-unit",
+                int(str(booking["unit_id"])),
+                "loading",
+                actor=actor,
+            )
+        for allocation in allocations:
+            if allocation["status"] == "allocated":
+                transition_record(
+                    store,
+                    registry,
+                    "booking-bale",
+                    int(str(allocation["id"])),
+                    "loaded",
+                    actor=actor,
+                )
+    return loading
+
+
+def cancel_booking(
+    store: Store, registry: SpecRegistry, booking_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Cancel a booking before dispatch, releasing bales and unit."""
+    booking = get_record(store, registry, "dispatch-booking", booking_id)
+    if booking["status"] not in ("draft", "booked", "loading"):
+        raise ConflictError(f"booking {booking['code']} is {booking['status']}, cannot cancel")
+    allocations = active_allocations(store, registry, booking_id)
+    with store.transaction():
+        cancelled = transition_record(
+            store, registry, "dispatch-booking", booking_id, "cancelled", actor=actor
+        )
+        for allocation in allocations:
+            transition_record(
+                store, registry, "booking-bale", int(str(allocation["id"])), "removed", actor=actor
+            )
+            transition_record(
+                store, registry, "bale", int(str(allocation["bale_id"])), "stored", actor=actor
+            )
+        if booking["unit_id"] is not None and booking["status"] == "loading":
+            transition_record(
+                store,
+                registry,
+                "transport-unit",
+                int(str(booking["unit_id"])),
+                "available",
+                actor=actor,
+            )
+        cancelled = update_record(
+            store,
+            registry,
+            "dispatch-booking",
+            booking_id,
+            {"booked_kg": 0, "bale_count": 0},
+            actor=actor,
+        )
+    return cancelled
