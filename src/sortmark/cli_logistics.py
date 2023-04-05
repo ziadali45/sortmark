@@ -3,7 +3,8 @@
 Entity groups (``cli_common``) cover record CRUD for carriers,
 rates, units, bookings, allocations, movements and documents; the
 commands here run the gated domain operations on top, so nothing in
-:mod:`sortmark.logistics` is library-only. Every handler returns
+:mod:`sortmark.logistics`, :mod:`sortmark.dispatch` or
+:mod:`sortmark.export_docs` is library-only. Every handler returns
 JSON-serialisable data and records ``--actor`` in the audit log
 through the domain functions.
 """
@@ -13,9 +14,15 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from sortmark.cli_common import SubParsers
-from sortmark.dispatch import allocate_bale, cancel_booking, deliver_booking, start_loading
+from sortmark.dispatch import (
+    allocate_bale,
+    cancel_booking,
+    deliver_booking,
+    dispatch_booking,
+    start_loading,
+)
 from sortmark.export_docs import create_export_checklist, prepare_document, verify_document
-from sortmark.logistics import book_dispatch, dispatch_booking, quote_haulage
+from sortmark.logistics import book_dispatch, quote_haulage
 from sortmark.logistics_reports import (
     booking_status_totals,
     carrier_utilisation,
