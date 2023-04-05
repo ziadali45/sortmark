@@ -7,7 +7,10 @@ from sortmark.cli import main, permission_for_command
 from sortmark.dispatch import (
     active_allocations,
     allocate_bale,
+    arrive_unit_movement,
     cancel_booking,
+    deliver_booking,
+    record_unit_movement,
     remove_bale,
     start_loading,
 )
@@ -22,16 +25,13 @@ from sortmark.export_docs import (
     verify_document,
 )
 from sortmark.logistics import (
-    arrive_unit_movement,
     book_dispatch,
     carrier_blockers,
     cost_per_tonne_cents,
-    deliver_booking,
     dispatch_booking,
     haulage_base_cents,
     quote_haulage,
     rate_blockers,
-    record_unit_movement,
     utilisation_bp,
 )
 from sortmark.logistics_reports import (
