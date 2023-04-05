@@ -13,6 +13,8 @@ movements close the loop.
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
+from sortmark.export_docs import document_blockers, shipment_documents
+from sortmark.logistics import carrier_blockers
 from sortmark.records import create_record, get_record, list_records
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -166,6 +168,109 @@ def start_loading(
                     actor=actor,
                 )
     return loading
+
+
+def dispatch_booking(
+    store: Store,
+    registry: SpecRegistry,
+    booking_id: int,
+    *,
+    dispatched_on: str,
+    movement_code: str | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Dispatch a loading booking through every gate, atomically.
+
+    The carrier must still be compliant on the dispatch date, the
+    full shipment weight must be loaded, and the document checklist
+    for the booking's domestic/export flag must be complete. The
+    booking, shipment, bales, allocations and unit all move in one
+    transaction, with a unit movement recorded when a unit travels.
+    """
+    require_date("dispatched_on", dispatched_on)
+    booking = get_record(store, registry, "dispatch-booking", booking_id)
+    if booking["status"] != "loading":
+        raise ConflictError(f"booking {booking['code']} is {booking['status']}, not loading")
+    if dispatched_on < str(booking["planned_on"]):
+        raise ValidationError("dispatched_on is before planned_on")
+    carrier = get_record(store, registry, "carrier", int(str(booking["carrier_id"])))
+    blockers = carrier_blockers(carrier, dispatched_on)
+    if blockers:
+        raise ConflictError("; ".join(blockers))
+    shipment = get_record(store, registry, "shipment", int(str(booking["shipment_id"])))
+    if int(str(booking["booked_kg"])) != int(str(shipment["total_kg"])):
+        raise ConflictError(
+            f"booking {booking['code']} holds {booking['booked_kg']} kg of "
+            f"shipment {shipment['code']} at {shipment['total_kg']} kg"
+        )
+    documents = shipment_documents(store, registry, int(str(shipment["id"])))
+    doc_blockers = document_blockers(
+        documents, export_flag=str(booking["export_flag"]), on_date=dispatched_on
+    )
+    if doc_blockers:
+        raise ConflictError("; ".join(doc_blockers))
+    allocations = active_allocations(store, registry, booking_id)
+    if any(row["status"] != "loaded" for row in allocations):
+        raise ConflictError(f"booking {booking['code']} has bales not yet loaded")
+    facility = get_record(store, registry, "facility", int(str(booking["facility_id"])))
+    with store.transaction():
+        transition_record(
+            store, registry, "dispatch-booking", booking_id, "dispatched", actor=actor
+        )
+        dispatched = update_record(
+            store,
+            registry,
+            "dispatch-booking",
+            booking_id,
+            {"dispatched_on": dispatched_on},
+            actor=actor,
+        )
+        transition_record(
+            store, registry, "shipment", int(str(shipment["id"])), "dispatched", actor=actor
+        )
+        update_record(
+            store,
+            registry,
+            "shipment",
+            int(str(shipment["id"])),
+            {"shipped_on": dispatched_on},
+            actor=actor,
+        )
+        for allocation in allocations:
+            transition_record(
+                store, registry, "booking-bale", int(str(allocation["id"])), "shipped", actor=actor
+            )
+            transition_record(
+                store, registry, "bale", int(str(allocation["bale_id"])), "shipped", actor=actor
+            )
+        if booking["unit_id"] is not None:
+            unit_id = int(str(booking["unit_id"]))
+            transition_record(store, registry, "transport-unit", unit_id, "in_transit", actor=actor)
+            if movement_code is not None:
+                movement = create_record(
+                    store,
+                    registry,
+                    "unit-movement",
+                    {
+                        "code": movement_code,
+                        "unit_id": unit_id,
+                        "booking_id": booking_id,
+                        "from_location": str(facility["code"]),
+                        "to_location": str(booking["destination"]),
+                        "moved_on": dispatched_on,
+                        "distance_km": int(str(booking["distance_km"])),
+                    },
+                    actor=actor,
+                )
+                transition_record(
+                    store,
+                    registry,
+                    "unit-movement",
+                    int(str(movement["id"])),
+                    "in_transit",
+                    actor=actor,
+                )
+    return dispatched
 
 
 def deliver_booking(
