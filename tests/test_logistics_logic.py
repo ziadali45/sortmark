@@ -4,31 +4,35 @@ from pathlib import Path
 import pytest
 
 from sortmark.cli import main, permission_for_command
-from sortmark.errors import ConflictError, ValidationError
-from sortmark.logistics import (
+from sortmark.dispatch import (
     active_allocations,
     allocate_bale,
     arrive_unit_movement,
-    book_dispatch,
     cancel_booking,
-    carrier_blockers,
-    checklist_status,
-    cost_per_tonne_cents,
-    create_export_checklist,
     deliver_booking,
     dispatch_booking,
-    document_blockers,
-    haulage_base_cents,
-    prepare_document,
-    quote_haulage,
-    rate_blockers,
     record_unit_movement,
     remove_bale,
+    start_loading,
+)
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.export_docs import (
+    checklist_status,
+    create_export_checklist,
+    document_blockers,
+    prepare_document,
     required_doc_types,
     shipment_documents,
-    start_loading,
-    utilisation_bp,
     verify_document,
+)
+from sortmark.logistics import (
+    book_dispatch,
+    carrier_blockers,
+    cost_per_tonne_cents,
+    haulage_base_cents,
+    quote_haulage,
+    rate_blockers,
+    utilisation_bp,
 )
 from sortmark.logistics_reports import (
     booking_status_totals,
