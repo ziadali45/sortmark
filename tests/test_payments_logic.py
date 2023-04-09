@@ -1,6 +1,14 @@
 import pytest
 
-from sortmark.allocations import OpenInvoice, allocate_oldest_first, outstanding_cents
+from sortmark.allocations import (
+    OpenInvoice,
+    ageing_bucket,
+    ageing_buckets,
+    allocate_oldest_first,
+    days_overdue,
+    due_date,
+    outstanding_cents,
+)
 from sortmark.app import build_registry
 from sortmark.commercial_reports import (
     credit_notes_outstanding,
@@ -9,12 +17,8 @@ from sortmark.commercial_reports import (
 )
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
 from sortmark.payments import (
-    ageing_bucket,
-    ageing_buckets,
     allocate_payment,
     apply_credit_note,
-    days_overdue,
-    due_date,
     invoice_outstanding,
     open_invoices,
 )
