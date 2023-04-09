@@ -11,6 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
+from sortmark.validation import add_days, days_between
+
+AGEING_BUCKETS = ("current", "1_30", "31_60", "61_90", "over_90")
 
 
 @dataclass(frozen=True)
@@ -81,3 +84,39 @@ def allocate_oldest_first(amount_cents: int, invoices: list[OpenInvoice]) -> All
         )
         remaining -= placed
     return AllocationResult(allocations=tuple(allocations), unallocated_cents=remaining)
+
+
+def due_date(issued_on: str, terms_days: int = 30) -> str:
+    if terms_days < 0:
+        raise ValidationError("terms_days must be non-negative")
+    return add_days("issued_on", issued_on, terms_days)
+
+
+def days_overdue(issued_on: str, as_of: str, terms_days: int = 30) -> int:
+    """Days past terms; zero or negative while still within terms."""
+    return days_between("due_on", due_date(issued_on, terms_days), "as_of", as_of)
+
+
+def ageing_bucket(days: int) -> str:
+    if days <= 0:
+        return "current"
+    if days <= 30:
+        return "1_30"
+    if days <= 60:
+        return "31_60"
+    if days <= 90:
+        return "61_90"
+    return "over_90"
+
+
+def ageing_buckets(
+    invoices: list[OpenInvoice], *, as_of: str, terms_days: int = 30
+) -> dict[str, int]:
+    """Outstanding cents per ageing bucket; every bucket present."""
+    buckets = dict.fromkeys(AGEING_BUCKETS, 0)
+    for invoice in invoices:
+        if invoice.outstanding_cents <= 0:
+            continue
+        bucket = ageing_bucket(days_overdue(invoice.issued_on, as_of, terms_days))
+        buckets[bucket] += invoice.outstanding_cents
+    return buckets
