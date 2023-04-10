@@ -27,22 +27,24 @@ from sortmark.people_reports import (
 )
 from sortmark.records import create_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
+from sortmark.shift_rules import (
+    gross_minutes,
+    intervals_overlap,
+    net_minutes,
+    overtime_minutes,
+    regular_minutes,
+    shift_interval,
+    shift_net_minutes,
+    shift_pay_cents,
+)
 from sortmark.shifts import (
     cancel_shift,
     complete_shift,
     confirm_shift,
     crew_on_line,
     find_overlaps,
-    gross_minutes,
-    intervals_overlap,
     mark_no_show,
-    net_minutes,
-    overtime_minutes,
-    regular_minutes,
     schedule_shift,
-    shift_interval,
-    shift_net_minutes,
-    shift_pay_cents,
     understaffed_check,
     weekly_minutes,
     weekly_overtime_minutes,
