@@ -9,7 +9,7 @@ tracks the number of groups returned, not the ledger size.
 
 from __future__ import annotations
 
-from sortmark.payments import AGEING_BUCKETS
+from sortmark.allocations import AGEING_BUCKETS
 from sortmark.store import Store
 from sortmark.validation import require_date
 
