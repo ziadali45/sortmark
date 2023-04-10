@@ -7,7 +7,8 @@ so overnight shifts and breaks are counted identically everywhere.
 
 from __future__ import annotations
 
-from sortmark.shifts import NET_MINUTES_SQL, STANDARD_SHIFT_MINUTES
+from sortmark.shift_rules import STANDARD_SHIFT_MINUTES
+from sortmark.shifts import NET_MINUTES_SQL
 from sortmark.store import Store
 from sortmark.validation import require_date, require_int
 
