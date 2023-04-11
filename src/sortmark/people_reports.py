@@ -1,14 +1,14 @@
 """People, shift and gate reports (SQL aggregates only).
 
 Every report aggregates in SQLite; no whole-table Python scans.
-Net shift minutes reuse the expression from :mod:`sortmark.shifts`
+Net shift minutes reuse the expression from :mod:`sortmark.shift_reports`
 so overnight shifts and breaks are counted identically everywhere.
 """
 
 from __future__ import annotations
 
+from sortmark.shift_reports import NET_MINUTES_SQL
 from sortmark.shift_rules import STANDARD_SHIFT_MINUTES
-from sortmark.shifts import NET_MINUTES_SQL
 from sortmark.store import Store
 from sortmark.validation import require_date, require_int
 
