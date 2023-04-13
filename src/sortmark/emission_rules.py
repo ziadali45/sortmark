@@ -1,20 +1,24 @@
-"""Pure emission rules: limits, classification and rolling means.
+"""Pure emission rules: limits, classification and escalation.
 
 A reading is compared with its permit limit in integer milli-units.
 Bands are decided by cross-multiplication, never floats: at or below
 80% of the limit is compliant, up to the limit is a warning, up to
-150% is a breach, and beyond that severe.
+150% is a breach, and beyond that severe. Repeated breaches of one
+parameter escalate to an incident-worthy flag.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
 
 WARNING_BP = 8_000
 SEVERE_BP = 15_000
+ESCALATION_BREACHES = 3
+ESCALATION_WINDOW = 5
 
 
 def _require_reading(value_milli: int, limit_milli: int) -> None:
@@ -75,3 +79,60 @@ def rolling_average_milli(values: Sequence[int], window: int) -> int:
 def rolling_average_bp(values: Sequence[int], limit_milli: int, window: int) -> int:
     """Rolling mean expressed against the limit, in basis points."""
     return utilisation_bp(rolling_average_milli(values, window), limit_milli)
+
+
+@dataclass(frozen=True)
+class Escalation:
+    """Whether recent readings of one parameter warrant an incident."""
+
+    incident_worthy: bool
+    breach_count: int
+    severe_count: int
+    considered: int
+    reason: str
+
+
+def escalation_for(classifications: Sequence[str]) -> Escalation:
+    """Judge the most recent readings, newest last.
+
+    Incident-worthy when any considered reading is severe, or at
+    least three of the last five breached. Unknown labels are a
+    caller error rather than silently ignored evidence.
+    """
+    known = {"compliant", "warning", "breach", "severe", "unclassified"}
+    for label in classifications:
+        if label not in known:
+            raise ValidationError(f"unknown classification {label}")
+    recent = list(classifications[-ESCALATION_WINDOW:])
+    breaches = sum(1 for label in recent if is_breach(label))
+    severe = sum(1 for label in recent if label == "severe")
+    if severe:
+        return Escalation(True, breaches, severe, len(recent), "severe reading")
+    if breaches >= ESCALATION_BREACHES:
+        return Escalation(True, breaches, severe, len(recent), "repeated breaches")
+    return Escalation(False, breaches, severe, len(recent), "within tolerance")
+
+
+def noise_exceedance_tenths(decibel_tenths: int, limit_tenths: int) -> int:
+    """Tenths of a decibel above the boundary limit; 0 when inside."""
+    if isinstance(decibel_tenths, bool) or not isinstance(decibel_tenths, int):
+        raise ValidationError("decibel_tenths must be an integer")
+    if isinstance(limit_tenths, bool) or not isinstance(limit_tenths, int) or limit_tenths < 1:
+        raise ValidationError("limit_tenths must be a positive integer")
+    return max(0, decibel_tenths - limit_tenths)
+
+
+def classify_noise(decibel_tenths: int, limit_tenths: int) -> str:
+    """Band noise: compliant, warning within 3 dB under, breach, severe.
+
+    Three decibels is a doubling of sound energy, so a reading more
+    than 3 dB over the limit is severe rather than a plain breach.
+    """
+    exceedance = noise_exceedance_tenths(decibel_tenths, limit_tenths)
+    if exceedance > 30:
+        return "severe"
+    if exceedance > 0:
+        return "breach"
+    if limit_tenths - decibel_tenths <= 30:
+        return "warning"
+    return "compliant"
