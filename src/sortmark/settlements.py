@@ -8,68 +8,19 @@ from kilogram tiers. Rebate, deduction and net rules live in
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import bp_share_cents
 from sortmark.pricing import adjusted_price_cents_per_tonne, price_for_kg
 from sortmark.records import create_record
 from sortmark.settlement_rules import (
     DEFAULT_REBATE_TIERS,
     RebateTier,
+    ShipmentLine,
     deduction_cents,
-    rebate_rate_bp,
-    settlement_net_cents,
+    settlement_totals,
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
-
-
-@dataclass(frozen=True)
-class ShipmentLine:
-    """Delivered kilograms priced at one per-tonne price."""
-
-    kg: int
-    cents_per_tonne: int
-
-    @property
-    def gross_cents(self) -> int:
-        return price_for_kg(self.kg, self.cents_per_tonne)
-
-
-@dataclass(frozen=True)
-class SettlementTotals:
-    total_kg: int
-    gross_cents: int
-    deductions_cents: int
-    rebate_rate_bp: int
-    rebate_cents: int
-    net_cents: int
-
-
-def settlement_totals(
-    lines: list[ShipmentLine],
-    *,
-    deductions_cents: int = 0,
-    tiers: tuple[RebateTier, ...] = DEFAULT_REBATE_TIERS,
-) -> SettlementTotals:
-    """Totals for priced shipment lines, rebate tiered on total kg."""
-    if not lines:
-        raise ValidationError("a settlement needs at least one shipment line")
-    total_kg = sum(line.kg for line in lines)
-    gross = sum(line.gross_cents for line in lines)
-    rate = rebate_rate_bp(total_kg, tiers)
-    rebate = bp_share_cents(gross, rate)
-    net = settlement_net_cents(gross, deductions_cents, rebate)
-    return SettlementTotals(
-        total_kg=total_kg,
-        gross_cents=gross,
-        deductions_cents=deductions_cents,
-        rebate_rate_bp=rate,
-        rebate_cents=rebate,
-        net_cents=net,
-    )
 
 
 def delivered_kg(
