@@ -21,12 +21,10 @@ from sortmark.pricing import (
 )
 from sortmark.records import create_record, get_record
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
-from sortmark.settlements import (
+from sortmark.settlement_rules import (
     RebateTier,
     ShipmentLine,
-    build_settlement,
     deduction_cents,
-    delivered_kg,
     next_tier_gap_kg,
     rebate_cents,
     rebate_rate_bp,
@@ -34,6 +32,7 @@ from sortmark.settlements import (
     settlement_totals,
     validate_tiers,
 )
+from sortmark.settlements import build_settlement, delivered_kg
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
