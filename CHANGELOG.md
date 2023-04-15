@@ -3,6 +3,26 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- Maintenance and spares: preventive schedules, work orders with
+  exact labour/parts costing, spare stock ledger, downtime and
+  availability reporting.
+- Inbound quality: supplier scorecards, contamination audits and
+  findings, rejection appeals with exact reversals, sampling plans
+  and events.
+- Outbound logistics: carriers and haulage rates, dispatch bookings
+  gated on export checklist completeness, bale allocation, unit
+  movements and cost-per-tonne reporting (361 leaf commands).
+
+### Changed
+
+- Large logic modules split at real seams (maintenance, inbound
+  quality, logistics, CLI ops, payments, shifts, emissions,
+  settlements); duplicated basis-point and row helpers unified.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
