@@ -10,7 +10,7 @@ calendar arithmetic on the sampled date.
 
 from __future__ import annotations
 
-from sortmark.emissions import utilisation_bp
+from sortmark.emission_rules import utilisation_bp
 from sortmark.errors import ValidationError
 from sortmark.records import create_record, get_record
 from sortmark.specs import SpecRegistry
