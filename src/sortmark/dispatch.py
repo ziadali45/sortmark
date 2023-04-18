@@ -19,7 +19,10 @@ from sortmark.records import create_record, get_record, list_records
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
+from sortmark.unit_movements import arrive_unit_movement, record_unit_movement
 from sortmark.validation import require_date
+
+__all__ = ["arrive_unit_movement", "record_unit_movement"]
 
 
 def active_allocations(
@@ -376,67 +379,3 @@ def cancel_booking(
             actor=actor,
         )
     return cancelled
-
-
-def record_unit_movement(
-    store: Store,
-    registry: SpecRegistry,
-    values: dict[str, object],
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Record a standalone unit repositioning move, in transit.
-
-    Empty running (returning a trailer, staging a container) is a
-    movement without a booking. The unit must be available; it
-    moves to in_transit with the movement in one transaction.
-    """
-    unit = get_record(store, registry, "transport-unit", int(str(values["unit_id"])))
-    if unit["status"] != "available":
-        raise ConflictError(f"transport unit {unit['code']} is {unit['status']}")
-    if str(values["from_location"]) == str(values["to_location"]):
-        raise ValidationError("from_location and to_location must differ")
-    with store.transaction():
-        movement = create_record(store, registry, "unit-movement", values, actor=actor)
-        transition_record(
-            store, registry, "transport-unit", int(str(unit["id"])), "loading", actor=actor
-        )
-        transition_record(
-            store, registry, "transport-unit", int(str(unit["id"])), "in_transit", actor=actor
-        )
-        return transition_record(
-            store, registry, "unit-movement", int(str(movement["id"])), "in_transit", actor=actor
-        )
-
-
-def arrive_unit_movement(
-    store: Store,
-    registry: SpecRegistry,
-    movement_id: int,
-    *,
-    arrived_on: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Arrive an in-transit movement and free its unit."""
-    require_date("arrived_on", arrived_on)
-    movement = get_record(store, registry, "unit-movement", movement_id)
-    if movement["status"] != "in_transit":
-        raise ConflictError(f"movement {movement['code']} is {movement['status']}")
-    if arrived_on < str(movement["moved_on"]):
-        raise ValidationError("arrived_on is before moved_on")
-    with store.transaction():
-        transition_record(store, registry, "unit-movement", movement_id, "arrived", actor=actor)
-        arrived = update_record(
-            store,
-            registry,
-            "unit-movement",
-            movement_id,
-            {"arrived_on": arrived_on},
-            actor=actor,
-        )
-        unit = get_record(store, registry, "transport-unit", int(str(movement["unit_id"])))
-        if unit["status"] == "in_transit":
-            transition_record(
-                store, registry, "transport-unit", int(str(unit["id"])), "available", actor=actor
-            )
-    return arrived
