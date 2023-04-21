@@ -9,20 +9,9 @@ SQL with the same floored division as :mod:`sortmark.downtime`.
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
 from sortmark.store import Store
 from sortmark.validation import require_date
-
-
-def _check_month(month: str | None) -> None:
-    if month is None:
-        return
-    try:
-        require_date("month", f"{month}-01")
-    except ValidationError:
-        raise ValidationError(f"month must be YYYY-MM, got {month}") from None
-    if len(month) != 7:
-        raise ValidationError(f"month must be YYYY-MM, got {month}")
+from sortmark.validation import require_month as _check_month
 
 
 def work_orders_by_status(store: Store) -> list[dict[str, object]]:
