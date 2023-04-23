@@ -114,3 +114,14 @@ def require_cents(field: str, value: object) -> int:
 
 def require_kg(field: str, value: object) -> int:
     return require_int(field, value, minimum=0)
+
+
+def require_month(month: str | None) -> None:
+    """Optional report month filter, strict ``YYYY-MM`` when given."""
+    if month is None:
+        return
+    parts = month.split("-")
+    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:
+        raise ValidationError(f"month must be YYYY-MM, got {month}")
+    if not parts[0].isdigit() or not parts[1].isdigit() or not 1 <= int(parts[1]) <= 12:
+        raise ValidationError(f"month must be YYYY-MM, got {month}")

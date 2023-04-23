@@ -11,16 +11,7 @@ from __future__ import annotations
 
 from sortmark.errors import ValidationError
 from sortmark.store import Store
-
-
-def _check_month(month: str | None) -> None:
-    if month is None:
-        return
-    parts = month.split("-")
-    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:
-        raise ValidationError(f"month must be YYYY-MM, got {month}")
-    if not parts[0].isdigit() or not parts[1].isdigit() or not 1 <= int(parts[1]) <= 12:
-        raise ValidationError(f"month must be YYYY-MM, got {month}")
+from sortmark.validation import require_month as _check_month
 
 
 def residue_by_site_month(store: Store) -> list[dict[str, object]]:

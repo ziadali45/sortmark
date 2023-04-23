@@ -6,6 +6,7 @@ from sortmark.validation import (
     require_code,
     require_date,
     require_int,
+    require_month,
     require_percent_bp,
     require_slug,
     require_text,
@@ -60,3 +61,11 @@ def test_require_date_round_trip() -> None:
     assert require_date("on", "2026-12-25") == "2026-12-25"
     with pytest.raises(ValidationError):
         require_date("on", "25/12/2026")
+
+
+def test_require_month_optional_and_strict() -> None:
+    require_month(None)
+    require_month("2026-12")
+    for bad in ("2026-13", "2026-00", "26-12", "2026/12", "2026-1"):
+        with pytest.raises(ValidationError, match="YYYY-MM"):
+            require_month(bad)
