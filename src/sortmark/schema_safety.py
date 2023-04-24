@@ -62,12 +62,53 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "ON safety_permits (facility_id, status)",
             "CREATE INDEX idx_safety_permits_equipment "
             "ON safety_permits (equipment_id, permit_type, status)",
-            "CREATE INDEX idx_incident_actions_incident "
-            "ON incident_actions (incident_id, status)",
-            "CREATE INDEX idx_incident_actions_due "
-            "ON incident_actions (status, due_on)",
-            "CREATE INDEX idx_risk_assessments_facility "
-            "ON risk_assessments (facility_id, status)",
+            "CREATE INDEX idx_incident_actions_incident ON incident_actions (incident_id, status)",
+            "CREATE INDEX idx_incident_actions_due ON incident_actions (status, due_on)",
+            "CREATE INDEX idx_risk_assessments_facility ON risk_assessments (facility_id, status)",
+        ],
+    ),
+    (
+        25,
+        [
+            "CREATE TABLE hazards ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "equipment_id INTEGER REFERENCES equipment(id), "
+            "risk_assessment_id INTEGER REFERENCES risk_assessments(id), "
+            "title TEXT NOT NULL, "
+            "category TEXT NOT NULL DEFAULT 'other', "
+            "severity TEXT NOT NULL DEFAULT 'minor', "
+            "identified_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'identified')",
+            "CREATE TABLE ppe_issues ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "user_id INTEGER NOT NULL REFERENCES users(id), "
+            "facility_id INTEGER REFERENCES facilities(id), "
+            "item TEXT NOT NULL, "
+            "quantity INTEGER NOT NULL DEFAULT 1, "
+            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "issued_on TEXT NOT NULL, "
+            "expires_on TEXT NOT NULL DEFAULT '', "
+            "returned_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'issued')",
+            "CREATE TABLE lockout_tagouts ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "equipment_id INTEGER NOT NULL REFERENCES equipment(id), "
+            "applied_by_user_id INTEGER NOT NULL REFERENCES users(id), "
+            "reason TEXT NOT NULL, "
+            "applied_on TEXT NOT NULL, "
+            "released_on TEXT NOT NULL DEFAULT '', "
+            "released_by TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'applied')",
+            "CREATE INDEX idx_hazards_facility_status ON hazards (facility_id, status)",
+            "CREATE INDEX idx_hazards_equipment ON hazards (equipment_id)",
+            "CREATE INDEX idx_ppe_issues_user ON ppe_issues (user_id, status)",
+            "CREATE INDEX idx_ppe_issues_item ON ppe_issues (item, status)",
+            "CREATE INDEX idx_lockout_tagouts_equipment ON lockout_tagouts (equipment_id, status)",
         ],
     ),
 )
