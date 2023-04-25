@@ -111,4 +111,53 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_lockout_tagouts_equipment ON lockout_tagouts (equipment_id, status)",
         ],
     ),
+    (
+        26,
+        [
+            "CREATE TABLE safety_inspections ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "equipment_id INTEGER REFERENCES equipment(id), "
+            "inspector_user_id INTEGER NOT NULL REFERENCES users(id), "
+            "inspection_type TEXT NOT NULL DEFAULT 'routine', "
+            "scheduled_on TEXT NOT NULL, "
+            "completed_on TEXT NOT NULL DEFAULT '', "
+            "items_total INTEGER NOT NULL DEFAULT 0, "
+            "items_passed INTEGER NOT NULL DEFAULT 0, "
+            "score_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "CREATE TABLE safety_drills ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "drill_type TEXT NOT NULL DEFAULT 'fire', "
+            "scheduled_on TEXT NOT NULL, "
+            "conducted_on TEXT NOT NULL DEFAULT '', "
+            "expected_participants INTEGER NOT NULL DEFAULT 0, "
+            "participants INTEGER NOT NULL DEFAULT 0, "
+            "compliance_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "CREATE TABLE safety_trainings ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "user_id INTEGER NOT NULL REFERENCES users(id), "
+            "course TEXT NOT NULL, "
+            "completed_on TEXT NOT NULL DEFAULT '', "
+            "expires_on TEXT NOT NULL DEFAULT '', "
+            "score_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "CREATE INDEX idx_safety_inspections_facility "
+            "ON safety_inspections (facility_id, status)",
+            "CREATE INDEX idx_safety_inspections_scheduled "
+            "ON safety_inspections (status, scheduled_on)",
+            "CREATE INDEX idx_safety_drills_facility ON safety_drills (facility_id, status)",
+            "CREATE INDEX idx_safety_drills_scheduled ON safety_drills (status, scheduled_on)",
+            "CREATE INDEX idx_safety_trainings_user ON safety_trainings (user_id, status)",
+            "CREATE INDEX idx_safety_trainings_expiry ON safety_trainings (status, expires_on)",
+            "CREATE INDEX idx_safety_permits_validity "
+            "ON safety_permits (status, valid_from, valid_to)",
+            "CREATE INDEX idx_risk_assessments_review ON risk_assessments (status, review_on)",
+        ],
+    ),
 )
