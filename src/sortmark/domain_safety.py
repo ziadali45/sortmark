@@ -17,6 +17,7 @@ from __future__ import annotations
 from functools import partial
 
 from sortmark.spec_helpers import (
+    cents_field,
     choice_field,
     code_field,
     date_field,
@@ -141,4 +142,98 @@ RISK_ASSESSMENT_SPEC = EntitySpec(
         "expired": (),
     },
     order_by="review_on, id",
+)
+
+
+HAZARD_CATEGORIES = (
+    "mechanical",
+    "electrical",
+    "chemical",
+    "biological",
+    "ergonomic",
+    "fire",
+    "vehicle",
+    "other",
+)
+
+HAZARD_SPEC = EntitySpec(
+    name="hazard",
+    table="hazards",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        optional_ref_field("equipment_id", "equipment"),
+        optional_ref_field("risk_assessment_id", "risk-assessment"),
+        text_field("title"),
+        choice_field("category", HAZARD_CATEGORIES, default="other"),
+        choice_field("severity", ("minor", "major", "critical"), default="minor"),
+        date_field("identified_on"),
+        status_field(("identified", "controlled", "monitoring", "closed"), "identified"),
+    ),
+    status_field="status",
+    transitions={
+        "identified": ("controlled", "closed"),
+        "controlled": ("monitoring", "closed"),
+        "monitoring": ("identified", "closed"),
+        "closed": (),
+    },
+    order_by="identified_on, id",
+)
+
+PPE_ITEMS = (
+    "gloves",
+    "helmet",
+    "hi_vis",
+    "eye_protection",
+    "ear_protection",
+    "respirator",
+    "boots",
+    "coverall",
+)
+
+PPE_ISSUE_SPEC = EntitySpec(
+    name="ppe-issue",
+    table="ppe_issues",
+    fields=(
+        code_field(),
+        ref_field("user_id", "user"),
+        optional_ref_field("facility_id", "facility"),
+        choice_field("item", PPE_ITEMS),
+        int_field("quantity", minimum=1, default=1),
+        cents_field("unit_cost_cents"),
+        cents_field("total_cents"),
+        date_field("issued_on"),
+        optional_text_field("expires_on"),
+        optional_text_field("returned_on"),
+        status_field(("issued", "returned", "lost", "expired"), "issued"),
+    ),
+    status_field="status",
+    transitions={
+        "issued": ("returned", "lost", "expired"),
+        "returned": (),
+        "lost": (),
+        "expired": (),
+    },
+    order_by="issued_on, id",
+)
+
+LOCKOUT_TAGOUT_SPEC = EntitySpec(
+    name="lockout-tagout",
+    table="lockout_tagouts",
+    fields=(
+        code_field(),
+        ref_field("equipment_id", "equipment"),
+        ref_field("applied_by_user_id", "user"),
+        text_field("reason"),
+        date_field("applied_on"),
+        optional_text_field("released_on"),
+        optional_text_field("released_by"),
+        status_field(("applied", "released"), "applied"),
+    ),
+    status_field="status",
+    transitions={
+        "applied": ("released",),
+        "released": (),
+    },
+    order_by="applied_on, id",
 )
