@@ -201,3 +201,114 @@ def expire_permits(
                 )
             )
     return expired
+
+
+def assess_risk(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a risk assessment with score and band computed, not typed.
+
+    The review date must fall after the assessment date, and named
+    equipment must sit at the assessed facility. The record starts
+    as a draft; approval is a separate, dated decision.
+    """
+    likelihood = _matrix_axis("likelihood", int(str(values.get("likelihood") or 1)))
+    consequence = _matrix_axis("consequence", int(str(values.get("consequence") or 1)))
+    assessed_on = require_date("assessed_on", values["assessed_on"])
+    review_on = require_date("review_on", values["review_on"])
+    if review_on <= assessed_on:
+        raise ValidationError("review_on must be after assessed_on")
+    if values.get("equipment_id") is not None:
+        equipment = get_record(store, registry, "equipment", int(str(values["equipment_id"])))
+        if row_int(equipment, "facility_id") != int(str(values["facility_id"])):
+            raise ConflictError(f"equipment {equipment['code']} is not at the assessed facility")
+    score = risk_score(likelihood, consequence)
+    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared.update(
+        likelihood=likelihood,
+        consequence=consequence,
+        risk_score=score,
+        band=risk_band(score),
+        assessed_on=assessed_on,
+        review_on=review_on,
+    )
+    return create_record(store, registry, "risk-assessment", prepared, actor=actor)
+
+
+def approve_risk_assessment(
+    store: Store,
+    registry: SpecRegistry,
+    assessment_id: int,
+    *,
+    on_date: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Approve a draft assessment whose review date has not passed."""
+    require_date("on_date", on_date)
+    assessment = get_record(store, registry, "risk-assessment", assessment_id)
+    if str(assessment["review_on"]) < on_date:
+        raise ConflictError(
+            f"risk assessment {assessment['code']} review date {assessment['review_on']} has passed"
+        )
+    return transition_record(
+        store, registry, "risk-assessment", assessment_id, "approved", actor=actor
+    )
+
+
+def expire_risk_assessments(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> list[dict[str, object]]:
+    """Expire approved assessments past their review date."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT id FROM risk_assessments WHERE status = 'approved' "
+        "AND review_on < ? ORDER BY review_on, id",
+        (on_date,),
+    )
+    expired: list[dict[str, object]] = []
+    with store.transaction():
+        for row in rows:
+            expired.append(
+                transition_record(
+                    store,
+                    registry,
+                    "risk-assessment",
+                    row_int(row, "id"),
+                    "expired",
+                    actor=actor,
+                )
+            )
+    return expired
+
+
+def report_hazard(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a hazard, checking any linked assessment is live.
+
+    A hazard tied to a risk assessment inherits that assessment's
+    facility: a mismatch means one of the two records is wrong, and
+    the hazard is refused rather than filed against the wrong plant.
+    """
+    if values.get("risk_assessment_id") is not None:
+        assessment = get_record(
+            store, registry, "risk-assessment", int(str(values["risk_assessment_id"]))
+        )
+        if assessment["status"] not in ("draft", "approved"):
+            raise ConflictError(f"risk assessment {assessment['code']} is {assessment['status']}")
+        if row_int(assessment, "facility_id") != int(str(values["facility_id"])):
+            raise ConflictError(f"risk assessment {assessment['code']} is for another facility")
+    if values.get("equipment_id") is not None:
+        equipment = get_record(store, registry, "equipment", int(str(values["equipment_id"])))
+        if row_int(equipment, "facility_id") != int(str(values["facility_id"])):
+            raise ConflictError(f"equipment {equipment['code']} is not at the hazard facility")
+    prepared = {key: value for key, value in values.items() if value is not None}
+    return create_record(store, registry, "hazard", prepared, actor=actor)
