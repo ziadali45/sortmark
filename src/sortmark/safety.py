@@ -15,8 +15,12 @@ and the aggregate reports live in :mod:`sortmark.safety_reports`.
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
+from sortmark.records import create_record, get_record, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 SEVERITY_BASE = {"minor": 10, "major": 40, "critical": 100}
@@ -91,3 +95,109 @@ def permit_blockers(permit: dict[str, object], on_date: str) -> tuple[str, ...]:
     if str(permit["valid_to"]) < on_date:
         blockers.append(f"permit {permit['code']} expired {permit['valid_to']}")
     return tuple(blockers)
+
+
+def issue_permit(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue a permit straight to active, window and overlap checked.
+
+    The facility must be active, named equipment must sit at that
+    facility, and no other active or suspended permit of the same
+    type may already cover the same equipment over an overlapping
+    window: two hot-work permits on one baler is exactly the
+    confusion the permit exists to prevent. Creation and the move
+    to ``active`` commit or roll back together.
+    """
+    facility = get_record(store, registry, "facility", int(str(values["facility_id"])))
+    if facility["status"] != "active":
+        raise ConflictError(f"facility {facility['code']} is {facility['status']}")
+    valid_from = require_date("valid_from", values["valid_from"])
+    valid_to = require_date("valid_to", values["valid_to"])
+    if valid_to < valid_from:
+        raise ValidationError("valid_to must not be before valid_from")
+    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared["valid_from"] = valid_from
+    prepared["valid_to"] = valid_to
+    prepared.setdefault("issued_on", valid_from)
+    equipment_id = values.get("equipment_id")
+    if equipment_id is not None:
+        equipment = get_record(store, registry, "equipment", int(str(equipment_id)))
+        if row_int(equipment, "facility_id") != row_int(facility, "id"):
+            raise ConflictError(f"equipment {equipment['code']} is not at the permit facility")
+        overlap = store.query_one(
+            "SELECT code FROM safety_permits WHERE equipment_id = ? "
+            "AND permit_type = ? AND status IN ('active', 'suspended') "
+            "AND valid_from <= ? AND valid_to >= ? ORDER BY id LIMIT 1",
+            (
+                int(str(equipment_id)),
+                str(values.get("permit_type") or "general"),
+                valid_to,
+                valid_from,
+            ),
+        )
+        if overlap is not None:
+            raise ConflictError(
+                f"permit {overlap['code']} already covers this equipment "
+                f"for {values.get('permit_type') or 'general'} work in that window"
+            )
+    with store.transaction():
+        permit = create_record(store, registry, "safety-permit", prepared, actor=actor)
+        return transition_record(
+            store, registry, "safety-permit", row_int(permit, "id"), "active", actor=actor
+        )
+
+
+def close_permit(
+    store: Store,
+    registry: SpecRegistry,
+    permit_id: int,
+    *,
+    closed_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Close an active or suspended permit, stamping the date."""
+    require_date("closed_on", closed_on)
+    permit = get_record(store, registry, "safety-permit", permit_id)
+    if closed_on < str(permit["valid_from"]):
+        raise ValidationError("closed_on must not be before valid_from")
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "safety-permit",
+            permit_id,
+            {"closed_on": closed_on},
+            actor=actor,
+        )
+        return transition_record(store, registry, "safety-permit", permit_id, "closed", actor=actor)
+
+
+def expire_permits(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> list[dict[str, object]]:
+    """Expire active/suspended permits whose window has passed."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT id FROM safety_permits WHERE status IN ('active', 'suspended') "
+        "AND valid_to < ? ORDER BY valid_to, id",
+        (on_date,),
+    )
+    expired: list[dict[str, object]] = []
+    with store.transaction():
+        for row in rows:
+            expired.append(
+                transition_record(
+                    store,
+                    registry,
+                    "safety-permit",
+                    row_int(row, "id"),
+                    "expired",
+                    actor=actor,
+                )
+            )
+    return expired
