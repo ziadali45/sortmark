@@ -13,7 +13,7 @@ stored rows.
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, ratio_bp, require_non_negative
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
@@ -104,3 +104,121 @@ def complete_inspection(
             "passed": score_bp >= INSPECTION_PASS_BP,
             "hazard": hazard,
         }
+
+
+def conduct_drill(
+    store: Store,
+    registry: SpecRegistry,
+    drill_id: int,
+    *,
+    conducted_on: str,
+    participants: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Conduct a scheduled/overdue drill and score turnout exactly."""
+    require_date("conducted_on", conducted_on)
+    require_non_negative("participants", participants)
+    drill = get_record(store, registry, "safety-drill", drill_id)
+    compliance_bp = drill_compliance_bp(participants, row_int(drill, "expected_participants"))
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "safety-drill",
+            drill_id,
+            {
+                "conducted_on": conducted_on,
+                "participants": participants,
+                "compliance_bp": compliance_bp,
+            },
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "safety-drill", drill_id, "conducted", actor=actor
+        )
+
+
+def overdue_drills_sweep(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> list[dict[str, object]]:
+    """Mark scheduled drills whose date has passed as overdue."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT id FROM safety_drills WHERE status = 'scheduled' "
+        "AND scheduled_on < ? ORDER BY scheduled_on, id",
+        (on_date,),
+    )
+    swept: list[dict[str, object]] = []
+    with store.transaction():
+        for row in rows:
+            swept.append(
+                transition_record(
+                    store, registry, "safety-drill", row_int(row, "id"), "overdue", actor=actor
+                )
+            )
+    return swept
+
+
+def issue_ppe(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue PPE to an active user with the exact total computed.
+
+    The total is quantity times unit cost in integer cents, stored
+    alongside its inputs so spend reports reproduce exactly. An
+    expiry before the issue date is refused.
+    """
+    user = get_record(store, registry, "user", int(str(values["user_id"])))
+    if user["status"] != "active":
+        raise ConflictError(f"user {user['code']} is {user['status']}, not active")
+    issued_on = require_date("issued_on", values["issued_on"])
+    expires_on = str(values.get("expires_on") or "")
+    if expires_on:
+        require_date("expires_on", expires_on)
+        if expires_on < issued_on:
+            raise ValidationError("expires_on must not be before issued_on")
+    quantity = int(str(values.get("quantity") or 1))
+    require_non_negative("quantity", quantity)
+    if quantity == 0:
+        raise ValidationError("quantity must be at least 1")
+    unit_cost = int(str(values.get("unit_cost_cents") or 0))
+    require_non_negative("unit_cost_cents", unit_cost)
+    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared.update(
+        issued_on=issued_on,
+        quantity=quantity,
+        unit_cost_cents=unit_cost,
+        total_cents=quantity * unit_cost,
+    )
+    return create_record(store, registry, "ppe-issue", prepared, actor=actor)
+
+
+def return_ppe(
+    store: Store,
+    registry: SpecRegistry,
+    ppe_issue_id: int,
+    *,
+    returned_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Return issued PPE, stamping the date in the same transaction."""
+    require_date("returned_on", returned_on)
+    issue = get_record(store, registry, "ppe-issue", ppe_issue_id)
+    if returned_on < str(issue["issued_on"]):
+        raise ValidationError("returned_on must not be before issued_on")
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "ppe-issue",
+            ppe_issue_id,
+            {"returned_on": returned_on},
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "ppe-issue", ppe_issue_id, "returned", actor=actor
+        )
