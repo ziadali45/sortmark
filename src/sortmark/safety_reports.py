@@ -19,7 +19,7 @@ from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.validation import require_date
+from sortmark.validation import add_days, require_date
 
 INSPECTION_PASS_BP = 8000
 INSPECTION_CRITICAL_BP = 5000
@@ -222,3 +222,102 @@ def return_ppe(
         return transition_record(
             store, registry, "ppe-issue", ppe_issue_id, "returned", actor=actor
         )
+
+
+def complete_training(
+    store: Store,
+    registry: SpecRegistry,
+    training_id: int,
+    *,
+    completed_on: str,
+    expires_on: str,
+    score_bp: int,
+    pass_bp: int = 7000,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a training result: completed at/above pass, else failed.
+
+    The expiry must fall after completion, and the score is stored
+    either way so a failed attempt is evidence, not a blank.
+    """
+    require_date("completed_on", completed_on)
+    require_date("expires_on", expires_on)
+    if expires_on <= completed_on:
+        raise ValidationError("expires_on must be after completed_on")
+    if isinstance(score_bp, bool) or not isinstance(score_bp, int) or not 0 <= score_bp <= BP_WHOLE:
+        raise ValidationError("score_bp must be between 0 and 10000")
+    get_record(store, registry, "safety-training", training_id)
+    target = "completed" if score_bp >= pass_bp else "failed"
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "safety-training",
+            training_id,
+            {"completed_on": completed_on, "expires_on": expires_on, "score_bp": score_bp},
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "safety-training", training_id, target, actor=actor
+        )
+
+
+def expire_trainings(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> list[dict[str, object]]:
+    """Expire completed training whose validity has passed."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT id FROM safety_trainings WHERE status = 'completed' "
+        "AND expires_on != '' AND expires_on < ? ORDER BY expires_on, id",
+        (on_date,),
+    )
+    expired: list[dict[str, object]] = []
+    with store.transaction():
+        for row in rows:
+            expired.append(
+                transition_record(
+                    store,
+                    registry,
+                    "safety-training",
+                    row_int(row, "id"),
+                    "expired",
+                    actor=actor,
+                )
+            )
+    return expired
+
+
+def permit_status_totals(store: Store) -> list[dict[str, object]]:
+    """Permit count per lifecycle status."""
+    return store.query(
+        "SELECT status, COUNT(*) AS permits FROM safety_permits GROUP BY status ORDER BY status"
+    )
+
+
+def permits_expiring(
+    store: Store, *, on_date: str, within_days: int = 7
+) -> list[dict[str, object]]:
+    """Active/suspended permits expiring within the window, soonest first."""
+    require_date("on_date", on_date)
+    require_non_negative("within_days", within_days)
+    horizon = add_days("on_date", on_date, within_days)
+    return store.query(
+        "SELECT code, facility_id, equipment_id, permit_type, valid_to, status, "
+        "CAST(julianday(valid_to) - julianday(?) AS INTEGER) AS days_left "
+        "FROM safety_permits WHERE status IN ('active', 'suspended') "
+        "AND valid_to >= ? AND valid_to <= ? ORDER BY valid_to, code",
+        (on_date, on_date, horizon),
+    )
+
+
+def overdue_incident_actions(store: Store, *, on_date: str) -> list[dict[str, object]]:
+    """Open actions past due, with exact days overdue, oldest first."""
+    require_date("on_date", on_date)
+    return store.query(
+        "SELECT code, incident_id, owner_user_id, title, priority, due_on, status, "
+        "CAST(julianday(?) - julianday(due_on) AS INTEGER) AS days_overdue "
+        "FROM incident_actions WHERE status IN ('open', 'in_progress', 'overdue') "
+        "AND due_on < ? ORDER BY due_on, code",
+        (on_date, on_date),
+    )
