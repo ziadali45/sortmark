@@ -418,3 +418,34 @@ def trainings_expiring(
         "AND expires_on >= ? AND expires_on <= ? ORDER BY expires_on, code",
         (on_date, on_date, horizon),
     )
+
+
+def safety_summary(store: Store, *, on_date: str) -> dict[str, object]:
+    """One-screen compliance position on ``on_date``.
+
+    Counts only what needs attention or proves cover: active
+    permits, permits expiring within a week, overdue actions,
+    uncontrolled hazards, applied lockouts, overdue drills and
+    training expiring within a month.
+    """
+    require_date("on_date", on_date)
+
+    def count(sql: str, params: tuple[object, ...] = ()) -> int:
+        return int(str(store.scalar(sql, params)))
+
+    return {
+        "on_date": on_date,
+        "active_permits": count("SELECT COUNT(*) FROM safety_permits WHERE status = 'active'"),
+        "permits_expiring_7d": len(permits_expiring(store, on_date=on_date, within_days=7)),
+        "overdue_actions": len(overdue_incident_actions(store, on_date=on_date)),
+        "uncontrolled_hazards": count("SELECT COUNT(*) FROM hazards WHERE status = 'identified'"),
+        "active_lockouts": count("SELECT COUNT(*) FROM lockout_tagouts WHERE status = 'applied'"),
+        "overdue_drills": count(
+            "SELECT COUNT(*) FROM safety_drills WHERE status = 'scheduled' AND scheduled_on < ?",
+            (on_date,),
+        ),
+        "trainings_expiring_30d": len(trainings_expiring(store, on_date=on_date, within_days=30)),
+        "approved_risk_assessments": count(
+            "SELECT COUNT(*) FROM risk_assessments WHERE status = 'approved'"
+        ),
+    }
