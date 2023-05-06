@@ -12,12 +12,18 @@ from __future__ import annotations
 
 from sortmark.cli_common import SubParsers
 from sortmark.safety import (
+    apply_lockout,
     approve_risk_assessment,
     assess_risk,
     close_permit,
+    complete_incident_action,
+    create_incident_action,
     expire_permits,
     incident_severity_score,
     issue_permit,
+    overdue_actions_sweep,
+    release_lockout,
+    resolve_incident,
     risk_band,
     risk_score,
     severity_band,
@@ -138,4 +144,94 @@ def _add_risk_commands(subparsers: SubParsers) -> None:
                 )
             ),
         }
+    )
+
+
+def _add_lockout_commands(subparsers: SubParsers) -> None:
+    apply_cmd = subparsers.add_parser("apply-lockout", help="lock out a machine")
+    apply_cmd.add_argument("--code", required=True)
+    apply_cmd.add_argument("--equipment-id", type=int, required=True)
+    apply_cmd.add_argument("--applied-by-user-id", type=int, required=True)
+    apply_cmd.add_argument("--reason", required=True)
+    apply_cmd.add_argument("--applied-on", required=True, help="ISO date")
+    apply_cmd.set_defaults(
+        handler=lambda store, reg, args: apply_lockout(
+            store,
+            reg,
+            {
+                "code": args.code,
+                "equipment_id": args.equipment_id,
+                "applied_by_user_id": args.applied_by_user_id,
+                "reason": args.reason,
+                "applied_on": args.applied_on,
+            },
+            actor=args.actor,
+        )
+    )
+    release = subparsers.add_parser("release-lockout", help="release a lockout")
+    release.add_argument("--lockout-id", type=int, required=True)
+    release.add_argument("--released-on", required=True, help="ISO date")
+    release.add_argument("--released-by", required=True)
+    release.set_defaults(
+        handler=lambda store, reg, args: release_lockout(
+            store,
+            reg,
+            args.lockout_id,
+            released_on=args.released_on,
+            released_by=args.released_by,
+            actor=args.actor,
+        )
+    )
+
+
+def _add_action_commands(subparsers: SubParsers) -> None:
+    create = subparsers.add_parser(
+        "create-incident-action", help="open a corrective action on an incident"
+    )
+    create.add_argument("--code", required=True)
+    create.add_argument("--incident-id", type=int, required=True)
+    create.add_argument("--owner-user-id", type=int, required=True)
+    create.add_argument("--title", required=True)
+    create.add_argument("--priority", default="medium")
+    create.add_argument("--due-on", required=True, help="ISO date")
+    create.set_defaults(
+        handler=lambda store, reg, args: create_incident_action(
+            store,
+            reg,
+            {
+                "code": args.code,
+                "incident_id": args.incident_id,
+                "owner_user_id": args.owner_user_id,
+                "title": args.title,
+                "priority": args.priority,
+                "due_on": args.due_on,
+            },
+            actor=args.actor,
+        )
+    )
+    complete = subparsers.add_parser(
+        "complete-incident-action", help="complete a corrective action"
+    )
+    complete.add_argument("--action-id", type=int, required=True)
+    complete.add_argument("--completed-on", required=True, help="ISO date")
+    complete.set_defaults(
+        handler=lambda store, reg, args: complete_incident_action(
+            store, reg, args.action_id, completed_on=args.completed_on, actor=args.actor
+        )
+    )
+    sweep = subparsers.add_parser("overdue-actions-sweep", help="mark actions past due as overdue")
+    sweep.add_argument("--on", required=True, help="ISO date")
+    sweep.set_defaults(
+        handler=lambda store, reg, args: {
+            "overdue": overdue_actions_sweep(store, reg, on_date=args.on, actor=args.actor)
+        }
+    )
+    resolve = subparsers.add_parser(
+        "resolve-incident", help="resolve an incident with no open actions"
+    )
+    resolve.add_argument("--incident-id", type=int, required=True)
+    resolve.set_defaults(
+        handler=lambda store, reg, args: resolve_incident(
+            store, reg, args.incident_id, actor=args.actor
+        )
     )
