@@ -28,6 +28,23 @@ from sortmark.safety import (
     risk_score,
     severity_band,
 )
+from sortmark.safety_reports import (
+    active_lockouts,
+    complete_inspection,
+    complete_training,
+    conduct_drill,
+    drill_compliance_by_facility,
+    hazard_status_totals,
+    inspection_scores_by_facility,
+    issue_ppe,
+    overdue_incident_actions,
+    permit_status_totals,
+    permits_expiring,
+    ppe_cost_by_item,
+    risk_band_totals,
+    safety_summary,
+    trainings_expiring,
+)
 
 
 def _add_permit_commands(subparsers: SubParsers) -> None:
@@ -235,3 +252,110 @@ def _add_action_commands(subparsers: SubParsers) -> None:
             store, reg, args.incident_id, actor=args.actor
         )
     )
+
+
+def _add_completion_commands(subparsers: SubParsers) -> None:
+    inspection = subparsers.add_parser(
+        "complete-inspection", help="complete and score a safety inspection"
+    )
+    inspection.add_argument("--inspection-id", type=int, required=True)
+    inspection.add_argument("--completed-on", required=True, help="ISO date")
+    inspection.add_argument("--items-total", type=int, required=True)
+    inspection.add_argument("--items-passed", type=int, required=True)
+    inspection.set_defaults(
+        handler=lambda store, reg, args: complete_inspection(
+            store,
+            reg,
+            args.inspection_id,
+            completed_on=args.completed_on,
+            items_total=args.items_total,
+            items_passed=args.items_passed,
+            actor=args.actor,
+        )
+    )
+    drill = subparsers.add_parser("conduct-drill", help="conduct a safety drill")
+    drill.add_argument("--drill-id", type=int, required=True)
+    drill.add_argument("--conducted-on", required=True, help="ISO date")
+    drill.add_argument("--participants", type=int, required=True)
+    drill.set_defaults(
+        handler=lambda store, reg, args: conduct_drill(
+            store,
+            reg,
+            args.drill_id,
+            conducted_on=args.conducted_on,
+            participants=args.participants,
+            actor=args.actor,
+        )
+    )
+    ppe = subparsers.add_parser("issue-ppe", help="issue PPE to an active user")
+    ppe.add_argument("--code", required=True)
+    ppe.add_argument("--user-id", type=int, required=True)
+    ppe.add_argument("--facility-id", type=int, default=None)
+    ppe.add_argument("--item", required=True)
+    ppe.add_argument("--quantity", type=int, default=1)
+    ppe.add_argument("--unit-cost-cents", type=int, default=0)
+    ppe.add_argument("--issued-on", required=True, help="ISO date")
+    ppe.add_argument("--expires-on", default="")
+    ppe.set_defaults(
+        handler=lambda store, reg, args: issue_ppe(
+            store,
+            reg,
+            {
+                "code": args.code,
+                "user_id": args.user_id,
+                "facility_id": args.facility_id,
+                "item": args.item,
+                "quantity": args.quantity,
+                "unit_cost_cents": args.unit_cost_cents,
+                "issued_on": args.issued_on,
+                "expires_on": args.expires_on,
+            },
+            actor=args.actor,
+        )
+    )
+    training = subparsers.add_parser("complete-training", help="record a safety training result")
+    training.add_argument("--training-id", type=int, required=True)
+    training.add_argument("--completed-on", required=True, help="ISO date")
+    training.add_argument("--expires-on", required=True, help="ISO date")
+    training.add_argument("--score-bp", type=int, required=True)
+    training.set_defaults(
+        handler=lambda store, reg, args: complete_training(
+            store,
+            reg,
+            args.training_id,
+            completed_on=args.completed_on,
+            expires_on=args.expires_on,
+            score_bp=args.score_bp,
+            actor=args.actor,
+        )
+    )
+
+
+def _add_safety_report(subparsers: SubParsers) -> None:
+    cmd = subparsers.add_parser("safety-report", help="safety compliance report")
+    cmd.add_argument("--on", required=True, help="ISO date for overdue and expiry checks")
+    cmd.set_defaults(
+        handler=lambda store, reg, args: {
+            "summary": safety_summary(store, on_date=args.on),
+            "permit_status": permit_status_totals(store),
+            "permits_expiring": permits_expiring(store, on_date=args.on),
+            "overdue_actions": overdue_incident_actions(store, on_date=args.on),
+            "risk_bands": risk_band_totals(store),
+            "hazard_status": hazard_status_totals(store),
+            "active_lockouts": active_lockouts(store),
+            "inspection_scores": inspection_scores_by_facility(store),
+            "drill_compliance": drill_compliance_by_facility(store),
+            "ppe_cost": ppe_cost_by_item(store),
+            "trainings_expiring": trainings_expiring(store, on_date=args.on),
+        }
+    )
+
+
+def add_safety_commands(subparsers: SubParsers) -> None:
+    """Register safety domain commands on the parser."""
+    _add_permit_commands(subparsers)
+    _add_risk_commands(subparsers)
+    _add_lockout_commands(subparsers)
+    _add_action_commands(subparsers)
+    _add_completion_commands(subparsers)
+    _add_safety_report(subparsers)
