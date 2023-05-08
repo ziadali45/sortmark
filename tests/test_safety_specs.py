@@ -5,11 +5,12 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_safety import SAFETY_SPECS, register_safety
-from sortmark.records import create_record
+from sortmark.errors import TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()
@@ -172,3 +173,66 @@ def test_safety_migrations_own_versions_24_to_26(store: Store) -> None:
     assert store.foreign_key_violations() == []
     # Re-running migrations is a no-op.
     assert store.migrate((*all_migrations(), *SAFETY_MIGRATIONS)) == []
+
+
+def test_permit_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    permit = create_record(
+        store,
+        registry,
+        "safety-permit",
+        {
+            "code": "PTW1",
+            "facility_id": ids["facility_id"],
+            "equipment_id": ids["equipment_id"],
+            "holder_user_id": ids["user_id"],
+            "party_id": ids["party_id"],
+            "permit_type": "hot_work",
+            "title": "Weld baler frame",
+            "valid_from": "2026-12-28",
+            "valid_to": "2026-12-30",
+        },
+    )
+    assert permit["status"] == "draft"
+    assert permit["issued_on"] == ""
+    assert permit["closed_on"] == ""
+    permit_id = int(str(permit["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "safety-permit", permit_id, "closed")
+    active = transition_record(store, registry, "safety-permit", permit_id, "active")
+    assert active["status"] == "active"
+    suspended = transition_record(store, registry, "safety-permit", permit_id, "suspended")
+    assert suspended["status"] == "suspended"
+    resumed = transition_record(store, registry, "safety-permit", permit_id, "active")
+    assert resumed["status"] == "active"
+    closed = transition_record(store, registry, "safety-permit", permit_id, "closed")
+    assert closed["status"] == "closed"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "safety-permit", permit_id, "active")
+    assert get_by_code(store, registry, "safety-permit", "ptw1")["id"] == permit_id
+
+
+def test_permit_validation_rejects_bad_values(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    base: dict[str, object] = {
+        "code": "PTW2",
+        "facility_id": ids["facility_id"],
+        "title": "Inspect roof",
+        "valid_from": "2026-12-28",
+        "valid_to": "2026-12-29",
+    }
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "safety-permit", {**base, "permit_type": "diving"})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "safety-permit", {**base, "valid_from": "28-12-2026"})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "safety-permit", {**base, "facility_id": 9999})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "safety-permit", {**base, "code": "bad code!"})
+    permit = create_record(store, registry, "safety-permit", base)
+    assert permit["permit_type"] == "general"
+    assert permit["equipment_id"] is None
+    with pytest.raises(TransitionError):
+        update_record(
+            store, registry, "safety-permit", int(str(permit["id"])), {"status": "active"}
+        )
