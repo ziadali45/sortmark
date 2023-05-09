@@ -236,3 +236,77 @@ def test_permit_validation_rejects_bad_values(store: Store, registry: SpecRegist
         update_record(
             store, registry, "safety-permit", int(str(permit["id"])), {"status": "active"}
         )
+
+
+def test_action_and_risk_spec_defaults(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    action = create_record(
+        store,
+        registry,
+        "incident-action",
+        {
+            "code": "ACT1",
+            "incident_id": ids["incident_id"],
+            "owner_user_id": ids["user_id"],
+            "title": "Replace wire guard",
+            "due_on": "2027-01-05",
+        },
+    )
+    assert action["status"] == "open"
+    assert action["priority"] == "medium"
+    assert action["completed_on"] == ""
+    action_id = int(str(action["id"]))
+    moved = transition_record(store, registry, "incident-action", action_id, "overdue")
+    assert moved["status"] == "overdue"
+    back = transition_record(store, registry, "incident-action", action_id, "in_progress")
+    assert back["status"] == "in_progress"
+    done = transition_record(store, registry, "incident-action", action_id, "done")
+    assert done["status"] == "done"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "incident-action", action_id, "open")
+    assessment = create_record(
+        store,
+        registry,
+        "risk-assessment",
+        {
+            "code": "RA1",
+            "facility_id": ids["facility_id"],
+            "assessor_user_id": ids["assessor_id"],
+            "title": "Baler wire handling",
+            "assessed_on": "2026-12-28",
+            "review_on": "2027-06-28",
+        },
+    )
+    assert assessment["likelihood"] == 1
+    assert assessment["consequence"] == 1
+    assert assessment["risk_score"] == 0
+    assert assessment["band"] == "low"
+    assert assessment["status"] == "draft"
+
+
+def test_risk_matrix_axes_are_bounded(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    base: dict[str, object] = {
+        "code": "RA2",
+        "facility_id": ids["facility_id"],
+        "assessor_user_id": ids["assessor_id"],
+        "title": "Roof access",
+        "assessed_on": "2026-12-28",
+        "review_on": "2027-06-28",
+    }
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "risk-assessment", {**base, "likelihood": 0})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "risk-assessment", {**base, "likelihood": 6})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "risk-assessment", {**base, "consequence": 6})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "risk-assessment", {**base, "band": "severe"})
+    ok = create_record(
+        store,
+        registry,
+        "risk-assessment",
+        {**base, "likelihood": 5, "consequence": 5, "band": "extreme"},
+    )
+    assert ok["likelihood"] == 5
+    assert ok["consequence"] == 5
