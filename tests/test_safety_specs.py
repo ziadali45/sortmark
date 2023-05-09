@@ -310,3 +310,88 @@ def test_risk_matrix_axes_are_bounded(store: Store, registry: SpecRegistry) -> N
     )
     assert ok["likelihood"] == 5
     assert ok["consequence"] == 5
+
+
+def test_hazard_ppe_lockout_spec_defaults(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    hazard = create_record(
+        store,
+        registry,
+        "hazard",
+        {
+            "code": "HZ1",
+            "facility_id": ids["facility_id"],
+            "equipment_id": ids["equipment_id"],
+            "title": "Unguarded wire spool",
+            "category": "mechanical",
+            "severity": "major",
+            "identified_on": "2026-12-28",
+        },
+    )
+    assert hazard["status"] == "identified"
+    assert hazard["risk_assessment_id"] is None
+    hazard_id = int(str(hazard["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "hazard", hazard_id, "monitoring")
+    controlled = transition_record(store, registry, "hazard", hazard_id, "controlled")
+    assert controlled["status"] == "controlled"
+    monitoring = transition_record(store, registry, "hazard", hazard_id, "monitoring")
+    assert monitoring["status"] == "monitoring"
+    ppe = create_record(
+        store,
+        registry,
+        "ppe-issue",
+        {
+            "code": "PPE1",
+            "user_id": ids["user_id"],
+            "item": "gloves",
+            "issued_on": "2026-12-28",
+        },
+    )
+    assert ppe["status"] == "issued"
+    assert ppe["quantity"] == 1
+    assert ppe["unit_cost_cents"] == 0
+    assert ppe["total_cents"] == 0
+    lockout = create_record(
+        store,
+        registry,
+        "lockout-tagout",
+        {
+            "code": "LOTO1",
+            "equipment_id": ids["equipment_id"],
+            "applied_by_user_id": ids["user_id"],
+            "reason": "Wire guard refit",
+            "applied_on": "2026-12-28",
+        },
+    )
+    assert lockout["status"] == "applied"
+    assert lockout["released_on"] == ""
+    released = transition_record(
+        store, registry, "lockout-tagout", int(str(lockout["id"])), "released"
+    )
+    assert released["status"] == "released"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "ppe-issue",
+            {
+                "code": "PPE2",
+                "user_id": ids["user_id"],
+                "item": "cape",
+                "issued_on": "2026-12-28",
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "ppe-issue",
+            {
+                "code": "PPE3",
+                "user_id": ids["user_id"],
+                "item": "boots",
+                "quantity": 0,
+                "issued_on": "2026-12-28",
+            },
+        )
