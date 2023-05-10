@@ -6,7 +6,7 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_safety import SAFETY_SPECS, register_safety
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code
+from sortmark.records import create_record, get_by_code, list_records
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -395,3 +395,70 @@ def test_hazard_ppe_lockout_spec_defaults(store: Store, registry: SpecRegistry) 
                 "issued_on": "2026-12-28",
             },
         )
+
+
+def test_inspection_drill_training_spec_defaults(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    inspection = create_record(
+        store,
+        registry,
+        "safety-inspection",
+        {
+            "code": "INSP1",
+            "facility_id": ids["facility_id"],
+            "inspector_user_id": ids["assessor_id"],
+            "scheduled_on": "2027-01-10",
+        },
+    )
+    assert inspection["status"] == "scheduled"
+    assert inspection["inspection_type"] == "routine"
+    assert inspection["items_total"] == 0
+    assert inspection["score_bp"] == 0
+    inspection_id = int(str(inspection["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "safety-inspection", inspection_id, "completed")
+    started = transition_record(store, registry, "safety-inspection", inspection_id, "in_progress")
+    assert started["status"] == "in_progress"
+    drill = create_record(
+        store,
+        registry,
+        "safety-drill",
+        {
+            "code": "DRILL1",
+            "facility_id": ids["facility_id"],
+            "scheduled_on": "2027-01-15",
+            "expected_participants": 40,
+        },
+    )
+    assert drill["status"] == "scheduled"
+    assert drill["drill_type"] == "fire"
+    assert drill["participants"] == 0
+    assert drill["compliance_bp"] == 0
+    training = create_record(
+        store,
+        registry,
+        "safety-training",
+        {"code": "TRN1", "user_id": ids["user_id"], "course": "lockout_tagout"},
+    )
+    assert training["status"] == "scheduled"
+    assert training["completed_on"] == ""
+    assert training["score_bp"] == 0
+    training_id = int(str(training["id"]))
+    failed = transition_record(store, registry, "safety-training", training_id, "failed")
+    assert failed["status"] == "failed"
+    retake = transition_record(store, registry, "safety-training", training_id, "scheduled")
+    assert retake["status"] == "scheduled"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "safety-training",
+            {
+                "code": "TRN2",
+                "user_id": ids["user_id"],
+                "course": "first_aid",
+                "score_bp": 10001,
+            },
+        )
+    listed = list_records(store, registry, "safety-drill")
+    assert [row["code"] for row in listed] == ["DRILL1"]
