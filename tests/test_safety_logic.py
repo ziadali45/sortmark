@@ -8,11 +8,15 @@ from sortmark.domain_safety import register_safety
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record
 from sortmark.safety import (
+    approve_risk_assessment,
+    assess_risk,
     close_permit,
     expire_permits,
+    expire_risk_assessments,
     incident_severity_score,
     issue_permit,
     permit_blockers,
+    report_hazard,
     risk_band,
     risk_score,
     severity_band,
@@ -174,3 +178,124 @@ def test_expire_permits_sweep(store: Store, registry: SpecRegistry) -> None:
     assert expire_permits(store, registry, on_date="2027-01-01") == []
     still = get_record(store, registry, "safety-permit", int(str(expired[0]["id"])))
     assert still["status"] == "expired"
+
+
+def test_assess_risk_computes_score_and_band(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    assessment = assess_risk(
+        store,
+        registry,
+        {
+            "code": "RA1",
+            "facility_id": ids["facility_id"],
+            "equipment_id": ids["equipment_id"],
+            "assessor_user_id": ids["assessor_id"],
+            "title": "Baler wire handling",
+            "likelihood": 3,
+            "consequence": 4,
+            "assessed_on": "2026-12-28",
+            "review_on": "2027-06-28",
+        },
+    )
+    assert assessment["risk_score"] == 12
+    assert assessment["band"] == "high"
+    assert assessment["status"] == "draft"
+    approved = approve_risk_assessment(
+        store, registry, int(str(assessment["id"])), on_date="2026-12-29"
+    )
+    assert approved["status"] == "approved"
+    assert expire_risk_assessments(store, registry, on_date="2027-06-28") == []
+    expired = expire_risk_assessments(store, registry, on_date="2027-06-29")
+    assert [row["code"] for row in expired] == ["RA1"]
+    stale = assess_risk(
+        store,
+        registry,
+        {
+            "code": "RA2",
+            "facility_id": ids["facility_id"],
+            "assessor_user_id": ids["assessor_id"],
+            "title": "Roof access",
+            "likelihood": 2,
+            "consequence": 5,
+            "assessed_on": "2026-01-10",
+            "review_on": "2026-07-10",
+        },
+    )
+    assert stale["risk_score"] == 10
+    assert stale["band"] == "high"
+    with pytest.raises(ConflictError):
+        approve_risk_assessment(store, registry, int(str(stale["id"])), on_date="2026-12-29")
+    with pytest.raises(ValidationError):
+        assess_risk(
+            store,
+            registry,
+            {
+                "code": "RA3",
+                "facility_id": ids["facility_id"],
+                "assessor_user_id": ids["assessor_id"],
+                "title": "Bad dates",
+                "likelihood": 1,
+                "consequence": 1,
+                "assessed_on": "2026-12-28",
+                "review_on": "2026-12-28",
+            },
+        )
+
+
+def test_report_hazard_checks_linked_assessment(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    assessment = assess_risk(
+        store,
+        registry,
+        {
+            "code": "RA1",
+            "facility_id": ids["facility_id"],
+            "assessor_user_id": ids["assessor_id"],
+            "title": "Wire handling",
+            "likelihood": 3,
+            "consequence": 4,
+            "assessed_on": "2026-12-28",
+            "review_on": "2027-06-28",
+        },
+    )
+    hazard = report_hazard(
+        store,
+        registry,
+        {
+            "code": "HZ1",
+            "facility_id": ids["facility_id"],
+            "equipment_id": ids["equipment_id"],
+            "risk_assessment_id": int(str(assessment["id"])),
+            "title": "Unguarded wire spool",
+            "category": "mechanical",
+            "severity": "major",
+            "identified_on": "2026-12-28",
+        },
+    )
+    assert hazard["status"] == "identified"
+    with pytest.raises(ConflictError):
+        report_hazard(
+            store,
+            registry,
+            {
+                "code": "HZ2",
+                "facility_id": ids["other_facility_id"],
+                "risk_assessment_id": int(str(assessment["id"])),
+                "title": "Wrong plant",
+                "identified_on": "2026-12-28",
+            },
+        )
+    with pytest.raises(ConflictError):
+        report_hazard(
+            store,
+            registry,
+            {
+                "code": "HZ3",
+                "facility_id": ids["facility_id"],
+                "equipment_id": ids["other_equipment_id"],
+                "title": "Wrong machine",
+                "identified_on": "2026-12-28",
+            },
+        )
+    codes = [row["code"] for row in store.query("SELECT code FROM hazards ORDER BY code")]
+    assert codes == ["HZ1"]
