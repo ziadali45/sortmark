@@ -11,12 +11,17 @@ from sortmark.safety import (
     approve_risk_assessment,
     assess_risk,
     close_permit,
+    complete_incident_action,
+    create_incident_action,
     expire_permits,
     expire_risk_assessments,
     incident_severity_score,
     issue_permit,
+    open_action_count,
+    overdue_actions_sweep,
     permit_blockers,
     report_hazard,
+    resolve_incident,
     risk_band,
     risk_score,
     severity_band,
@@ -24,6 +29,7 @@ from sortmark.safety import (
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 from test_safety_specs import seed_base
 
 
@@ -299,3 +305,78 @@ def test_report_hazard_checks_linked_assessment(store: Store, registry: SpecRegi
         )
     codes = [row["code"] for row in store.query("SELECT code FROM hazards ORDER BY code")]
     assert codes == ["HZ1"]
+
+
+def test_incident_action_lifecycle_and_sweep(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    first = create_incident_action(
+        store,
+        registry,
+        {
+            "code": "ACT1",
+            "incident_id": ids["incident_id"],
+            "owner_user_id": ids["user_id"],
+            "title": "Replace wire guard",
+            "priority": "high",
+            "due_on": "2027-01-05",
+        },
+    )
+    second = create_incident_action(
+        store,
+        registry,
+        {
+            "code": "ACT2",
+            "incident_id": ids["incident_id"],
+            "owner_user_id": ids["assessor_id"],
+            "title": "Brief wire crew",
+            "due_on": "2027-01-20",
+        },
+    )
+    assert open_action_count(store, ids["incident_id"]) == 2
+    with pytest.raises(ConflictError):
+        resolve_incident(store, registry, ids["incident_id"])
+    assert overdue_actions_sweep(store, registry, on_date="2027-01-05") == []
+    swept = overdue_actions_sweep(store, registry, on_date="2027-01-06")
+    assert [row["code"] for row in swept] == ["ACT1"]
+    assert swept[0]["status"] == "overdue"
+    done = complete_incident_action(
+        store, registry, int(str(first["id"])), completed_on="2027-01-07"
+    )
+    assert done["status"] == "done"
+    assert done["completed_on"] == "2027-01-07"
+    assert open_action_count(store, ids["incident_id"]) == 1
+    complete_incident_action(store, registry, int(str(second["id"])), completed_on="2027-01-18")
+    assert open_action_count(store, ids["incident_id"]) == 0
+    resolved = resolve_incident(store, registry, ids["incident_id"])
+    assert resolved["status"] == "resolved"
+    with pytest.raises(ValidationError):
+        create_incident_action(
+            store,
+            registry,
+            {
+                "code": "ACT3",
+                "incident_id": ids["incident_id"],
+                "owner_user_id": ids["user_id"],
+                "title": "Too early",
+                "due_on": "2026-12-19",
+            },
+        )
+
+
+def test_incident_action_refuses_closed_incident(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    transition_record(store, registry, "incident", ids["incident_id"], "resolved")
+    transition_record(store, registry, "incident", ids["incident_id"], "closed")
+    with pytest.raises(ConflictError):
+        create_incident_action(
+            store,
+            registry,
+            {
+                "code": "ACT1",
+                "incident_id": ids["incident_id"],
+                "owner_user_id": ids["user_id"],
+                "title": "Late work",
+                "due_on": "2027-02-01",
+            },
+        )
+    assert open_action_count(store, ids["incident_id"]) == 0
