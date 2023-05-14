@@ -5,9 +5,11 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_safety import register_safety
-from sortmark.errors import ConflictError, ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import get_record
 from sortmark.safety import (
+    active_lockout,
+    apply_lockout,
     approve_risk_assessment,
     assess_risk,
     close_permit,
@@ -20,6 +22,7 @@ from sortmark.safety import (
     open_action_count,
     overdue_actions_sweep,
     permit_blockers,
+    release_lockout,
     report_hazard,
     resolve_incident,
     risk_band,
@@ -380,3 +383,71 @@ def test_incident_action_refuses_closed_incident(store: Store, registry: SpecReg
             },
         )
     assert open_action_count(store, ids["incident_id"]) == 0
+
+
+def test_lockout_moves_equipment_and_refuses_second_lock(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    lockout = apply_lockout(
+        store,
+        registry,
+        {
+            "code": "LOTO1",
+            "equipment_id": ids["equipment_id"],
+            "applied_by_user_id": ids["user_id"],
+            "reason": "Wire guard refit",
+            "applied_on": "2026-12-28",
+        },
+    )
+    assert lockout["status"] == "applied"
+    equipment = get_record(store, registry, "equipment", ids["equipment_id"])
+    assert equipment["status"] == "maintenance"
+    active = active_lockout(store, ids["equipment_id"])
+    assert active is not None
+    assert active["code"] == "LOTO1"
+    with pytest.raises(ConflictError):
+        apply_lockout(
+            store,
+            registry,
+            {
+                "code": "LOTO2",
+                "equipment_id": ids["equipment_id"],
+                "applied_by_user_id": ids["assessor_id"],
+                "reason": "Second lock",
+                "applied_on": "2026-12-29",
+            },
+        )
+    lockout_id = int(str(lockout["id"]))
+    with pytest.raises(ValidationError):
+        release_lockout(
+            store,
+            registry,
+            lockout_id,
+            released_on="2026-12-27",
+            released_by="Omar Operator",
+        )
+    still = get_record(store, registry, "lockout-tagout", lockout_id)
+    assert still["status"] == "applied"
+    assert still["released_on"] == ""
+    released = release_lockout(
+        store,
+        registry,
+        lockout_id,
+        released_on="2026-12-30",
+        released_by="Omar Operator",
+    )
+    assert released["status"] == "released"
+    assert released["released_on"] == "2026-12-30"
+    assert released["released_by"] == "Omar Operator"
+    equipment = get_record(store, registry, "equipment", ids["equipment_id"])
+    assert equipment["status"] == "operational"
+    assert active_lockout(store, ids["equipment_id"]) is None
+    with pytest.raises(TransitionError):
+        release_lockout(
+            store,
+            registry,
+            lockout_id,
+            released_on="2026-12-31",
+            released_by="Omar Operator",
+        )
