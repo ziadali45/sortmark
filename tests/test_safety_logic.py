@@ -6,7 +6,7 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_safety import register_safety
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import get_record
+from sortmark.records import create_record, get_record
 from sortmark.safety import (
     active_lockout,
     apply_lockout,
@@ -28,6 +28,11 @@ from sortmark.safety import (
     risk_band,
     risk_score,
     severity_band,
+)
+from sortmark.safety_reports import (
+    complete_inspection,
+    drill_compliance_bp,
+    inspection_score_bp,
 )
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -451,3 +456,97 @@ def test_lockout_moves_equipment_and_refuses_second_lock(
             released_on="2026-12-31",
             released_by="Omar Operator",
         )
+
+
+def test_inspection_and_drill_bp_exact_values() -> None:
+    assert inspection_score_bp(40, 40) == 10000
+    assert inspection_score_bp(0, 40) == 0
+    assert inspection_score_bp(1, 3) == 3333
+    assert inspection_score_bp(37, 40) == 9250
+    assert inspection_score_bp(31, 40) == 7750
+    with pytest.raises(ValidationError):
+        inspection_score_bp(41, 40)
+    with pytest.raises(ValidationError):
+        inspection_score_bp(0, 0)
+    with pytest.raises(ValidationError):
+        inspection_score_bp(-1, 40)
+    assert drill_compliance_bp(40, 40) == 10000
+    assert drill_compliance_bp(34, 40) == 8500
+    assert drill_compliance_bp(1, 3) == 3333
+    assert drill_compliance_bp(0, 0) == 0
+    # Turnout above the roster caps at 10000, never above.
+    assert drill_compliance_bp(45, 40) == 10000
+    with pytest.raises(ValidationError):
+        drill_compliance_bp(-1, 40)
+
+
+def _inspection(store: Store, registry: SpecRegistry, ids: dict[str, int], code: str) -> int:
+    row = create_record(
+        store,
+        registry,
+        "safety-inspection",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "equipment_id": ids["equipment_id"],
+            "inspector_user_id": ids["assessor_id"],
+            "inspection_type": "monthly",
+            "scheduled_on": "2027-01-10",
+        },
+    )
+    inspection_id = int(str(row["id"]))
+    transition_record(store, registry, "safety-inspection", inspection_id, "in_progress")
+    return inspection_id
+
+
+def test_complete_inspection_pass_and_fail(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    good_id = _inspection(store, registry, ids, "INSP1")
+    result = complete_inspection(
+        store,
+        registry,
+        good_id,
+        completed_on="2027-01-10",
+        items_total=40,
+        items_passed=37,
+    )
+    assert result["score_bp"] == 9250
+    assert result["passed"] is True
+    assert result["hazard"] is None
+    inspection = result["inspection"]
+    assert isinstance(inspection, dict)
+    assert inspection["status"] == "completed"
+    assert inspection["score_bp"] == 9250
+    bad_id = _inspection(store, registry, ids, "INSP2")
+    failed = complete_inspection(
+        store,
+        registry,
+        bad_id,
+        completed_on="2027-01-11",
+        items_total=40,
+        items_passed=18,
+    )
+    # 18/40 = 4500 bp: below the 5000 critical line, major hazard.
+    assert failed["score_bp"] == 4500
+    assert failed["passed"] is False
+    hazard = failed["hazard"]
+    assert isinstance(hazard, dict)
+    assert hazard["code"] == "INSP2-HZ"
+    assert hazard["severity"] == "major"
+    assert hazard["status"] == "identified"
+    assert hazard["facility_id"] == ids["facility_id"]
+    assert hazard["equipment_id"] == ids["equipment_id"]
+    mid_id = _inspection(store, registry, ids, "INSP3")
+    mid = complete_inspection(
+        store,
+        registry,
+        mid_id,
+        completed_on="2027-01-12",
+        items_total=40,
+        items_passed=31,
+    )
+    assert mid["score_bp"] == 7750
+    assert mid["passed"] is False
+    mid_hazard = mid["hazard"]
+    assert isinstance(mid_hazard, dict)
+    assert mid_hazard["severity"] == "minor"
