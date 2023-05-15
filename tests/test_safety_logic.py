@@ -31,8 +31,10 @@ from sortmark.safety import (
 )
 from sortmark.safety_reports import (
     complete_inspection,
+    conduct_drill,
     drill_compliance_bp,
     inspection_score_bp,
+    overdue_drills_sweep,
 )
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -550,3 +552,77 @@ def test_complete_inspection_pass_and_fail(store: Store, registry: SpecRegistry)
     mid_hazard = mid["hazard"]
     assert isinstance(mid_hazard, dict)
     assert mid_hazard["severity"] == "minor"
+
+
+def test_complete_inspection_rolls_back_on_hazard_conflict(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    inspection_id = _inspection(store, registry, ids, "INSP1")
+    # Occupy the hazard code the failing completion would raise.
+    create_record(
+        store,
+        registry,
+        "hazard",
+        {
+            "code": "INSP1-HZ",
+            "facility_id": ids["facility_id"],
+            "title": "Already filed",
+            "identified_on": "2027-01-09",
+        },
+    )
+    with pytest.raises(ConflictError):
+        complete_inspection(
+            store,
+            registry,
+            inspection_id,
+            completed_on="2027-01-10",
+            items_total=40,
+            items_passed=10,
+        )
+    # The whole completion rolled back: still in progress, no score.
+    inspection = get_record(store, registry, "safety-inspection", inspection_id)
+    assert inspection["status"] == "in_progress"
+    assert inspection["completed_on"] == ""
+    assert inspection["items_total"] == 0
+    assert inspection["score_bp"] == 0
+    hazards = store.query("SELECT code FROM hazards ORDER BY code")
+    assert [row["code"] for row in hazards] == ["INSP1-HZ"]
+
+
+def test_drill_conduct_and_overdue_sweep(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    drill = create_record(
+        store,
+        registry,
+        "safety-drill",
+        {
+            "code": "DRILL1",
+            "facility_id": ids["facility_id"],
+            "drill_type": "fire",
+            "scheduled_on": "2027-01-15",
+            "expected_participants": 40,
+        },
+    )
+    assert overdue_drills_sweep(store, registry, on_date="2027-01-15") == []
+    swept = overdue_drills_sweep(store, registry, on_date="2027-01-16")
+    assert [row["code"] for row in swept] == ["DRILL1"]
+    conducted = conduct_drill(
+        store,
+        registry,
+        int(str(drill["id"])),
+        conducted_on="2027-01-20",
+        participants=34,
+    )
+    assert conducted["status"] == "conducted"
+    assert conducted["participants"] == 34
+    assert conducted["compliance_bp"] == 8500
+    assert conducted["conducted_on"] == "2027-01-20"
+    with pytest.raises(TransitionError):
+        conduct_drill(
+            store,
+            registry,
+            int(str(drill["id"])),
+            conducted_on="2027-01-21",
+            participants=40,
+        )
