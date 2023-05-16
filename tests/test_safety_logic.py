@@ -31,10 +31,14 @@ from sortmark.safety import (
 )
 from sortmark.safety_reports import (
     complete_inspection,
+    complete_training,
     conduct_drill,
     drill_compliance_bp,
+    expire_trainings,
     inspection_score_bp,
+    issue_ppe,
     overdue_drills_sweep,
+    return_ppe,
 )
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -625,4 +629,121 @@ def test_drill_conduct_and_overdue_sweep(store: Store, registry: SpecRegistry) -
             int(str(drill["id"])),
             conducted_on="2027-01-21",
             participants=40,
+        )
+
+
+def test_issue_and_return_ppe_exact_total(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    issue = issue_ppe(
+        store,
+        registry,
+        {
+            "code": "PPE1",
+            "user_id": ids["user_id"],
+            "facility_id": ids["facility_id"],
+            "item": "gloves",
+            "quantity": 12,
+            "unit_cost_cents": 349,
+            "issued_on": "2026-12-28",
+            "expires_on": "2027-06-28",
+        },
+    )
+    assert issue["total_cents"] == 4188  # 12 x 349 cents exactly
+    assert issue["status"] == "issued"
+    returned = return_ppe(store, registry, int(str(issue["id"])), returned_on="2027-02-01")
+    assert returned["status"] == "returned"
+    assert returned["returned_on"] == "2027-02-01"
+    with pytest.raises(ValidationError):
+        issue_ppe(
+            store,
+            registry,
+            {
+                "code": "PPE2",
+                "user_id": ids["user_id"],
+                "item": "boots",
+                "quantity": 0,
+                "issued_on": "2026-12-28",
+            },
+        )
+    with pytest.raises(ValidationError):
+        issue_ppe(
+            store,
+            registry,
+            {
+                "code": "PPE3",
+                "user_id": ids["user_id"],
+                "item": "boots",
+                "issued_on": "2026-12-28",
+                "expires_on": "2026-12-27",
+            },
+        )
+    invited = create_record(
+        store,
+        registry,
+        "user",
+        {
+            "code": "NEW1",
+            "name": "New Starter",
+            "email": "new@example.com",
+            "facility_id": ids["facility_id"],
+        },
+    )
+    with pytest.raises(ConflictError):
+        issue_ppe(
+            store,
+            registry,
+            {
+                "code": "PPE4",
+                "user_id": int(str(invited["id"])),
+                "item": "helmet",
+                "issued_on": "2026-12-28",
+            },
+        )
+
+
+def test_complete_training_pass_fail_and_expiry(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    training = create_record(
+        store,
+        registry,
+        "safety-training",
+        {"code": "TRN1", "user_id": ids["user_id"], "course": "lockout_tagout"},
+    )
+    done = complete_training(
+        store,
+        registry,
+        int(str(training["id"])),
+        completed_on="2026-12-28",
+        expires_on="2027-12-28",
+        score_bp=9250,
+    )
+    assert done["status"] == "completed"
+    assert done["score_bp"] == 9250
+    assert expire_trainings(store, registry, on_date="2027-12-28") == []
+    expired = expire_trainings(store, registry, on_date="2027-12-29")
+    assert [row["code"] for row in expired] == ["TRN1"]
+    weak = create_record(
+        store,
+        registry,
+        "safety-training",
+        {"code": "TRN2", "user_id": ids["user_id"], "course": "first_aid"},
+    )
+    failed = complete_training(
+        store,
+        registry,
+        int(str(weak["id"])),
+        completed_on="2026-12-28",
+        expires_on="2027-12-28",
+        score_bp=6999,
+    )
+    assert failed["status"] == "failed"  # one bp below the 7000 pass mark
+    assert failed["score_bp"] == 6999
+    with pytest.raises(ValidationError):
+        complete_training(
+            store,
+            registry,
+            int(str(weak["id"])),
+            completed_on="2027-01-10",
+            expires_on="2027-01-10",
+            score_bp=8000,
         )
