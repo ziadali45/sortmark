@@ -30,15 +30,23 @@ from sortmark.safety import (
     severity_band,
 )
 from sortmark.safety_reports import (
+    active_lockouts,
     complete_inspection,
     complete_training,
     conduct_drill,
     drill_compliance_bp,
     expire_trainings,
+    hazard_status_totals,
     inspection_score_bp,
     issue_ppe,
     overdue_drills_sweep,
+    overdue_incident_actions,
+    permit_status_totals,
+    permits_expiring,
+    ppe_cost_by_item,
     return_ppe,
+    risk_band_totals,
+    safety_summary,
 )
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -747,3 +755,83 @@ def test_complete_training_pass_fail_and_expiry(store: Store, registry: SpecRegi
             expires_on="2027-01-10",
             score_bp=8000,
         )
+
+
+def test_safety_reports_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    issue_permit(store, registry, _permit_values(ids, "PTW1"))
+    assessment = assess_risk(
+        store,
+        registry,
+        {
+            "code": "RA1",
+            "facility_id": ids["facility_id"],
+            "assessor_user_id": ids["assessor_id"],
+            "title": "Wire handling",
+            "likelihood": 3,
+            "consequence": 4,
+            "assessed_on": "2026-12-28",
+            "review_on": "2027-06-28",
+        },
+    )
+    approve_risk_assessment(store, registry, int(str(assessment["id"])), on_date="2026-12-29")
+    create_incident_action(
+        store,
+        registry,
+        {
+            "code": "ACT1",
+            "incident_id": ids["incident_id"],
+            "owner_user_id": ids["user_id"],
+            "title": "Replace guard",
+            "priority": "high",
+            "due_on": "2027-01-05",
+        },
+    )
+    apply_lockout(
+        store,
+        registry,
+        {
+            "code": "LOTO1",
+            "equipment_id": ids["equipment_id"],
+            "applied_by_user_id": ids["user_id"],
+            "reason": "Guard refit",
+            "applied_on": "2026-12-28",
+        },
+    )
+    issue_ppe(
+        store,
+        registry,
+        {
+            "code": "PPE1",
+            "user_id": ids["user_id"],
+            "item": "gloves",
+            "quantity": 12,
+            "unit_cost_cents": 349,
+            "issued_on": "2026-12-28",
+        },
+    )
+    assert permit_status_totals(store) == [{"status": "active", "permits": 1}]
+    expiring = permits_expiring(store, on_date="2026-12-28", within_days=7)
+    assert [(row["code"], row["days_left"]) for row in expiring] == [("PTW1", 2)]
+    assert permits_expiring(store, on_date="2026-12-20", within_days=7) == []
+    overdue = overdue_incident_actions(store, on_date="2027-01-08")
+    assert [(row["code"], row["days_overdue"]) for row in overdue] == [("ACT1", 3)]
+    assert risk_band_totals(store) == [{"band": "high", "assessments": 1, "peak_score": 12}]
+    assert hazard_status_totals(store) == []
+    lockouts = active_lockouts(store)
+    assert [(row["code"], row["equipment_code"]) for row in lockouts] == [("LOTO1", "BALER1")]
+    assert ppe_cost_by_item(store) == [
+        {"item": "gloves", "issues": 1, "quantity": 12, "total_cents": 4188}
+    ]
+    summary = safety_summary(store, on_date="2027-01-08")
+    assert summary == {
+        "on_date": "2027-01-08",
+        "active_permits": 1,
+        "permits_expiring_7d": 0,
+        "overdue_actions": 1,
+        "uncontrolled_hazards": 0,
+        "active_lockouts": 1,
+        "overdue_drills": 0,
+        "trainings_expiring_30d": 0,
+        "approved_risk_assessments": 1,
+    }
