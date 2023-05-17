@@ -1,16 +1,13 @@
 """Safety operations: permits, risk scoring, incident actions, LOTO.
 
-Risk is the five-by-five matrix product, banded low/medium/high/
-extreme at fixed cut points so a score always reproduces from its
-two axes. Incident severity scoring weights the recorded severity
-with injuries and lost days, capped so one bad event cannot swamp
-the scale. Permits are issued and closed atomically with their
-status transition, refuse overlapping active permits for the same
-equipment and type, and expire by sweep once their window passes.
-Lockout-tagout refuses a second applied lock on one machine and
-moves the equipment to maintenance and back in the same transaction
-as the lock itself. Inspection, drill, PPE and training operations
-and the aggregate reports live in :mod:`sortmark.safety_reports`.
+Risk is the five-by-five matrix product, banded at fixed cut
+points; incident severity weights the recorded severity with
+injuries and lost days, capped. Permits issue and close atomically,
+refuse overlapping active permits for the same equipment and type,
+and expire by sweep. Lockout-tagout refuses a second applied lock
+on one machine and moves the equipment to maintenance and back in
+the same transaction. Inspection, drill, PPE, training and reports
+live in :mod:`sortmark.safety_reports`.
 """
 
 from __future__ import annotations
@@ -54,13 +51,9 @@ def risk_band(score: int) -> str:
 def incident_severity_score(
     severity: str, *, injuries: int = 0, lost_days: int = 0, near_miss: bool = False
 ) -> int:
-    """Exact severity score for one incident, capped at 200.
-
-    Base by recorded severity (minor 10, major 40, critical 100),
-    plus 15 per injury and 2 per lost day. A near miss with no
-    injury scores half its base, floored: it still counts, but an
-    event that hurt nobody never outranks one that did at the same
-    recorded severity.
+    """Exact severity score, capped at 200: base (minor 10, major
+    40, critical 100) plus 15 per injury and 2 per lost day. A near
+    miss with no injury scores half its base, floored.
     """
     if severity not in SEVERITY_BASE:
         raise ValidationError(f"severity must be one of {', '.join(SEVERITY_BASE)}")
@@ -216,8 +209,14 @@ def assess_risk(
     equipment must sit at the assessed facility. The record starts
     as a draft; approval is a separate, dated decision.
     """
-    likelihood = _matrix_axis("likelihood", int(str(values.get("likelihood") or 1)))
-    consequence = _matrix_axis("consequence", int(str(values.get("consequence") or 1)))
+    likelihood_value = values.get("likelihood")
+    consequence_value = values.get("consequence")
+    likelihood = _matrix_axis(
+        "likelihood", 1 if likelihood_value is None else int(str(likelihood_value))
+    )
+    consequence = _matrix_axis(
+        "consequence", 1 if consequence_value is None else int(str(consequence_value))
+    )
     assessed_on = require_date("assessed_on", values["assessed_on"])
     review_on = require_date("review_on", values["review_on"])
     if review_on <= assessed_on:
