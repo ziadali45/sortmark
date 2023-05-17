@@ -181,7 +181,8 @@ def issue_ppe(
         require_date("expires_on", expires_on)
         if expires_on < issued_on:
             raise ValidationError("expires_on must not be before issued_on")
-    quantity = int(str(values.get("quantity") or 1))
+    quantity_value = values.get("quantity")
+    quantity = 1 if quantity_value is None else int(str(quantity_value))
     require_non_negative("quantity", quantity)
     if quantity == 0:
         raise ValidationError("quantity must be at least 1")
