@@ -1,9 +1,11 @@
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from sortmark.app import all_migrations, build_registry
+from sortmark.cli_safety import add_safety_commands
 from sortmark.domain_safety import register_safety
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_record
@@ -35,9 +37,11 @@ from sortmark.safety_reports import (
     complete_training,
     conduct_drill,
     drill_compliance_bp,
+    drill_compliance_by_facility,
     expire_trainings,
     hazard_status_totals,
     inspection_score_bp,
+    inspection_scores_by_facility,
     issue_ppe,
     overdue_drills_sweep,
     overdue_incident_actions,
@@ -47,6 +51,7 @@ from sortmark.safety_reports import (
     return_ppe,
     risk_band_totals,
     safety_summary,
+    trainings_expiring,
 )
 from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -835,3 +840,107 @@ def test_safety_reports_exact_aggregates(store: Store, registry: SpecRegistry) -
         "trainings_expiring_30d": 0,
         "approved_risk_assessments": 1,
     }
+
+
+def test_facility_score_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    for code, passed in (("INSP1", 37), ("INSP2", 31)):
+        inspection_id = _inspection(store, registry, ids, code)
+        complete_inspection(
+            store,
+            registry,
+            inspection_id,
+            completed_on="2027-01-10",
+            items_total=40,
+            items_passed=passed,
+        )
+    rows = inspection_scores_by_facility(store)
+    assert len(rows) == 1
+    # Scores 9250 + 7750 = 17000 over 2 inspections; items 68/80.
+    assert rows[0]["inspections"] == 2
+    assert rows[0]["average_score_bp"] == 8500
+    assert rows[0]["item_pass_bp"] == 8500
+    drill = create_record(
+        store,
+        registry,
+        "safety-drill",
+        {
+            "code": "DRILL1",
+            "facility_id": ids["facility_id"],
+            "scheduled_on": "2027-01-15",
+            "expected_participants": 40,
+        },
+    )
+    conduct_drill(
+        store,
+        registry,
+        int(str(drill["id"])),
+        conducted_on="2027-01-15",
+        participants=34,
+    )
+    drills = drill_compliance_by_facility(store)
+    assert drills[0]["drills"] == 1
+    assert drills[0]["compliance_bp"] == 8500
+    training = create_record(
+        store,
+        registry,
+        "safety-training",
+        {"code": "TRN1", "user_id": ids["user_id"], "course": "fire_warden"},
+    )
+    complete_training(
+        store,
+        registry,
+        int(str(training["id"])),
+        completed_on="2026-12-28",
+        expires_on="2027-01-27",
+        score_bp=9000,
+    )
+    expiring = trainings_expiring(store, on_date="2026-12-28", within_days=30)
+    assert [(row["code"], row["days_left"]) for row in expiring] == [("TRN1", 30)]
+
+
+def test_safety_cli_parse_and_handlers(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    parser = argparse.ArgumentParser(prog="sortmark")
+    parser.add_argument("--actor", default="cli")
+    add_safety_commands(parser.add_subparsers(dest="command", required=True))
+    args = parser.parse_args(
+        [
+            "issue-permit",
+            "--code",
+            "PTW1",
+            "--facility-id",
+            str(ids["facility_id"]),
+            "--equipment-id",
+            str(ids["equipment_id"]),
+            "--permit-type",
+            "hot_work",
+            "--title",
+            "Weld baler frame",
+            "--valid-from",
+            "2026-12-28",
+            "--valid-to",
+            "2026-12-30",
+        ]
+    )
+    permit = args.handler(store, registry, args)
+    assert permit["status"] == "active"
+    assert permit["code"] == "PTW1"
+    score_args = parser.parse_args(["risk-score", "--likelihood", "3", "--consequence", "4"])
+    assert score_args.handler(store, registry, score_args) == {
+        "risk_score": 12,
+        "band": "high",
+    }
+    severity_args = parser.parse_args(
+        ["severity-score", "--severity", "major", "--injuries", "2", "--lost-days", "5"]
+    )
+    assert severity_args.handler(store, registry, severity_args) == {
+        "severity_score": 80,
+        "band": "critical",
+    }
+    report_args = parser.parse_args(["safety-report", "--on", "2026-12-29"])
+    report = report_args.handler(store, registry, report_args)
+    assert report["summary"]["active_permits"] == 1
+    assert report["permit_status"] == [{"status": "active", "permits": 1}]
+    with pytest.raises(SystemExit):
+        parser.parse_args(["issue-permit", "--code", "PTW2"])
