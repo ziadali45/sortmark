@@ -74,4 +74,64 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_lab_tests_limit ON lab_tests (spec_limit_id)",
         ],
     ),
+    (
+        28,
+        [
+            "CREATE TABLE test_results ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "test_id INTEGER NOT NULL REFERENCES lab_tests(id), "
+            "sample_id INTEGER NOT NULL REFERENCES lab_samples(id), "
+            "parameter TEXT NOT NULL, "
+            "unit TEXT NOT NULL DEFAULT 'bp', "
+            "measured_value INTEGER NOT NULL DEFAULT 0, "
+            "limit_value INTEGER NOT NULL DEFAULT 0, "
+            "deviation_value INTEGER NOT NULL DEFAULT 0, "
+            "deviation_bp INTEGER NOT NULL DEFAULT 0, "
+            "verdict TEXT NOT NULL DEFAULT 'pass', "
+            "recorded_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "CREATE TABLE quality_certificates ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "material_id INTEGER NOT NULL REFERENCES materials(id), "
+            "party_id INTEGER REFERENCES parties(id), "
+            "sample_id INTEGER REFERENCES lab_samples(id), "
+            "issued_on TEXT NOT NULL DEFAULT '', "
+            "expires_on TEXT NOT NULL DEFAULT '', "
+            "result_count INTEGER NOT NULL DEFAULT 0, "
+            "pass_count INTEGER NOT NULL DEFAULT 0, "
+            "marginal_count INTEGER NOT NULL DEFAULT 0, "
+            "fail_count INTEGER NOT NULL DEFAULT 0, "
+            "worst_deviation_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE TABLE calibration_checks ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "equipment_id INTEGER REFERENCES equipment(id), "
+            "instrument_name TEXT NOT NULL, "
+            "parameter TEXT NOT NULL, "
+            "unit TEXT NOT NULL DEFAULT 'bp', "
+            "reference_value INTEGER NOT NULL DEFAULT 0, "
+            "measured_value INTEGER NOT NULL DEFAULT 0, "
+            "deviation_value INTEGER NOT NULL DEFAULT 0, "
+            "tolerance_value INTEGER NOT NULL DEFAULT 0, "
+            "verdict TEXT NOT NULL DEFAULT 'pass', "
+            "checked_on TEXT NOT NULL, "
+            "next_due_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "CREATE INDEX idx_test_results_sample ON test_results (sample_id, status)",
+            "CREATE INDEX idx_test_results_test ON test_results (test_id)",
+            "CREATE INDEX idx_test_results_parameter ON test_results (parameter, verdict, status)",
+            "CREATE INDEX idx_quality_certificates_shipment "
+            "ON quality_certificates (shipment_id, status)",
+            "CREATE INDEX idx_quality_certificates_party ON quality_certificates (party_id)",
+            "CREATE INDEX idx_calibration_checks_facility "
+            "ON calibration_checks (facility_id, checked_on)",
+            "CREATE INDEX idx_calibration_checks_due ON calibration_checks (next_due_on, status)",
+        ],
+    ),
 )
