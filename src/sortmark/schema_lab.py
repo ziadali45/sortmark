@@ -134,4 +134,47 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_calibration_checks_due ON calibration_checks (next_due_on, status)",
         ],
     ),
+    (
+        29,
+        [
+            "CREATE TABLE buyer_claims ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "material_id INTEGER NOT NULL REFERENCES materials(id), "
+            "certificate_id INTEGER REFERENCES quality_certificates(id), "
+            "claim_kind TEXT NOT NULL DEFAULT 'contamination', "
+            "claimed_on TEXT NOT NULL, "
+            "claimed_kg INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "excess_bp INTEGER NOT NULL DEFAULT 0, "
+            "deduction_bp INTEGER NOT NULL DEFAULT 0, "
+            "claimed_cents INTEGER NOT NULL DEFAULT 0, "
+            "assessed_cents INTEGER NOT NULL DEFAULT 0, "
+            "approved_cents INTEGER NOT NULL DEFAULT 0, "
+            "decision TEXT NOT NULL DEFAULT '', "
+            "decided_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'open')",
+            "CREATE TABLE claim_evidence ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "claim_id INTEGER NOT NULL REFERENCES buyer_claims(id), "
+            "sample_id INTEGER REFERENCES lab_samples(id), "
+            "result_id INTEGER REFERENCES test_results(id), "
+            "evidence_kind TEXT NOT NULL DEFAULT 'lab_report', "
+            "reference TEXT NOT NULL, "
+            "received_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'pending')",
+            "CREATE INDEX idx_buyer_claims_shipment ON buyer_claims (shipment_id, status)",
+            "CREATE INDEX idx_buyer_claims_party ON buyer_claims (party_id, claimed_on)",
+            "CREATE INDEX idx_buyer_claims_certificate ON buyer_claims (certificate_id)",
+            "CREATE INDEX idx_claim_evidence_claim ON claim_evidence (claim_id, status)",
+            "CREATE INDEX idx_lab_samples_status_taken ON lab_samples (status, taken_on)",
+            "CREATE INDEX idx_lab_tests_status ON lab_tests (status, parameter)",
+            "CREATE INDEX idx_quality_certificates_expiry "
+            "ON quality_certificates (status, expires_on)",
+            "CREATE INDEX idx_calibration_checks_equipment ON calibration_checks (equipment_id)",
+        ],
+    ),
 )
