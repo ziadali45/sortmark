@@ -181,3 +181,60 @@ TEST_RESULT_SPEC = EntitySpec(
     },
     order_by="recorded_on, id",
 )
+
+QUALITY_CERTIFICATE_SPEC = EntitySpec(
+    name="quality-certificate",
+    table="quality_certificates",
+    fields=(
+        code_field(),
+        ref_field("shipment_id", "shipment"),
+        ref_field("facility_id", "facility"),
+        ref_field("material_id", "material"),
+        optional_ref_field("party_id", "party"),
+        optional_ref_field("sample_id", "lab-sample"),
+        optional_text_field("issued_on"),
+        optional_text_field("expires_on"),
+        int_field("result_count", minimum=0, default=0),
+        int_field("pass_count", minimum=0, default=0),
+        int_field("marginal_count", minimum=0, default=0),
+        int_field("fail_count", minimum=0, default=0),
+        int_field("worst_deviation_bp", default=0),
+        status_field(("draft", "issued", "revoked", "expired"), "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("issued", "revoked"),
+        "issued": ("revoked", "expired"),
+        "revoked": (),
+        "expired": (),
+    },
+    order_by="issued_on, id",
+)
+
+CALIBRATION_CHECK_SPEC = EntitySpec(
+    name="calibration-check",
+    table="calibration_checks",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        optional_ref_field("equipment_id", "equipment"),
+        text_field("instrument_name"),
+        choice_field("parameter", LAB_PARAMETERS),
+        choice_field("unit", LAB_UNITS, default="bp"),
+        int_field("reference_value", minimum=0, default=0),
+        int_field("measured_value", minimum=0, default=0),
+        int_field("deviation_value", default=0),
+        int_field("tolerance_value", minimum=0, default=0),
+        choice_field("verdict", ("pass", "fail"), default="pass"),
+        date_field("checked_on"),
+        optional_text_field("next_due_on"),
+        recorded_status_field(),
+    ),
+    status_field="status",
+    transitions={
+        "recorded": ("verified", "void"),
+        "verified": ("void",),
+        "void": (),
+    },
+    order_by="checked_on, id",
+)
