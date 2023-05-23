@@ -24,6 +24,7 @@ from sortmark.spec_helpers import (
     int_field,
     optional_ref_field,
     optional_text_field,
+    recorded_status_field,
     ref_field,
     status_field,
     text_field,
@@ -117,4 +118,66 @@ LAB_SAMPLE_SPEC = EntitySpec(
         "lost": (),
     },
     order_by="taken_on, id",
+)
+
+TEST_METHODS = (
+    "gravimetric",
+    "nir",
+    "titration",
+    "visual_sort",
+    "moisture_oven",
+    "xrf",
+    "sieve",
+)
+
+LAB_TEST_SPEC = EntitySpec(
+    name="lab-test",
+    table="lab_tests",
+    fields=(
+        code_field(),
+        ref_field("sample_id", "lab-sample"),
+        optional_ref_field("spec_limit_id", "spec-limit"),
+        choice_field("parameter", LAB_PARAMETERS),
+        choice_field("method", TEST_METHODS, default="gravimetric"),
+        optional_text_field("analyst"),
+        optional_text_field("started_on"),
+        optional_text_field("completed_on"),
+        status_field(("queued", "running", "completed", "failed", "cancelled"), "queued"),
+    ),
+    status_field="status",
+    transitions={
+        "queued": ("running", "cancelled"),
+        "running": ("completed", "failed", "cancelled"),
+        "completed": (),
+        "failed": ("queued",),
+        "cancelled": (),
+    },
+)
+
+VERDICTS = ("pass", "marginal", "fail")
+
+TEST_RESULT_SPEC = EntitySpec(
+    name="test-result",
+    table="test_results",
+    fields=(
+        code_field(),
+        ref_field("test_id", "lab-test"),
+        ref_field("sample_id", "lab-sample"),
+        choice_field("parameter", LAB_PARAMETERS),
+        choice_field("unit", LAB_UNITS, default="bp"),
+        int_field("measured_value", minimum=0, default=0),
+        int_field("limit_value", minimum=0, default=0),
+        int_field("deviation_value", default=0),
+        int_field("deviation_bp", default=0),
+        choice_field("verdict", VERDICTS, default="pass"),
+        date_field("recorded_on"),
+        recorded_status_field(),
+    ),
+    status_field="status",
+    transitions={
+        "recorded": ("verified", "void"),
+        "verified": ("void",),
+        "void": (),
+    },
+    order_by="recorded_on, id",
 )
