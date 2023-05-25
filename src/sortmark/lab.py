@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError
-from sortmark.money import div_half_up
+from sortmark.money import bp_share_cents, div_half_up, kg_value_cents
 from sortmark.money import require_non_negative as _require_non_negative
 
 PPM_PER_BP = 100
@@ -113,4 +113,60 @@ def judge_result(
         verdict=verdict,
         deviation_value=deviation,
         deviation_bp=deviation_bp(deviation, limit),
+    )
+
+
+# Marginal deduction schedule: (band width in excess bp, deduction
+# bp charged per excess bp inside the band). The final band is open.
+DEDUCTION_BANDS: tuple[tuple[int | None, int], ...] = (
+    (50, 0),
+    (150, 10),
+    (300, 20),
+    (None, 40),
+)
+
+
+def deduction_bp_for_excess(excess_bp: int) -> int:
+    """Deduction share for an excess, by the marginal schedule.
+
+    50 bp of excess deducts nothing, 200 bp deducts 1500 bp of the
+    load value, 500 bp deducts 7500 bp, and the share is capped at
+    the whole 10000 bp however large the excess.
+    """
+    _require_non_negative("excess_bp", excess_bp)
+    remaining = excess_bp
+    deduction = 0
+    for width, rate in DEDUCTION_BANDS:
+        if remaining <= 0:
+            break
+        in_band = remaining if width is None else min(remaining, width)
+        deduction += in_band * rate
+        remaining -= in_band
+    return min(deduction, BP_WHOLE)
+
+
+@dataclass(frozen=True)
+class ClaimValuation:
+    """Itemised buyer-claim value in integer cents."""
+
+    gross_cents: int
+    deduction_bp: int
+    deduction_cents: int
+    net_cents: int
+
+
+def claim_valuation(claimed_kg: int, price_cents_per_tonne: int, excess_bp: int) -> ClaimValuation:
+    """Value a claimed shortfall: gross, scheduled deduction, net.
+
+    The gross is the claimed weight at the contract price; the
+    deduction is the schedule share of that gross, half-up once.
+    """
+    gross = kg_value_cents(claimed_kg, price_cents_per_tonne)
+    deduction_bp = deduction_bp_for_excess(excess_bp)
+    deduction = bp_share_cents(gross, deduction_bp)
+    return ClaimValuation(
+        gross_cents=gross,
+        deduction_bp=deduction_bp,
+        deduction_cents=deduction,
+        net_cents=gross - deduction,
     )
