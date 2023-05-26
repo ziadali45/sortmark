@@ -23,9 +23,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, kg_value_cents
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import days_between, require_date
 
 PPM_PER_BP = 100
 BP_WHOLE = 10_000
@@ -170,3 +175,109 @@ def claim_valuation(claimed_kg: int, price_cents_per_tonne: int, excess_bp: int)
         deduction_cents=deduction,
         net_cents=gross - deduction,
     )
+
+
+def _optional_id(values: dict[str, object], field: str) -> int | None:
+    value = values.get(field)
+    return None if value is None else int(str(value))
+
+
+def register_sample(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Register a sample cut from a bale or a shipment.
+
+    At least one source is required, and the sample's material and
+    facility must agree with that source, so a result can never be
+    attached to a bale of another material or plant. A rejected
+    bale cannot be sampled for certification.
+    """
+    bale_id = _optional_id(values, "bale_id")
+    shipment_id = _optional_id(values, "shipment_id")
+    if bale_id is None and shipment_id is None:
+        raise ValidationError("a lab sample needs a bale_id or a shipment_id")
+    material_id = int(str(values["material_id"]))
+    facility_id = int(str(values["facility_id"]))
+    if bale_id is not None:
+        bale = get_record(store, registry, "bale", bale_id)
+        if bale["status"] == "rejected":
+            raise ConflictError(f"bale {bale['code']} is rejected and cannot be sampled")
+        if row_int(bale, "material_id") != material_id:
+            raise ConflictError(f"bale {bale['code']} is not the sampled material")
+        if row_int(bale, "facility_id") != facility_id:
+            raise ConflictError(f"bale {bale['code']} is not at the sampling facility")
+    if shipment_id is not None:
+        shipment = get_record(store, registry, "shipment", shipment_id)
+        if shipment["status"] == "cancelled":
+            raise ConflictError(f"shipment {shipment['code']} is cancelled")
+        if row_int(shipment, "material_id") != material_id:
+            raise ConflictError(f"shipment {shipment['code']} is not the sampled material")
+        if row_int(shipment, "facility_id") != facility_id:
+            raise ConflictError(f"shipment {shipment['code']} is not at the sampling facility")
+    prepared = {key: value for key, value in values.items() if value is not None}
+    return create_record(store, registry, "lab-sample", prepared, actor=actor)
+
+
+def seal_sample(
+    store: Store,
+    registry: SpecRegistry,
+    sample_id: int,
+    *,
+    seal_ref: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Seal a collected sample under a tamper seal reference."""
+    if not seal_ref.strip():
+        raise ValidationError("seal_ref must be a non-empty string")
+    with store.transaction():
+        update_record(store, registry, "lab-sample", sample_id, {"seal_ref": seal_ref}, actor=actor)
+        return transition_record(store, registry, "lab-sample", sample_id, "sealed", actor=actor)
+
+
+def dispatch_sample(
+    store: Store, registry: SpecRegistry, sample_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Send a sealed sample to the lab."""
+    return transition_record(store, registry, "lab-sample", sample_id, "in_transit", actor=actor)
+
+
+def receive_sample(
+    store: Store,
+    registry: SpecRegistry,
+    sample_id: int,
+    *,
+    received_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Receive a sealed or in-transit sample into the lab.
+
+    Receipt cannot predate collection; the received date starts
+    the turnaround clock the reports measure.
+    """
+    sample = get_record(store, registry, "lab-sample", sample_id)
+    require_date("received_on", received_on)
+    if received_on < str(sample["taken_on"]):
+        raise ValidationError("received_on is before taken_on")
+    with store.transaction():
+        update_record(
+            store, registry, "lab-sample", sample_id, {"received_on": received_on}, actor=actor
+        )
+        return transition_record(store, registry, "lab-sample", sample_id, "received", actor=actor)
+
+
+def turnaround_days(sample: dict[str, object]) -> int | None:
+    """Whole days from collection to report, or None if unreported."""
+    reported_on = str(sample["reported_on"])
+    if not reported_on:
+        return None
+    return days_between("taken_on", sample["taken_on"], "reported_on", reported_on)
+
+
+def sample_tests(store: Store, registry: SpecRegistry, sample_id: int) -> list[dict[str, object]]:
+    """Every lab test queued against one sample, in id order."""
+    get_record(store, registry, "lab-sample", sample_id)
+    return list_records(store, registry, "lab-test", filters={"sample_id": sample_id}, limit=1000)
