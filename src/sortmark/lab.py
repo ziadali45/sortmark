@@ -624,3 +624,87 @@ def claim_evidence_rows(
     return list_records(
         store, registry, "claim-evidence", filters={"claim_id": claim_id}, limit=1000
     )
+
+
+def review_claim(
+    store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Move an open or evidence-awaiting claim under review."""
+    return transition_record(store, registry, "buyer-claim", claim_id, "under_review", actor=actor)
+
+
+def request_claim_evidence(
+    store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Ask the buyer for more evidence on a claim under review."""
+    return transition_record(
+        store, registry, "buyer-claim", claim_id, "evidence_requested", actor=actor
+    )
+
+
+DECISIONS = ("accepted", "partially_accepted", "rejected")
+
+
+def decide_claim(
+    store: Store,
+    registry: SpecRegistry,
+    claim_id: int,
+    *,
+    decision: str,
+    decided_on: str,
+    approved_cents: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Decide a claim under review, in one transaction.
+
+    Accepting in full approves the assessed cents; accepting in
+    part approves a stated amount below the assessment; rejecting
+    approves nothing. Any approval needs at least one verified
+    evidence row, so money never moves on an unsupported claim.
+    """
+    claim = get_record(store, registry, "buyer-claim", claim_id)
+    if decision not in DECISIONS:
+        raise ValidationError(f"decision must be one of {', '.join(DECISIONS)}")
+    require_date("decided_on", decided_on)
+    if decided_on < str(claim["claimed_on"]):
+        raise ValidationError("decided_on is before claimed_on")
+    assessed = row_int(claim, "assessed_cents")
+    if decision == "accepted":
+        approved = assessed if approved_cents is None else approved_cents
+        if approved != assessed:
+            raise ValidationError("an accepted claim approves the assessed cents")
+    elif decision == "partially_accepted":
+        if approved_cents is None:
+            raise ValidationError("a partial acceptance needs approved_cents")
+        approved = approved_cents
+        if not 0 < approved < assessed:
+            raise ValidationError("approved_cents must be below the assessed cents")
+    else:
+        if approved_cents not in (None, 0):
+            raise ValidationError("a rejected claim approves no cents")
+        approved = 0
+    if approved > 0:
+        verified = [
+            row
+            for row in claim_evidence_rows(store, registry, claim_id)
+            if row["status"] == "verified"
+        ]
+        if not verified:
+            raise ConflictError(f"claim {claim['code']} has no verified evidence")
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "buyer-claim",
+            claim_id,
+            {"decision": decision, "decided_on": decided_on, "approved_cents": approved},
+            actor=actor,
+        )
+        return transition_record(store, registry, "buyer-claim", claim_id, decision, actor=actor)
+
+
+def settle_claim(
+    store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Settle an accepted or partially accepted claim."""
+    return transition_record(store, registry, "buyer-claim", claim_id, "settled", actor=actor)
