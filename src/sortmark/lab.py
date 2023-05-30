@@ -708,3 +708,66 @@ def settle_claim(
 ) -> dict[str, object]:
     """Settle an accepted or partially accepted claim."""
     return transition_record(store, registry, "buyer-claim", claim_id, "settled", actor=actor)
+
+
+def activate_spec_limit(
+    store: Store, registry: SpecRegistry, limit_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Activate a draft spec limit whose window is coherent."""
+    limit = get_record(store, registry, "spec-limit", limit_id)
+    effective_to = str(limit["effective_to"])
+    if effective_to and effective_to < str(limit["effective_from"]):
+        raise ValidationError("effective_to is before effective_from")
+    return transition_record(store, registry, "spec-limit", limit_id, "active", actor=actor)
+
+
+def calibration_verdict(measured: int, reference: int, tolerance: int) -> tuple[str, int]:
+    """Pass when the instrument reads within tolerance of reference.
+
+    Returns the verdict and the signed deviation (measured minus
+    reference) in the measured unit.
+    """
+    _require_non_negative("measured", measured)
+    _require_non_negative("reference", reference)
+    _require_non_negative("tolerance", tolerance)
+    deviation = measured - reference
+    return ("pass" if abs(deviation) <= tolerance else "fail", deviation)
+
+
+def record_calibration(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record an instrument calibration check with its verdict.
+
+    The deviation and verdict are computed from the reference and
+    measured values, never taken from the caller, and a next-due
+    date before the check date is refused.
+    """
+    verdict, deviation = calibration_verdict(
+        int(str(values["measured_value"])),
+        int(str(values["reference_value"])),
+        int(str(values.get("tolerance_value") or 0)),
+    )
+    checked_on = require_date("checked_on", values["checked_on"])
+    next_due_on = str(values.get("next_due_on") or "")
+    if next_due_on:
+        require_date("next_due_on", next_due_on)
+        if next_due_on < checked_on:
+            raise ValidationError("next_due_on is before checked_on")
+    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared["deviation_value"] = deviation
+    prepared["verdict"] = verdict
+    return create_record(store, registry, "calibration-check", prepared, actor=actor)
+
+
+def verify_calibration(
+    store: Store, registry: SpecRegistry, check_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Verify a recorded calibration check."""
+    return transition_record(
+        store, registry, "calibration-check", check_id, "verified", actor=actor
+    )
