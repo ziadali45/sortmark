@@ -13,12 +13,14 @@ the size the rest of the codebase keeps.
 
 from __future__ import annotations
 
-from sortmark.errors import ConflictError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import _optional_id, claim_valuation
-from sortmark.records import create_record, get_record, row_int
+from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import require_date
 
 
 def open_claim(
@@ -100,4 +102,145 @@ def request_claim_evidence(
     """Ask the buyer for more evidence on a claim under review."""
     return transition_record(
         store, registry, "buyer-claim", claim_id, "evidence_requested", actor=actor
+    )
+
+
+def claim_evidence_rows(
+    store: Store, registry: SpecRegistry, claim_id: int
+) -> list[dict[str, object]]:
+    """Every evidence row on one claim, in id order."""
+    get_record(store, registry, "buyer-claim", claim_id)
+    return list_records(
+        store, registry, "claim-evidence", filters={"claim_id": claim_id}, limit=1000
+    )
+
+
+DECISIONS = ("accepted", "partially_accepted", "rejected")
+
+
+def decide_claim(
+    store: Store,
+    registry: SpecRegistry,
+    claim_id: int,
+    *,
+    decision: str,
+    decided_on: str,
+    approved_cents: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Decide a claim under review, in one transaction.
+
+    Accepting in full approves the assessed cents; accepting in
+    part approves a stated amount below the assessment; rejecting
+    approves nothing. Any approval needs at least one verified
+    evidence row, so money never moves on an unsupported claim.
+    """
+    claim = get_record(store, registry, "buyer-claim", claim_id)
+    if decision not in DECISIONS:
+        raise ValidationError(f"decision must be one of {', '.join(DECISIONS)}")
+    require_date("decided_on", decided_on)
+    if decided_on < str(claim["claimed_on"]):
+        raise ValidationError("decided_on is before claimed_on")
+    assessed = row_int(claim, "assessed_cents")
+    if decision == "accepted":
+        approved = assessed if approved_cents is None else approved_cents
+        if approved != assessed:
+            raise ValidationError("an accepted claim approves the assessed cents")
+    elif decision == "partially_accepted":
+        if approved_cents is None:
+            raise ValidationError("a partial acceptance needs approved_cents")
+        approved = approved_cents
+        if not 0 < approved < assessed:
+            raise ValidationError("approved_cents must be below the assessed cents")
+    else:
+        if approved_cents not in (None, 0):
+            raise ValidationError("a rejected claim approves no cents")
+        approved = 0
+    if approved > 0:
+        verified = [
+            row
+            for row in claim_evidence_rows(store, registry, claim_id)
+            if row["status"] == "verified"
+        ]
+        if not verified:
+            raise ConflictError(f"claim {claim['code']} has no verified evidence")
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "buyer-claim",
+            claim_id,
+            {"decision": decision, "decided_on": decided_on, "approved_cents": approved},
+            actor=actor,
+        )
+        return transition_record(store, registry, "buyer-claim", claim_id, decision, actor=actor)
+
+
+def settle_claim(
+    store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Settle an accepted or partially accepted claim."""
+    return transition_record(store, registry, "buyer-claim", claim_id, "settled", actor=actor)
+
+
+def activate_spec_limit(
+    store: Store, registry: SpecRegistry, limit_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Activate a draft spec limit whose window is coherent."""
+    limit = get_record(store, registry, "spec-limit", limit_id)
+    effective_to = str(limit["effective_to"])
+    if effective_to and effective_to < str(limit["effective_from"]):
+        raise ValidationError("effective_to is before effective_from")
+    return transition_record(store, registry, "spec-limit", limit_id, "active", actor=actor)
+
+
+def calibration_verdict(measured: int, reference: int, tolerance: int) -> tuple[str, int]:
+    """Pass when the instrument reads within tolerance of reference.
+
+    Returns the verdict and the signed deviation (measured minus
+    reference) in the measured unit.
+    """
+    _require_non_negative("measured", measured)
+    _require_non_negative("reference", reference)
+    _require_non_negative("tolerance", tolerance)
+    deviation = measured - reference
+    return ("pass" if abs(deviation) <= tolerance else "fail", deviation)
+
+
+def record_calibration(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record an instrument calibration check with its verdict.
+
+    The deviation and verdict are computed from the reference and
+    measured values, never taken from the caller, and a next-due
+    date before the check date is refused.
+    """
+    verdict, deviation = calibration_verdict(
+        int(str(values["measured_value"])),
+        int(str(values["reference_value"])),
+        int(str(values.get("tolerance_value") or 0)),
+    )
+    checked_on = require_date("checked_on", values["checked_on"])
+    next_due_on = str(values.get("next_due_on") or "")
+    if next_due_on:
+        require_date("next_due_on", next_due_on)
+        if next_due_on < checked_on:
+            raise ValidationError("next_due_on is before checked_on")
+    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared["deviation_value"] = deviation
+    prepared["verdict"] = verdict
+    return create_record(store, registry, "calibration-check", prepared, actor=actor)
+
+
+def verify_calibration(
+    store: Store, registry: SpecRegistry, check_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Verify a recorded calibration check."""
+    return transition_record(
+        store, registry, "calibration-check", check_id, "verified", actor=actor
     )
