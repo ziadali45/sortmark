@@ -108,3 +108,132 @@ def test_status_totals(store: Store) -> list[dict[str, object]]:
         "SELECT parameter, status, COUNT(*) AS tests FROM lab_tests "
         "GROUP BY parameter, status ORDER BY parameter, status"
     )
+
+
+def certificate_status_totals(store: Store) -> list[dict[str, object]]:
+    """Certificate counts and snapshotted verdict totals per status."""
+    return store.query(
+        "SELECT status, COUNT(*) AS certificates, SUM(result_count) AS results, "
+        "SUM(pass_count) AS passes, SUM(marginal_count) AS marginals, "
+        "SUM(fail_count) AS fails FROM quality_certificates "
+        "GROUP BY status ORDER BY status"
+    )
+
+
+def expiring_certificates(
+    store: Store, *, on_date: str, within_days: int = 30
+) -> list[dict[str, object]]:
+    """Issued certificates expiring within the window from on_date."""
+    require_date("on_date", on_date)
+    _require_non_negative("within_days", within_days)
+    horizon = add_days("on_date", on_date, within_days)
+    return store.query(
+        "SELECT id, code, shipment_id, party_id, issued_on, expires_on, status "
+        "FROM quality_certificates WHERE status = 'issued' "
+        "AND expires_on != '' AND expires_on >= ? AND expires_on <= ? "
+        "ORDER BY expires_on, id",
+        (on_date, horizon),
+    )
+
+
+def claim_status_totals(store: Store) -> list[dict[str, object]]:
+    """Claim counts and exact cent totals per workflow status."""
+    return store.query(
+        "SELECT status, COUNT(*) AS claims, SUM(claimed_kg) AS claimed_kg, "
+        "SUM(claimed_cents) AS claimed_cents, SUM(assessed_cents) AS assessed_cents, "
+        "SUM(approved_cents) AS approved_cents FROM buyer_claims "
+        "GROUP BY status ORDER BY status"
+    )
+
+
+def claims_by_buyer(store: Store) -> list[dict[str, object]]:
+    """Claim exposure per buyer, with approval share in basis points.
+
+    The approval share is approved over assessed cents, floored;
+    a buyer with no assessed cents reports zero rather than
+    dividing by nothing.
+    """
+    rows = store.query(
+        "SELECT party_id, COUNT(*) AS claims, SUM(claimed_cents) AS claimed_cents, "
+        "SUM(assessed_cents) AS assessed_cents, SUM(approved_cents) AS approved_cents "
+        "FROM buyer_claims WHERE status != 'withdrawn' "
+        "GROUP BY party_id ORDER BY party_id"
+    )
+    enriched: list[dict[str, object]] = []
+    for row in rows:
+        assessed = int(str(row["assessed_cents"]))
+        approved = int(str(row["approved_cents"]))
+        enriched.append({**row, "approved_bp": ratio_bp(approved, assessed)})
+    return enriched
+
+
+def calibration_due(
+    store: Store, *, on_date: str, within_days: int = 30
+) -> list[dict[str, object]]:
+    """Calibration checks due within the window, or already overdue.
+
+    Only the latest check per instrument counts: a superseded due
+    date must not keep alarming after a fresh check was recorded.
+    """
+    require_date("on_date", on_date)
+    _require_non_negative("within_days", within_days)
+    horizon = add_days("on_date", on_date, within_days)
+    return store.query(
+        "SELECT c.id, c.code, c.facility_id, c.instrument_name, c.parameter, "
+        "c.checked_on, c.next_due_on, c.verdict, c.status "
+        "FROM calibration_checks c WHERE c.status != 'void' "
+        "AND c.next_due_on != '' AND c.next_due_on <= ? "
+        "AND c.id = (SELECT MAX(c2.id) FROM calibration_checks c2 "
+        "WHERE c2.instrument_name = c.instrument_name "
+        "AND c2.facility_id = c.facility_id AND c2.status != 'void') "
+        "ORDER BY c.next_due_on, c.id",
+        (horizon,),
+    )
+
+
+def calibration_failures(store: Store) -> list[dict[str, object]]:
+    """Failed calibration checks per instrument and parameter."""
+    return store.query(
+        "SELECT facility_id, instrument_name, parameter, COUNT(*) AS checks, "
+        "SUM(CASE WHEN verdict = 'fail' THEN 1 ELSE 0 END) AS failures, "
+        "MAX(ABS(deviation_value)) AS worst_deviation_value "
+        "FROM calibration_checks WHERE status != 'void' "
+        "GROUP BY facility_id, instrument_name, parameter "
+        "ORDER BY facility_id, instrument_name, parameter"
+    )
+
+
+def lab_compliance(store: Store, *, on_date: str, sla_days: int = 7) -> dict[str, object]:
+    """One-screen compliance summary for the lab on ``on_date``."""
+    require_date("on_date", on_date)
+    open_samples = int(
+        str(
+            store.scalar(f"SELECT COUNT(*) FROM lab_samples WHERE status IN {OPEN_SAMPLE_STATUSES}")
+        )
+    )
+    verified = store.query(
+        "SELECT verdict, COUNT(*) AS results FROM test_results "
+        "WHERE status = 'verified' GROUP BY verdict"
+    )
+    verdict_counts = {str(row["verdict"]): int(str(row["results"])) for row in verified}
+    total_verified = sum(verdict_counts.values())
+    return {
+        "on_date": on_date,
+        "open_samples": open_samples,
+        "overdue_samples": len(overdue_samples(store, on_date=on_date, sla_days=sla_days)),
+        "verified_results": total_verified,
+        "pass_bp": ratio_bp(verdict_counts.get("pass", 0), total_verified),
+        "failures": verdict_counts.get("fail", 0),
+        "issued_certificates": int(
+            str(store.scalar("SELECT COUNT(*) FROM quality_certificates WHERE status = 'issued'"))
+        ),
+        "open_claims": int(
+            str(
+                store.scalar(
+                    "SELECT COUNT(*) FROM buyer_claims WHERE status IN "
+                    "('open', 'under_review', 'evidence_requested')"
+                )
+            )
+        ),
+        "calibration_due": len(calibration_due(store, on_date=on_date)),
+    }
