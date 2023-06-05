@@ -10,8 +10,11 @@ audit log through the domain functions.
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from sortmark.cli_common import SubParsers
 from sortmark.lab import (
+    claim_valuation,
     dispatch_sample,
     receive_sample,
     record_result,
@@ -22,7 +25,18 @@ from sortmark.lab import (
     start_test,
     verify_result,
 )
-from sortmark.lab_claims import activate_spec_limit, issue_certificate, revoke_certificate
+from sortmark.lab_claims import (
+    activate_spec_limit,
+    add_claim_evidence,
+    decide_claim,
+    issue_certificate,
+    open_claim,
+    request_claim_evidence,
+    review_claim,
+    revoke_certificate,
+    settle_claim,
+    verify_claim_evidence,
+)
 
 
 def _add_sample_ops(subparsers: SubParsers) -> None:
@@ -177,4 +191,110 @@ def _add_certificate_ops(subparsers: SubParsers) -> None:
         handler=lambda store, reg, args: revoke_certificate(
             store, reg, args.certificate_id, actor=args.actor
         )
+    )
+
+
+def _add_claim_ops(subparsers: SubParsers) -> None:
+    valuation = subparsers.add_parser("claim-valuation", help="price a claim shortfall")
+    valuation.add_argument("--claimed-kg", type=int, required=True)
+    valuation.add_argument("--price-cents-per-tonne", type=int, required=True)
+    valuation.add_argument("--excess-bp", type=int, required=True)
+    valuation.set_defaults(
+        handler=lambda store, reg, args: asdict(
+            claim_valuation(args.claimed_kg, args.price_cents_per_tonne, args.excess_bp)
+        )
+    )
+    open_cmd = subparsers.add_parser("open-claim", help="open a priced buyer claim")
+    open_cmd.add_argument("--code", required=True)
+    open_cmd.add_argument("--shipment-id", type=int, required=True)
+    open_cmd.add_argument("--party-id", type=int, required=True)
+    open_cmd.add_argument("--material-id", type=int, required=True)
+    open_cmd.add_argument("--certificate-id", type=int, default=None)
+    open_cmd.add_argument("--claim-kind", default="contamination")
+    open_cmd.add_argument("--claimed-on", required=True, help="ISO date")
+    open_cmd.add_argument("--claimed-kg", type=int, required=True)
+    open_cmd.add_argument("--price-cents-per-tonne", type=int, required=True)
+    open_cmd.add_argument("--excess-bp", type=int, required=True)
+    open_cmd.set_defaults(
+        handler=lambda store, reg, args: open_claim(
+            store,
+            reg,
+            {
+                "code": args.code,
+                "shipment_id": args.shipment_id,
+                "party_id": args.party_id,
+                "material_id": args.material_id,
+                "certificate_id": args.certificate_id,
+                "claim_kind": args.claim_kind,
+                "claimed_on": args.claimed_on,
+                "claimed_kg": args.claimed_kg,
+                "price_cents_per_tonne": args.price_cents_per_tonne,
+                "excess_bp": args.excess_bp,
+            },
+            actor=args.actor,
+        )
+    )
+    evidence = subparsers.add_parser("add-claim-evidence", help="attach evidence to a claim")
+    evidence.add_argument("--code", required=True)
+    evidence.add_argument("--claim-id", type=int, required=True)
+    evidence.add_argument("--sample-id", type=int, default=None)
+    evidence.add_argument("--result-id", type=int, default=None)
+    evidence.add_argument("--evidence-kind", default="lab_report")
+    evidence.add_argument("--reference", required=True)
+    evidence.add_argument("--received-on", default="")
+    evidence.set_defaults(
+        handler=lambda store, reg, args: add_claim_evidence(
+            store,
+            reg,
+            {
+                "code": args.code,
+                "claim_id": args.claim_id,
+                "sample_id": args.sample_id,
+                "result_id": args.result_id,
+                "evidence_kind": args.evidence_kind,
+                "reference": args.reference,
+                "received_on": args.received_on,
+            },
+            actor=args.actor,
+        )
+    )
+    verify = subparsers.add_parser("verify-claim-evidence", help="verify claim evidence")
+    verify.add_argument("--evidence-id", type=int, required=True)
+    verify.set_defaults(
+        handler=lambda store, reg, args: verify_claim_evidence(
+            store, reg, args.evidence_id, actor=args.actor
+        )
+    )
+    review = subparsers.add_parser("review-claim", help="move a claim under review")
+    review.add_argument("--claim-id", type=int, required=True)
+    review.set_defaults(
+        handler=lambda store, reg, args: review_claim(store, reg, args.claim_id, actor=args.actor)
+    )
+    request = subparsers.add_parser("request-claim-evidence", help="ask buyer for evidence")
+    request.add_argument("--claim-id", type=int, required=True)
+    request.set_defaults(
+        handler=lambda store, reg, args: request_claim_evidence(
+            store, reg, args.claim_id, actor=args.actor
+        )
+    )
+    decide = subparsers.add_parser("decide-claim", help="decide a claim under review")
+    decide.add_argument("--claim-id", type=int, required=True)
+    decide.add_argument("--decision", required=True)
+    decide.add_argument("--decided-on", required=True, help="ISO date")
+    decide.add_argument("--approved-cents", type=int, default=None)
+    decide.set_defaults(
+        handler=lambda store, reg, args: decide_claim(
+            store,
+            reg,
+            args.claim_id,
+            decision=args.decision,
+            decided_on=args.decided_on,
+            approved_cents=args.approved_cents,
+            actor=args.actor,
+        )
+    )
+    settle = subparsers.add_parser("settle-claim", help="settle an accepted claim")
+    settle.add_argument("--claim-id", type=int, required=True)
+    settle.set_defaults(
+        handler=lambda store, reg, args: settle_claim(store, reg, args.claim_id, actor=args.actor)
     )
