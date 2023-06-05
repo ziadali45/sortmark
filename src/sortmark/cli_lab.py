@@ -31,11 +31,24 @@ from sortmark.lab_claims import (
     decide_claim,
     issue_certificate,
     open_claim,
+    record_calibration,
     request_claim_evidence,
     review_claim,
     revoke_certificate,
     settle_claim,
+    verify_calibration,
     verify_claim_evidence,
+)
+from sortmark.lab_reports import (
+    calibration_due,
+    claim_status_totals,
+    claims_by_buyer,
+    expiring_certificates,
+    lab_compliance,
+    overdue_samples,
+    pass_rate_by_parameter,
+    sample_status_totals,
+    turnaround_by_material,
 )
 
 
@@ -298,3 +311,74 @@ def _add_claim_ops(subparsers: SubParsers) -> None:
     settle.set_defaults(
         handler=lambda store, reg, args: settle_claim(store, reg, args.claim_id, actor=args.actor)
     )
+
+
+def _add_calibration_ops(subparsers: SubParsers) -> None:
+    record = subparsers.add_parser("record-calibration", help="record a calibration check")
+    record.add_argument("--code", required=True)
+    record.add_argument("--facility-id", type=int, required=True)
+    record.add_argument("--equipment-id", type=int, default=None)
+    record.add_argument("--instrument-name", required=True)
+    record.add_argument("--parameter", required=True)
+    record.add_argument("--unit", default="bp")
+    record.add_argument("--reference-value", type=int, required=True)
+    record.add_argument("--measured-value", type=int, required=True)
+    record.add_argument("--tolerance-value", type=int, default=0)
+    record.add_argument("--checked-on", required=True, help="ISO date")
+    record.add_argument("--next-due-on", default="")
+    record.set_defaults(
+        handler=lambda store, reg, args: record_calibration(
+            store,
+            reg,
+            {
+                "code": args.code,
+                "facility_id": args.facility_id,
+                "equipment_id": args.equipment_id,
+                "instrument_name": args.instrument_name,
+                "parameter": args.parameter,
+                "unit": args.unit,
+                "reference_value": args.reference_value,
+                "measured_value": args.measured_value,
+                "tolerance_value": args.tolerance_value,
+                "checked_on": args.checked_on,
+                "next_due_on": args.next_due_on,
+            },
+            actor=args.actor,
+        )
+    )
+    verify = subparsers.add_parser("verify-calibration", help="verify a calibration check")
+    verify.add_argument("--check-id", type=int, required=True)
+    verify.set_defaults(
+        handler=lambda store, reg, args: verify_calibration(
+            store, reg, args.check_id, actor=args.actor
+        )
+    )
+
+
+def _add_lab_report(subparsers: SubParsers) -> None:
+    cmd = subparsers.add_parser("lab-report", help="lab turnaround and compliance report")
+    cmd.add_argument("--on", required=True, help="ISO date for overdue and due checks")
+    cmd.add_argument("--sla-days", type=int, default=7)
+    cmd.set_defaults(
+        handler=lambda store, reg, args: {
+            "compliance": lab_compliance(store, on_date=args.on, sla_days=args.sla_days),
+            "sample_status": sample_status_totals(store),
+            "turnaround_by_material": turnaround_by_material(store),
+            "overdue_samples": overdue_samples(store, on_date=args.on, sla_days=args.sla_days),
+            "pass_rate_by_parameter": pass_rate_by_parameter(store),
+            "expiring_certificates": expiring_certificates(store, on_date=args.on),
+            "claim_status": claim_status_totals(store),
+            "claims_by_buyer": claims_by_buyer(store),
+            "calibration_due": calibration_due(store, on_date=args.on),
+        }
+    )
+
+
+def add_lab_commands(subparsers: SubParsers) -> None:
+    """Register lab domain commands on the parser."""
+    _add_sample_ops(subparsers)
+    _add_test_ops(subparsers)
+    _add_certificate_ops(subparsers)
+    _add_claim_ops(subparsers)
+    _add_calibration_ops(subparsers)
+    _add_lab_report(subparsers)
