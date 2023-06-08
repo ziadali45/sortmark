@@ -245,3 +245,112 @@ def test_lab_sample_custody_lifecycle(store: Store, registry: SpecRegistry) -> N
                 "taken_by": "lab tech",
             },
         )
+
+
+def test_lab_test_and_result_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    limit = seed_limit(store, registry, ids)
+    sample = seed_sample(store, registry, ids)
+    test = create_record(
+        store,
+        registry,
+        "lab-test",
+        {
+            "code": "TST1",
+            "sample_id": int(str(sample["id"])),
+            "spec_limit_id": int(str(limit["id"])),
+            "parameter": "contamination",
+            "method": "visual_sort",
+        },
+    )
+    assert test["status"] == "queued"
+    tid = int(str(test["id"]))
+    assert transition_record(store, registry, "lab-test", tid, "running")["status"] == "running"
+    result = create_record(
+        store,
+        registry,
+        "test-result",
+        {
+            "code": "RES1",
+            "test_id": tid,
+            "sample_id": int(str(sample["id"])),
+            "parameter": "contamination",
+            "measured_value": 180,
+            "limit_value": 200,
+            "deviation_value": -20,
+            "deviation_bp": -1000,
+            "verdict": "pass",
+            "recorded_on": "2026-12-23",
+        },
+    )
+    assert result["status"] == "recorded"
+    rid = int(str(result["id"]))
+    assert transition_record(store, registry, "test-result", rid, "verified")["status"] == (
+        "verified"
+    )
+    assert transition_record(store, registry, "test-result", rid, "void")["status"] == "void"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "test-result",
+            {
+                "code": "RES2",
+                "test_id": tid,
+                "sample_id": int(str(sample["id"])),
+                "parameter": "contamination",
+                "verdict": "maybe",
+                "recorded_on": "2026-12-23",
+            },
+        )
+
+
+def test_certificate_and_calibration_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    certificate = create_record(
+        store,
+        registry,
+        "quality-certificate",
+        {
+            "code": "CERT1",
+            "shipment_id": ids["shipment_id"],
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "party_id": ids["buyer_id"],
+            "result_count": 3,
+            "pass_count": 2,
+            "marginal_count": 1,
+        },
+    )
+    assert certificate["status"] == "draft"
+    assert certificate["fail_count"] == 0
+    cid = int(str(certificate["id"]))
+    assert transition_record(store, registry, "quality-certificate", cid, "issued")["status"] == (
+        "issued"
+    )
+    assert transition_record(store, registry, "quality-certificate", cid, "expired")["status"] == (
+        "expired"
+    )
+    check = create_record(
+        store,
+        registry,
+        "calibration-check",
+        {
+            "code": "CAL1",
+            "facility_id": ids["facility_id"],
+            "instrument_name": "NIR-1",
+            "parameter": "moisture",
+            "reference_value": 1000,
+            "measured_value": 1010,
+            "deviation_value": 10,
+            "tolerance_value": 25,
+            "checked_on": "2026-12-22",
+            "next_due_on": "2027-01-22",
+        },
+    )
+    assert check["status"] == "recorded"
+    assert check["verdict"] == "pass"
+    kid = int(str(check["id"]))
+    assert transition_record(store, registry, "calibration-check", kid, "verified")["status"] == (
+        "verified"
+    )
