@@ -354,3 +354,74 @@ def test_certificate_and_calibration_specs(store: Store, registry: SpecRegistry)
     assert transition_record(store, registry, "calibration-check", kid, "verified")["status"] == (
         "verified"
     )
+
+
+def test_buyer_claim_and_evidence_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    claim = create_record(
+        store,
+        registry,
+        "buyer-claim",
+        {
+            "code": "CLM1",
+            "shipment_id": ids["shipment_id"],
+            "party_id": ids["buyer_id"],
+            "material_id": ids["material_id"],
+            "claim_kind": "contamination",
+            "claimed_on": "2027-01-05",
+            "claimed_kg": 24000,
+            "price_cents_per_tonne": 13200,
+            "excess_bp": 200,
+            "deduction_bp": 1500,
+            "claimed_cents": 316800,
+            "assessed_cents": 269280,
+        },
+    )
+    assert claim["status"] == "open"
+    assert claim["approved_cents"] == 0
+    cid = int(str(claim["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "buyer-claim", cid, "settled")
+    for target in ("under_review", "evidence_requested", "under_review", "accepted", "settled"):
+        moved = transition_record(store, registry, "buyer-claim", cid, target)
+        assert moved["status"] == target
+    evidence = create_record(
+        store,
+        registry,
+        "claim-evidence",
+        {
+            "code": "EVD1",
+            "claim_id": cid,
+            "evidence_kind": "lab_report",
+            "reference": "LAB-2027-001",
+        },
+    )
+    assert evidence["status"] == "pending"
+    eid = int(str(evidence["id"]))
+    assert transition_record(store, registry, "claim-evidence", eid, "received")["status"] == (
+        "received"
+    )
+    assert transition_record(store, registry, "claim-evidence", eid, "verified")["status"] == (
+        "verified"
+    )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "buyer-claim",
+            {
+                "code": "CLM2",
+                "shipment_id": ids["shipment_id"],
+                "party_id": ids["buyer_id"],
+                "material_id": ids["material_id"],
+                "claim_kind": "rudeness",
+                "claimed_on": "2027-01-06",
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "claim-evidence",
+            {"code": "EVD2", "claim_id": 9999, "reference": "X"},
+        )
