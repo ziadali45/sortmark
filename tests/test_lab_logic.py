@@ -1,0 +1,143 @@
+from collections.abc import Iterator
+from contextlib import suppress
+from pathlib import Path
+
+import pytest
+
+from sortmark.app import all_migrations, build_registry
+from sortmark.domain_lab import register_lab
+from sortmark.errors import ValidationError
+from sortmark.lab import (
+    bp_to_ppm,
+    claim_valuation,
+    convert_value,
+    deduction_bp_for_excess,
+    deviation_bp,
+    deviation_value,
+    judge_result,
+    ppm_to_bp,
+)
+from sortmark.schema_lab import LAB_MIGRATIONS
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+
+
+@pytest.fixture()
+def registry() -> SpecRegistry:
+    built = build_registry()
+    with suppress(ValueError):  # already wired into build_registry
+        register_lab(built)
+    return built
+
+
+@pytest.fixture()
+def store(tmp_path: Path) -> Iterator[Store]:
+    opened = Store(tmp_path / "plant.db")
+    opened.migrate(all_migrations() + LAB_MIGRATIONS)
+    yield opened
+    opened.close()
+
+
+def test_bp_ppm_conversion_exact() -> None:
+    assert bp_to_ppm(200) == 20000
+    assert bp_to_ppm(0) == 0
+    assert ppm_to_bp(20000) == 200
+    # 250 ppm = 2.5 bp, half-up to 3; 249 ppm = 2.49 bp, to 2.
+    assert ppm_to_bp(250) == 3
+    assert ppm_to_bp(249) == 2
+    assert ppm_to_bp(50) == 1
+    assert convert_value(150, from_unit="bp", to_unit="ppm") == 15000
+    assert convert_value(15000, from_unit="ppm", to_unit="bp") == 150
+    assert convert_value(150, from_unit="bp", to_unit="bp") == 150
+    with pytest.raises(ValidationError):
+        bp_to_ppm(-1)
+    with pytest.raises(ValidationError):
+        convert_value(10, from_unit="percent", to_unit="bp")
+
+
+def test_deviation_signed_and_scaled_exact() -> None:
+    assert deviation_value(260, 200) == 60
+    assert deviation_value(180, 200) == -20
+    assert deviation_value(200, 200) == 0
+    # Minimum limit (yield): under is worse, over is headroom.
+    assert deviation_value(8200, 8500, direction="min") == 300
+    assert deviation_value(8700, 8500, direction="min") == -200
+    with pytest.raises(ValidationError):
+        deviation_value(1, 1, direction="sideways")
+    # 60 over a 200 limit is 30.00% of the limit: 3000 bp.
+    assert deviation_bp(60, 200) == 3000
+    assert deviation_bp(-20, 200) == -1000
+    # 1 over 3: 3333.33 bp, half-up 3333; 2 over 3: 6667.
+    assert deviation_bp(1, 3) == 3333
+    assert deviation_bp(2, 3) == 6667
+    assert deviation_bp(5, 0) == 10000
+    assert deviation_bp(0, 0) == 0
+    assert deviation_bp(-5, 0) == 0
+
+
+def test_judge_result_pass_marginal_fail_bands() -> None:
+    inside = judge_result(180, 200, tolerance=50)
+    assert inside.verdict == "pass"
+    assert inside.deviation_value == -20
+    assert inside.deviation_bp == -1000
+    at_limit = judge_result(200, 200, tolerance=50)
+    assert at_limit.verdict == "pass"
+    marginal = judge_result(250, 200, tolerance=50)
+    assert marginal.verdict == "marginal"
+    assert marginal.deviation_value == 50
+    assert marginal.deviation_bp == 2500
+    failed = judge_result(251, 200, tolerance=50)
+    assert failed.verdict == "fail"
+    assert failed.deviation_bp == 2550
+    no_tolerance = judge_result(201, 200)
+    assert no_tolerance.verdict == "fail"
+    yield_short = judge_result(8200, 8500, direction="min", tolerance=100)
+    assert yield_short.verdict == "fail"
+    assert yield_short.deviation_value == 300
+    with pytest.raises(ValidationError):
+        judge_result(1, 1, tolerance=-1)
+
+
+def test_deduction_schedule_marginal_bands_exact() -> None:
+    assert deduction_bp_for_excess(0) == 0
+    assert deduction_bp_for_excess(50) == 0
+    # 51st bp enters the 10-per-bp band.
+    assert deduction_bp_for_excess(51) == 10
+    # 150 bp in band two: 150 x 10 = 1500.
+    assert deduction_bp_for_excess(200) == 1500
+    # Plus 300 bp in band three: 1500 + 300 x 20 = 7500.
+    assert deduction_bp_for_excess(500) == 7500
+    # Plus 62 bp at 40 = 7500 + 2480 = 9980, just under the cap.
+    assert deduction_bp_for_excess(562) == 9980
+    assert deduction_bp_for_excess(563) == 10000
+    assert deduction_bp_for_excess(10000) == 10000
+    with pytest.raises(ValidationError):
+        deduction_bp_for_excess(-5)
+
+
+def test_claim_valuation_exact_cents() -> None:
+    # 24 tonnes at 13200 cents/tonne = 316800 gross; 200 bp excess
+    # deducts 1500 bp of it: 47520, net 269280.
+    valuation = claim_valuation(24000, 13200, 200)
+    assert valuation.gross_cents == 316800
+    assert valuation.deduction_bp == 1500
+    assert valuation.deduction_cents == 47520
+    assert valuation.net_cents == 269280
+    grace = claim_valuation(24000, 13200, 50)
+    assert grace.deduction_cents == 0
+    assert grace.net_cents == 316800
+    # 1 kg at 500 cents/tonne = 0.5 cents gross, half-up to 1;
+    # full deduction at 563 bp excess takes the whole cent.
+    tiny = claim_valuation(1, 500, 563)
+    assert tiny.gross_cents == 1
+    assert tiny.deduction_cents == 1
+    assert tiny.net_cents == 0
+    # 333 kg at 10000 = 3330 gross; 100 bp excess deducts 500 bp:
+    # 166.5 cents, half-up 167.
+    odd = claim_valuation(333, 10000, 100)
+    assert odd.gross_cents == 3330
+    assert odd.deduction_bp == 500
+    assert odd.deduction_cents == 167
+    assert odd.net_cents == 3163
+    with pytest.raises(ValidationError):
+        claim_valuation(-1, 13200, 200)
