@@ -18,17 +18,22 @@ from sortmark.lab import (
     judge_result,
     ppm_to_bp,
     receive_sample,
+    record_result,
     register_sample,
+    report_sample,
+    schedule_test,
     seal_sample,
+    start_test,
     turnaround_days,
+    verify_result,
 )
 from sortmark.lab_claims import calibration_verdict, certificate_blockers
-from sortmark.records import create_record
+from sortmark.records import create_record, get_record
 from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
-from test_lab_specs import seed_base
+from test_lab_specs import seed_base, seed_limit, seed_sample
 
 
 @pytest.fixture()
@@ -244,3 +249,135 @@ def received_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -
     seal_sample(store, registry, sid, seal_ref="SEAL-9")
     receive_sample(store, registry, sid, received_on="2026-12-22")
     return sid
+
+
+def test_schedule_test_gates_sample_and_limit(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    limit = seed_limit(store, registry, ids)
+    sample = seed_sample(store, registry, ids)
+    sid = int(str(sample["id"]))
+    values: dict[str, object] = {
+        "code": "TST1",
+        "sample_id": sid,
+        "spec_limit_id": int(str(limit["id"])),
+        "parameter": "contamination",
+    }
+    with pytest.raises(ConflictError, match="not in the lab"):
+        schedule_test(store, registry, values)
+    seal_sample(store, registry, sid, seal_ref="SEAL-9")
+    receive_sample(store, registry, sid, received_on="2026-12-22")
+    wrong = {**values, "parameter": "moisture"}
+    with pytest.raises(ConflictError, match="judges contamination"):
+        schedule_test(store, registry, wrong)
+    draft = create_record(
+        store,
+        registry,
+        "spec-limit",
+        {
+            "code": "LIM9",
+            "material_id": ids["material_id"],
+            "parameter": "contamination",
+            "limit_value": 100,
+            "effective_from": "2026-12-01",
+        },
+    )
+    inactive = {**values, "spec_limit_id": int(str(draft["id"]))}
+    with pytest.raises(ConflictError, match="not active"):
+        schedule_test(store, registry, inactive)
+    test = schedule_test(store, registry, values)
+    assert test["status"] == "queued"
+    assert test["method"] == "gravimetric"
+
+
+def run_test(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], *, measured: int, code: str = "RES1"
+) -> dict[str, object]:
+    """Received sample, active limit, running test, recorded result."""
+    limit = seed_limit(store, registry, ids)
+    sid = received_sample(store, registry, ids)
+    test = schedule_test(
+        store,
+        registry,
+        {
+            "code": "TST1",
+            "sample_id": sid,
+            "spec_limit_id": int(str(limit["id"])),
+            "parameter": "contamination",
+            "method": "visual_sort",
+        },
+    )
+    tid = int(str(test["id"]))
+    started = start_test(store, registry, tid, analyst="ana", started_on="2026-12-23")
+    assert started["status"] == "running"
+    sample = get_record(store, registry, "lab-sample", sid)
+    assert sample["status"] == "in_analysis"
+    return record_result(
+        store, registry, tid, code=code, measured_value=measured, recorded_on="2026-12-24"
+    )
+
+
+def test_record_result_judges_and_snapshots_limit(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    result = run_test(store, registry, ids, measured=230)
+    # 230 vs limit 200, tolerance 50: marginal, +30, +1500 bp.
+    assert result["verdict"] == "marginal"
+    assert result["limit_value"] == 200
+    assert result["deviation_value"] == 30
+    assert result["deviation_bp"] == 1500
+    assert result["unit"] == "bp"
+    test = get_record(store, registry, "lab-test", int(str(result["test_id"])))
+    assert test["status"] == "completed"
+    assert test["completed_on"] == "2026-12-24"
+    verified = verify_result(store, registry, int(str(result["id"])))
+    assert verified["status"] == "verified"
+    with pytest.raises(ConflictError, match="not running"):
+        record_result(
+            store,
+            registry,
+            int(str(result["test_id"])),
+            code="RES9",
+            measured_value=100,
+            recorded_on="2026-12-24",
+        )
+
+
+def test_record_result_rolls_back_on_code_conflict(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    first = run_test(store, registry, ids, measured=180, code="RES1")
+    assert first["verdict"] == "pass"
+    sid = int(str(first["sample_id"]))
+    second = schedule_test(
+        store,
+        registry,
+        {"code": "TST2", "sample_id": sid, "parameter": "moisture", "method": "moisture_oven"},
+    )
+    tid = int(str(second["id"]))
+    start_test(store, registry, tid, analyst="ana", started_on="2026-12-24")
+    with pytest.raises(ConflictError):
+        record_result(
+            store, registry, tid, code="RES1", measured_value=900, recorded_on="2026-12-24"
+        )
+    test = get_record(store, registry, "lab-test", tid)
+    assert test["status"] == "running"
+    assert test["completed_on"] == ""
+    results = store.query("SELECT * FROM test_results WHERE test_id = ?", (tid,))
+    assert results == []
+
+
+def test_report_sample_requires_finished_tests(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    sid = received_sample(store, registry, ids)
+    with pytest.raises(ConflictError, match="no lab tests"):
+        report_sample(store, registry, sid, reported_on="2026-12-25")
+    test = schedule_test(store, registry, {"code": "TST1", "sample_id": sid, "parameter": "ash"})
+    tid = int(str(test["id"]))
+    start_test(store, registry, tid, analyst="ana", started_on="2026-12-23")
+    with pytest.raises(ConflictError, match="unfinished tests: TST1"):
+        report_sample(store, registry, sid, reported_on="2026-12-25")
+    record_result(store, registry, tid, code="RES1", measured_value=500, recorded_on="2026-12-24")
+    with pytest.raises(ValidationError, match="before taken_on"):
+        report_sample(store, registry, sid, reported_on="2026-12-20")
+    reported = report_sample(store, registry, sid, reported_on="2026-12-25")
+    assert reported["status"] == "reported"
+    assert reported["reported_on"] == "2026-12-25"
+    assert turnaround_days(reported) == 4
