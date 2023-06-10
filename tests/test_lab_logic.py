@@ -6,7 +6,7 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_lab import register_lab
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import (
     bp_to_ppm,
     claim_valuation,
@@ -14,12 +14,21 @@ from sortmark.lab import (
     deduction_bp_for_excess,
     deviation_bp,
     deviation_value,
+    dispatch_sample,
     judge_result,
     ppm_to_bp,
+    receive_sample,
+    register_sample,
+    seal_sample,
+    turnaround_days,
 )
+from sortmark.lab_claims import calibration_verdict, certificate_blockers
+from sortmark.records import create_record
 from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
+from test_lab_specs import seed_base
 
 
 @pytest.fixture()
@@ -141,3 +150,97 @@ def test_claim_valuation_exact_cents() -> None:
     assert odd.net_cents == 3163
     with pytest.raises(ValidationError):
         claim_valuation(-1, 13200, 200)
+
+
+def test_calibration_verdict_and_certificate_blockers() -> None:
+    assert calibration_verdict(1010, 1000, 25) == ("pass", 10)
+    assert calibration_verdict(1025, 1000, 25) == ("pass", 25)
+    assert calibration_verdict(1026, 1000, 25) == ("fail", 26)
+    assert calibration_verdict(970, 1000, 25) == ("fail", -30)
+    assert certificate_blockers([]) == ("no verified test results for this shipment",)
+    passing = [
+        {"code": "RES1", "verdict": "pass", "parameter": "ash", "deviation_value": -5, "unit": "bp"}
+    ]
+    assert certificate_blockers(passing) == ()
+    failing = [
+        *passing,
+        {
+            "code": "RES2",
+            "verdict": "fail",
+            "parameter": "pvc",
+            "deviation_value": 40,
+            "unit": "ppm",
+        },
+    ]
+    assert certificate_blockers(failing) == ("result RES2 failed pvc by 40 ppm",)
+
+
+def sample_values(ids: dict[str, int]) -> dict[str, object]:
+    return {
+        "code": "SMP1",
+        "facility_id": ids["facility_id"],
+        "material_id": ids["material_id"],
+        "shipment_id": ids["shipment_id"],
+        "bale_id": ids["bale_id"],
+        "sample_kind": "composite",
+        "taken_on": "2026-12-21",
+        "taken_by": "lab tech",
+        "weight_grams": 2500,
+    }
+
+
+def test_register_sample_requires_consistent_source(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    values = sample_values(ids)
+    values["bale_id"] = None
+    values["shipment_id"] = None
+    with pytest.raises(ValidationError, match="bale_id or a shipment_id"):
+        register_sample(store, registry, values)
+    other_material = create_record(
+        store, registry, "material", {"code": "HDPE", "name": "HDPE", "category": "plastic"}
+    )
+    values = sample_values(ids)
+    values["material_id"] = int(str(other_material["id"]))
+    with pytest.raises(ConflictError, match="not the sampled material"):
+        register_sample(store, registry, values)
+    other_facility = create_record(
+        store, registry, "facility", {"code": "MRF2", "name": "South", "city": "Hull"}
+    )
+    values = sample_values(ids)
+    values["facility_id"] = int(str(other_facility["id"]))
+    with pytest.raises(ConflictError, match="not at the sampling facility"):
+        register_sample(store, registry, values)
+    transition_record(store, registry, "bale", ids["bale_id"], "rejected")
+    with pytest.raises(ConflictError, match="rejected"):
+        register_sample(store, registry, sample_values(ids))
+    values = sample_values(ids)
+    values["bale_id"] = None
+    sample = register_sample(store, registry, values)
+    assert sample["status"] == "collected"
+    assert sample["bale_id"] is None
+
+
+def test_custody_chain_seal_dispatch_receive(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    sample = register_sample(store, registry, sample_values(ids))
+    sid = int(str(sample["id"]))
+    with pytest.raises(ValidationError, match="seal_ref"):
+        seal_sample(store, registry, sid, seal_ref="  ")
+    sealed = seal_sample(store, registry, sid, seal_ref="SEAL-9")
+    assert sealed["status"] == "sealed"
+    assert sealed["seal_ref"] == "SEAL-9"
+    assert dispatch_sample(store, registry, sid)["status"] == "in_transit"
+    with pytest.raises(ValidationError, match="before taken_on"):
+        receive_sample(store, registry, sid, received_on="2026-12-20")
+    received = receive_sample(store, registry, sid, received_on="2026-12-22")
+    assert received["status"] == "received"
+    assert received["received_on"] == "2026-12-22"
+    assert turnaround_days(received) is None
+
+
+def received_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> int:
+    sample = register_sample(store, registry, sample_values(ids))
+    sid = int(str(sample["id"]))
+    seal_sample(store, registry, sid, seal_ref="SEAL-9")
+    receive_sample(store, registry, sid, received_on="2026-12-22")
+    return sid
