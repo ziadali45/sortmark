@@ -27,7 +27,14 @@ from sortmark.lab import (
     turnaround_days,
     verify_result,
 )
-from sortmark.lab_claims import calibration_verdict, certificate_blockers
+from sortmark.lab_claims import (
+    activate_spec_limit,
+    calibration_verdict,
+    certificate_blockers,
+    issue_certificate,
+    revoke_certificate,
+    shipment_results,
+)
 from sortmark.records import create_record, get_record
 from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -381,3 +388,95 @@ def test_report_sample_requires_finished_tests(store: Store, registry: SpecRegis
     assert reported["status"] == "reported"
     assert reported["reported_on"] == "2026-12-25"
     assert turnaround_days(reported) == 4
+
+
+def test_certificate_gated_on_verified_passing_results(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    with pytest.raises(ConflictError, match="no verified test results"):
+        issue_certificate(
+            store, registry, code="CERT1", shipment_id=ids["shipment_id"], issued_on="2026-12-25"
+        )
+    result = run_test(store, registry, ids, measured=180)
+    # Recorded but unverified does not certify.
+    with pytest.raises(ConflictError, match="no verified test results"):
+        issue_certificate(
+            store, registry, code="CERT1", shipment_id=ids["shipment_id"], issued_on="2026-12-25"
+        )
+    verify_result(store, registry, int(str(result["id"])))
+    assert len(shipment_results(store, registry, ids["shipment_id"])) == 1
+    with pytest.raises(ValidationError, match="expires_on is before"):
+        issue_certificate(
+            store,
+            registry,
+            code="CERT1",
+            shipment_id=ids["shipment_id"],
+            issued_on="2026-12-25",
+            expires_on="2026-12-24",
+        )
+    certificate = issue_certificate(
+        store,
+        registry,
+        code="CERT1",
+        shipment_id=ids["shipment_id"],
+        issued_on="2026-12-25",
+        expires_on="2027-01-25",
+    )
+    assert certificate["status"] == "issued"
+    assert certificate["result_count"] == 1
+    assert certificate["pass_count"] == 1
+    assert certificate["marginal_count"] == 0
+    assert certificate["fail_count"] == 0
+    assert certificate["worst_deviation_bp"] == -1000
+    assert certificate["party_id"] == ids["buyer_id"]
+    revoked = revoke_certificate(store, registry, int(str(certificate["id"])))
+    assert revoked["status"] == "revoked"
+
+
+def test_certificate_refused_when_verified_result_failed(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    result = run_test(store, registry, ids, measured=300)
+    assert result["verdict"] == "fail"
+    verify_result(store, registry, int(str(result["id"])))
+    with pytest.raises(ConflictError, match="failed contamination by 100 bp"):
+        issue_certificate(
+            store, registry, code="CERT1", shipment_id=ids["shipment_id"], issued_on="2026-12-25"
+        )
+    assert store.query("SELECT * FROM quality_certificates") == []
+
+
+def test_certificate_counts_marginal_results(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    result = run_test(store, registry, ids, measured=230)
+    verify_result(store, registry, int(str(result["id"])))
+    certificate = issue_certificate(
+        store, registry, code="CERT1", shipment_id=ids["shipment_id"], issued_on="2026-12-25"
+    )
+    assert certificate["pass_count"] == 0
+    assert certificate["marginal_count"] == 1
+    assert certificate["worst_deviation_bp"] == 1500
+
+
+def test_activate_spec_limit_window_coherence(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    limit = create_record(
+        store,
+        registry,
+        "spec-limit",
+        {
+            "code": "LIM2",
+            "material_id": ids["material_id"],
+            "parameter": "ash",
+            "limit_value": 500,
+            "effective_from": "2026-12-01",
+            "effective_to": "2026-11-01",
+        },
+    )
+    with pytest.raises(ValidationError, match="effective_to is before"):
+        activate_spec_limit(store, registry, int(str(limit["id"])))
+    good = seed_limit(store, registry, ids, activate=False)
+    activated = activate_spec_limit(store, registry, int(str(good["id"])))
+    assert activated["status"] == "active"
