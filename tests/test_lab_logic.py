@@ -29,11 +29,18 @@ from sortmark.lab import (
 )
 from sortmark.lab_claims import (
     activate_spec_limit,
+    add_claim_evidence,
     calibration_verdict,
     certificate_blockers,
+    decide_claim,
     issue_certificate,
+    open_claim,
+    request_claim_evidence,
+    review_claim,
     revoke_certificate,
+    settle_claim,
     shipment_results,
+    verify_claim_evidence,
 )
 from sortmark.records import create_record, get_record
 from sortmark.schema_lab import LAB_MIGRATIONS
@@ -480,3 +487,101 @@ def test_activate_spec_limit_window_coherence(store: Store, registry: SpecRegist
     good = seed_limit(store, registry, ids, activate=False)
     activated = activate_spec_limit(store, registry, int(str(good["id"])))
     assert activated["status"] == "active"
+
+
+def claim_values(ids: dict[str, int]) -> dict[str, object]:
+    return {
+        "code": "CLM1",
+        "shipment_id": ids["shipment_id"],
+        "party_id": ids["buyer_id"],
+        "material_id": ids["material_id"],
+        "claim_kind": "contamination",
+        "claimed_on": "2027-01-05",
+        "claimed_kg": 24000,
+        "price_cents_per_tonne": 13200,
+        "excess_bp": 200,
+    }
+
+
+def test_open_claim_prices_and_validates_buyer(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    stranger = create_record(
+        store, registry, "party", {"code": "BUYER2", "name": "Other", "kind": "buyer"}
+    )
+    values = claim_values(ids)
+    values["party_id"] = int(str(stranger["id"]))
+    with pytest.raises(ConflictError, match="not sold to this buyer"):
+        open_claim(store, registry, values)
+    claim = open_claim(store, registry, claim_values(ids))
+    assert claim["status"] == "open"
+    assert claim["deduction_bp"] == 1500
+    assert claim["claimed_cents"] == 316800
+    assert claim["assessed_cents"] == 269280
+    assert claim["approved_cents"] == 0
+
+
+def test_claim_decision_requires_verified_evidence(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    claim = open_claim(store, registry, claim_values(ids))
+    cid = int(str(claim["id"]))
+    assert review_claim(store, registry, cid)["status"] == "under_review"
+    with pytest.raises(ConflictError, match="no verified evidence"):
+        decide_claim(store, registry, cid, decision="accepted", decided_on="2027-01-10")
+    evidence = add_claim_evidence(
+        store,
+        registry,
+        {
+            "code": "EVD1",
+            "claim_id": cid,
+            "evidence_kind": "lab_report",
+            "reference": "LAB-2027-001",
+            "received_on": "2027-01-08",
+        },
+    )
+    assert evidence["status"] == "received"
+    with pytest.raises(ConflictError, match="no verified evidence"):
+        decide_claim(store, registry, cid, decision="accepted", decided_on="2027-01-10")
+    verified = verify_claim_evidence(store, registry, int(str(evidence["id"])))
+    assert verified["status"] == "verified"
+    decided = decide_claim(store, registry, cid, decision="accepted", decided_on="2027-01-10")
+    assert decided["status"] == "accepted"
+    assert decided["approved_cents"] == 269280
+    assert decided["decision"] == "accepted"
+    assert decided["decided_on"] == "2027-01-10"
+    assert settle_claim(store, registry, cid)["status"] == "settled"
+    with pytest.raises(ConflictError, match="evidence is closed"):
+        add_claim_evidence(store, registry, {"code": "EVD2", "claim_id": cid, "reference": "LATE"})
+
+
+def test_claim_partial_and_rejected_decisions(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    claim = open_claim(store, registry, claim_values(ids))
+    cid = int(str(claim["id"]))
+    review_claim(store, registry, cid)
+    assert request_claim_evidence(store, registry, cid)["status"] == "evidence_requested"
+    assert review_claim(store, registry, cid)["status"] == "under_review"
+    with pytest.raises(ValidationError, match="needs approved_cents"):
+        decide_claim(store, registry, cid, decision="partially_accepted", decided_on="2027-01-10")
+    with pytest.raises(ValidationError, match="below the assessed"):
+        decide_claim(
+            store,
+            registry,
+            cid,
+            decision="partially_accepted",
+            decided_on="2027-01-10",
+            approved_cents=269280,
+        )
+    with pytest.raises(ValidationError, match="approves the assessed"):
+        decide_claim(
+            store,
+            registry,
+            cid,
+            decision="accepted",
+            decided_on="2027-01-10",
+            approved_cents=100,
+        )
+    with pytest.raises(ValidationError, match="before claimed_on"):
+        decide_claim(store, registry, cid, decision="rejected", decided_on="2027-01-01")
+    rejected = decide_claim(store, registry, cid, decision="rejected", decided_on="2027-01-10")
+    assert rejected["status"] == "rejected"
+    assert rejected["approved_cents"] == 0
