@@ -35,13 +35,24 @@ from sortmark.lab_claims import (
     decide_claim,
     issue_certificate,
     open_claim,
+    record_calibration,
     request_claim_evidence,
     review_claim,
     revoke_certificate,
     settle_claim,
     shipment_results,
+    verify_calibration,
     verify_claim_evidence,
 )
+from sortmark.lab_reports import (
+    certificate_status_totals,
+    expiring_certificates,
+    pass_rate_by_parameter,
+    sample_status_totals,
+    turnaround_by_facility,
+    turnaround_by_material,
+)
+from sortmark.lab_reports import test_status_totals as lab_test_status_totals
 from sortmark.records import create_record, get_record
 from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -585,3 +596,136 @@ def test_claim_partial_and_rejected_decisions(store: Store, registry: SpecRegist
     rejected = decide_claim(store, registry, cid, decision="rejected", decided_on="2027-01-10")
     assert rejected["status"] == "rejected"
     assert rejected["approved_cents"] == 0
+
+
+def test_record_calibration_computes_verdict(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    check = record_calibration(
+        store,
+        registry,
+        {
+            "code": "CAL1",
+            "facility_id": ids["facility_id"],
+            "instrument_name": "NIR-1",
+            "parameter": "moisture",
+            "reference_value": 1000,
+            "measured_value": 1040,
+            "tolerance_value": 25,
+            "checked_on": "2026-12-22",
+            "next_due_on": "2027-01-22",
+        },
+    )
+    assert check["verdict"] == "fail"
+    assert check["deviation_value"] == 40
+    assert check["status"] == "recorded"
+    verified = verify_calibration(store, registry, int(str(check["id"])))
+    assert verified["status"] == "verified"
+    with pytest.raises(ValidationError, match="next_due_on is before"):
+        record_calibration(
+            store,
+            registry,
+            {
+                "code": "CAL2",
+                "facility_id": ids["facility_id"],
+                "instrument_name": "NIR-1",
+                "parameter": "moisture",
+                "reference_value": 1000,
+                "measured_value": 1000,
+                "checked_on": "2026-12-22",
+                "next_due_on": "2026-12-01",
+            },
+        )
+
+
+def seed_reported_lab(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    """One verified marginal result, reported sample, certificate, claim."""
+    ids = seed_base(store, registry)
+    result = run_test(store, registry, ids, measured=230)
+    verify_result(store, registry, int(str(result["id"])))
+    report_sample(store, registry, int(str(result["sample_id"])), reported_on="2026-12-25")
+    issue_certificate(
+        store,
+        registry,
+        code="CERT1",
+        shipment_id=ids["shipment_id"],
+        issued_on="2026-12-25",
+        expires_on="2027-01-10",
+    )
+    claim = open_claim(store, registry, claim_values(ids))
+    cid = int(str(claim["id"]))
+    review_claim(store, registry, cid)
+    evidence = add_claim_evidence(
+        store,
+        registry,
+        {"code": "EVD1", "claim_id": cid, "reference": "LAB-1", "received_on": "2027-01-08"},
+    )
+    verify_claim_evidence(store, registry, int(str(evidence["id"])))
+    decide_claim(
+        store,
+        registry,
+        cid,
+        decision="partially_accepted",
+        decided_on="2027-01-10",
+        approved_cents=134640,
+    )
+    record_calibration(
+        store,
+        registry,
+        {
+            "code": "CAL1",
+            "facility_id": ids["facility_id"],
+            "instrument_name": "NIR-1",
+            "parameter": "moisture",
+            "reference_value": 1000,
+            "measured_value": 1040,
+            "tolerance_value": 25,
+            "checked_on": "2026-12-22",
+            "next_due_on": "2027-01-05",
+        },
+    )
+    return ids
+
+
+def test_lab_reports_exact_figures(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_reported_lab(store, registry)
+    assert sample_status_totals(store) == [
+        {"status": "reported", "samples": 1, "weight_grams": 2500}
+    ]
+    # Taken 2026-12-21, reported 2026-12-25: 4 days, avg 4.00.
+    assert turnaround_by_material(store) == [
+        {
+            "material_id": ids["material_id"],
+            "samples": 1,
+            "total_days": 4,
+            "max_days": 4,
+            "avg_days_x100": 400,
+        }
+    ]
+    assert turnaround_by_facility(store)[0]["avg_days_x100"] == 400
+    assert pass_rate_by_parameter(store) == [
+        {
+            "parameter": "contamination",
+            "results": 1,
+            "passes": 0,
+            "marginals": 1,
+            "fails": 0,
+            "worst_deviation_bp": 1500,
+            "pass_bp": 0,
+        }
+    ]
+    assert lab_test_status_totals(store) == [
+        {"parameter": "contamination", "status": "completed", "tests": 1}
+    ]
+    assert certificate_status_totals(store) == [
+        {
+            "status": "issued",
+            "certificates": 1,
+            "results": 1,
+            "passes": 0,
+            "marginals": 1,
+            "fails": 0,
+        }
+    ]
+    expiring = expiring_certificates(store, on_date="2026-12-28", within_days=30)
+    assert [row["code"] for row in expiring] == ["CERT1"]
+    assert expiring_certificates(store, on_date="2026-12-01", within_days=7) == []
