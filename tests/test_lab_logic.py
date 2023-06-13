@@ -1,3 +1,5 @@
+import argparse
+import json
 from collections.abc import Iterator
 from contextlib import suppress
 from pathlib import Path
@@ -5,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import all_migrations, build_registry
+from sortmark.cli_lab import add_lab_commands
 from sortmark.domain_lab import register_lab
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import (
@@ -45,8 +48,14 @@ from sortmark.lab_claims import (
     verify_claim_evidence,
 )
 from sortmark.lab_reports import (
+    calibration_due,
+    calibration_failures,
     certificate_status_totals,
+    claim_status_totals,
+    claims_by_buyer,
     expiring_certificates,
+    lab_compliance,
+    overdue_samples,
     pass_rate_by_parameter,
     sample_status_totals,
     turnaround_by_facility,
@@ -729,3 +738,131 @@ def test_lab_reports_exact_figures(store: Store, registry: SpecRegistry) -> None
     expiring = expiring_certificates(store, on_date="2026-12-28", within_days=30)
     assert [row["code"] for row in expiring] == ["CERT1"]
     assert expiring_certificates(store, on_date="2026-12-01", within_days=7) == []
+
+
+def test_claim_and_calibration_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_reported_lab(store, registry)
+    assert claim_status_totals(store) == [
+        {
+            "status": "partially_accepted",
+            "claims": 1,
+            "claimed_kg": 24000,
+            "claimed_cents": 316800,
+            "assessed_cents": 269280,
+            "approved_cents": 134640,
+        }
+    ]
+    by_buyer = claims_by_buyer(store)
+    assert len(by_buyer) == 1
+    assert by_buyer[0]["party_id"] == ids["buyer_id"]
+    # 134640 approved of 269280 assessed is exactly half: 5000 bp.
+    assert by_buyer[0]["approved_bp"] == 5000
+    due = calibration_due(store, on_date="2026-12-28", within_days=30)
+    assert [row["code"] for row in due] == ["CAL1"]
+    assert calibration_due(store, on_date="2026-12-01", within_days=7) == []
+    assert calibration_failures(store) == [
+        {
+            "facility_id": ids["facility_id"],
+            "instrument_name": "NIR-1",
+            "parameter": "moisture",
+            "checks": 1,
+            "failures": 1,
+            "worst_deviation_value": 40,
+        }
+    ]
+    with pytest.raises(ValidationError):
+        calibration_due(store, on_date="2026-12-28", within_days=-1)
+
+
+def test_overdue_samples_and_compliance_summary(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_reported_lab(store, registry)
+    assert overdue_samples(store, on_date="2027-01-15") == []
+    stale = create_record(
+        store,
+        registry,
+        "lab-sample",
+        {
+            "code": "SMP9",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "shipment_id": ids["shipment_id"],
+            "taken_on": "2027-01-01",
+            "taken_by": "lab tech",
+        },
+    )
+    assert stale["status"] == "collected"
+    overdue = overdue_samples(store, on_date="2027-01-15", sla_days=7)
+    assert len(overdue) == 1
+    assert overdue[0]["code"] == "SMP9"
+    assert overdue[0]["age_days"] == 14
+    assert overdue[0]["days_overdue"] == 7
+    summary = lab_compliance(store, on_date="2027-01-15")
+    assert summary["open_samples"] == 1
+    assert summary["overdue_samples"] == 1
+    assert summary["verified_results"] == 1
+    assert summary["pass_bp"] == 0
+    assert summary["failures"] == 0
+    assert summary["issued_certificates"] == 1
+    assert summary["open_claims"] == 0
+    assert summary["calibration_due"] == 1
+    with pytest.raises(ValidationError):
+        overdue_samples(store, on_date="15-01-2027")
+
+
+def test_lab_cli_commands_register_and_run(store: Store, registry: SpecRegistry) -> None:
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_lab_commands(subparsers)
+    args = parser.parse_args(
+        [
+            "claim-valuation",
+            "--claimed-kg",
+            "24000",
+            "--price-cents-per-tonne",
+            "13200",
+            "--excess-bp",
+            "200",
+        ]
+    )
+    args.actor = "cli"
+    payload = args.handler(store, registry, args)
+    assert payload == {
+        "gross_cents": 316800,
+        "deduction_bp": 1500,
+        "deduction_cents": 47520,
+        "net_cents": 269280,
+    }
+    assert json.loads(json.dumps(payload)) == payload
+    report_args = parser.parse_args(["lab-report", "--on", "2026-12-28"])
+    report_args.actor = "cli"
+    report = report_args.handler(store, registry, report_args)
+    assert report["compliance"]["open_samples"] == 0
+    assert report["sample_status"] == []
+    assert report["claim_status"] == []
+    names = {
+        "register-sample",
+        "seal-sample",
+        "dispatch-sample",
+        "receive-sample",
+        "report-sample",
+        "activate-spec-limit",
+        "schedule-test",
+        "start-test",
+        "record-result",
+        "verify-result",
+        "issue-certificate",
+        "revoke-certificate",
+        "claim-valuation",
+        "open-claim",
+        "add-claim-evidence",
+        "verify-claim-evidence",
+        "review-claim",
+        "request-claim-evidence",
+        "decide-claim",
+        "settle-claim",
+        "record-calibration",
+        "verify-calibration",
+        "lab-report",
+    }
+    assert len(names) == 23
+    assert names <= set(subparsers.choices)
