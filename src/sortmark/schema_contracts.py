@@ -93,4 +93,55 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_contract_amendments_line ON contract_amendments (line_id)",
         ],
     ),
+    (
+        32,
+        [
+            "CREATE TABLE contract_milestones ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            "line_id INTEGER REFERENCES contract_lines(id), "
+            "title TEXT NOT NULL, "
+            "due_on TEXT NOT NULL, "
+            "target_kg INTEGER NOT NULL DEFAULT 0, "
+            "achieved_kg INTEGER NOT NULL DEFAULT 0, "
+            "completed_on TEXT NOT NULL DEFAULT '', "
+            "credit_rate_bp INTEGER NOT NULL DEFAULT 0, "
+            "late_rate_bp_per_day INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'pending')",
+            "CREATE TABLE price_reviews ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            "price_index_id INTEGER REFERENCES price_indexes(id), "
+            "reviewed_on TEXT NOT NULL, "
+            "effective_on TEXT NOT NULL, "
+            "old_price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "index_movement_bp INTEGER NOT NULL DEFAULT 0, "
+            "cap_bp INTEGER NOT NULL DEFAULT 0, "
+            "floor_bp INTEGER NOT NULL DEFAULT 0, "
+            "applied_movement_bp INTEGER NOT NULL DEFAULT 0, "
+            "new_price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE TABLE service_credits ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            "milestone_id INTEGER REFERENCES contract_milestones(id), "
+            "kind TEXT NOT NULL DEFAULT 'shortfall', "
+            "basis_cents INTEGER NOT NULL DEFAULT 0, "
+            "rate_bp INTEGER NOT NULL DEFAULT 0, "
+            "amount_cents INTEGER NOT NULL DEFAULT 0, "
+            "issued_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'accrued')",
+            "CREATE INDEX idx_contract_milestones_contract "
+            "ON contract_milestones (contract_id, status)",
+            "CREATE INDEX idx_contract_milestones_due ON contract_milestones (status, due_on)",
+            "CREATE INDEX idx_price_reviews_contract ON price_reviews (contract_id, reviewed_on)",
+            "CREATE INDEX idx_service_credits_contract ON service_credits (contract_id, status)",
+            "CREATE INDEX idx_service_credits_milestone ON service_credits (milestone_id)",
+            "CREATE INDEX idx_tenders_facility ON tenders (facility_id)",
+            "CREATE INDEX idx_contract_lines_facility ON contract_lines (facility_id)",
+        ],
+    ),
 )
