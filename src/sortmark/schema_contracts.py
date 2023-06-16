@@ -57,4 +57,40 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_tender_bids_party ON tender_bids (party_id)",
         ],
     ),
+    (
+        31,
+        [
+            "CREATE TABLE contract_lines ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            "material_id INTEGER NOT NULL REFERENCES materials(id), "
+            "facility_id INTEGER REFERENCES facilities(id), "
+            "committed_kg INTEGER NOT NULL DEFAULT 0, "
+            "delivered_kg INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "starts_on TEXT NOT NULL, "
+            "ends_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'pending')",
+            "CREATE TABLE contract_amendments ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            "line_id INTEGER REFERENCES contract_lines(id), "
+            "kind TEXT NOT NULL DEFAULT 'other', "
+            "summary TEXT NOT NULL, "
+            "effective_on TEXT NOT NULL, "
+            "signed_on TEXT NOT NULL DEFAULT '', "
+            "insurance_expires_on TEXT NOT NULL DEFAULT '', "
+            "new_ends_on TEXT NOT NULL DEFAULT '', "
+            "new_price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "delta_kg INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE INDEX idx_contract_lines_contract ON contract_lines (contract_id, status)",
+            "CREATE INDEX idx_contract_lines_material ON contract_lines (material_id)",
+            "CREATE INDEX idx_contract_amendments_contract "
+            "ON contract_amendments (contract_id, status)",
+            "CREATE INDEX idx_contract_amendments_line ON contract_amendments (line_id)",
+        ],
+    ),
 )
