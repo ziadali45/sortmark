@@ -23,6 +23,7 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    int_field,
     kg_field,
     optional_ref_field,
     optional_text_field,
@@ -94,4 +95,69 @@ TENDER_BID_SPEC = EntitySpec(
         "rejected": (),
     },
     order_by="total_score_bp DESC, price_cents_per_tonne, id",
+)
+
+LINE_STATUSES = ("pending", "active", "fulfilled", "cancelled")
+
+CONTRACT_LINE_SPEC = EntitySpec(
+    name="contract-line",
+    table="contract_lines",
+    fields=(
+        code_field(),
+        ref_field("contract_id", "contract"),
+        ref_field("material_id", "material"),
+        optional_ref_field("facility_id", "facility"),
+        kg_field("committed_kg", default=0),
+        kg_field("delivered_kg", default=0),
+        cents_field("price_cents_per_tonne"),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        status_field(LINE_STATUSES, "pending"),
+    ),
+    status_field="status",
+    transitions={
+        "pending": ("active", "cancelled"),
+        "active": ("fulfilled", "cancelled"),
+        "fulfilled": (),
+        "cancelled": (),
+    },
+    order_by="starts_on, id",
+)
+
+AMENDMENT_KINDS = (
+    "extension",
+    "price_change",
+    "volume_change",
+    "insurance_renewal",
+    "other",
+)
+
+AMENDMENT_STATUSES = ("draft", "signed", "applied", "rejected", "void")
+
+CONTRACT_AMENDMENT_SPEC = EntitySpec(
+    name="contract-amendment",
+    table="contract_amendments",
+    fields=(
+        code_field(),
+        ref_field("contract_id", "contract"),
+        optional_ref_field("line_id", "contract-line"),
+        choice_field("kind", AMENDMENT_KINDS, default="other"),
+        text_field("summary"),
+        date_field("effective_on"),
+        optional_text_field("signed_on"),
+        optional_text_field("insurance_expires_on"),
+        optional_text_field("new_ends_on"),
+        cents_field("new_price_cents_per_tonne"),
+        int_field("delta_kg", default=0),
+        status_field(AMENDMENT_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("signed", "rejected", "void"),
+        "signed": ("applied", "void"),
+        "applied": (),
+        "rejected": (),
+        "void": (),
+    },
+    order_by="effective_on, id",
 )
