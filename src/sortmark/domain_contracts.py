@@ -31,7 +31,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 TENDER_KINDS = ("offtake", "supply", "service")
 
@@ -161,3 +161,101 @@ CONTRACT_AMENDMENT_SPEC = EntitySpec(
     },
     order_by="effective_on, id",
 )
+
+MILESTONE_STATUSES = ("pending", "met", "missed", "waived")
+
+CONTRACT_MILESTONE_SPEC = EntitySpec(
+    name="contract-milestone",
+    table="contract_milestones",
+    fields=(
+        code_field(),
+        ref_field("contract_id", "contract"),
+        optional_ref_field("line_id", "contract-line"),
+        text_field("title"),
+        date_field("due_on"),
+        kg_field("target_kg", default=0),
+        kg_field("achieved_kg", default=0),
+        optional_text_field("completed_on"),
+        bp_field("credit_rate_bp"),
+        bp_field("late_rate_bp_per_day"),
+        status_field(MILESTONE_STATUSES, "pending"),
+    ),
+    status_field="status",
+    transitions={
+        "pending": ("met", "missed", "waived"),
+        "met": (),
+        "missed": ("waived",),
+        "waived": (),
+    },
+    order_by="due_on, id",
+)
+
+PRICE_REVIEW_SPEC = EntitySpec(
+    name="price-review",
+    table="price_reviews",
+    fields=(
+        code_field(),
+        ref_field("contract_id", "contract"),
+        optional_ref_field("price_index_id", "price-index"),
+        date_field("reviewed_on"),
+        date_field("effective_on"),
+        cents_field("old_price_cents_per_tonne"),
+        int_field("index_movement_bp", default=0),
+        bp_field("cap_bp"),
+        bp_field("floor_bp"),
+        int_field("applied_movement_bp", default=0),
+        cents_field("new_price_cents_per_tonne"),
+        status_field(("draft", "applied", "rejected"), "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("applied", "rejected"),
+        "applied": (),
+        "rejected": (),
+    },
+    order_by="reviewed_on, id",
+)
+
+CREDIT_KINDS = ("shortfall", "late", "shortfall_and_late", "other")
+
+CREDIT_STATUSES = ("accrued", "issued", "applied", "waived", "expired")
+
+SERVICE_CREDIT_SPEC = EntitySpec(
+    name="service-credit",
+    table="service_credits",
+    fields=(
+        code_field(),
+        ref_field("contract_id", "contract"),
+        optional_ref_field("milestone_id", "contract-milestone"),
+        choice_field("kind", CREDIT_KINDS, default="shortfall"),
+        cents_field("basis_cents"),
+        bp_field("rate_bp"),
+        cents_field("amount_cents"),
+        date_field("issued_on"),
+        status_field(CREDIT_STATUSES, "accrued"),
+    ),
+    status_field="status",
+    transitions={
+        "accrued": ("issued", "waived"),
+        "issued": ("applied", "waived", "expired"),
+        "applied": (),
+        "waived": (),
+        "expired": (),
+    },
+    order_by="issued_on, id",
+)
+
+CONTRACT_SPECS = (
+    TENDER_SPEC,
+    TENDER_BID_SPEC,
+    CONTRACT_LINE_SPEC,
+    CONTRACT_AMENDMENT_SPEC,
+    CONTRACT_MILESTONE_SPEC,
+    PRICE_REVIEW_SPEC,
+    SERVICE_CREDIT_SPEC,
+)
+
+
+def register_contracts(registry: SpecRegistry) -> None:
+    for spec in CONTRACT_SPECS:
+        registry.register(spec)
