@@ -5,10 +5,12 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_contracts import CONTRACT_SPECS, register_contracts
-from sortmark.records import create_record
+from sortmark.errors import TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code, list_records
 from sortmark.schema_contracts import CONTRACT_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()
@@ -133,3 +135,94 @@ def test_contract_migrations_apply_once(store: Store) -> None:
         assert table in tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
+
+
+def test_tender_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tender = seed_tender(store, registry, ids)
+    assert tender["status"] == "draft"
+    assert tender["kind"] == "offtake"
+    assert tender["price_weight_bp"] == 6000
+    assert tender["quality_weight_bp"] == 2500
+    assert tender["service_weight_bp"] == 1500
+    assert tender["awarded_contract_id"] is None
+    tender_id = int(str(tender["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "tender", tender_id, "awarded")
+    opened = transition_record(store, registry, "tender", tender_id, "open")
+    assert opened["status"] == "open"
+    evaluating = transition_record(store, registry, "tender", tender_id, "evaluating")
+    assert evaluating["status"] == "evaluating"
+    assert get_by_code(store, registry, "tender", "ten1")["id"] == tender_id
+
+
+def test_tender_validation_rejects_bad_values(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    base = {
+        "code": "TEN9",
+        "facility_id": ids["facility_id"],
+        "material_id": ids["material_id"],
+        "title": "Glass offtake",
+        "opens_on": "2026-11-01",
+        "closes_on": "2026-11-30",
+    }
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "tender", {**base, "kind": "auction"})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "tender", {**base, "price_weight_bp": 10001})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "tender", {**base, "estimated_kg": -1})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "tender", {**base, "facility_id": 9999})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "tender", {**base, "closes_on": "30-11-2026"})
+
+
+def test_bid_defaults_ordering_and_transitions(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tender = seed_tender(store, registry, ids)
+    tender_id = int(str(tender["id"]))
+    cheap = create_record(
+        store,
+        registry,
+        "tender-bid",
+        {
+            "code": "BID1",
+            "tender_id": tender_id,
+            "party_id": ids["buyer_id"],
+            "price_cents_per_tonne": 12000,
+            "offered_kg": 480000,
+            "quality_score_bp": 8000,
+            "service_score_bp": 7000,
+            "submitted_on": "2026-11-15",
+        },
+    )
+    assert cheap["status"] == "submitted"
+    assert cheap["price_score_bp"] == 0
+    assert cheap["total_score_bp"] == 0
+    assert cheap["valid_until"] == ""
+    create_record(
+        store,
+        registry,
+        "tender-bid",
+        {
+            "code": "BID2",
+            "tender_id": tender_id,
+            "party_id": ids["rival_id"],
+            "price_cents_per_tonne": 13500,
+            "offered_kg": 500000,
+            "quality_score_bp": 9000,
+            "service_score_bp": 8500,
+            "total_score_bp": 9100,
+            "submitted_on": "2026-11-16",
+        },
+    )
+    listed = list_records(store, registry, "tender-bid", filters={"tender_id": tender_id})
+    assert [row["code"] for row in listed] == ["BID2", "BID1"]
+    bid_id = int(str(cheap["id"]))
+    shortlisted = transition_record(store, registry, "tender-bid", bid_id, "shortlisted")
+    assert shortlisted["status"] == "shortlisted"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "tender-bid", bid_id, "submitted")
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "tender-bid", bid_id, {"status": "won"})
