@@ -226,3 +226,142 @@ def test_bid_defaults_ordering_and_transitions(store: Store, registry: SpecRegis
         transition_record(store, registry, "tender-bid", bid_id, "submitted")
     with pytest.raises(TransitionError):
         update_record(store, registry, "tender-bid", bid_id, {"status": "won"})
+
+
+def seed_line(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], contract_id: int
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "contract-line",
+        {
+            "code": "LINE1",
+            "contract_id": contract_id,
+            "material_id": ids["material_id"],
+            "facility_id": ids["facility_id"],
+            "committed_kg": 480000,
+            "price_cents_per_tonne": 13200,
+            "starts_on": "2027-01-01",
+            "ends_on": "2027-12-31",
+        },
+    )
+
+
+def test_contract_line_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract = seed_contract(store, registry, ids)
+    line = seed_line(store, registry, ids, int(str(contract["id"])))
+    assert line["status"] == "pending"
+    assert line["delivered_kg"] == 0
+    line_id = int(str(line["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "contract-line", line_id, "fulfilled")
+    active = transition_record(store, registry, "contract-line", line_id, "active")
+    assert active["status"] == "active"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "contract-line",
+            {
+                "code": "LINE9",
+                "contract_id": 9999,
+                "material_id": ids["material_id"],
+                "starts_on": "2027-01-01",
+                "ends_on": "2027-12-31",
+            },
+        )
+
+
+def test_amendment_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract = seed_contract(store, registry, ids)
+    amendment = create_record(
+        store,
+        registry,
+        "contract-amendment",
+        {
+            "code": "AMD1",
+            "contract_id": int(str(contract["id"])),
+            "kind": "insurance_renewal",
+            "summary": "Public liability cover renewed",
+            "effective_on": "2027-01-01",
+            "insurance_expires_on": "2027-12-31",
+        },
+    )
+    assert amendment["status"] == "draft"
+    assert amendment["signed_on"] == ""
+    assert amendment["line_id"] is None
+    assert amendment["delta_kg"] == 0
+    amendment_id = int(str(amendment["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "contract-amendment", amendment_id, "applied")
+    signed = transition_record(store, registry, "contract-amendment", amendment_id, "signed")
+    assert signed["status"] == "signed"
+    applied = transition_record(store, registry, "contract-amendment", amendment_id, "applied")
+    assert applied["status"] == "applied"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "contract-amendment", amendment_id, "void")
+
+
+def test_milestone_review_and_credit_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract = seed_contract(store, registry, ids)
+    contract_id = int(str(contract["id"]))
+    milestone = create_record(
+        store,
+        registry,
+        "contract-milestone",
+        {
+            "code": "MS1",
+            "contract_id": contract_id,
+            "title": "Q1 volume",
+            "due_on": "2027-03-31",
+            "target_kg": 120000,
+            "credit_rate_bp": 500,
+            "late_rate_bp_per_day": 25,
+        },
+    )
+    assert milestone["status"] == "pending"
+    assert milestone["achieved_kg"] == 0
+    assert milestone["line_id"] is None
+    review = create_record(
+        store,
+        registry,
+        "price-review",
+        {
+            "code": "REV1",
+            "contract_id": contract_id,
+            "reviewed_on": "2027-04-01",
+            "effective_on": "2027-04-01",
+            "old_price_cents_per_tonne": 13200,
+            "index_movement_bp": 420,
+            "cap_bp": 300,
+            "floor_bp": 200,
+        },
+    )
+    assert review["status"] == "draft"
+    assert review["price_index_id"] is None
+    assert review["new_price_cents_per_tonne"] == 0
+    credit = create_record(
+        store,
+        registry,
+        "service-credit",
+        {
+            "code": "CR1",
+            "contract_id": contract_id,
+            "milestone_id": int(str(milestone["id"])),
+            "basis_cents": 158400,
+            "rate_bp": 500,
+            "amount_cents": 7920,
+            "issued_on": "2027-04-05",
+        },
+    )
+    assert credit["status"] == "accrued"
+    assert credit["kind"] == "shortfall"
+    credit_id = int(str(credit["id"]))
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "service-credit", credit_id, "applied")
+    issued = transition_record(store, registry, "service-credit", credit_id, "issued")
+    assert issued["status"] == "issued"
