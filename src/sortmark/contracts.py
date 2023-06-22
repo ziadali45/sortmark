@@ -17,9 +17,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.records import get_record, list_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import update_record
 
 LIVE_BID_STATUSES = ("submitted", "shortlisted")
 
@@ -157,3 +161,61 @@ def service_credit_cents(
 def fulfilment_bp(delivered_kg: int, committed_kg: int) -> int:
     """Delivered share of a commitment in bp, floored, never overstated."""
     return ratio_bp(delivered_kg, committed_kg)
+
+
+def _live_bids(store: Store, registry: SpecRegistry, tender_id: int) -> list[dict[str, object]]:
+    bids = list_records(store, registry, "tender-bid", filters={"tender_id": tender_id}, limit=1000)
+    return [bid for bid in bids if str(bid["status"]) in LIVE_BID_STATUSES]
+
+
+def score_tender_bids(
+    store: Store, registry: SpecRegistry, tender_id: int, *, actor: str = "cli"
+) -> list[dict[str, object]]:
+    """Score every live bid on a tender and store the scores.
+
+    Price scores are relative to the cheapest live bid; quality and
+    service scores are as declared. The tender must be open or
+    evaluating and its weights must sum to 10000 bp. Returns the
+    bids ranked by total score, then price, then id — the same
+    order the award picks its winner in.
+    """
+    tender = get_record(store, registry, "tender", tender_id)
+    if str(tender["status"]) not in ("open", "evaluating"):
+        raise ConflictError(f"tender {tender['code']} is {tender['status']}, not scoreable")
+    weights = validate_weights(
+        row_int(tender, "price_weight_bp"),
+        row_int(tender, "quality_weight_bp"),
+        row_int(tender, "service_weight_bp"),
+    )
+    bids = _live_bids(store, registry, tender_id)
+    if not bids:
+        raise ConflictError(f"tender {tender['code']} has no live bids to score")
+    lowest = min(row_int(bid, "price_cents_per_tonne") for bid in bids)
+    scored: list[dict[str, object]] = []
+    with store.transaction():
+        for bid in bids:
+            price_bp = price_score_bp(row_int(bid, "price_cents_per_tonne"), lowest)
+            total_bp = weighted_score_bp(
+                price_bp,
+                row_int(bid, "quality_score_bp"),
+                row_int(bid, "service_score_bp"),
+                weights,
+            )
+            scored.append(
+                update_record(
+                    store,
+                    registry,
+                    "tender-bid",
+                    row_int(bid, "id"),
+                    {"price_score_bp": price_bp, "total_score_bp": total_bp},
+                    actor=actor,
+                )
+            )
+    scored.sort(
+        key=lambda bid: (
+            -row_int(bid, "total_score_bp"),
+            row_int(bid, "price_cents_per_tonne"),
+            row_int(bid, "id"),
+        )
+    )
+    return scored
