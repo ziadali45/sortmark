@@ -20,10 +20,11 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import require_date
 
 LIVE_BID_STATUSES = ("submitted", "shortlisted")
 
@@ -219,3 +220,83 @@ def score_tender_bids(
         )
     )
     return scored
+
+
+def award_tender(
+    store: Store,
+    registry: SpecRegistry,
+    tender_id: int,
+    *,
+    contract_code: str,
+    line_code: str,
+    starts_on: str,
+    ends_on: str,
+    min_kg_per_month: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Award an evaluating tender to its highest-scored live bid.
+
+    One transaction: bids are re-scored, a draft contract is created
+    for the winning party at the winning price with one committed
+    line for the offered volume, the winner moves to ``won``, every
+    other live bid to ``lost`` and the tender to ``awarded`` with
+    the contract linked. Any failure — a duplicate contract code,
+    a bad term — rolls the whole award back.
+    """
+    tender = get_record(store, registry, "tender", tender_id)
+    if str(tender["status"]) != "evaluating":
+        raise ConflictError(f"tender {tender['code']} is {tender['status']}, not evaluating")
+    starts = require_date("starts_on", starts_on)
+    ends = require_date("ends_on", ends_on)
+    if ends < starts:
+        raise ValidationError("ends_on must not be before starts_on")
+    _require_non_negative("min_kg_per_month", min_kg_per_month)
+    with store.transaction():
+        ranked = score_tender_bids(store, registry, tender_id, actor=actor)
+        winner = ranked[0]
+        contract = create_record(
+            store,
+            registry,
+            "contract",
+            {
+                "code": contract_code,
+                "party_id": row_int(winner, "party_id"),
+                "material_id": row_int(tender, "material_id"),
+                "price_cents_per_tonne": row_int(winner, "price_cents_per_tonne"),
+                "min_kg_per_month": min_kg_per_month,
+                "starts_on": starts,
+                "ends_on": ends,
+            },
+            actor=actor,
+        )
+        line = create_record(
+            store,
+            registry,
+            "contract-line",
+            {
+                "code": line_code,
+                "contract_id": row_int(contract, "id"),
+                "material_id": row_int(tender, "material_id"),
+                "facility_id": row_int(tender, "facility_id"),
+                "committed_kg": row_int(winner, "offered_kg"),
+                "price_cents_per_tonne": row_int(winner, "price_cents_per_tonne"),
+                "starts_on": starts,
+                "ends_on": ends,
+            },
+            actor=actor,
+        )
+        for bid in ranked:
+            target = "won" if row_int(bid, "id") == row_int(winner, "id") else "lost"
+            transition_record(
+                store, registry, "tender-bid", row_int(bid, "id"), target, actor=actor
+            )
+        update_record(
+            store,
+            registry,
+            "tender",
+            tender_id,
+            {"awarded_contract_id": row_int(contract, "id")},
+            actor=actor,
+        )
+        awarded = transition_record(store, registry, "tender", tender_id, "awarded", actor=actor)
+    return {"tender": awarded, "contract": contract, "line": line, "winner": winner}
