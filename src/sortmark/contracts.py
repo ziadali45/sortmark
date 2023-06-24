@@ -300,3 +300,107 @@ def award_tender(
         )
         awarded = transition_record(store, registry, "tender", tender_id, "awarded", actor=actor)
     return {"tender": awarded, "contract": contract, "line": line, "winner": winner}
+
+
+def _contract_rows(
+    store: Store, registry: SpecRegistry, entity: str, contract_id: int
+) -> list[dict[str, object]]:
+    return list_records(store, registry, entity, filters={"contract_id": contract_id}, limit=1000)
+
+
+def activation_blockers(
+    store: Store, registry: SpecRegistry, contract_id: int, *, on_date: str
+) -> tuple[str, ...]:
+    """Reasons a draft contract may not go active on ``on_date``.
+
+    Activation is gated on paperwork, not optimism: at least one
+    amendment must be signed (or already applied) with a signature
+    date on or before ``on_date``, the latest insurance expiry
+    declared on a signed amendment must cover ``on_date``, the term
+    must not already have ended, and at least one committed line
+    must exist to deliver against.
+    """
+    contract = get_record(store, registry, "contract", contract_id)
+    require_date("on_date", on_date)
+    blockers: list[str] = []
+    if str(contract["status"]) != "draft":
+        blockers.append(f"contract {contract['code']} is {contract['status']}, not draft")
+    if str(contract["ends_on"]) < on_date:
+        blockers.append(f"contract {contract['code']} ended {contract['ends_on']}")
+    amendments = _contract_rows(store, registry, "contract-amendment", contract_id)
+    signed = [
+        row
+        for row in amendments
+        if str(row["status"]) in ("signed", "applied") and str(row["signed_on"])
+    ]
+    if not signed:
+        blockers.append(f"contract {contract['code']} has no signed amendment")
+    elif min(str(row["signed_on"]) for row in signed) > on_date:
+        blockers.append(f"contract {contract['code']} amendment signed after {on_date}")
+    cover = [str(row["insurance_expires_on"]) for row in signed if str(row["insurance_expires_on"])]
+    if signed and not cover:
+        blockers.append(f"contract {contract['code']} has no insurance expiry declared")
+    elif cover and max(cover) < on_date:
+        blockers.append(f"contract {contract['code']} insurance expired {max(cover)}")
+    lines = _contract_rows(store, registry, "contract-line", contract_id)
+    if not any(str(row["status"]) in ("pending", "active") for row in lines):
+        blockers.append(f"contract {contract['code']} has no committed line")
+    return tuple(blockers)
+
+
+def activate_contract(
+    store: Store, registry: SpecRegistry, contract_id: int, *, on_date: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Activate a draft contract and its pending lines atomically."""
+    blockers = activation_blockers(store, registry, contract_id, on_date=on_date)
+    if blockers:
+        raise ConflictError("; ".join(blockers))
+    with store.transaction():
+        contract = transition_record(
+            store, registry, "contract", contract_id, "active", actor=actor
+        )
+        for line in _contract_rows(store, registry, "contract-line", contract_id):
+            if str(line["status"]) == "pending":
+                transition_record(
+                    store, registry, "contract-line", row_int(line, "id"), "active", actor=actor
+                )
+    return contract
+
+
+def record_delivery(
+    store: Store,
+    registry: SpecRegistry,
+    line_id: int,
+    *,
+    kg: int,
+    on_date: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record delivered kilograms against an active contract line.
+
+    The contract must be active and ``on_date`` inside the line
+    term. Reaching the committed volume fulfils the line in the
+    same transaction; over-delivery is recorded, not refused, so
+    fulfilment can honestly report above 10000 bp.
+    """
+    if isinstance(kg, bool) or not isinstance(kg, int) or kg <= 0:
+        raise ValidationError("kg must be a positive integer")
+    require_date("on_date", on_date)
+    line = get_record(store, registry, "contract-line", line_id)
+    if str(line["status"]) != "active":
+        raise ConflictError(f"contract line {line['code']} is {line['status']}, not active")
+    contract = get_record(store, registry, "contract", row_int(line, "contract_id"))
+    if str(contract["status"]) != "active":
+        raise ConflictError(f"contract {contract['code']} is {contract['status']}, not active")
+    if not str(line["starts_on"]) <= on_date <= str(line["ends_on"]):
+        raise ConflictError(f"delivery {on_date} is outside line {line['code']} term")
+    delivered = row_int(line, "delivered_kg") + kg
+    with store.transaction():
+        updated = update_record(
+            store, registry, "contract-line", line_id, {"delivered_kg": delivered}, actor=actor
+        )
+        if delivered >= row_int(line, "committed_kg") > 0:
+            updated = transition_record(
+                store, registry, "contract-line", line_id, "fulfilled", actor=actor
+            )
+    return updated
