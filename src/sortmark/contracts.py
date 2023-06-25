@@ -1,16 +1,13 @@
 """Contracts and tenders: award scoring, activation, milestones.
 
 Every figure is exact integer arithmetic through
-:mod:`sortmark.money`: bid scores are weighted basis points rounded
-half-up once, an index-linked price move is clamped to its cap/floor
-collar before it touches the price, and a service credit is a
-basis-point share of the shortfall value plus a per-day late share
-of the milestone value, capped at that value. Multi-step operations
-(award, activation, milestone completion, amendment and price
-review application, the expiry sweep) run in one transaction and
-move records only through their declared status transitions, so a
-refused step leaves no half-awarded tender or half-credited
-milestone behind.
+:mod:`sortmark.money`, rounded half-up once. Multi-step operations
+(award, activation, milestone completion, amendment application)
+run in one transaction and move records only through their
+declared status transitions, so a refused step leaves no
+half-awarded tender or half-credited milestone behind. Periodic
+price reviews, the expiry sweep and reports live in
+:mod:`sortmark.contract_reports`.
 """
 
 from __future__ import annotations
@@ -83,11 +80,9 @@ def weighted_score_bp(
 def indexed_price_cents(
     old_price_cents: int, movement_bp: int, *, cap_bp: int, floor_bp: int
 ) -> tuple[int, int]:
-    """Index movement clamped to the collar, applied to the price.
+    """Movement clamped to the asymmetric cap/floor collar, applied.
 
-    Returns ``(applied_movement_bp, new_price_cents)``. The collar
-    is asymmetric on purpose: a contract may cap rises at 300 bp
-    while flooring falls at 200 bp. Rounding is half-up, once.
+    Returns ``(applied_movement_bp, new_price_cents)``, half-up.
     """
     _require_non_negative("old_price_cents", old_price_cents)
     if isinstance(movement_bp, bool) or not isinstance(movement_bp, int):
@@ -122,12 +117,9 @@ def service_credit_cents(
 ) -> CreditBreakdown:
     """Exact credit for a short and/or late milestone.
 
-    The shortfall component is ``credit_rate_bp`` of the value of
-    the undelivered kilograms; the late component is
-    ``late_rate_bp_per_day`` per late day (itself capped at
-    10000 bp) of the whole milestone value. The total never
-    exceeds the milestone value: a credit offsets what the
-    milestone was worth, it is not a penalty beyond it.
+    Shortfall: ``credit_rate_bp`` of the undelivered value. Late:
+    ``late_rate_bp_per_day`` per day (capped at 10000 bp) of the
+    milestone value. The total never exceeds that value.
     """
     _require_non_negative("target_kg", target_kg)
     _require_non_negative("achieved_kg", achieved_kg)
@@ -172,13 +164,10 @@ def _live_bids(store: Store, registry: SpecRegistry, tender_id: int) -> list[dic
 def score_tender_bids(
     store: Store, registry: SpecRegistry, tender_id: int, *, actor: str = "cli"
 ) -> list[dict[str, object]]:
-    """Score every live bid on a tender and store the scores.
+    """Score every live bid (price relative to the cheapest) and store it.
 
-    Price scores are relative to the cheapest live bid; quality and
-    service scores are as declared. The tender must be open or
-    evaluating and its weights must sum to 10000 bp. Returns the
-    bids ranked by total score, then price, then id — the same
-    order the award picks its winner in.
+    Tender must be open or evaluating, weights summing to 10000 bp.
+    Returns bids ranked by total, then price, then id — award order.
     """
     tender = get_record(store, registry, "tender", tender_id)
     if str(tender["status"]) not in ("open", "evaluating"):
@@ -236,12 +225,10 @@ def award_tender(
 ) -> dict[str, object]:
     """Award an evaluating tender to its highest-scored live bid.
 
-    One transaction: bids are re-scored, a draft contract is created
-    for the winning party at the winning price with one committed
-    line for the offered volume, the winner moves to ``won``, every
-    other live bid to ``lost`` and the tender to ``awarded`` with
-    the contract linked. Any failure — a duplicate contract code,
-    a bad term — rolls the whole award back.
+    One transaction: re-score, create the draft contract and its
+    committed line at the winning price/volume, winner to ``won``,
+    other live bids to ``lost``, tender to ``awarded``. Any failure
+    rolls the whole award back.
     """
     tender = get_record(store, registry, "tender", tender_id)
     if str(tender["status"]) != "evaluating":
@@ -313,12 +300,9 @@ def activation_blockers(
 ) -> tuple[str, ...]:
     """Reasons a draft contract may not go active on ``on_date``.
 
-    Activation is gated on paperwork, not optimism: at least one
-    amendment must be signed (or already applied) with a signature
-    date on or before ``on_date``, the latest insurance expiry
-    declared on a signed amendment must cover ``on_date``, the term
-    must not already have ended, and at least one committed line
-    must exist to deliver against.
+    Gated on paperwork: a signed amendment dated on/before
+    ``on_date``, insurance cover declared on a signed amendment
+    reaching ``on_date``, an unended term, a committed line.
     """
     contract = get_record(store, registry, "contract", contract_id)
     require_date("on_date", on_date)
@@ -376,12 +360,11 @@ def record_delivery(
     on_date: str,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Record delivered kilograms against an active contract line.
+    """Record delivered kg against an active line of an active contract.
 
-    The contract must be active and ``on_date`` inside the line
-    term. Reaching the committed volume fulfils the line in the
-    same transaction; over-delivery is recorded, not refused, so
-    fulfilment can honestly report above 10000 bp.
+    ``on_date`` must fall inside the line term; reaching the
+    commitment fulfils the line in the same transaction.
+    Over-delivery is recorded, not refused.
     """
     if isinstance(kg, bool) or not isinstance(kg, int) or kg <= 0:
         raise ValidationError("kg must be a positive integer")
@@ -437,11 +420,9 @@ def apply_amendment(
 ) -> dict[str, object]:
     """Apply a signed amendment to its contract (or line) atomically.
 
-    Extensions must move ``ends_on`` forward, price changes need a
-    positive new price, volume changes adjust one named line's
-    commitment without driving it negative, and an insurance
-    renewal must declare the new cover date. The amendment moves
-    to ``applied`` in the same transaction as the change it makes.
+    Extensions move ``ends_on`` forward only; price changes need a
+    positive price; volume changes never drive a commitment
+    negative; insurance renewals must declare the new cover date.
     """
     amendment = get_record(store, registry, "contract-amendment", amendment_id)
     if str(amendment["status"]) != "signed":
