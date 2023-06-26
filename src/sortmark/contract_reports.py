@@ -13,7 +13,7 @@ fulfilled — a cancelled line is no longer a commitment.
 
 from __future__ import annotations
 
-from sortmark.contracts import service_credit_cents
+from sortmark.contracts import indexed_price_cents, service_credit_cents
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
@@ -113,3 +113,125 @@ def complete_milestone(
                 actor=actor,
             )
     return {"milestone": settled, "credit": credit_row, "days_late": days_late}
+
+
+def apply_price_review(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    contract_id: int,
+    reviewed_on: str,
+    effective_on: str,
+    index_movement_bp: int,
+    cap_bp: int,
+    floor_bp: int,
+    price_index_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Apply an index-linked price review to an active contract.
+
+    The movement is clamped to the cap/floor collar, the review is
+    stored ``applied`` with old/new prices, and the contract price
+    plus every pending/active line price move together in one
+    transaction. A named price index must be published and cover
+    the contract material — reviews reference the commercial
+    domain's index, they never restate it.
+    """
+    require_date("reviewed_on", reviewed_on)
+    require_date("effective_on", effective_on)
+    contract = get_record(store, registry, "contract", contract_id)
+    if str(contract["status"]) != "active":
+        raise ConflictError(f"contract {contract['code']} is {contract['status']}, not active")
+    if price_index_id is not None:
+        index = get_record(store, registry, "price-index", price_index_id)
+        if str(index["status"]) != "published":
+            raise ConflictError(f"price index {index['code']} is {index['status']}, not published")
+        if row_int(index, "material_id") != row_int(contract, "material_id"):
+            raise ConflictError(f"price index {index['code']} is for another material")
+    old_price = row_int(contract, "price_cents_per_tonne")
+    applied, new_price = indexed_price_cents(
+        old_price, index_movement_bp, cap_bp=cap_bp, floor_bp=floor_bp
+    )
+    values: dict[str, object] = {
+        "code": code,
+        "contract_id": contract_id,
+        "reviewed_on": reviewed_on,
+        "effective_on": effective_on,
+        "old_price_cents_per_tonne": old_price,
+        "index_movement_bp": index_movement_bp,
+        "cap_bp": cap_bp,
+        "floor_bp": floor_bp,
+        "applied_movement_bp": applied,
+        "new_price_cents_per_tonne": new_price,
+    }
+    if price_index_id is not None:
+        values["price_index_id"] = price_index_id
+    with store.transaction():
+        review = create_record(store, registry, "price-review", values, actor=actor)
+        review = transition_record(
+            store, registry, "price-review", row_int(review, "id"), "applied", actor=actor
+        )
+        update_record(
+            store,
+            registry,
+            "contract",
+            contract_id,
+            {"price_cents_per_tonne": new_price},
+            actor=actor,
+        )
+        lines = store.query(
+            "SELECT id FROM contract_lines WHERE contract_id = ? "
+            "AND status IN ('pending', 'active') ORDER BY id",
+            (contract_id,),
+        )
+        for line in lines:
+            update_record(
+                store,
+                registry,
+                "contract-line",
+                row_int(line, "id"),
+                {"price_cents_per_tonne": new_price},
+                actor=actor,
+            )
+    return review
+
+
+def sweep_contracts(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    on_date: str,
+    renew_within_days: int = 30,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Expire active contracts past their term; list renewal candidates.
+
+    Expiry is a status transition, never a delete. Contracts still
+    active but ending within ``renew_within_days`` are reported for
+    renewal (an extension amendment), not touched.
+    """
+    require_date("on_date", on_date)
+    if isinstance(renew_within_days, bool) or not isinstance(renew_within_days, int):
+        raise ValidationError("renew_within_days must be an integer")
+    if renew_within_days < 0:
+        raise ValidationError("renew_within_days must be non-negative")
+    expired: list[dict[str, object]] = []
+    with store.transaction():
+        stale = store.query(
+            "SELECT id FROM contracts WHERE status = 'active' AND ends_on < ? ORDER BY ends_on, id",
+            (on_date,),
+        )
+        for row in stale:
+            expired.append(
+                transition_record(
+                    store, registry, "contract", row_int(row, "id"), "expired", actor=actor
+                )
+            )
+    renewals = store.query(
+        "SELECT id, code, party_id, material_id, ends_on, price_cents_per_tonne "
+        "FROM contracts WHERE status = 'active' AND ends_on >= ? "
+        "AND ends_on <= date(?, '+' || ? || ' days') ORDER BY ends_on, code",
+        (on_date, on_date, renew_within_days),
+    )
+    return {"expired": expired, "renewal_candidates": renewals}
