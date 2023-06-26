@@ -2,11 +2,11 @@
 
 Every figure is exact integer arithmetic through
 :mod:`sortmark.money`, rounded half-up once. Multi-step operations
-(award, activation, milestone completion, amendment application)
+(award, activation, amendment application)
 run in one transaction and move records only through their
 declared status transitions, so a refused step leaves no
-half-awarded tender or half-credited milestone behind. Periodic
-price reviews, the expiry sweep and reports live in
+half-awarded tender behind. Milestone settlement, periodic price
+reviews, the expiry sweep and reports live in
 :mod:`sortmark.contract_reports`.
 """
 
