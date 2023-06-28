@@ -325,3 +325,103 @@ def bid_rankings(store: Store, tender_id: int) -> list[dict[str, object]]:
         "ORDER BY total_score_bp DESC, price_cents_per_tonne, id",
         (tender_id,),
     )
+
+
+def milestone_outcomes(store: Store) -> list[dict[str, object]]:
+    """Milestone count, target and achieved kg per outcome status."""
+    return store.query(
+        "SELECT status, COUNT(*) AS milestones, SUM(target_kg) AS target_kg, "
+        "SUM(achieved_kg) AS achieved_kg FROM contract_milestones "
+        "GROUP BY status ORDER BY status"
+    )
+
+
+def overdue_milestones(store: Store, *, on_date: str) -> list[dict[str, object]]:
+    """Pending milestones whose due date has passed, oldest first."""
+    require_date("on_date", on_date)
+    return store.query(
+        "SELECT id AS milestone_id, code, contract_id, line_id, title, due_on, "
+        "target_kg, CAST(julianday(?) - julianday(due_on) AS INTEGER) AS days_overdue "
+        "FROM contract_milestones WHERE status = 'pending' AND due_on < ? "
+        "ORDER BY due_on, code",
+        (on_date, on_date),
+    )
+
+
+def service_credit_totals(store: Store) -> list[dict[str, object]]:
+    """Service credit count and exact cents per status and kind."""
+    return store.query(
+        "SELECT status, kind, COUNT(*) AS credits, SUM(basis_cents) AS basis_cents, "
+        "SUM(amount_cents) AS amount_cents FROM service_credits "
+        "GROUP BY status, kind ORDER BY status, kind"
+    )
+
+
+def expiring_contracts(
+    store: Store, *, on_date: str, within_days: int = 30
+) -> list[dict[str, object]]:
+    """Active contracts ending within the window, soonest first."""
+    require_date("on_date", on_date)
+    if isinstance(within_days, bool) or not isinstance(within_days, int) or within_days < 0:
+        raise ValidationError("within_days must be a non-negative integer")
+    return store.query(
+        "SELECT id AS contract_id, code, party_id, material_id, starts_on, ends_on, "
+        "price_cents_per_tonne, "
+        "CAST(julianday(ends_on) - julianday(?) AS INTEGER) AS days_remaining "
+        "FROM contracts WHERE status = 'active' AND ends_on >= ? "
+        "AND ends_on <= date(?, '+' || ? || ' days') ORDER BY ends_on, code",
+        (on_date, on_date, on_date, within_days),
+    )
+
+
+def party_contract_exposure(store: Store) -> list[dict[str, object]]:
+    """Active committed volume and exact value per counterparty.
+
+    Value is summed line by line through ``kg_value_cents`` so the
+    half-up rounding happens per line, exactly as invoicing would.
+    """
+    rows = store.query(
+        "SELECT c.party_id, l.committed_kg, l.delivered_kg, l.price_cents_per_tonne "
+        "FROM contracts c JOIN contract_lines l ON l.contract_id = c.id "
+        f"WHERE c.status = 'active' AND l.{COMMITTED_LINE_STATUSES} "
+        "ORDER BY c.party_id, l.id"
+    )
+    exposure: dict[int, dict[str, object]] = {}
+    for row in rows:
+        party_id = row_int(row, "party_id")
+        entry = exposure.setdefault(
+            party_id,
+            {
+                "party_id": party_id,
+                "lines": 0,
+                "committed_kg": 0,
+                "delivered_kg": 0,
+                "committed_value_cents": 0,
+            },
+        )
+        entry["lines"] = row_int(entry, "lines") + 1
+        entry["committed_kg"] = row_int(entry, "committed_kg") + row_int(row, "committed_kg")
+        entry["delivered_kg"] = row_int(entry, "delivered_kg") + row_int(row, "delivered_kg")
+        entry["committed_value_cents"] = row_int(entry, "committed_value_cents") + kg_value_cents(
+            row_int(row, "committed_kg"), row_int(row, "price_cents_per_tonne")
+        )
+    return [exposure[party_id] for party_id in sorted(exposure)]
+
+
+def price_review_history(store: Store, contract_id: int) -> list[dict[str, object]]:
+    """Every price review on one contract, oldest first."""
+    return store.query(
+        "SELECT id AS review_id, code, price_index_id, reviewed_on, effective_on, "
+        "old_price_cents_per_tonne, index_movement_bp, applied_movement_bp, "
+        "new_price_cents_per_tonne, status FROM price_reviews "
+        "WHERE contract_id = ? ORDER BY reviewed_on, id",
+        (contract_id,),
+    )
+
+
+def unsigned_amendments(store: Store) -> list[dict[str, object]]:
+    """Draft amendments still waiting for a signature, oldest first."""
+    return store.query(
+        "SELECT id AS amendment_id, code, contract_id, kind, summary, effective_on "
+        "FROM contract_amendments WHERE status = 'draft' ORDER BY effective_on, code"
+    )
