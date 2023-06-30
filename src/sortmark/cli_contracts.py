@@ -11,7 +11,20 @@ records ``--actor`` in the audit log through the domain functions.
 from __future__ import annotations
 
 from sortmark.cli_common import SubParsers
-from sortmark.contract_reports import apply_price_review, complete_milestone
+from sortmark.contract_reports import (
+    apply_price_review,
+    committed_vs_delivered,
+    complete_milestone,
+    contract_status_totals,
+    expiring_contracts,
+    milestone_outcomes,
+    overdue_milestones,
+    party_contract_exposure,
+    service_credit_totals,
+    sweep_contracts,
+    tender_pipeline,
+    unsigned_amendments,
+)
 from sortmark.contracts import (
     activate_contract,
     activation_blockers,
@@ -157,3 +170,48 @@ def _add_price_review(subparsers: SubParsers) -> None:
             actor=args.actor,
         )
     )
+
+
+def _add_sweep_contracts(subparsers: SubParsers) -> None:
+    cmd = subparsers.add_parser("sweep-contracts", help="expire contracts past their term")
+    cmd.add_argument("--on", required=True, help="ISO date")
+    cmd.add_argument("--renew-within-days", type=int, default=30)
+    cmd.set_defaults(
+        handler=lambda store, reg, args: sweep_contracts(
+            store, reg, on_date=args.on, renew_within_days=args.renew_within_days, actor=args.actor
+        )
+    )
+
+
+def _add_contracts_report(subparsers: SubParsers) -> None:
+    cmd = subparsers.add_parser("contracts-report", help="commitment and tender report")
+    cmd.add_argument("--on", required=True, help="ISO date for overdue/expiring rows")
+    cmd.add_argument("--within-days", type=int, default=30)
+    cmd.set_defaults(
+        handler=lambda store, reg, args: {
+            "committed_vs_delivered": committed_vs_delivered(store),
+            "contract_status": contract_status_totals(store),
+            "tender_pipeline": tender_pipeline(store),
+            "milestone_outcomes": milestone_outcomes(store),
+            "overdue_milestones": overdue_milestones(store, on_date=args.on),
+            "service_credits": service_credit_totals(store),
+            "expiring_contracts": expiring_contracts(
+                store, on_date=args.on, within_days=args.within_days
+            ),
+            "party_exposure": party_contract_exposure(store),
+            "unsigned_amendments": unsigned_amendments(store),
+        }
+    )
+
+
+def add_contract_commands(subparsers: SubParsers) -> None:
+    """Register contracts domain commands on the parser."""
+    _add_score_tender(subparsers)
+    _add_award_tender(subparsers)
+    _add_activate_contract(subparsers)
+    _add_record_delivery(subparsers)
+    _add_amendment_ops(subparsers)
+    _add_complete_milestone(subparsers)
+    _add_price_review(subparsers)
+    _add_sweep_contracts(subparsers)
+    _add_contracts_report(subparsers)
