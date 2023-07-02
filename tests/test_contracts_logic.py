@@ -5,18 +5,23 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.contracts import (
+    award_tender,
     fulfilment_bp,
     indexed_price_cents,
     price_score_bp,
+    score_tender_bids,
     service_credit_cents,
     validate_weights,
     weighted_score_bp,
 )
 from sortmark.domain_contracts import register_contracts
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import create_record, get_record
 from sortmark.schema_contracts import CONTRACT_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
+from test_contracts_specs import seed_base, seed_tender
 
 
 @pytest.fixture()
@@ -168,3 +173,103 @@ def test_fulfilment_bp_exact() -> None:
     assert fulfilment_bp(100, 0) == 0
     with pytest.raises(ValidationError):
         fulfilment_bp(-1, 120000)
+
+
+def seed_bid(
+    store: Store,
+    registry: SpecRegistry,
+    tender_id: int,
+    party_id: int,
+    code: str,
+    price: int,
+    quality: int,
+    service: int,
+    offered_kg: int = 480000,
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "tender-bid",
+        {
+            "code": code,
+            "tender_id": tender_id,
+            "party_id": party_id,
+            "price_cents_per_tonne": price,
+            "offered_kg": offered_kg,
+            "quality_score_bp": quality,
+            "service_score_bp": service,
+            "submitted_on": "2026-11-15",
+        },
+    )
+
+
+def seed_evaluating_tender(
+    store: Store, registry: SpecRegistry, ids: dict[str, int]
+) -> tuple[int, int, int]:
+    """Tender in evaluating with the cheap and the quality bid."""
+    tender = seed_tender(store, registry, ids)
+    tender_id = int(str(tender["id"]))
+    cheap = seed_bid(store, registry, tender_id, ids["buyer_id"], "BID1", 12000, 8000, 7000)
+    quality = seed_bid(
+        store, registry, tender_id, ids["rival_id"], "BID2", 13500, 9000, 8500, 500000
+    )
+    transition_record(store, registry, "tender", tender_id, "open")
+    transition_record(store, registry, "tender", tender_id, "evaluating")
+    return tender_id, int(str(cheap["id"])), int(str(quality["id"]))
+
+
+def test_score_tender_bids_exact_ranking(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tender_id, cheap_id, quality_id = seed_evaluating_tender(store, registry, ids)
+    ranked = score_tender_bids(store, registry, tender_id)
+    assert [row["code"] for row in ranked] == ["BID1", "BID2"]
+    assert ranked[0]["price_score_bp"] == 10000
+    assert ranked[0]["total_score_bp"] == 9050
+    assert ranked[1]["price_score_bp"] == 8889
+    assert ranked[1]["total_score_bp"] == 8858
+    stored = get_record(store, registry, "tender-bid", quality_id)
+    assert stored["total_score_bp"] == 8858
+    assert get_record(store, registry, "tender-bid", cheap_id)["status"] == "submitted"
+
+
+def test_score_tender_bids_refuses_bad_state(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tender = seed_tender(store, registry, ids)
+    tender_id = int(str(tender["id"]))
+    with pytest.raises(ConflictError, match="not scoreable"):
+        score_tender_bids(store, registry, tender_id)
+    transition_record(store, registry, "tender", tender_id, "open")
+    with pytest.raises(ConflictError, match="no live bids"):
+        score_tender_bids(store, registry, tender_id)
+
+
+def test_award_tender_creates_contract_and_line(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tender_id, cheap_id, quality_id = seed_evaluating_tender(store, registry, ids)
+    result = award_tender(
+        store,
+        registry,
+        tender_id,
+        contract_code="CON1",
+        line_code="LINE1",
+        starts_on="2027-01-01",
+        ends_on="2027-12-31",
+        min_kg_per_month=40000,
+    )
+    contract = result["contract"]
+    assert isinstance(contract, dict)
+    assert contract["status"] == "draft"
+    assert contract["party_id"] == ids["buyer_id"]
+    assert contract["price_cents_per_tonne"] == 12000
+    assert contract["min_kg_per_month"] == 40000
+    line = result["line"]
+    assert isinstance(line, dict)
+    assert line["committed_kg"] == 480000
+    assert line["delivered_kg"] == 0
+    assert line["status"] == "pending"
+    assert line["facility_id"] == ids["facility_id"]
+    tender = get_record(store, registry, "tender", tender_id)
+    assert tender["status"] == "awarded"
+    assert tender["awarded_contract_id"] == contract["id"]
+    assert get_record(store, registry, "tender-bid", cheap_id)["status"] == "won"
+    assert get_record(store, registry, "tender-bid", quality_id)["status"] == "lost"
