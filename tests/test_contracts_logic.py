@@ -5,12 +5,15 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.contracts import (
+    activate_contract,
+    activation_blockers,
     award_tender,
     fulfilment_bp,
     indexed_price_cents,
     price_score_bp,
     score_tender_bids,
     service_credit_cents,
+    sign_amendment,
     validate_weights,
     weighted_score_bp,
 )
@@ -21,7 +24,7 @@ from sortmark.schema_contracts import CONTRACT_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
-from test_contracts_specs import seed_base, seed_tender
+from test_contracts_specs import seed_base, seed_contract, seed_line, seed_tender
 
 
 @pytest.fixture()
@@ -204,14 +207,14 @@ def seed_bid(
 
 
 def seed_evaluating_tender(
-    store: Store, registry: SpecRegistry, ids: dict[str, int]
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "TEN1"
 ) -> tuple[int, int, int]:
     """Tender in evaluating with the cheap and the quality bid."""
-    tender = seed_tender(store, registry, ids)
+    tender = seed_tender(store, registry, ids, code=code)
     tender_id = int(str(tender["id"]))
-    cheap = seed_bid(store, registry, tender_id, ids["buyer_id"], "BID1", 12000, 8000, 7000)
+    cheap = seed_bid(store, registry, tender_id, ids["buyer_id"], f"{code}-B1", 12000, 8000, 7000)
     quality = seed_bid(
-        store, registry, tender_id, ids["rival_id"], "BID2", 13500, 9000, 8500, 500000
+        store, registry, tender_id, ids["rival_id"], f"{code}-B2", 13500, 9000, 8500, 500000
     )
     transition_record(store, registry, "tender", tender_id, "open")
     transition_record(store, registry, "tender", tender_id, "evaluating")
@@ -222,7 +225,7 @@ def test_score_tender_bids_exact_ranking(store: Store, registry: SpecRegistry) -
     ids = seed_base(store, registry)
     tender_id, cheap_id, quality_id = seed_evaluating_tender(store, registry, ids)
     ranked = score_tender_bids(store, registry, tender_id)
-    assert [row["code"] for row in ranked] == ["BID1", "BID2"]
+    assert [row["code"] for row in ranked] == ["TEN1-B1", "TEN1-B2"]
     assert ranked[0]["price_score_bp"] == 10000
     assert ranked[0]["total_score_bp"] == 9050
     assert ranked[1]["price_score_bp"] == 8889
@@ -273,3 +276,126 @@ def test_award_tender_creates_contract_and_line(store: Store, registry: SpecRegi
     assert tender["awarded_contract_id"] == contract["id"]
     assert get_record(store, registry, "tender-bid", cheap_id)["status"] == "won"
     assert get_record(store, registry, "tender-bid", quality_id)["status"] == "lost"
+
+
+def test_award_tender_rolls_back_on_duplicate_code(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    seed_contract(store, registry, ids, code="CON1")
+    tender_id, cheap_id, quality_id = seed_evaluating_tender(store, registry, ids)
+    with pytest.raises(ConflictError):
+        award_tender(
+            store,
+            registry,
+            tender_id,
+            contract_code="CON1",
+            line_code="LINE1",
+            starts_on="2027-01-01",
+            ends_on="2027-12-31",
+        )
+    # Nothing moved: tender still evaluating, bids still live, no line.
+    tender = get_record(store, registry, "tender", tender_id)
+    assert tender["status"] == "evaluating"
+    assert tender["awarded_contract_id"] is None
+    assert get_record(store, registry, "tender-bid", cheap_id)["status"] == "submitted"
+    assert get_record(store, registry, "tender-bid", quality_id)["status"] == "submitted"
+    assert store.scalar("SELECT COUNT(*) FROM contract_lines") == 0
+
+
+def test_award_tender_refuses_open_tender_and_bad_term(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    tender = seed_tender(store, registry, ids)
+    tender_id = int(str(tender["id"]))
+    transition_record(store, registry, "tender", tender_id, "open")
+    with pytest.raises(ConflictError, match="not evaluating"):
+        award_tender(
+            store,
+            registry,
+            tender_id,
+            contract_code="CON1",
+            line_code="LINE1",
+            starts_on="2027-01-01",
+            ends_on="2027-12-31",
+        )
+    tender_id, _, _ = seed_evaluating_tender(store, registry, ids, code="TEN2")
+    with pytest.raises(ValidationError, match="ends_on"):
+        award_tender(
+            store,
+            registry,
+            tender_id,
+            contract_code="CON2",
+            line_code="LINE2",
+            starts_on="2027-12-31",
+            ends_on="2027-01-01",
+        )
+
+
+def seed_signed_amendment(
+    store: Store,
+    registry: SpecRegistry,
+    contract_id: int,
+    *,
+    signed_on: str = "2026-12-20",
+    insurance_expires_on: str = "2027-12-31",
+    code: str = "AMD1",
+) -> dict[str, object]:
+    amendment = create_record(
+        store,
+        registry,
+        "contract-amendment",
+        {
+            "code": code,
+            "contract_id": contract_id,
+            "kind": "insurance_renewal",
+            "summary": "Cover and signature on file",
+            "effective_on": "2027-01-01",
+        },
+    )
+    return sign_amendment(
+        store,
+        registry,
+        int(str(amendment["id"])),
+        signed_on=signed_on,
+        insurance_expires_on=insurance_expires_on,
+    )
+
+
+def test_activation_blockers_cover_each_gate(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract = seed_contract(store, registry, ids)
+    contract_id = int(str(contract["id"]))
+    blockers = activation_blockers(store, registry, contract_id, on_date="2027-01-01")
+    assert blockers == (
+        "contract CON1 has no signed amendment",
+        "contract CON1 has no committed line",
+    )
+    seed_line(store, registry, ids, contract_id)
+    seed_signed_amendment(store, registry, contract_id, insurance_expires_on="2026-12-31")
+    assert activation_blockers(store, registry, contract_id, on_date="2027-01-01") == (
+        "contract CON1 insurance expired 2026-12-31",
+    )
+    seed_signed_amendment(
+        store, registry, contract_id, code="AMD2", insurance_expires_on="2027-06-30"
+    )
+    assert activation_blockers(store, registry, contract_id, on_date="2027-01-01") == ()
+    assert activation_blockers(store, registry, contract_id, on_date="2028-01-01") == (
+        "contract CON1 ended 2027-12-31",
+        "contract CON1 insurance expired 2027-06-30",
+    )
+
+
+def test_activate_contract_moves_lines_atomically(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract = seed_contract(store, registry, ids)
+    contract_id = int(str(contract["id"]))
+    line = seed_line(store, registry, ids, contract_id)
+    with pytest.raises(ConflictError, match="no signed amendment"):
+        activate_contract(store, registry, contract_id, on_date="2027-01-01")
+    assert get_record(store, registry, "contract", contract_id)["status"] == "draft"
+    seed_signed_amendment(store, registry, contract_id)
+    active = activate_contract(store, registry, contract_id, on_date="2027-01-01")
+    assert active["status"] == "active"
+    assert get_record(store, registry, "contract-line", int(str(line["id"])))["status"] == "active"
+    with pytest.raises(ConflictError, match="not draft"):
+        activate_contract(store, registry, contract_id, on_date="2027-01-02")
