@@ -7,10 +7,12 @@ from sortmark.app import all_migrations, build_registry
 from sortmark.contracts import (
     activate_contract,
     activation_blockers,
+    apply_amendment,
     award_tender,
     fulfilment_bp,
     indexed_price_cents,
     price_score_bp,
+    record_delivery,
     score_tender_bids,
     service_credit_cents,
     sign_amendment,
@@ -399,3 +401,139 @@ def test_activate_contract_moves_lines_atomically(store: Store, registry: SpecRe
     assert get_record(store, registry, "contract-line", int(str(line["id"])))["status"] == "active"
     with pytest.raises(ConflictError, match="not draft"):
         activate_contract(store, registry, contract_id, on_date="2027-01-02")
+
+
+def seed_active_contract(
+    store: Store, registry: SpecRegistry, ids: dict[str, int]
+) -> tuple[int, int]:
+    """Active contract CON1 with active line LINE1; returns both ids."""
+    contract = seed_contract(store, registry, ids)
+    contract_id = int(str(contract["id"]))
+    line = seed_line(store, registry, ids, contract_id)
+    seed_signed_amendment(store, registry, contract_id)
+    activate_contract(store, registry, contract_id, on_date="2027-01-01")
+    return contract_id, int(str(line["id"]))
+
+
+def make_amendment(store: Store, registry: SpecRegistry, values: dict[str, object]) -> int:
+    amendment = create_record(store, registry, "contract-amendment", values)
+    amendment_id = int(str(amendment["id"]))
+    sign_amendment(store, registry, amendment_id, signed_on="2027-02-01")
+    return amendment_id
+
+
+def test_apply_extension_and_price_amendments(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, _ = seed_active_contract(store, registry, ids)
+    extension = make_amendment(
+        store,
+        registry,
+        {
+            "code": "AMD-EXT",
+            "contract_id": contract_id,
+            "kind": "extension",
+            "summary": "Extend to mid-2028",
+            "effective_on": "2027-12-01",
+            "new_ends_on": "2028-06-30",
+        },
+    )
+    applied = apply_amendment(store, registry, extension)
+    assert applied["status"] == "applied"
+    assert get_record(store, registry, "contract", contract_id)["ends_on"] == "2028-06-30"
+    backwards = make_amendment(
+        store,
+        registry,
+        {
+            "code": "AMD-BACK",
+            "contract_id": contract_id,
+            "kind": "extension",
+            "summary": "Shorten the term",
+            "effective_on": "2027-12-01",
+            "new_ends_on": "2028-01-31",
+        },
+    )
+    with pytest.raises(ValidationError, match="forward"):
+        apply_amendment(store, registry, backwards)
+    assert get_record(store, registry, "contract-amendment", backwards)["status"] == "signed"
+    price = make_amendment(
+        store,
+        registry,
+        {
+            "code": "AMD-PRICE",
+            "contract_id": contract_id,
+            "kind": "price_change",
+            "summary": "Renegotiated price",
+            "effective_on": "2027-03-01",
+            "new_price_cents_per_tonne": 14000,
+        },
+    )
+    apply_amendment(store, registry, price)
+    contract = get_record(store, registry, "contract", contract_id)
+    assert contract["price_cents_per_tonne"] == 14000
+
+
+def test_apply_volume_amendment_and_refusals(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, line_id = seed_active_contract(store, registry, ids)
+    volume = make_amendment(
+        store,
+        registry,
+        {
+            "code": "AMD-VOL",
+            "contract_id": contract_id,
+            "line_id": line_id,
+            "kind": "volume_change",
+            "summary": "Extra 20 tonnes",
+            "effective_on": "2027-03-01",
+            "delta_kg": 20000,
+        },
+    )
+    apply_amendment(store, registry, volume)
+    assert get_record(store, registry, "contract-line", line_id)["committed_kg"] == 500000
+    too_much = make_amendment(
+        store,
+        registry,
+        {
+            "code": "AMD-CUT",
+            "contract_id": contract_id,
+            "line_id": line_id,
+            "kind": "volume_change",
+            "summary": "Cancel everything and more",
+            "effective_on": "2027-03-01",
+            "delta_kg": -500001,
+        },
+    )
+    with pytest.raises(ValidationError, match="negative"):
+        apply_amendment(store, registry, too_much)
+    assert get_record(store, registry, "contract-line", line_id)["committed_kg"] == 500000
+    draft = create_record(
+        store,
+        registry,
+        "contract-amendment",
+        {
+            "code": "AMD-DRAFT",
+            "contract_id": contract_id,
+            "kind": "other",
+            "summary": "Unsigned note",
+            "effective_on": "2027-03-01",
+        },
+    )
+    with pytest.raises(ConflictError, match="not signed"):
+        apply_amendment(store, registry, int(str(draft["id"])))
+
+
+def test_record_delivery_fulfils_line(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    _, line_id = seed_active_contract(store, registry, ids)
+    updated = record_delivery(store, registry, line_id, kg=120000, on_date="2027-03-31")
+    assert updated["delivered_kg"] == 120000
+    assert updated["status"] == "active"
+    with pytest.raises(ConflictError, match="outside"):
+        record_delivery(store, registry, line_id, kg=1000, on_date="2028-01-15")
+    with pytest.raises(ValidationError):
+        record_delivery(store, registry, line_id, kg=0, on_date="2027-04-01")
+    fulfilled = record_delivery(store, registry, line_id, kg=360000, on_date="2027-12-15")
+    assert fulfilled["delivered_kg"] == 480000
+    assert fulfilled["status"] == "fulfilled"
+    with pytest.raises(ConflictError, match="not active"):
+        record_delivery(store, registry, line_id, kg=1000, on_date="2027-12-20")
