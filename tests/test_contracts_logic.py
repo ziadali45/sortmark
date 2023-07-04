@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import all_migrations, build_registry
+from sortmark.contract_reports import complete_milestone
 from sortmark.contracts import (
     activate_contract,
     activation_blockers,
@@ -537,3 +538,105 @@ def test_record_delivery_fulfils_line(store: Store, registry: SpecRegistry) -> N
     assert fulfilled["status"] == "fulfilled"
     with pytest.raises(ConflictError, match="not active"):
         record_delivery(store, registry, line_id, kg=1000, on_date="2027-12-20")
+
+
+def seed_milestone(
+    store: Store, registry: SpecRegistry, contract_id: int, line_id: int, code: str = "MS1"
+) -> int:
+    milestone = create_record(
+        store,
+        registry,
+        "contract-milestone",
+        {
+            "code": code,
+            "contract_id": contract_id,
+            "line_id": line_id,
+            "title": "Q1 volume",
+            "due_on": "2027-03-31",
+            "target_kg": 120000,
+            "credit_rate_bp": 500,
+            "late_rate_bp_per_day": 25,
+        },
+    )
+    return int(str(milestone["id"]))
+
+
+def test_complete_milestone_met_on_time(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, line_id = seed_active_contract(store, registry, ids)
+    milestone_id = seed_milestone(store, registry, contract_id, line_id)
+    result = complete_milestone(
+        store, registry, milestone_id, achieved_kg=120000, completed_on="2027-03-31"
+    )
+    milestone = result["milestone"]
+    assert isinstance(milestone, dict)
+    assert milestone["status"] == "met"
+    assert milestone["achieved_kg"] == 120000
+    assert result["credit"] is None
+    assert result["days_late"] == 0
+    assert get_record(store, registry, "contract-line", line_id)["delivered_kg"] == 120000
+    with pytest.raises(ConflictError, match="not pending"):
+        complete_milestone(
+            store, registry, milestone_id, achieved_kg=120000, completed_on="2027-04-01"
+        )
+
+
+def test_complete_milestone_missed_earns_exact_credit(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, line_id = seed_active_contract(store, registry, ids)
+    milestone_id = seed_milestone(store, registry, contract_id, line_id)
+    # 30 t short at 13200 = 396,000 basis share 500 bp = 19,800;
+    # 10 days late at 25 bp/day on 1,584,000 = 39,600; total 59,400.
+    result = complete_milestone(
+        store,
+        registry,
+        milestone_id,
+        achieved_kg=90000,
+        completed_on="2027-04-10",
+        credit_code="CR1",
+    )
+    milestone = result["milestone"]
+    assert isinstance(milestone, dict)
+    assert milestone["status"] == "missed"
+    assert result["days_late"] == 10
+    credit = result["credit"]
+    assert isinstance(credit, dict)
+    assert credit["status"] == "accrued"
+    assert credit["kind"] == "shortfall_and_late"
+    assert credit["basis_cents"] == 1584000
+    assert credit["rate_bp"] == 500
+    assert credit["amount_cents"] == 59400
+    assert credit["milestone_id"] == milestone_id
+    assert get_record(store, registry, "contract-line", line_id)["delivered_kg"] == 90000
+
+
+def test_complete_milestone_rolls_back_on_duplicate_credit(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    contract_id, line_id = seed_active_contract(store, registry, ids)
+    first = seed_milestone(store, registry, contract_id, line_id, code="MS1")
+    complete_milestone(
+        store,
+        registry,
+        first,
+        achieved_kg=90000,
+        completed_on="2027-03-31",
+        credit_code="CR1",
+    )
+    second = seed_milestone(store, registry, contract_id, line_id, code="MS2")
+    with pytest.raises(ConflictError):
+        complete_milestone(
+            store,
+            registry,
+            second,
+            achieved_kg=90000,
+            completed_on="2027-03-31",
+            credit_code="CR1",
+        )
+    milestone = get_record(store, registry, "contract-milestone", second)
+    assert milestone["status"] == "pending"
+    assert milestone["achieved_kg"] == 0
+    assert get_record(store, registry, "contract-line", line_id)["delivered_kg"] == 90000
+    with pytest.raises(ValidationError, match="credit_code"):
+        complete_milestone(store, registry, second, achieved_kg=90000, completed_on="2027-03-31")
