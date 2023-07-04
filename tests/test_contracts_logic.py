@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import all_migrations, build_registry
-from sortmark.contract_reports import complete_milestone
+from sortmark.contract_reports import apply_price_review, complete_milestone, sweep_contracts
 from sortmark.contracts import (
     activate_contract,
     activation_blockers,
@@ -640,3 +640,89 @@ def test_complete_milestone_rolls_back_on_duplicate_credit(
     assert get_record(store, registry, "contract-line", line_id)["delivered_kg"] == 90000
     with pytest.raises(ValidationError, match="credit_code"):
         complete_milestone(store, registry, second, achieved_kg=90000, completed_on="2027-03-31")
+
+
+def test_apply_price_review_moves_contract_and_lines(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, line_id = seed_active_contract(store, registry, ids)
+    index = create_record(
+        store,
+        registry,
+        "price-index",
+        {
+            "code": "IDX1",
+            "material_id": ids["material_id"],
+            "index_name": "PET bale index",
+            "period_start": "2027-03-01",
+            "period_end": "2027-03-31",
+            "index_cents_per_tonne": 13800,
+            "movement_bp": 420,
+        },
+    )
+    index_id = int(str(index["id"]))
+    with pytest.raises(ConflictError, match="not published"):
+        apply_price_review(
+            store,
+            registry,
+            code="REV1",
+            contract_id=contract_id,
+            reviewed_on="2027-04-01",
+            effective_on="2027-04-01",
+            index_movement_bp=420,
+            cap_bp=300,
+            floor_bp=200,
+            price_index_id=index_id,
+        )
+    transition_record(store, registry, "price-index", index_id, "published")
+    review = apply_price_review(
+        store,
+        registry,
+        code="REV1",
+        contract_id=contract_id,
+        reviewed_on="2027-04-01",
+        effective_on="2027-04-01",
+        index_movement_bp=420,
+        cap_bp=300,
+        floor_bp=200,
+        price_index_id=index_id,
+    )
+    assert review["status"] == "applied"
+    assert review["old_price_cents_per_tonne"] == 13200
+    assert review["applied_movement_bp"] == 300
+    assert review["new_price_cents_per_tonne"] == 13596
+    assert get_record(store, registry, "contract", contract_id)["price_cents_per_tonne"] == 13596
+    assert get_record(store, registry, "contract-line", line_id)["price_cents_per_tonne"] == 13596
+    # A fall beyond the floor: 13596 * 0.98 = 13324.08 -> 13324.
+    fall = apply_price_review(
+        store,
+        registry,
+        code="REV2",
+        contract_id=contract_id,
+        reviewed_on="2027-07-01",
+        effective_on="2027-07-01",
+        index_movement_bp=-450,
+        cap_bp=300,
+        floor_bp=200,
+    )
+    assert fall["applied_movement_bp"] == -200
+    assert fall["new_price_cents_per_tonne"] == 13324
+
+
+def test_sweep_contracts_expires_and_lists_renewals(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, _ = seed_active_contract(store, registry, ids)
+    result = sweep_contracts(store, registry, on_date="2027-12-15", renew_within_days=30)
+    assert result["expired"] == []
+    candidates = result["renewal_candidates"]
+    assert isinstance(candidates, list)
+    assert [row["code"] for row in candidates] == ["CON1"]
+    assert get_record(store, registry, "contract", contract_id)["status"] == "active"
+    swept = sweep_contracts(store, registry, on_date="2028-01-01")
+    expired = swept["expired"]
+    assert isinstance(expired, list)
+    assert [row["code"] for row in expired] == ["CON1"]
+    assert get_record(store, registry, "contract", contract_id)["status"] == "expired"
+    again = sweep_contracts(store, registry, on_date="2028-01-02")
+    assert again["expired"] == []
+    with pytest.raises(ValidationError):
+        sweep_contracts(store, registry, on_date="2028-01-02", renew_within_days=-1)
