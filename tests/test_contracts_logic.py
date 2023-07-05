@@ -4,7 +4,23 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import all_migrations, build_registry
-from sortmark.contract_reports import apply_price_review, complete_milestone, sweep_contracts
+from sortmark.contract_reports import (
+    apply_price_review,
+    bid_rankings,
+    committed_vs_delivered,
+    complete_milestone,
+    contract_status_totals,
+    expiring_contracts,
+    line_fulfilment,
+    milestone_outcomes,
+    overdue_milestones,
+    party_contract_exposure,
+    price_review_history,
+    service_credit_totals,
+    sweep_contracts,
+    tender_pipeline,
+    unsigned_amendments,
+)
 from sortmark.contracts import (
     activate_contract,
     activation_blockers,
@@ -726,3 +742,125 @@ def test_sweep_contracts_expires_and_lists_renewals(store: Store, registry: Spec
     assert again["expired"] == []
     with pytest.raises(ValidationError):
         sweep_contracts(store, registry, on_date="2028-01-02", renew_within_days=-1)
+
+
+def test_committed_vs_delivered_report(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, line_id = seed_active_contract(store, registry, ids)
+    record_delivery(store, registry, line_id, kg=120000, on_date="2027-03-31")
+    rows = committed_vs_delivered(store)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["contract_code"] == "CON1"
+    assert row["lines"] == 1
+    assert row["committed_kg"] == 480000
+    assert row["delivered_kg"] == 120000
+    assert row["shortfall_kg"] == 360000
+    assert row["fulfilment_bp"] == 2500
+    lines = line_fulfilment(store, contract_id)
+    assert lines[0]["code"] == "LINE1"
+    assert lines[0]["fulfilment_bp"] == 2500
+    # 480 t committed at 13200 cents/t = 6,336,000 cents exactly.
+    assert lines[0]["committed_value_cents"] == 6336000
+    totals = contract_status_totals(store)
+    assert totals == [
+        {
+            "status": "active",
+            "contracts": 1,
+            "committed_kg": 480000,
+            "delivered_kg": 120000,
+        }
+    ]
+    exposure = party_contract_exposure(store)
+    assert exposure == [
+        {
+            "party_id": ids["buyer_id"],
+            "lines": 1,
+            "committed_kg": 480000,
+            "delivered_kg": 120000,
+            "committed_value_cents": 6336000,
+        }
+    ]
+
+
+def test_tender_and_milestone_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tender_id, _, _ = seed_evaluating_tender(store, registry, ids)
+    score_tender_bids(store, registry, tender_id)
+    pipeline = tender_pipeline(store)
+    assert pipeline == [
+        {
+            "status": "evaluating",
+            "tenders": 1,
+            "estimated_kg": 480000,
+            "live_bids": 2,
+            "bids": 2,
+        }
+    ]
+    rankings = bid_rankings(store, tender_id)
+    assert [row["total_score_bp"] for row in rankings] == [9050, 8858]
+    contract_id, line_id = seed_active_contract(store, registry, ids)
+    milestone_id = seed_milestone(store, registry, contract_id, line_id)
+    overdue = overdue_milestones(store, on_date="2027-04-10")
+    assert len(overdue) == 1
+    assert overdue[0]["days_overdue"] == 10
+    complete_milestone(
+        store,
+        registry,
+        milestone_id,
+        achieved_kg=90000,
+        completed_on="2027-04-10",
+        credit_code="CR1",
+    )
+    assert overdue_milestones(store, on_date="2027-04-10") == []
+    assert milestone_outcomes(store) == [
+        {"status": "missed", "milestones": 1, "target_kg": 120000, "achieved_kg": 90000}
+    ]
+    assert service_credit_totals(store) == [
+        {
+            "status": "accrued",
+            "kind": "shortfall_and_late",
+            "credits": 1,
+            "basis_cents": 1584000,
+            "amount_cents": 59400,
+        }
+    ]
+
+
+def test_expiring_unsigned_and_review_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    contract_id, _ = seed_active_contract(store, registry, ids)
+    expiring = expiring_contracts(store, on_date="2027-12-15", within_days=30)
+    assert len(expiring) == 1
+    assert expiring[0]["code"] == "CON1"
+    assert expiring[0]["days_remaining"] == 16
+    assert expiring_contracts(store, on_date="2027-11-01", within_days=30) == []
+    create_record(
+        store,
+        registry,
+        "contract-amendment",
+        {
+            "code": "AMD-WAIT",
+            "contract_id": contract_id,
+            "kind": "other",
+            "summary": "Waiting on signature",
+            "effective_on": "2027-05-01",
+        },
+    )
+    unsigned = unsigned_amendments(store)
+    assert [row["code"] for row in unsigned] == ["AMD-WAIT"]
+    apply_price_review(
+        store,
+        registry,
+        code="REV1",
+        contract_id=contract_id,
+        reviewed_on="2027-04-01",
+        effective_on="2027-04-01",
+        index_movement_bp=420,
+        cap_bp=300,
+        floor_bp=200,
+    )
+    history = price_review_history(store, contract_id)
+    assert len(history) == 1
+    assert history[0]["new_price_cents_per_tonne"] == 13596
+    assert history[0]["status"] == "applied"
