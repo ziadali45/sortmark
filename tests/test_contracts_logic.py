@@ -1,9 +1,11 @@
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from sortmark.app import all_migrations, build_registry
+from sortmark.cli_contracts import add_contract_commands
 from sortmark.contract_reports import (
     apply_price_review,
     bid_rankings,
@@ -864,3 +866,107 @@ def test_expiring_unsigned_and_review_reports(store: Store, registry: SpecRegist
     assert len(history) == 1
     assert history[0]["new_price_cents_per_tonne"] == 13596
     assert history[0]["status"] == "applied"
+
+
+def run_cli(store: Store, registry: SpecRegistry, argv: list[str]) -> object:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--actor", default="cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_contract_commands(subparsers)
+    args = parser.parse_args(argv)
+    return args.handler(store, registry, args)
+
+
+def test_cli_tender_award_and_activation_flow(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tender_id, _, _ = seed_evaluating_tender(store, registry, ids)
+    scored = run_cli(store, registry, ["score-tender", "--tender-id", str(tender_id)])
+    assert isinstance(scored, dict)
+    ranked = scored["ranked_bids"]
+    assert isinstance(ranked, list)
+    assert ranked[0]["total_score_bp"] == 9050
+    awarded = run_cli(
+        store,
+        registry,
+        [
+            "award-tender",
+            "--tender-id",
+            str(tender_id),
+            "--contract-code",
+            "CON1",
+            "--line-code",
+            "LINE1",
+            "--starts-on",
+            "2027-01-01",
+            "--ends-on",
+            "2027-12-31",
+        ],
+    )
+    assert isinstance(awarded, dict)
+    contract = awarded["contract"]
+    assert isinstance(contract, dict)
+    contract_id = int(str(contract["id"]))
+    blockers = run_cli(
+        store,
+        registry,
+        ["contract-blockers", "--contract-id", str(contract_id), "--on", "2027-01-01"],
+    )
+    assert blockers == {"blockers": ["contract CON1 has no signed amendment"]}
+    amendment = create_record(
+        store,
+        registry,
+        "contract-amendment",
+        {
+            "code": "AMD1",
+            "contract_id": contract_id,
+            "kind": "insurance_renewal",
+            "summary": "Cover on file",
+            "effective_on": "2027-01-01",
+        },
+    )
+    run_cli(
+        store,
+        registry,
+        [
+            "sign-amendment",
+            "--amendment-id",
+            str(amendment["id"]),
+            "--signed-on",
+            "2026-12-20",
+            "--insurance-expires-on",
+            "2027-12-31",
+        ],
+    )
+    active = run_cli(
+        store,
+        registry,
+        ["activate-contract", "--contract-id", str(contract_id), "--on", "2027-01-01"],
+    )
+    assert isinstance(active, dict)
+    assert active["status"] == "active"
+
+
+def test_cli_report_and_sweep(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    seed_active_contract(store, registry, ids)
+    report = run_cli(store, registry, ["contracts-report", "--on", "2027-06-01"])
+    assert isinstance(report, dict)
+    assert set(report) == {
+        "committed_vs_delivered",
+        "contract_status",
+        "tender_pipeline",
+        "milestone_outcomes",
+        "overdue_milestones",
+        "service_credits",
+        "expiring_contracts",
+        "party_exposure",
+        "unsigned_amendments",
+    }
+    committed = report["committed_vs_delivered"]
+    assert isinstance(committed, list)
+    assert committed[0]["committed_kg"] == 480000
+    swept = run_cli(store, registry, ["sweep-contracts", "--on", "2028-01-01"])
+    assert isinstance(swept, dict)
+    expired = swept["expired"]
+    assert isinstance(expired, list)
+    assert [row["code"] for row in expired] == ["CON1"]
