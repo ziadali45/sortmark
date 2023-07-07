@@ -32,6 +32,15 @@ Inbound quality: `supplier-scorecard`, `contamination-audit`,
 Logistics: `carrier`, `haulage-rate`, `transport-unit`,
 `dispatch-booking`, `booking-bale`, `unit-movement`,
 `export-document`.
+Safety: `safety-permit`, `incident-action`, `risk-assessment`,
+`hazard`, `ppe-issue`, `lockout-tagout`, `safety-inspection`,
+`safety-drill`, `safety-training`.
+Lab: `spec-limit`, `lab-sample`, `lab-test`, `test-result`,
+`quality-certificate`, `calibration-check`, `buyer-claim`,
+`claim-evidence`.
+Contracts: `tender`, `tender-bid`, `contract-line`,
+`contract-amendment`, `contract-milestone`, `price-review`,
+`service-credit`.
 
 Example:
 
@@ -150,6 +159,51 @@ sortmark --db plant.db bale list --limit 50
   — export document checklist creation and verification with expiry.
 - `logistics-report` — cost per tonne by carrier, month and
   destination, utilisation and overdue bookings.
+
+## Safety commands
+
+- `issue-permit` / `close-permit` / `expire-permits` — permit to
+  work lifecycle with window checks and expiry sweep.
+- `risk-score` / `assess-risk` / `approve-risk` — five-by-five risk
+  scoring, recorded assessments and approval.
+- `severity-score` — incident severity from consequence and exposure.
+- `apply-lockout` / `release-lockout` — machine lockout/tagout.
+- `create-incident-action` / `complete-incident-action` /
+  `overdue-actions-sweep` / `resolve-incident` — corrective actions
+  on incidents and gated incident resolution.
+- `complete-inspection` / `conduct-drill` / `issue-ppe` /
+  `complete-training` — inspections, drills, PPE issue and training
+  results.
+- `safety-report` — safety compliance summary.
+
+## Lab commands
+
+- `register-sample` / `seal-sample` / `dispatch-sample` /
+  `receive-sample` / `report-sample` — chain of custody with date
+  gates.
+- `activate-spec-limit` / `schedule-test` / `start-test` /
+  `record-result` / `verify-result` — spec limits and judged test
+  results in exact bp/ppm.
+- `issue-certificate` / `revoke-certificate` — quality certificates
+  gated on verified non-fail results.
+- `claim-valuation` / `open-claim` / `add-claim-evidence` /
+  `verify-claim-evidence` / `review-claim` /
+  `request-claim-evidence` / `decide-claim` / `settle-claim` —
+  buyer claims priced by a marginal deduction schedule in cents.
+- `record-calibration` / `verify-calibration` — calibration checks
+  with computed verdicts.
+- `lab-report` — turnaround, pass-rate and compliance report.
+
+## Contract commands
+
+- `score-tender` / `award-tender` — tender bid scoring and award.
+- `activate-contract` / `contract-blockers` / `record-delivery` —
+  contract activation gates and deliveries against contract lines.
+- `sign-amendment` / `apply-amendment` — contract amendments.
+- `complete-milestone` / `apply-price-review` — milestone settlement
+  and index-linked price reviews.
+- `sweep-contracts` / `contracts-report` — expiry sweep and the
+  commitment and tender report.
 
 ## Reports and administration
 
