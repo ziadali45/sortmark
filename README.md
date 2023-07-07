@@ -45,7 +45,14 @@ named volume.
 `supplier-scorecard`, `contamination-audit`, `audit-finding`,
 `rejection-appeal`, `sampling-plan`, `sampling-event`, `carrier`,
 `haulage-rate`, `transport-unit`, `dispatch-booking`, `booking-bale`,
-`unit-movement`, `export-document`.
+`unit-movement`, `export-document`, `safety-permit`,
+`incident-action`, `risk-assessment`, `hazard`, `ppe-issue`,
+`lockout-tagout`, `safety-inspection`, `safety-drill`,
+`safety-training`, `spec-limit`, `lab-sample`, `lab-test`,
+`test-result`, `quality-certificate`, `calibration-check`,
+`buyer-claim`, `claim-evidence`, `tender`, `tender-bid`,
+`contract-line`, `contract-amendment`, `contract-milestone`,
+`price-review`, `service-credit`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -80,7 +87,24 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `sampling-compliance`, `quote-haulage`, `book-dispatch`,
 `allocate-bale`, `start-loading`, `dispatch-load`, `deliver-load`,
 `cancel-load`, `export-checklist`, `prepare-export-doc`,
-`verify-export-doc`, `logistics-report`.
+`verify-export-doc`, `logistics-report`, `issue-permit`,
+`close-permit`, `expire-permits`, `risk-score`, `assess-risk`,
+`approve-risk`, `severity-score`, `apply-lockout`,
+`release-lockout`, `create-incident-action`,
+`complete-incident-action`, `overdue-actions-sweep`,
+`resolve-incident`, `complete-inspection`, `conduct-drill`,
+`issue-ppe`, `complete-training`, `safety-report`,
+`register-sample`, `seal-sample`, `dispatch-sample`,
+`receive-sample`, `report-sample`, `activate-spec-limit`,
+`schedule-test`, `start-test`, `record-result`, `verify-result`,
+`issue-certificate`, `revoke-certificate`, `claim-valuation`,
+`open-claim`, `add-claim-evidence`, `verify-claim-evidence`,
+`review-claim`, `request-claim-evidence`, `decide-claim`,
+`settle-claim`, `record-calibration`, `verify-calibration`,
+`lab-report`, `score-tender`, `award-tender`, `activate-contract`,
+`contract-blockers`, `record-delivery`, `sign-amendment`,
+`apply-amendment`, `complete-milestone`, `apply-price-review`,
+`sweep-contracts`, `contracts-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
