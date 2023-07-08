@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-361 leaf commands in total. Entity groups (each with `add`, `list`,
+533 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,

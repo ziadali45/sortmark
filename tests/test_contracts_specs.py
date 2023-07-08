@@ -15,15 +15,13 @@ from sortmark.transitions import transition_record, update_record
 
 @pytest.fixture()
 def registry() -> SpecRegistry:
-    reg = build_registry()
-    register_contracts(reg)
-    return reg
+    return build_registry()
 
 
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "contracts.db")
-    opened.migrate((*all_migrations(), *CONTRACT_MIGRATIONS))
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 

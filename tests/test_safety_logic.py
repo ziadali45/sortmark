@@ -6,7 +6,6 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.cli_safety import add_safety_commands
-from sortmark.domain_safety import register_safety
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_record
 from sortmark.safety import (
@@ -53,7 +52,6 @@ from sortmark.safety_reports import (
     safety_summary,
     trainings_expiring,
 )
-from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -62,15 +60,13 @@ from test_safety_specs import seed_base
 
 @pytest.fixture()
 def registry() -> SpecRegistry:
-    reg = build_registry()
-    register_safety(reg)
-    return reg
+    return build_registry()
 
 
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "safety.db")
-    opened.migrate((*all_migrations(), *SAFETY_MIGRATIONS))
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 
