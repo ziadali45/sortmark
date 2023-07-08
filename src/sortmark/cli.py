@@ -25,11 +25,14 @@ from sortmark.app import build_registry, open_store
 from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
 from sortmark.cli_common import add_entity_group, emit
+from sortmark.cli_contracts import add_contract_commands
 from sortmark.cli_domain import add_domain_commands
 from sortmark.cli_inbound import add_inbound_commands
+from sortmark.cli_lab import add_lab_commands
 from sortmark.cli_logistics import add_logistics_commands
 from sortmark.cli_maintenance import add_maintenance_commands
 from sortmark.cli_ops import add_ops_commands
+from sortmark.cli_safety import add_safety_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
 from sortmark.observability import (
@@ -152,6 +155,58 @@ COMMAND_PERMISSIONS = {
     "prepare-export-doc": "shipment.dispatch",
     "verify-export-doc": "shipment.dispatch",
     "logistics-report": "report.view",
+    "issue-permit": "safety.write",
+    "close-permit": "safety.write",
+    "expire-permits": "safety.write",
+    "risk-score": "report.view",
+    "assess-risk": "safety.write",
+    "approve-risk": "safety.write",
+    "severity-score": "report.view",
+    "apply-lockout": "safety.write",
+    "release-lockout": "safety.write",
+    "create-incident-action": "safety.write",
+    "complete-incident-action": "safety.write",
+    "overdue-actions-sweep": "safety.write",
+    "resolve-incident": "safety.write",
+    "complete-inspection": "safety.write",
+    "conduct-drill": "safety.write",
+    "issue-ppe": "safety.write",
+    "complete-training": "safety.write",
+    "safety-report": "report.view",
+    "register-sample": "lab.write",
+    "seal-sample": "lab.write",
+    "dispatch-sample": "lab.write",
+    "receive-sample": "lab.write",
+    "report-sample": "lab.write",
+    "activate-spec-limit": "lab.write",
+    "schedule-test": "lab.write",
+    "start-test": "lab.write",
+    "record-result": "lab.write",
+    "verify-result": "lab.write",
+    "issue-certificate": "lab.write",
+    "revoke-certificate": "lab.write",
+    "claim-valuation": "report.view",
+    "open-claim": "lab.write",
+    "add-claim-evidence": "lab.write",
+    "verify-claim-evidence": "lab.write",
+    "review-claim": "lab.write",
+    "request-claim-evidence": "lab.write",
+    "decide-claim": "lab.write",
+    "settle-claim": "lab.write",
+    "record-calibration": "lab.write",
+    "verify-calibration": "lab.write",
+    "lab-report": "report.view",
+    "score-tender": "report.view",
+    "award-tender": "contract.write",
+    "activate-contract": "contract.write",
+    "contract-blockers": "report.view",
+    "record-delivery": "contract.write",
+    "sign-amendment": "contract.write",
+    "apply-amendment": "contract.write",
+    "complete-milestone": "contract.write",
+    "apply-price-review": "contract.write",
+    "sweep-contracts": "contract.write",
+    "contracts-report": "report.view",
 }
 
 
@@ -290,6 +345,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_maintenance_commands(subparsers)
     add_inbound_commands(subparsers)
     add_logistics_commands(subparsers)
+    add_safety_commands(subparsers)
+    add_lab_commands(subparsers)
+    add_contract_commands(subparsers)
     return parser
 
 

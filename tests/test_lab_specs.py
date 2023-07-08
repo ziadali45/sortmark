@@ -1,5 +1,4 @@
 from collections.abc import Iterator
-from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -16,16 +15,13 @@ from sortmark.transitions import transition_record, update_record
 
 @pytest.fixture()
 def registry() -> SpecRegistry:
-    built = build_registry()
-    with suppress(ValueError):  # already wired into build_registry
-        register_lab(built)
-    return built
+    return build_registry()
 
 
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "plant.db")
-    opened.migrate(all_migrations() + LAB_MIGRATIONS)
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 
