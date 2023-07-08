@@ -38,10 +38,8 @@ from sortmark.contracts import (
     validate_weights,
     weighted_score_bp,
 )
-from sortmark.domain_contracts import register_contracts
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record
-from sortmark.schema_contracts import CONTRACT_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -50,15 +48,13 @@ from test_contracts_specs import seed_base, seed_contract, seed_line, seed_tende
 
 @pytest.fixture()
 def registry() -> SpecRegistry:
-    reg = build_registry()
-    register_contracts(reg)
-    return reg
+    return build_registry()
 
 
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "contracts.db")
-    opened.migrate((*all_migrations(), *CONTRACT_MIGRATIONS))
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 

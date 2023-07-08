@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 361 leaf commands. Every command prints JSON to
+`sortmark` has 533 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and

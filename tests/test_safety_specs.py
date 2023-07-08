@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import all_migrations, build_registry
-from sortmark.domain_safety import SAFETY_SPECS, register_safety
+from sortmark.domain_safety import SAFETY_SPECS
 from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, list_records
 from sortmark.schema_safety import SAFETY_MIGRATIONS
@@ -15,15 +15,13 @@ from sortmark.transitions import transition_record, update_record
 
 @pytest.fixture()
 def registry() -> SpecRegistry:
-    reg = build_registry()
-    register_safety(reg)
-    return reg
+    return build_registry()
 
 
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "safety.db")
-    opened.migrate((*all_migrations(), *SAFETY_MIGRATIONS))
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 
@@ -155,7 +153,7 @@ def test_safety_specs_register_nine_entities(registry: SpecRegistry) -> None:
 def test_safety_migrations_own_versions_24_to_26(store: Store) -> None:
     assert tuple(version for version, _ in SAFETY_MIGRATIONS) == (24, 25, 26)
     applied = store.applied_migrations()
-    assert applied[-3:] == [24, 25, 26]
+    assert [v for v in applied if v in (24, 25, 26)] == [24, 25, 26]
     tables = store.table_names()
     for table in (
         "safety_permits",
@@ -172,7 +170,7 @@ def test_safety_migrations_own_versions_24_to_26(store: Store) -> None:
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
     # Re-running migrations is a no-op.
-    assert store.migrate((*all_migrations(), *SAFETY_MIGRATIONS)) == []
+    assert store.migrate(SAFETY_MIGRATIONS) == []
 
 
 def test_permit_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:

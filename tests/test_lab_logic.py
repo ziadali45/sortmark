@@ -1,14 +1,12 @@
 import argparse
 import json
 from collections.abc import Iterator
-from contextlib import suppress
 from pathlib import Path
 
 import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.cli_lab import add_lab_commands
-from sortmark.domain_lab import register_lab
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import (
     bp_to_ppm,
@@ -63,7 +61,6 @@ from sortmark.lab_reports import (
 )
 from sortmark.lab_reports import test_status_totals as lab_test_status_totals
 from sortmark.records import create_record, get_record
-from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -72,16 +69,13 @@ from test_lab_specs import seed_base, seed_limit, seed_sample
 
 @pytest.fixture()
 def registry() -> SpecRegistry:
-    built = build_registry()
-    with suppress(ValueError):  # already wired into build_registry
-        register_lab(built)
-    return built
+    return build_registry()
 
 
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "plant.db")
-    opened.migrate(all_migrations() + LAB_MIGRATIONS)
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 
