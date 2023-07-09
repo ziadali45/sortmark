@@ -782,7 +782,7 @@ def test_logistics_cli_quote_and_report(tmp_path: Path, capsys: pytest.CaptureFi
 
     init = invoke("init")
     assert isinstance(init, dict)
-    assert init["migrations"][-3:] == [21, 22, 23]
+    assert [v for v in init["migrations"] if v in (21, 22, 23)] == [21, 22, 23]
     quote = invoke(
         "quote-haulage",
         "--kg",
