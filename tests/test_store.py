@@ -41,6 +41,8 @@ def test_query_one_and_integrity(tmp_path: Path) -> None:
     store.close()
     store.reopen()
     assert store.scalar("SELECT kg FROM thing") == 42
+    assert store.scalar("PRAGMA journal_mode") == "wal"
+    assert store.scalar("PRAGMA foreign_keys") == 1
     store.close()
 
 
