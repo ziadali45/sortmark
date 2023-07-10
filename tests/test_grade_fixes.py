@@ -8,7 +8,7 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.cli import main
-from sortmark.errors import TransitionError, ValidationError
+from sortmark.errors import IntegrityError, TransitionError, ValidationError
 from sortmark.records import create_record
 from sortmark.reports import status_counts
 from sortmark.specs import SpecRegistry
@@ -104,6 +104,36 @@ def test_import_runs_field_validators(store: Store, registry: SpecRegistry) -> N
     assert import_data(store, registry, good) == {"facilities": 1}
     row = store.query_one("SELECT code, name FROM facilities WHERE id = 7")
     assert row == {"code": "MRF7", "name": "South"}
+
+
+def test_import_fk_violation_rolls_back(store: Store, registry: SpecRegistry) -> None:
+    create_record(
+        store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
+    )
+    payload: dict[str, object] = {
+        "format": "sortmark-export-1",
+        "tables": {
+            "facilities": [
+                {"id": 2, "code": "MRF2", "name": "South", "city": "Hull", "status": "active"}
+            ],
+            "sorting_lines": [
+                {
+                    "id": 1,
+                    "code": "L1",
+                    "facility_id": 999,
+                    "name": "Line 1",
+                    "capacity_kg_per_hour": 500,
+                    "status": "running",
+                }
+            ],
+        },
+    }
+    with pytest.raises(IntegrityError, match="foreign key"):
+        import_data(store, registry, payload)
+    # The whole import rolled back: original facility intact, no line.
+    assert store.query("SELECT code FROM facilities ORDER BY id") == [{"code": "MRF1"}]
+    assert store.query("SELECT id FROM sorting_lines") == []
+    assert store.foreign_key_violations() == []
 
 
 def test_cli_actor_reaches_audit_and_errors_are_json(

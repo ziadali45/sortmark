@@ -91,9 +91,11 @@ def import_data(store: Store, registry: SpecRegistry, payload: dict[str, object]
                     tuple(cleaned.values()),
                 )
             counts[table] = len(rows)
-    violations = store.foreign_key_violations()
-    if violations:
-        raise IntegrityError(f"import left {len(violations)} foreign key violations")
+        # Check inside the transaction: raising here rolls the whole
+        # import back instead of leaving violating rows committed.
+        violations = store.foreign_key_violations()
+        if violations:
+            raise IntegrityError(f"import left {len(violations)} foreign key violations")
     return counts
 
 
