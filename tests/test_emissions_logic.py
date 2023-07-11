@@ -41,7 +41,7 @@ from sortmark.env_reports import (
     residue_by_site_month,
     residue_status_counts,
 )
-from sortmark.errors import ValidationError
+from sortmark.errors import NotFoundError, ValidationError
 from sortmark.records import create_record
 from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -506,7 +506,7 @@ def test_reclassify_after_limit_change(store: Store, env_registry: SpecRegistry)
     )
     updated = reclassify_emission(store, env_registry, int(str(reading["id"])))
     assert updated["classification"] == "breach"
-    with pytest.raises(ValidationError, match="not found"):
+    with pytest.raises(NotFoundError, match="not found"):
         reclassify_emission(store, env_registry, 999)
 
 
