@@ -15,7 +15,7 @@ from sortmark.emission_rules import (
     classify_reading,
     escalation_for,
 )
-from sortmark.errors import ValidationError
+from sortmark.errors import NotFoundError, ValidationError
 from sortmark.records import create_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -50,7 +50,7 @@ def reclassify_emission(
         "SELECT value_milli, limit_milli FROM emission_readings WHERE id = ?", (reading_id,)
     )
     if not rows:
-        raise ValidationError(f"emission-reading {reading_id} not found")
+        raise NotFoundError(f"emission-reading {reading_id} not found")
     classification = classify_reading(
         int(str(rows[0]["value_milli"])), int(str(rows[0]["limit_milli"]))
     )
