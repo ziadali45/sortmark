@@ -11,6 +11,7 @@ yet been stood behind, and a void result never happened.
 
 from __future__ import annotations
 
+from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.store import Store
@@ -27,8 +28,13 @@ def sample_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
+TURNAROUND_COLUMNS = frozenset({"material_id", "facility_id"})
+
+
 def _turnaround(store: Store, group_column: str) -> list[dict[str, object]]:
-    """Turnaround grouped by a column named in code, never input."""
+    """Turnaround grouped by an allowlisted column, never raw input."""
+    if group_column not in TURNAROUND_COLUMNS:
+        raise ValidationError(f"unknown turnaround column: {group_column}")
     rows = store.query(
         f"SELECT {group_column}, COUNT(*) AS samples, "
         "SUM(CAST(julianday(reported_on) - julianday(taken_on) AS INTEGER)) AS total_days, "

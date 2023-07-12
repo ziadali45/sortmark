@@ -9,6 +9,7 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.cli import main
 from sortmark.errors import IntegrityError, TransitionError, ValidationError
+from sortmark.lab_reports import _turnaround
 from sortmark.records import create_record
 from sortmark.reports import status_counts
 from sortmark.specs import SpecRegistry
@@ -22,6 +23,13 @@ def test_status_counts_rejects_unknown_table_with_typed_error(store: Store) -> N
         status_counts(store, "users; DROP TABLE users")
     with pytest.raises(ValidationError, match="unknown status table"):
         status_counts(store, "audit_log")
+
+
+def test_turnaround_rejects_non_allowlisted_column(store: Store) -> None:
+    with pytest.raises(ValidationError, match="unknown turnaround column"):
+        _turnaround(store, "material_id; DROP TABLE lab_samples")
+    assert _turnaround(store, "material_id") == []
+    assert _turnaround(store, "facility_id") == []
 
 
 def test_status_counts_covers_new_domain_tables(store: Store) -> None:
