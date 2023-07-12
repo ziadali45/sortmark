@@ -3,7 +3,9 @@
 import argparse
 from pathlib import Path
 
-from sortmark.cli import build_parser
+from sortmark.app import build_registry
+from sortmark.cli import COMMAND_PERMISSIONS, build_parser
+from sortmark.domain_people import PERMISSIONS
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,6 +37,15 @@ def test_leaf_command_count_is_pinned() -> None:
     assert "facility add" in leaves
     assert "deduction transition" in leaves
     assert "movement transition" not in leaves  # movement has no status
+
+
+def test_every_domain_command_has_a_permission() -> None:
+    entities = set(build_registry().names())
+    top = set(top_level_commands())
+    # Entity groups fall back to record.read/record.write by action;
+    # every other command must be mapped explicitly, never silently.
+    assert top - entities == set(COMMAND_PERMISSIONS)
+    assert set(COMMAND_PERMISSIONS.values()) <= set(PERMISSIONS)
 
 
 def test_readme_mentions_every_top_level_command() -> None:
