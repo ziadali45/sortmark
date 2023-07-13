@@ -21,15 +21,9 @@ from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.validation import require_date
+from sortmark.validation import require_date, require_percent_bp
 
 LIVE_BID_STATUSES = ("submitted", "shortlisted")
-
-
-def _require_bp(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= BP_WHOLE:
-        raise ValidationError(f"{name} must be between 0 and 10000")
-    return value
 
 
 def validate_weights(
@@ -37,9 +31,9 @@ def validate_weights(
 ) -> tuple[int, int, int]:
     """Tender scoring weights: each 0..10000, summing to exactly 10000."""
     weights = (
-        _require_bp("price_weight_bp", price_weight_bp),
-        _require_bp("quality_weight_bp", quality_weight_bp),
-        _require_bp("service_weight_bp", service_weight_bp),
+        require_percent_bp("price_weight_bp", price_weight_bp),
+        require_percent_bp("quality_weight_bp", quality_weight_bp),
+        require_percent_bp("service_weight_bp", service_weight_bp),
     )
     if sum(weights) != BP_WHOLE:
         raise ValidationError(f"scoring weights must sum to 10000 bp, got {sum(weights)}")
@@ -70,9 +64,9 @@ def weighted_score_bp(
     """Weighted bid score in basis points, rounded half-up once."""
     price_weight, quality_weight, service_weight = validate_weights(*weights)
     total = (
-        _require_bp("price_bp", price_bp) * price_weight
-        + _require_bp("quality_bp", quality_bp) * quality_weight
-        + _require_bp("service_bp", service_bp) * service_weight
+        require_percent_bp("price_bp", price_bp) * price_weight
+        + require_percent_bp("quality_bp", quality_bp) * quality_weight
+        + require_percent_bp("service_bp", service_bp) * service_weight
     )
     return div_half_up(total, BP_WHOLE)
 
@@ -87,8 +81,8 @@ def indexed_price_cents(
     _require_non_negative("old_price_cents", old_price_cents)
     if isinstance(movement_bp, bool) or not isinstance(movement_bp, int):
         raise ValidationError("movement_bp must be an integer")
-    _require_bp("cap_bp", cap_bp)
-    _require_bp("floor_bp", floor_bp)
+    require_percent_bp("cap_bp", cap_bp)
+    require_percent_bp("floor_bp", floor_bp)
     applied = max(-floor_bp, min(cap_bp, movement_bp))
     new_price = div_half_up(old_price_cents * (BP_WHOLE + applied), BP_WHOLE)
     return applied, new_price
@@ -125,8 +119,8 @@ def service_credit_cents(
     _require_non_negative("achieved_kg", achieved_kg)
     _require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
     _require_non_negative("days_late", days_late)
-    _require_bp("credit_rate_bp", credit_rate_bp)
-    _require_bp("late_rate_bp_per_day", late_rate_bp_per_day)
+    require_percent_bp("credit_rate_bp", credit_rate_bp)
+    require_percent_bp("late_rate_bp_per_day", late_rate_bp_per_day)
     value = kg_value_cents(target_kg, price_cents_per_tonne)
     shortfall_kg = max(0, target_kg - achieved_kg)
     shortfall_basis = kg_value_cents(shortfall_kg, price_cents_per_tonne)
