@@ -25,7 +25,6 @@ from sortmark.inbound_quality import (
     build_scorecard,
     classify_contamination,
     decide_appeal,
-    grade_for,
     lodge_appeal,
     publish_scorecard,
     rate_bp,
@@ -33,6 +32,7 @@ from sortmark.inbound_quality import (
     rejection_fee_cents,
     reversal_for,
     review_appeal,
+    supplier_grade_for,
     weighted_contamination_bp,
     withdraw_appeal,
 )
@@ -101,20 +101,20 @@ def test_acceptance_and_rejection_rates_exact() -> None:
 
 
 def test_grade_bands_require_both_measures() -> None:
-    assert grade_for(500, 9_500) == "a"
-    assert grade_for(0, 10_000) == "a"
-    assert grade_for(501, 10_000) == "b"
-    assert grade_for(500, 9_499) == "b"
-    assert grade_for(1_000, 9_000) == "b"
-    assert grade_for(1_001, 10_000) == "c"
-    assert grade_for(2_000, 8_000) == "c"
-    assert grade_for(2_001, 10_000) == "d"
-    assert grade_for(0, 7_999) == "d"
-    assert grade_for(10_000, 0) == "d"
+    assert supplier_grade_for(500, 9_500) == "a"
+    assert supplier_grade_for(0, 10_000) == "a"
+    assert supplier_grade_for(501, 10_000) == "b"
+    assert supplier_grade_for(500, 9_499) == "b"
+    assert supplier_grade_for(1_000, 9_000) == "b"
+    assert supplier_grade_for(1_001, 10_000) == "c"
+    assert supplier_grade_for(2_000, 8_000) == "c"
+    assert supplier_grade_for(2_001, 10_000) == "d"
+    assert supplier_grade_for(0, 7_999) == "d"
+    assert supplier_grade_for(10_000, 0) == "d"
     with pytest.raises(ValidationError, match="contamination_bp must be between"):
-        grade_for(-1, 9_500)
+        supplier_grade_for(-1, 9_500)
     with pytest.raises(ValidationError, match="acceptance_bp must be between"):
-        grade_for(500, 10_001)
+        supplier_grade_for(500, 10_001)
 
 
 def test_classify_contamination_against_material_limits() -> None:

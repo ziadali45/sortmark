@@ -25,11 +25,11 @@ from sortmark.quality_rules import (
     acceptance_bp,
     check_date_order,
     classify_contamination,
-    grade_for,
     rate_bp,
     rejection_bp,
     rejection_fee_cents,
     reversal_for,
+    supplier_grade_for,
     weighted_contamination_bp,
 )
 from sortmark.records import create_record, get_record
@@ -43,11 +43,11 @@ __all__ = [
     "acceptance_bp",
     "check_date_order",
     "classify_contamination",
-    "grade_for",
     "rate_bp",
     "rejection_bp",
     "rejection_fee_cents",
     "reversal_for",
+    "supplier_grade_for",
     "weighted_contamination_bp",
 ]
 
@@ -109,7 +109,7 @@ def build_scorecard(
         "rejected_kg": sum(_int(load, "net_kg") for load in rejected),
         "contamination_bp": contamination,
         "acceptance_bp": acceptance,
-        "grade": grade_for(contamination, acceptance) if loads else "ungraded",
+        "grade": supplier_grade_for(contamination, acceptance) if loads else "ungraded",
     }
     if material_id is not None:
         values["material_id"] = material_id
