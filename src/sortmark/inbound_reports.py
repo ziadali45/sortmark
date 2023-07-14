@@ -9,7 +9,7 @@ while scorecard-style acceptance and contamination round half-up.
 
 from __future__ import annotations
 
-from sortmark.inbound_quality import acceptance_bp, grade_for
+from sortmark.inbound_quality import acceptance_bp, supplier_grade_for
 from sortmark.money import div_half_up, share_bp
 from sortmark.records import row_int as _int
 from sortmark.store import Store
@@ -61,7 +61,7 @@ def supplier_quality(
                 "net_kg": net_kg,
                 "contamination_bp": contamination,
                 "acceptance_bp": acceptance,
-                "grade": grade_for(contamination, acceptance),
+                "grade": supplier_grade_for(contamination, acceptance),
             }
         )
     report.sort(key=lambda item: (-int(str(item["contamination_bp"])), str(item["party_code"])))

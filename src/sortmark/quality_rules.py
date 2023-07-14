@@ -70,7 +70,7 @@ def rejection_bp(rejected_count: int, decided_count: int) -> int:
     return rate_bp(rejected_count, decided_count)
 
 
-def grade_for(contamination_bp: int, acceptance_rate_bp: int) -> str:
+def supplier_grade_for(contamination_bp: int, acceptance_rate_bp: int) -> str:
     """Scorecard grade from contamination and acceptance bands.
 
     Both measures must meet a band: a clean supplier who is often
