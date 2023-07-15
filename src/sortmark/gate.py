@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from sortmark.audit import record_audit
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record
+from sortmark.records import get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -34,7 +34,7 @@ def issue_gate_pass(
         raise ConflictError(f"gate pass {gate_pass['code']} window ends before it starts")
     if str(gate_pass["valid_to"]) < on_date:
         raise ConflictError(f"gate pass {gate_pass['code']} window already ended")
-    facility = get_record(store, registry, "facility", int(str(gate_pass["facility_id"])))
+    facility = get_record(store, registry, "facility", row_int(gate_pass, "facility_id"))
     if facility["status"] != "active":
         raise ConflictError(f"facility {facility['code']} is not active")
     return transition_record(store, registry, "gate-pass", pass_id, "issued", actor=actor)
@@ -55,7 +55,7 @@ def expire_gate_passes(
         "SELECT id FROM gate_passes WHERE status = 'issued' AND valid_to < ? ORDER BY id",
         (on_date,),
     )
-    expired = [int(str(row["id"])) for row in rows]
+    expired = [row_int(row, "id") for row in rows]
     # One transaction for the whole sweep: every expiry and its
     # audit row lands together or not at all.
     with store.transaction() as conn:
@@ -137,11 +137,11 @@ def check_in_vehicle(
         raise ConflictError(f"facility {facility['code']} is not active")
     if pass_id is not None:
         gate_pass = get_record(store, registry, "gate-pass", pass_id)
-        if int(str(gate_pass["facility_id"])) != facility_id:
+        if row_int(gate_pass, "facility_id") != facility_id:
             raise ConflictError(f"gate pass {gate_pass['code']} is for another facility")
         if not pass_valid_on(gate_pass, moved_at[:10]):
             raise ConflictError(f"gate pass {gate_pass['code']} is not valid on {moved_at[:10]}")
-    payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
+    payload = payload_kg(gross_kg, row_int(vehicle, "tare_kg"), row_int(vehicle, "capacity_kg"))
     with store.transaction():
         update_record(
             store,
@@ -188,7 +188,7 @@ def check_out_vehicle(
         raise ConflictError(f"vehicle {vehicle['code']} is not on site")
     if moved_at < str(vehicle["checked_in_at"]):
         raise ValidationError("check-out time precedes check-in time")
-    payload = payload_kg(gross_kg, int(str(vehicle["tare_kg"])), int(str(vehicle["capacity_kg"])))
+    payload = payload_kg(gross_kg, row_int(vehicle, "tare_kg"), row_int(vehicle, "capacity_kg"))
     with store.transaction():
         update_record(
             store,
@@ -201,7 +201,7 @@ def check_out_vehicle(
         updated = transition_record(store, registry, "vehicle", vehicle_id, "off_site", actor=actor)
         _record_movement(
             store,
-            facility_id=int(str(vehicle["facility_id"])),
+            facility_id=row_int(vehicle, "facility_id"),
             vehicle_id=vehicle_id,
             pass_id=None,
             direction="out",
