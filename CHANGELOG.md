@@ -3,6 +3,27 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0] - 2023-12-25
+
+### Added
+
+- Safety and compliance: permits to work, risk assessments,
+  hazards, PPE issue, lockout/tagout, inspections, drills,
+  training and incident corrective actions.
+- Output quality lab: chain-of-custody samples, spec limits,
+  judged test results, quality certificates, buyer claims priced
+  by a marginal deduction schedule and calibration checks.
+- Contracts and tenders: tender scoring and award, contract
+  lines, amendments, milestones, index-linked price reviews and
+  service credits (533 leaf commands).
+
+### Fixed
+
+- Import foreign-key violations now roll the whole import back
+  instead of being detected after commit; reopening a store
+  restores WAL journaling; turnaround grouping columns are
+  allowlisted; missing emission readings raise `NotFoundError`.
+
 ## [0.3.0] - 2023-12-25
 
 ### Added
