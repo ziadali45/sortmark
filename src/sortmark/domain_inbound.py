@@ -52,7 +52,6 @@ SUPPLIER_SCORECARD_SPEC = EntitySpec(
         choice_field("grade", SCORECARD_GRADES, default="ungraded"),
         status_field(("draft", "published", "superseded", "void"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("published", "void"),
         "published": ("superseded", "void"),

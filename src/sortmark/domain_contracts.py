@@ -55,7 +55,6 @@ TENDER_SPEC = EntitySpec(
         optional_ref_field("awarded_contract_id", "contract"),
         status_field(TENDER_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("open", "cancelled"),
         "open": ("evaluating", "cancelled"),

@@ -37,7 +37,6 @@ FACILITY_SPEC = EntitySpec(
         optional_text_field("permit_ref"),
         status_field(("active", "suspended", "closed"), "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("suspended", "closed"),
         "suspended": ("active", "closed"),
