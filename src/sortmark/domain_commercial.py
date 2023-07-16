@@ -43,7 +43,6 @@ PRICE_INDEX_SPEC = EntitySpec(
         optional_text_field("source"),
         status_field(("draft", "published", "superseded"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("published",),
         "published": ("superseded",),
