@@ -43,7 +43,6 @@ RUN_SPEC = EntitySpec(
         int_field("downtime_minutes", minimum=0, default=0),
         status_field(("planned", "running", "complete", "cancelled"), "planned"),
     ),
-    status_field="status",
     transitions={
         "planned": ("running", "cancelled"),
         "running": ("complete", "cancelled"),
@@ -65,7 +64,6 @@ CONTRACT_SPEC = EntitySpec(
         date_field("ends_on"),
         status_field(("draft", "active", "expired", "terminated"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "terminated"),
         "active": ("expired", "terminated"),

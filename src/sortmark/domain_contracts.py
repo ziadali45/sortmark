@@ -84,7 +84,6 @@ TENDER_BID_SPEC = EntitySpec(
         optional_text_field("valid_until"),
         status_field(BID_STATUSES, "submitted"),
     ),
-    status_field="status",
     transitions={
         "submitted": ("shortlisted", "won", "lost", "withdrawn", "rejected"),
         "shortlisted": ("won", "lost", "withdrawn", "rejected"),
@@ -113,7 +112,6 @@ CONTRACT_LINE_SPEC = EntitySpec(
         date_field("ends_on"),
         status_field(LINE_STATUSES, "pending"),
     ),
-    status_field="status",
     transitions={
         "pending": ("active", "cancelled"),
         "active": ("fulfilled", "cancelled"),
@@ -150,7 +148,6 @@ CONTRACT_AMENDMENT_SPEC = EntitySpec(
         int_field("delta_kg", default=0),
         status_field(AMENDMENT_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("signed", "rejected", "void"),
         "signed": ("applied", "void"),
@@ -179,7 +176,6 @@ CONTRACT_MILESTONE_SPEC = EntitySpec(
         bp_field("late_rate_bp_per_day"),
         status_field(MILESTONE_STATUSES, "pending"),
     ),
-    status_field="status",
     transitions={
         "pending": ("met", "missed", "waived"),
         "met": (),
@@ -206,7 +202,6 @@ PRICE_REVIEW_SPEC = EntitySpec(
         cents_field("new_price_cents_per_tonne"),
         status_field(("draft", "applied", "rejected"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("applied", "rejected"),
         "applied": (),
@@ -233,7 +228,6 @@ SERVICE_CREDIT_SPEC = EntitySpec(
         date_field("issued_on"),
         status_field(CREDIT_STATUSES, "accrued"),
     ),
-    status_field="status",
     transitions={
         "accrued": ("issued", "waived"),
         "issued": ("applied", "waived", "expired"),
