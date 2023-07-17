@@ -103,7 +103,6 @@ RESIDUE_LOAD_SPEC = EntitySpec(
             "planned",
         ),
     ),
-    status_field="status",
     transitions={
         "planned": ("dispatched", "cancelled"),
         "dispatched": ("accepted", "rejected"),
@@ -131,7 +130,6 @@ EMISSION_READING_SPEC = EntitySpec(
         ),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions=dict(RECORDED_TRANSITIONS),
 )
 
@@ -153,7 +151,6 @@ EFFLUENT_SAMPLE_SPEC = EntitySpec(
             "recorded",
         ),
     ),
-    status_field="status",
     transitions={
         "recorded": ("compliant", "noncompliant", "void"),
         "compliant": ("void",),
@@ -176,7 +173,6 @@ NOISE_READING_SPEC = EntitySpec(
         date_field("measured_on"),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions=dict(RECORDED_TRANSITIONS),
 )
 
@@ -193,7 +189,6 @@ PERMIT_CONDITION_SPEC = EntitySpec(
         optional_text_field("last_done_on"),
         status_field(("open", "due", "overdue", "met", "waived"), "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("due", "met", "waived"),
         "due": ("overdue", "met", "waived"),

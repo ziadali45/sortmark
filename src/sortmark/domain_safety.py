@@ -63,7 +63,6 @@ SAFETY_PERMIT_SPEC = EntitySpec(
             "draft",
         ),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "cancelled"),
         "active": ("suspended", "closed", "expired"),
@@ -93,7 +92,6 @@ INCIDENT_ACTION_SPEC = EntitySpec(
             "open",
         ),
     ),
-    status_field="status",
     transitions={
         "open": ("in_progress", "overdue", "done", "cancelled"),
         "in_progress": ("overdue", "done", "cancelled"),
@@ -135,7 +133,6 @@ RISK_ASSESSMENT_SPEC = EntitySpec(
         date_field("review_on"),
         status_field(("draft", "approved", "superseded", "expired"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("approved", "superseded"),
         "approved": ("superseded", "expired"),
@@ -171,7 +168,6 @@ HAZARD_SPEC = EntitySpec(
         date_field("identified_on"),
         status_field(("identified", "controlled", "monitoring", "closed"), "identified"),
     ),
-    status_field="status",
     transitions={
         "identified": ("controlled", "closed"),
         "controlled": ("monitoring", "closed"),
@@ -208,7 +204,6 @@ PPE_ISSUE_SPEC = EntitySpec(
         optional_text_field("returned_on"),
         status_field(("issued", "returned", "lost", "expired"), "issued"),
     ),
-    status_field="status",
     transitions={
         "issued": ("returned", "lost", "expired"),
         "returned": (),
@@ -231,7 +226,6 @@ LOCKOUT_TAGOUT_SPEC = EntitySpec(
         optional_text_field("released_by"),
         status_field(("applied", "released"), "applied"),
     ),
-    status_field="status",
     transitions={
         "applied": ("released",),
         "released": (),
@@ -258,7 +252,6 @@ SAFETY_INSPECTION_SPEC = EntitySpec(
         bp_field("score_bp"),
         status_field(("scheduled", "in_progress", "completed", "cancelled"), "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("in_progress", "cancelled"),
         "in_progress": ("completed", "cancelled"),
@@ -284,7 +277,6 @@ SAFETY_DRILL_SPEC = EntitySpec(
         bp_field("compliance_bp"),
         status_field(("scheduled", "conducted", "cancelled", "overdue"), "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("conducted", "cancelled", "overdue"),
         "overdue": ("conducted", "cancelled"),
@@ -316,7 +308,6 @@ SAFETY_TRAINING_SPEC = EntitySpec(
         bp_field("score_bp"),
         status_field(("scheduled", "completed", "expired", "failed"), "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("completed", "failed"),
         "completed": ("expired",),
