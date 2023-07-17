@@ -64,7 +64,6 @@ SPEC_LIMIT_SPEC = EntitySpec(
         optional_text_field("effective_to"),
         status_field(("draft", "active", "superseded", "expired"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "superseded"),
         "active": ("superseded", "expired"),
@@ -107,7 +106,6 @@ LAB_SAMPLE_SPEC = EntitySpec(
         optional_text_field("reported_on"),
         status_field(SAMPLE_STATUSES, "collected"),
     ),
-    status_field="status",
     transitions={
         "collected": ("sealed", "rejected", "lost"),
         "sealed": ("in_transit", "received", "lost"),
@@ -147,7 +145,6 @@ LAB_TEST_SPEC = EntitySpec(
         optional_text_field("completed_on"),
         status_field(("queued", "running", "completed", "failed", "cancelled"), "queued"),
     ),
-    status_field="status",
     transitions={
         "queued": ("running", "cancelled"),
         "running": ("completed", "failed", "cancelled"),
@@ -176,7 +173,6 @@ TEST_RESULT_SPEC = EntitySpec(
         date_field("recorded_on"),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions={
         "recorded": ("verified", "void"),
         "verified": ("void",),
@@ -204,7 +200,6 @@ QUALITY_CERTIFICATE_SPEC = EntitySpec(
         int_field("worst_deviation_bp", default=0),
         status_field(("draft", "issued", "revoked", "expired"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("issued", "revoked"),
         "issued": ("revoked", "expired"),
@@ -233,7 +228,6 @@ CALIBRATION_CHECK_SPEC = EntitySpec(
         optional_text_field("next_due_on"),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions={
         "recorded": ("verified", "void"),
         "verified": ("void",),
@@ -283,7 +277,6 @@ BUYER_CLAIM_SPEC = EntitySpec(
         optional_text_field("decided_on"),
         status_field(CLAIM_STATUSES, "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("under_review", "withdrawn"),
         "under_review": (
@@ -325,7 +318,6 @@ CLAIM_EVIDENCE_SPEC = EntitySpec(
         optional_text_field("received_on"),
         status_field(("pending", "received", "verified", "rejected"), "pending"),
     ),
-    status_field="status",
     transitions={
         "pending": ("received", "rejected"),
         "received": ("verified", "rejected"),

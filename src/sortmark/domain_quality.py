@@ -29,7 +29,6 @@ SAMPLE_SPEC = EntitySpec(
         date_field("sampled_on"),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions=dict(RECORDED_TRANSITIONS),
 )
 
@@ -46,7 +45,6 @@ INVOICE_SPEC = EntitySpec(
         date_field("issued_on"),
         status_field(("draft", "issued", "paid", "void"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("issued", "void"),
         "issued": ("paid", "void"),

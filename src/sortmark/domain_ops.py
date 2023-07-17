@@ -33,7 +33,6 @@ LOAD_SPEC = EntitySpec(
         date_field("arrived_on"),
         status_field(("received", "accepted", "rejected", "processed"), "received"),
     ),
-    status_field="status",
     transitions={
         "received": ("accepted", "rejected"),
         "accepted": ("processed",),
@@ -56,7 +55,6 @@ BALE_SPEC = EntitySpec(
         choice_field("grade", ("ungraded", "a", "b", "c", "reject"), default="ungraded"),
         date_field("produced_on"),
     ),
-    status_field="status",
     transitions={
         "stored": ("reserved", "rejected"),
         "reserved": ("shipped", "stored"),
@@ -80,7 +78,6 @@ SHIPMENT_SPEC = EntitySpec(
         optional_text_field("shipped_on"),
         status_field(("draft", "confirmed", "dispatched", "delivered", "cancelled"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("confirmed", "cancelled"),
         "confirmed": ("dispatched", "cancelled"),
@@ -106,7 +103,6 @@ EQUIPMENT_SPEC = EntitySpec(
         optional_text_field("last_service_on"),
         status_field(("operational", "maintenance", "out_of_service"), "operational"),
     ),
-    status_field="status",
     transitions={
         "operational": ("maintenance", "out_of_service"),
         "maintenance": ("operational", "out_of_service"),
@@ -125,7 +121,6 @@ INCIDENT_SPEC = EntitySpec(
         date_field("reported_on"),
         status_field(("open", "investigating", "resolved", "closed"), "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("investigating", "resolved"),
         "investigating": ("resolved",),
