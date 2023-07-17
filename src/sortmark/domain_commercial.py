@@ -74,7 +74,6 @@ SETTLEMENT_SPEC = EntitySpec(
             "draft",
         ),
     ),
-    status_field="status",
     transitions={
         "draft": ("calculated", "cancelled"),
         "calculated": ("approved", "disputed", "cancelled"),
@@ -104,7 +103,6 @@ PAYMENT_SPEC = EntitySpec(
             "received",
         ),
     ),
-    status_field="status",
     transitions={
         "received": ("partially_allocated", "allocated", "reversed"),
         "partially_allocated": ("allocated", "reversed"),
@@ -134,7 +132,6 @@ CREDIT_NOTE_SPEC = EntitySpec(
             "draft",
         ),
     ),
-    status_field="status",
     transitions={
         "draft": ("issued", "void"),
         "issued": ("partially_applied", "applied", "void"),
@@ -164,7 +161,6 @@ REBATE_SPEC = EntitySpec(
             "accruing",
         ),
     ),
-    status_field="status",
     transitions={
         "accruing": ("earned", "forfeited", "expired"),
         "earned": ("paid", "expired"),
@@ -192,7 +188,6 @@ DEDUCTION_SPEC = EntitySpec(
         optional_text_field("reason"),
         status_field(("proposed", "applied", "waived", "disputed"), "proposed"),
     ),
-    status_field="status",
     transitions={
         "proposed": ("applied", "waived", "disputed"),
         "applied": ("disputed", "waived"),

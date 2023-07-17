@@ -56,7 +56,6 @@ MATERIAL_SPEC = EntitySpec(
         cents_field("price_cents_per_tonne"),
         status_field(("active", "retired"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("retired",), "retired": ("active",)},
 )
 
@@ -70,7 +69,6 @@ PARTY_SPEC = EntitySpec(
         optional_text_field("contact_email"),
         status_field(("active", "suspended"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("suspended",), "suspended": ("active",)},
 )
 
@@ -84,7 +82,6 @@ LINE_SPEC = EntitySpec(
         int_field("capacity_kg_per_hour", minimum=1),
         status_field(("running", "maintenance", "stopped"), "running"),
     ),
-    status_field="status",
     transitions={
         "running": ("maintenance", "stopped"),
         "maintenance": ("running", "stopped"),
