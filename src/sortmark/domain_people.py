@@ -88,7 +88,6 @@ ROLE_SPEC = EntitySpec(
         FieldSpec("permissions", validate_permissions, required=False, default=""),
         status_field(("active", "retired"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("retired",), "retired": ("active",)},
 )
 
@@ -103,7 +102,6 @@ USER_SPEC = EntitySpec(
         optional_text_field("job_title"),
         status_field(("invited", "active", "suspended", "deactivated"), "invited"),
     ),
-    status_field="status",
     transitions={
         "invited": ("active", "deactivated"),
         "active": ("suspended", "deactivated"),
@@ -130,7 +128,6 @@ SHIFT_SPEC = EntitySpec(
             "scheduled",
         ),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("confirmed", "cancelled"),
         "confirmed": ("completed", "no_show", "cancelled"),
@@ -155,7 +152,6 @@ GATE_PASS_SPEC = EntitySpec(
         date_field("valid_to"),
         status_field(("draft", "issued", "expired", "revoked"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("issued", "revoked"),
         "issued": ("expired", "revoked"),
@@ -180,7 +176,6 @@ VEHICLE_SPEC = EntitySpec(
         optional_text_field("checked_out_at"),
         status_field(("off_site", "on_site"), "off_site"),
     ),
-    status_field="status",
     transitions={"off_site": ("on_site",), "on_site": ("off_site",)},
 )
 
@@ -198,7 +193,6 @@ VISITOR_SPEC = EntitySpec(
         optional_text_field("signed_out_at"),
         status_field(("expected", "signed_in", "signed_out"), "expected"),
     ),
-    status_field="status",
     transitions={
         "expected": ("signed_in",),
         "signed_in": ("signed_out",),

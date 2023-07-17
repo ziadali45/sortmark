@@ -44,7 +44,6 @@ CARRIER_SPEC = EntitySpec(
         kg_field("max_payload_kg", default=0),
         status_field(("active", "suspended", "retired"), "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("suspended", "retired"),
         "suspended": ("active", "retired"),
@@ -69,7 +68,6 @@ HAULAGE_RATE_SPEC = EntitySpec(
         date_field("valid_to"),
         status_field(("draft", "active", "expired", "superseded"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "superseded"),
         "active": ("expired", "superseded"),
@@ -96,7 +94,6 @@ TRANSPORT_UNIT_SPEC = EntitySpec(
             "available",
         ),
     ),
-    status_field="status",
     transitions={
         "available": ("loading", "maintenance", "retired"),
         "loading": ("in_transit", "available", "maintenance"),
@@ -141,7 +138,6 @@ DISPATCH_BOOKING_SPEC = EntitySpec(
         cents_field("total_cents"),
         status_field(BOOKING_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("booked", "cancelled"),
         "booked": ("loading", "cancelled", "failed"),
@@ -164,7 +160,6 @@ BOOKING_BALE_SPEC = EntitySpec(
         kg_field("weight_kg", default=0),
         status_field(("allocated", "loaded", "removed", "shipped"), "allocated"),
     ),
-    status_field="status",
     transitions={
         "allocated": ("loaded", "removed"),
         "loaded": ("shipped", "removed"),
@@ -187,7 +182,6 @@ UNIT_MOVEMENT_SPEC = EntitySpec(
         int_field("distance_km", minimum=0, default=0),
         status_field(("planned", "in_transit", "arrived", "cancelled"), "planned"),
     ),
-    status_field="status",
     transitions={
         "planned": ("in_transit", "cancelled"),
         "in_transit": ("arrived",),
@@ -226,7 +220,6 @@ EXPORT_DOCUMENT_SPEC = EntitySpec(
             "pending",
         ),
     ),
-    status_field="status",
     transitions={
         "pending": ("prepared", "waived"),
         "prepared": ("verified", "rejected", "waived"),
