@@ -76,7 +76,6 @@ CONTAMINATION_AUDIT_SPEC = EntitySpec(
         int_field("finding_count", minimum=0, default=0),
         status_field(("scheduled", "in_progress", "completed", "cancelled"), "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("in_progress", "cancelled"),
         "in_progress": ("completed", "cancelled"),
@@ -116,7 +115,6 @@ AUDIT_FINDING_SPEC = EntitySpec(
             "open",
         ),
     ),
-    status_field="status",
     transitions={
         "open": ("acknowledged", "escalated"),
         "acknowledged": ("corrected", "escalated"),
@@ -146,7 +144,6 @@ REJECTION_APPEAL_SPEC = EntitySpec(
         optional_text_field("decision_note"),
         status_field(("submitted", "under_review", "decided", "withdrawn"), "submitted"),
     ),
-    status_field="status",
     transitions={
         "submitted": ("under_review", "withdrawn"),
         "under_review": ("decided", "withdrawn"),
@@ -171,7 +168,6 @@ SAMPLING_PLAN_SPEC = EntitySpec(
         kg_field("min_load_kg", default=0),
         status_field(("draft", "active", "retired"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "retired"),
         "active": ("retired",),
@@ -191,7 +187,6 @@ SAMPLING_EVENT_SPEC = EntitySpec(
         optional_text_field("collected_on"),
         status_field(("due", "collected", "verified", "missed", "waived"), "due"),
     ),
-    status_field="status",
     transitions={
         "due": ("collected", "missed", "waived"),
         "collected": ("verified", "waived"),
