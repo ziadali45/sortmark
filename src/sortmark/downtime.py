@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record
 from sortmark.records import row_int as _row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -84,7 +84,7 @@ def record_downtime(
     against, and a linked work order must belong to the same
     equipment, so availability figures stay honest.
     """
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     duration = int(str(prepared.get("duration_minutes", 0)))
     planned = int(str(prepared.get("planned_minutes", 0)))
     require_non_negative("duration_minutes", duration)

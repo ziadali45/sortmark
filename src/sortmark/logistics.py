@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -188,7 +188,7 @@ def book_dispatch(
         raise ConflictError(
             f"capacity {capacity} kg cannot hold shipment {shipment['code']} at {shipment_kg} kg"
         )
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared["planned_on"] = planned_on
     prepared["capacity_kg"] = capacity
     if values.get("rate_id") is not None:
