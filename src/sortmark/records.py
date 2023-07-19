@@ -27,6 +27,17 @@ def row_int(row: dict[str, object], field: str) -> int:
     return int(str(row[field]))
 
 
+def drop_none(values: dict[str, object]) -> dict[str, object]:
+    """Copy of ``values`` without ``None`` entries.
+
+    Domain operations accept optional overrides where ``None``
+    means "keep the stored value"; the update payload is the
+    mapping with those entries removed, spelled once here
+    instead of as an inline comprehension in every operation.
+    """
+    return {key: value for key, value in values.items() if value is not None}
+
+
 def _clean_values(
     spec: EntitySpec, values: dict[str, object], *, partial: bool
 ) -> dict[str, object]:

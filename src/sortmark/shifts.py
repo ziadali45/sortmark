@@ -9,7 +9,7 @@ stored shifts.
 from __future__ import annotations
 
 from sortmark.errors import ConflictError
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record
 from sortmark.shift_rules import intervals_overlap, net_minutes, shift_interval
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -78,7 +78,7 @@ def schedule_shift(
     if clashes:
         codes = ", ".join(str(row["code"]) for row in clashes)
         raise ConflictError(f"shift overlaps existing shift(s): {codes}")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     return create_record(store, registry, "shift", prepared, actor=actor)
 
 
