@@ -14,7 +14,7 @@ from datetime import date, timedelta
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record
 from sortmark.records import row_int as _int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -98,7 +98,7 @@ def create_sampling_plan(
     expected_kg = int(str(values.get("expected_period_kg", 0)))
     period_days = int(str(values.get("period_days", 30)))
     samples, sample_kg = sampling_band(expected_kg)
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared["period_days"] = period_days
     prepared["samples_per_period"] = samples
     prepared["sample_kg"] = sample_kg

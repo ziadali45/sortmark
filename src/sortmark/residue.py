@@ -18,7 +18,7 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.loads import net_weight_kg
 from sortmark.money import bp_share_cents, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -139,7 +139,7 @@ def plan_residue_load(
     """
     site = get_record(store, registry, "disposal-site", int(str(values["disposal_site_id"])))
     net = residue_net_kg(int(str(values.get("gross_kg", 0))), int(str(values.get("tare_kg", 0))))
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared["net_kg"] = net
     prepared["cost_cents"] = disposal_cost_cents(
         net,
