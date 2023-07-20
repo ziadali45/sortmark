@@ -38,9 +38,11 @@ from sortmark.loads import process_load, receive_load
 from sortmark.observability import (
     COMMAND_SECONDS,
     COMMANDS,
+    capture_error,
     configure_logging,
     get_logger,
     health,
+    init_error_tracking,
     render_metrics,
 )
 from sortmark.people import require_permission
@@ -355,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     configure_logging()
+    init_error_tracking()
     logger = get_logger()
     registry = build_registry()
     store = open_store(args.db)
@@ -372,6 +375,11 @@ def main(argv: list[str] | None = None) -> int:
         logger.warning("command_failed", command=args.command, actor=args.actor, error=exc.code)
         print(json.dumps(exc.to_dict(), sort_keys=True), file=sys.stderr)
         return 1
+    except Exception as exc:
+        # Unhandled: report to error tracking (when configured),
+        # then let the traceback surface unchanged.
+        capture_error(exc)
+        raise
     finally:
         COMMAND_SECONDS.labels(command=args.command).observe(time.monotonic() - started)
         store.close()
