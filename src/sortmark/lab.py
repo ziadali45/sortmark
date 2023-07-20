@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, kg_value_cents
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, drop_none, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -218,7 +218,7 @@ def register_sample(
             raise ConflictError(f"shipment {shipment['code']} is not the sampled material")
         if row_int(shipment, "facility_id") != facility_id:
             raise ConflictError(f"shipment {shipment['code']} is not at the sampling facility")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     return create_record(store, registry, "lab-sample", prepared, actor=actor)
 
 
@@ -311,7 +311,7 @@ def schedule_test(
             )
         if row_int(limit, "material_id") != row_int(sample, "material_id"):
             raise ConflictError(f"spec limit {limit['code']} is for another material")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     return create_record(store, registry, "lab-test", prepared, actor=actor)
 
 
