@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, drop_none, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -113,7 +113,7 @@ def issue_permit(
     valid_to = require_date("valid_to", values["valid_to"])
     if valid_to < valid_from:
         raise ValidationError("valid_to must not be before valid_from")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared["valid_from"] = valid_from
     prepared["valid_to"] = valid_to
     prepared.setdefault("issued_on", valid_from)
@@ -226,7 +226,7 @@ def assess_risk(
         if row_int(equipment, "facility_id") != int(str(values["facility_id"])):
             raise ConflictError(f"equipment {equipment['code']} is not at the assessed facility")
     score = risk_score(likelihood, consequence)
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared.update(
         likelihood=likelihood,
         consequence=consequence,
@@ -309,7 +309,7 @@ def report_hazard(
         equipment = get_record(store, registry, "equipment", int(str(values["equipment_id"])))
         if row_int(equipment, "facility_id") != int(str(values["facility_id"])):
             raise ConflictError(f"equipment {equipment['code']} is not at the hazard facility")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     return create_record(store, registry, "hazard", prepared, actor=actor)
 
 
@@ -332,7 +332,7 @@ def create_incident_action(
     due_on = require_date("due_on", values["due_on"])
     if due_on < str(incident["reported_on"]):
         raise ValidationError("due_on must not be before the incident was reported")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared["due_on"] = due_on
     return create_record(store, registry, "incident-action", prepared, actor=actor)
 
@@ -448,7 +448,7 @@ def apply_lockout(
         raise ConflictError(
             f"equipment {equipment['code']} is already locked out by {existing['code']}"
         )
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared["applied_on"] = require_date("applied_on", values["applied_on"])
     with store.transaction():
         lockout = create_record(store, registry, "lockout-tagout", prepared, actor=actor)
