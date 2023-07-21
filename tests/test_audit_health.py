@@ -65,3 +65,14 @@ def test_error_tracking_is_off_without_a_dsn(monkeypatch: pytest.MonkeyPatch) ->
     assert init_error_tracking() is False
     assert init_error_tracking("") is False
     assert capture_error(RuntimeError("boom")) is False
+
+
+def test_health_command_exit_code_reflects_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sortmark import cli
+
+    db = str(tmp_path / "plant.db")
+    assert cli.main(["--db", db, "health"]) == 0
+    monkeypatch.setattr(cli, "health", lambda store: {"status": "degraded"})
+    assert cli.main(["--db", db, "health"]) == 1
