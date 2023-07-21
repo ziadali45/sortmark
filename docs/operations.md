@@ -35,3 +35,9 @@
 - Structured JSON logs go to stderr.
 - `metrics` prints Prometheus text (command counts, durations,
   records created) for scraping by a local exporter or cron job.
+- `health` exits non-zero when integrity or foreign-key checks
+  fail; the Docker image and compose service use it as their
+  healthcheck.
+- Unhandled exceptions are reported to Sentry when `SENTRY_DSN`
+  is set (see `.env.example`); typed domain errors are logged
+  with their stable code and never reported.

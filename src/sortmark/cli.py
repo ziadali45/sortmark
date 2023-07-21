@@ -386,6 +386,10 @@ def main(argv: list[str] | None = None) -> int:
     COMMANDS.labels(command=args.command, outcome="ok").inc()
     logger.info("command_completed", command=args.command, actor=args.actor)
     emit(result)
+    if args.command == "health" and result.get("status") != "ok":
+        # The health command is the container healthcheck: a
+        # degraded database must fail it, not just print JSON.
+        return 1
     return 0
 
 
