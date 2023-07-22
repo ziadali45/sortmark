@@ -123,6 +123,11 @@ See [docs/commands.md](docs/commands.md) for the full reference.
 .venv/bin/mypy src
 ```
 
+Releases are tag-driven: pushing a `vX.Y.Z` tag that matches the
+package version runs the CI gates, builds the sdist/wheel,
+publishes a GitHub release with them, and pushes the container
+image to GHCR (`.github/workflows/release.yml`).
+
 ## Licence
 
 MIT
