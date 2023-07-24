@@ -15,7 +15,7 @@ from sortmark.spare_reports import (
     spare_movements_by_kind,
     spare_value_by_category,
 )
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 from sortmark.validation import require_date
 from sortmark.validation import require_month as _check_month
 
@@ -87,7 +87,7 @@ def work_order_cost_by_month(store: Store, month: str | None = None) -> list[dic
     """Completed cost per closing month, split by work kind."""
     _check_month(month)
     clause = "AND substr(w.closed_on, 1, 7) = ?" if month is not None else ""
-    params: tuple[object, ...] = (month,) if month is not None else ()
+    params = filter_params(month)
     return store.query(
         "SELECT substr(w.closed_on, 1, 7) AS month, w.kind AS kind, "
         "COUNT(*) AS completed, SUM(w.labour_cost_cents) AS labour_cents, "
@@ -139,7 +139,7 @@ def availability_by_equipment(
     cannot push availability below zero in the aggregate.
     """
     clause = "AND e.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT e.code AS equipment_code, COUNT(*) AS events, "
         "SUM(d.planned_minutes) AS planned_minutes, "
@@ -159,7 +159,7 @@ def downtime_by_kind(store: Store, month: str | None = None) -> list[dict[str, o
     """Downtime events and minutes per kind, optionally one month."""
     _check_month(month)
     clause = "AND substr(occurred_on, 1, 7) = ?" if month is not None else ""
-    params: tuple[object, ...] = (month,) if month is not None else ()
+    params = filter_params(month)
     return store.query(
         "SELECT kind, COUNT(*) AS events, SUM(duration_minutes) AS downtime_minutes, "
         "SUM(lost_kg) AS lost_kg, MAX(duration_minutes) AS longest_minutes, "

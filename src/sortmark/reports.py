@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 
 STATUS_TABLES = frozenset(
     {
@@ -65,7 +65,7 @@ STATUS_TABLES = frozenset(
 def mass_balance(store: Store, facility_id: int | None = None) -> dict[str, object]:
     """Inbound accepted kg vs baled kg vs shipped kg, per material."""
     clause = "WHERE facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     inbound = store.query(
         "SELECT material_id, SUM(net_kg) AS kg, COUNT(*) AS loads "
         f"FROM inbound_loads {clause} "
