@@ -18,6 +18,17 @@ from sortmark.errors import IntegrityError
 Migration = tuple[int, Sequence[str]]
 
 
+def filter_params(value: object | None) -> tuple[object, ...]:
+    """Bound parameters for an optional single-value report filter.
+
+    Report queries append ``AND facility_id = ?`` only when the
+    filter is set; the parameter tuple is ``(value,)`` then and
+    empty otherwise, spelled once here instead of inline in
+    every report.
+    """
+    return (value,) if value is not None else ()
+
+
 class Store:
     """A thin, explicit wrapper over one SQLite database file."""
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from sortmark.shift_reports import NET_MINUTES_SQL
 from sortmark.shift_rules import STANDARD_SHIFT_MINUTES
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 from sortmark.validation import require_date, require_int
 
 
@@ -28,7 +28,7 @@ def headcount_by_role(store: Store) -> list[dict[str, object]]:
 
 def headcount_by_status(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
     clause = "WHERE facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         f"SELECT status, COUNT(*) AS users FROM users {clause} GROUP BY status ORDER BY status",
         params,
@@ -90,7 +90,7 @@ def overdue_passes(store: Store, on_date: str) -> list[dict[str, object]]:
 
 def pass_status_counts(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
     clause = "WHERE facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         f"SELECT status, COUNT(*) AS passes FROM gate_passes {clause} "
         "GROUP BY status ORDER BY status",
