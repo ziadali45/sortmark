@@ -10,7 +10,7 @@ it matches the floored arithmetic in :mod:`sortmark.residue`.
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 from sortmark.validation import require_month as _check_month
 
 
@@ -32,7 +32,7 @@ def residue_by_facility_month(
 ) -> list[dict[str, object]]:
     """Accepted residue kg and cost per facility/month."""
     clause = "AND r.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT r.facility_id AS facility_id, "
         "substr(r.dispatched_on, 1, 7) AS month, "
@@ -103,7 +103,7 @@ def exceedances_by_parameter(
 ) -> list[dict[str, object]]:
     """Emission readings per parameter, split by classification."""
     clause = "AND facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT parameter, COUNT(*) AS readings, "
         "SUM(classification = 'compliant') AS compliant, "
@@ -136,7 +136,7 @@ def emission_monthly_average(
 def effluent_by_parameter(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
     """Effluent samples per parameter, split by assessed status."""
     clause = "AND facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT parameter, COUNT(*) AS samples, "
         "SUM(status = 'compliant') AS compliant, "
@@ -152,7 +152,7 @@ def effluent_by_parameter(store: Store, facility_id: int | None = None) -> list[
 def noise_exceedances(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
     """Noise readings over their limit, grouped by period."""
     clause = "AND facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT period, COUNT(*) AS readings, "
         "SUM(decibel_tenths > limit_tenths) AS exceedances, "
