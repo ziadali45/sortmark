@@ -7,7 +7,7 @@ cents, so totals reproduce exactly from the stored records.
 
 from __future__ import annotations
 
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 from sortmark.validation import require_month
 
 
@@ -18,7 +18,7 @@ def low_stock_report(store: Store, *, facility_id: int | None = None) -> list[di
     reorder batch, else enough to reach twice the reorder point.
     """
     clause = "AND facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT id, code, name, category, stock_qty, reorder_point, "
         "reorder_qty, unit_cost_cents, lead_time_days, bin_location, "
@@ -59,7 +59,7 @@ def spare_movements_by_kind(store: Store, month: str | None = None) -> list[dict
     """Ledger movements per kind: units in/out and value cents."""
     require_month(month)
     clause = "AND substr(occurred_on, 1, 7) = ?" if month is not None else ""
-    params: tuple[object, ...] = (month,) if month is not None else ()
+    params = filter_params(month)
     return store.query(
         "SELECT kind, COUNT(*) AS movements, SUM(qty_delta) AS net_qty, "
         "SUM(value_cents) AS net_value_cents "

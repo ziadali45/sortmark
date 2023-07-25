@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 
 MIGRATIONS = [
     (1, ["CREATE TABLE thing (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"]),
@@ -63,3 +63,10 @@ def test_nested_transaction_rolls_back_as_one_unit(tmp_path: Path) -> None:
     rows = store.query("SELECT name FROM thing ORDER BY id")
     assert rows == [{"name": "outer"}]
     store.close()
+
+
+def test_filter_params() -> None:
+    assert filter_params(None) == ()
+    assert filter_params(7) == (7,)
+    assert filter_params("2026-12") == ("2026-12",)
+    assert filter_params(0) == (0,)
