@@ -37,10 +37,10 @@ def open_claim(
     value; assessed cents are the gross less the scheduled
     deduction for the measured excess, both snapshotted at open.
     """
-    shipment = get_record(store, registry, "shipment", int(str(values["shipment_id"])))
-    if row_int(shipment, "party_id") != int(str(values["party_id"])):
+    shipment = get_record(store, registry, "shipment", row_int(values, "shipment_id"))
+    if row_int(shipment, "party_id") != row_int(values, "party_id"):
         raise ConflictError(f"shipment {shipment['code']} was not sold to this buyer")
-    if row_int(shipment, "material_id") != int(str(values["material_id"])):
+    if row_int(shipment, "material_id") != row_int(values, "material_id"):
         raise ConflictError(f"shipment {shipment['code']} is not the claimed material")
     certificate_id = _optional_id(values, "certificate_id")
     if certificate_id is not None:
@@ -48,9 +48,9 @@ def open_claim(
         if row_int(certificate, "shipment_id") != row_int(shipment, "id"):
             raise ConflictError(f"certificate {certificate['code']} covers another shipment")
     valuation = claim_valuation(
-        int(str(values["claimed_kg"])),
-        int(str(values["price_cents_per_tonne"])),
-        int(str(values["excess_bp"])),
+        row_int(values, "claimed_kg"),
+        row_int(values, "price_cents_per_tonne"),
+        row_int(values, "excess_bp"),
     )
     prepared = drop_none(values)
     prepared["deduction_bp"] = valuation.deduction_bp
@@ -67,7 +67,7 @@ def add_claim_evidence(
     actor: str = "cli",
 ) -> dict[str, object]:
     """Attach evidence to a claim that is still being decided."""
-    claim = get_record(store, registry, "buyer-claim", int(str(values["claim_id"])))
+    claim = get_record(store, registry, "buyer-claim", row_int(values, "claim_id"))
     if claim["status"] not in ("open", "under_review", "evidence_requested"):
         raise ConflictError(f"claim {claim['code']} is {claim['status']}, evidence is closed")
     prepared = drop_none(values)
@@ -220,10 +220,11 @@ def record_calibration(
     measured values, never taken from the caller, and a next-due
     date before the check date is refused.
     """
+    tolerance = row_int(values, "tolerance_value") if values.get("tolerance_value") else 0
     verdict, deviation = calibration_verdict(
-        int(str(values["measured_value"])),
-        int(str(values["reference_value"])),
-        int(str(values.get("tolerance_value") or 0)),
+        row_int(values, "measured_value"),
+        row_int(values, "reference_value"),
+        tolerance,
     )
     checked_on = require_date("checked_on", values["checked_on"])
     next_due_on = str(values.get("next_due_on") or "")
