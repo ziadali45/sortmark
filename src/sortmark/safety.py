@@ -106,7 +106,7 @@ def issue_permit(
     confusion the permit exists to prevent. Creation and the move
     to ``active`` commit or roll back together.
     """
-    facility = get_record(store, registry, "facility", int(str(values["facility_id"])))
+    facility = get_record(store, registry, "facility", row_int(values, "facility_id"))
     if facility["status"] != "active":
         raise ConflictError(f"facility {facility['code']} is {facility['status']}")
     valid_from = require_date("valid_from", values["valid_from"])
@@ -119,7 +119,7 @@ def issue_permit(
     prepared.setdefault("issued_on", valid_from)
     equipment_id = values.get("equipment_id")
     if equipment_id is not None:
-        equipment = get_record(store, registry, "equipment", int(str(equipment_id)))
+        equipment = get_record(store, registry, "equipment", row_int(values, "equipment_id"))
         if row_int(equipment, "facility_id") != row_int(facility, "id"):
             raise ConflictError(f"equipment {equipment['code']} is not at the permit facility")
         overlap = store.query_one(
@@ -127,7 +127,7 @@ def issue_permit(
             "AND permit_type = ? AND status IN ('active', 'suspended') "
             "AND valid_from <= ? AND valid_to >= ? ORDER BY id LIMIT 1",
             (
-                int(str(equipment_id)),
+                row_int(values, "equipment_id"),
                 str(values.get("permit_type") or "general"),
                 valid_to,
                 valid_from,
@@ -212,18 +212,18 @@ def assess_risk(
     likelihood_value = values.get("likelihood")
     consequence_value = values.get("consequence")
     likelihood = _matrix_axis(
-        "likelihood", 1 if likelihood_value is None else int(str(likelihood_value))
+        "likelihood", 1 if likelihood_value is None else row_int(values, "likelihood")
     )
     consequence = _matrix_axis(
-        "consequence", 1 if consequence_value is None else int(str(consequence_value))
+        "consequence", 1 if consequence_value is None else row_int(values, "consequence")
     )
     assessed_on = require_date("assessed_on", values["assessed_on"])
     review_on = require_date("review_on", values["review_on"])
     if review_on <= assessed_on:
         raise ValidationError("review_on must be after assessed_on")
     if values.get("equipment_id") is not None:
-        equipment = get_record(store, registry, "equipment", int(str(values["equipment_id"])))
-        if row_int(equipment, "facility_id") != int(str(values["facility_id"])):
+        equipment = get_record(store, registry, "equipment", row_int(values, "equipment_id"))
+        if row_int(equipment, "facility_id") != row_int(values, "facility_id"):
             raise ConflictError(f"equipment {equipment['code']} is not at the assessed facility")
     score = risk_score(likelihood, consequence)
     prepared = drop_none(values)
@@ -299,15 +299,15 @@ def report_hazard(
     """
     if values.get("risk_assessment_id") is not None:
         assessment = get_record(
-            store, registry, "risk-assessment", int(str(values["risk_assessment_id"]))
+            store, registry, "risk-assessment", row_int(values, "risk_assessment_id")
         )
         if assessment["status"] not in ("draft", "approved"):
             raise ConflictError(f"risk assessment {assessment['code']} is {assessment['status']}")
-        if row_int(assessment, "facility_id") != int(str(values["facility_id"])):
+        if row_int(assessment, "facility_id") != row_int(values, "facility_id"):
             raise ConflictError(f"risk assessment {assessment['code']} is for another facility")
     if values.get("equipment_id") is not None:
-        equipment = get_record(store, registry, "equipment", int(str(values["equipment_id"])))
-        if row_int(equipment, "facility_id") != int(str(values["facility_id"])):
+        equipment = get_record(store, registry, "equipment", row_int(values, "equipment_id"))
+        if row_int(equipment, "facility_id") != row_int(values, "facility_id"):
             raise ConflictError(f"equipment {equipment['code']} is not at the hazard facility")
     prepared = drop_none(values)
     return create_record(store, registry, "hazard", prepared, actor=actor)
@@ -326,7 +326,7 @@ def create_incident_action(
     predate the incident report: both would file work nobody can
     ever close out honestly.
     """
-    incident = get_record(store, registry, "incident", int(str(values["incident_id"])))
+    incident = get_record(store, registry, "incident", row_int(values, "incident_id"))
     if incident["status"] == "closed":
         raise ConflictError(f"incident {incident['code']} is closed")
     due_on = require_date("due_on", values["due_on"])
@@ -441,7 +441,7 @@ def apply_lockout(
     failed lock never strands a machine in maintenance (or the
     reverse, a locked machine still showing operational).
     """
-    equipment_id = int(str(values["equipment_id"]))
+    equipment_id = row_int(values, "equipment_id")
     equipment = get_record(store, registry, "equipment", equipment_id)
     existing = active_lockout(store, equipment_id)
     if existing is not None:
