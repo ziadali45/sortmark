@@ -15,6 +15,7 @@ from sortmark.spare_reports import (
     spare_movements_by_kind,
     spare_value_by_category,
 )
+from sortmark.records import row_int
 from sortmark.store import Store, filter_params
 from sortmark.validation import require_date
 from sortmark.validation import require_month as _check_month
@@ -109,9 +110,9 @@ def labour_parts_split(store: Store) -> dict[str, object]:
         "FROM work_orders WHERE status = 'done'"
     )
     result: dict[str, object] = dict(row) if row is not None else {}
-    total = int(str(result.get("total_cents", 0)))
-    labour = int(str(result.get("labour_cents", 0)))
-    parts = int(str(result.get("parts_cents", 0)))
+    total = row_int(result, "total_cents") if result else 0
+    labour = row_int(result, "labour_cents") if result else 0
+    parts = row_int(result, "parts_cents") if result else 0
     result["labour_bp"] = labour * 10_000 // total if total > 0 else 0
     result["parts_bp"] = parts * 10_000 // total if total > 0 else 0
     return result
@@ -198,9 +199,9 @@ def schedule_compliance(store: Store, on_date: str) -> dict[str, object]:
     )
     result: dict[str, object] = dict(row) if row is not None else {}
     for key in ("active", "overdue", "due_today", "due_soon"):
-        result[key] = int(str(result.get(key) or 0))
-    active = int(str(result["active"]))
-    overdue = int(str(result["overdue"]))
+        result[key] = row_int(result, key) if result.get(key) else 0
+    active = row_int(result, "active")
+    overdue = row_int(result, "overdue")
     result["compliance_bp"] = (active - overdue) * 10_000 // active if active else 10_000
     return result
 
