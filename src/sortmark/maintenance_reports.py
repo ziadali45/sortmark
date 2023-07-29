@@ -9,13 +9,13 @@ SQL with the same floored division as :mod:`sortmark.downtime`.
 
 from __future__ import annotations
 
+from sortmark.records import row_int
 from sortmark.spare_reports import (
     low_stock_report,
     spare_consumption_by_part,
     spare_movements_by_kind,
     spare_value_by_category,
 )
-from sortmark.records import row_int
 from sortmark.store import Store, filter_params
 from sortmark.validation import require_date
 from sortmark.validation import require_month as _check_month
