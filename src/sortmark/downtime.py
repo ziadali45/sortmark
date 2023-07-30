@@ -85,17 +85,18 @@ def record_downtime(
     equipment, so availability figures stay honest.
     """
     prepared = drop_none(values)
-    duration = int(str(prepared.get("duration_minutes", 0)))
-    planned = int(str(prepared.get("planned_minutes", 0)))
+    duration = _row_int(prepared, "duration_minutes") if "duration_minutes" in prepared else 0
+    planned = _row_int(prepared, "planned_minutes") if "planned_minutes" in prepared else 0
     require_non_negative("duration_minutes", duration)
     require_non_negative("planned_minutes", planned)
     if planned > 0 and duration > planned:
         raise ValidationError("duration_minutes cannot exceed planned_minutes")
-    downtime_end_minute(int(str(prepared.get("start_minute", 0))), duration)
+    start_minute = _row_int(prepared, "start_minute") if "start_minute" in prepared else 0
+    downtime_end_minute(start_minute, duration)
     order: dict[str, object] | None = None
     if prepared.get("work_order_id") is not None:
-        order = get_record(store, registry, "work-order", int(str(prepared["work_order_id"])))
-        if _row_int(order, "equipment_id") != int(str(prepared["equipment_id"])):
+        order = get_record(store, registry, "work-order", _row_int(prepared, "work_order_id"))
+        if _row_int(order, "equipment_id") != _row_int(prepared, "equipment_id"):
             raise ConflictError("downtime equipment does not match the work order")
     with store.transaction():
         event = create_record(store, registry, "downtime-event", prepared, actor=actor)
@@ -109,7 +110,7 @@ def record_downtime(
                 actor=actor,
             )
     result = dict(event)
-    result["end_minute"] = downtime_end_minute(int(str(event["start_minute"])), duration)
+    result["end_minute"] = downtime_end_minute(_row_int(event, "start_minute"), duration)
     if planned > 0:
         result["availability_bp"] = availability_bp(planned, duration)
     return result
