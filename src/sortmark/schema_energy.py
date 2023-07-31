@@ -51,4 +51,48 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "ON meter_readings (status, read_on)",
         ],
     ),
+    (
+        34,
+        [
+            "CREATE TABLE utility_tariffs ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "utility TEXT NOT NULL DEFAULT 'electricity', "
+            "name TEXT NOT NULL, "
+            "starts_on TEXT NOT NULL, "
+            "ends_on TEXT NOT NULL, "
+            "band1_limit_kwh INTEGER NOT NULL DEFAULT 0, "
+            "band1_millicents_per_kwh INTEGER NOT NULL DEFAULT 0, "
+            "band2_millicents_per_kwh INTEGER NOT NULL DEFAULT 0, "
+            "standing_charge_cents_per_day INTEGER NOT NULL DEFAULT 0, "
+            "demand_cents_per_kw INTEGER NOT NULL DEFAULT 0, "
+            "excess_demand_bp INTEGER NOT NULL DEFAULT 15000, "
+            "tax_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE TABLE utility_bills ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
+            "tariff_id INTEGER NOT NULL REFERENCES utility_tariffs(id), "
+            "period_start TEXT NOT NULL, "
+            "period_end TEXT NOT NULL, "
+            "due_on TEXT NOT NULL DEFAULT '', "
+            "billed_kwh INTEGER NOT NULL DEFAULT 0, "
+            "metered_kwh INTEGER NOT NULL DEFAULT 0, "
+            "billed_cents INTEGER NOT NULL DEFAULT 0, "
+            "expected_cents INTEGER NOT NULL DEFAULT 0, "
+            "variance_cents INTEGER NOT NULL DEFAULT 0, "
+            "variance_bp INTEGER NOT NULL DEFAULT 0, "
+            "peak_kw INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'received')",
+            "CREATE INDEX idx_utility_tariffs_facility "
+            "ON utility_tariffs (facility_id, utility, status)",
+            "CREATE INDEX idx_utility_bills_meter "
+            "ON utility_bills (meter_id, period_start)",
+            "CREATE INDEX idx_utility_bills_status "
+            "ON utility_bills (status, due_on)",
+            "CREATE INDEX idx_utility_bills_tariff ON utility_bills (tariff_id)",
+        ],
+    ),
 )
