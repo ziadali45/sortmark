@@ -95,4 +95,65 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_utility_bills_tariff ON utility_bills (tariff_id)",
         ],
     ),
+    (
+        35,
+        [
+            "CREATE TABLE energy_allocations ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "bill_id INTEGER NOT NULL REFERENCES utility_bills(id), "
+            "line_id INTEGER REFERENCES sorting_lines(id), "
+            "cost_centre TEXT NOT NULL, "
+            "weight INTEGER NOT NULL DEFAULT 0, "
+            "share_bp INTEGER NOT NULL DEFAULT 0, "
+            "allocated_kwh INTEGER NOT NULL DEFAULT 0, "
+            "allocated_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE TABLE demand_events ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
+            "occurred_on TEXT NOT NULL, "
+            "peak_kw INTEGER NOT NULL DEFAULT 0, "
+            "contracted_kw INTEGER NOT NULL DEFAULT 0, "
+            "excess_kw INTEGER NOT NULL DEFAULT 0, "
+            "duration_minutes INTEGER NOT NULL DEFAULT 0, "
+            "charge_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "CREATE TABLE renewable_certificates ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "scheme TEXT NOT NULL DEFAULT 'guarantee_of_origin', "
+            "vintage_year INTEGER NOT NULL DEFAULT 0, "
+            "quantity_kwh INTEGER NOT NULL DEFAULT 0, "
+            "retired_kwh INTEGER NOT NULL DEFAULT 0, "
+            "issued_on TEXT NOT NULL, "
+            "expires_on TEXT NOT NULL, "
+            "retired_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'held')",
+            "CREATE TABLE carbon_entries ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "period_start TEXT NOT NULL, "
+            "period_end TEXT NOT NULL, "
+            "energy_kwh INTEGER NOT NULL DEFAULT 0, "
+            "processed_kg INTEGER NOT NULL DEFAULT 0, "
+            "emission_factor_g_per_kwh INTEGER NOT NULL DEFAULT 0, "
+            "co2_grams INTEGER NOT NULL DEFAULT 0, "
+            "intensity_g_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE INDEX idx_energy_allocations_bill "
+            "ON energy_allocations (bill_id, status)",
+            "CREATE INDEX idx_energy_allocations_centre "
+            "ON energy_allocations (cost_centre, status)",
+            "CREATE INDEX idx_demand_events_meter "
+            "ON demand_events (meter_id, occurred_on)",
+            "CREATE INDEX idx_renewable_certificates_facility "
+            "ON renewable_certificates (facility_id, status, expires_on)",
+            "CREATE INDEX idx_carbon_entries_facility "
+            "ON carbon_entries (facility_id, period_start)",
+        ],
+    ),
 )
