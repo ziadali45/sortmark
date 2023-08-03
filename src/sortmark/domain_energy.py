@@ -25,6 +25,7 @@ from sortmark.spec_helpers import (
     code_field,
     date_field,
     int_field,
+    optional_ref_field,
     optional_text_field,
     ref_field,
     status_field,
@@ -149,4 +150,55 @@ UTILITY_BILL_SPEC = EntitySpec(
         "paid": (),
     },
     order_by="period_start, id",
+)
+
+ALLOCATION_STATUSES = ("draft", "posted", "void")
+
+ENERGY_ALLOCATION_SPEC = EntitySpec(
+    name="energy-allocation",
+    table="energy_allocations",
+    fields=(
+        code_field(),
+        ref_field("bill_id", "utility-bill"),
+        optional_ref_field("line_id", "line"),
+        text_field("cost_centre"),
+        int_field("weight", minimum=0, default=0),
+        bp_field("share_bp"),
+        int_field("allocated_kwh", minimum=0, default=0),
+        cents_field("allocated_cents"),
+        status_field(ALLOCATION_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("posted", "void"),
+        "posted": ("void",),
+        "void": (),
+    },
+    order_by="bill_id, id",
+)
+
+DEMAND_STATUSES = ("recorded", "verified", "waived", "void")
+
+DEMAND_EVENT_SPEC = EntitySpec(
+    name="demand-event",
+    table="demand_events",
+    fields=(
+        code_field(),
+        ref_field("meter_id", "energy-meter"),
+        date_field("occurred_on"),
+        int_field("peak_kw", minimum=0, default=0),
+        int_field("contracted_kw", minimum=0, default=0),
+        int_field("excess_kw", minimum=0, default=0),
+        int_field("duration_minutes", minimum=0, default=0),
+        cents_field("charge_cents"),
+        status_field(DEMAND_STATUSES, "recorded"),
+    ),
+    status_field="status",
+    transitions={
+        "recorded": ("verified", "waived", "void"),
+        "verified": ("waived", "void"),
+        "waived": (),
+        "void": (),
+    },
+    order_by="occurred_on, id",
 )
