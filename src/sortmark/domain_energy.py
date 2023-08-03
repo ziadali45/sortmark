@@ -19,6 +19,8 @@ per tonne. Status moves only through the declared transitions.
 from __future__ import annotations
 
 from sortmark.spec_helpers import (
+    bp_field,
+    cents_field,
     choice_field,
     code_field,
     date_field,
@@ -82,4 +84,69 @@ METER_READING_SPEC = EntitySpec(
         "void": (),
     },
     order_by="read_on, id",
+)
+
+TARIFF_STATUSES = ("draft", "active", "retired")
+
+UTILITY_TARIFF_SPEC = EntitySpec(
+    name="utility-tariff",
+    table="utility_tariffs",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        choice_field("utility", UTILITIES, default="electricity"),
+        text_field("name"),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        int_field("band1_limit_kwh", minimum=0, default=0),
+        int_field("band1_millicents_per_kwh", minimum=0, default=0),
+        int_field("band2_millicents_per_kwh", minimum=0, default=0),
+        cents_field("standing_charge_cents_per_day"),
+        cents_field("demand_cents_per_kw"),
+        # Excess demand is charged at this share of the demand
+        # rate; 15000 bp is one and a half times, so it may
+        # exceed 10000 and is not a plain percentage field.
+        int_field("excess_demand_bp", minimum=0, default=15000),
+        bp_field("tax_bp"),
+        status_field(TARIFF_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("active", "retired"),
+        "active": ("retired",),
+        "retired": (),
+    },
+    order_by="starts_on, id",
+)
+
+BILL_STATUSES = ("received", "reconciled", "disputed", "approved", "paid")
+
+UTILITY_BILL_SPEC = EntitySpec(
+    name="utility-bill",
+    table="utility_bills",
+    fields=(
+        code_field(),
+        ref_field("meter_id", "energy-meter"),
+        ref_field("tariff_id", "utility-tariff"),
+        date_field("period_start"),
+        date_field("period_end"),
+        optional_text_field("due_on"),
+        int_field("billed_kwh", minimum=0, default=0),
+        int_field("metered_kwh", minimum=0, default=0),
+        cents_field("billed_cents"),
+        cents_field("expected_cents"),
+        int_field("variance_cents", default=0),
+        int_field("variance_bp", default=0),
+        int_field("peak_kw", minimum=0, default=0),
+        status_field(BILL_STATUSES, "received"),
+    ),
+    status_field="status",
+    transitions={
+        "received": ("reconciled", "disputed"),
+        "reconciled": ("approved", "disputed"),
+        "disputed": ("reconciled",),
+        "approved": ("paid",),
+        "paid": (),
+    },
+    order_by="period_start, id",
 )
