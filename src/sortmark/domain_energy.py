@@ -31,7 +31,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 UTILITIES = ("electricity", "gas", "water", "diesel")
 
@@ -202,3 +202,78 @@ DEMAND_EVENT_SPEC = EntitySpec(
     },
     order_by="occurred_on, id",
 )
+
+CERTIFICATE_SCHEMES = (
+    "guarantee_of_origin",
+    "renewable_energy_certificate",
+    "power_purchase",
+)
+
+CERTIFICATE_STATUSES = ("held", "retired", "expired", "cancelled")
+
+RENEWABLE_CERTIFICATE_SPEC = EntitySpec(
+    name="renewable-certificate",
+    table="renewable_certificates",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        choice_field("scheme", CERTIFICATE_SCHEMES, default="guarantee_of_origin"),
+        int_field("vintage_year", minimum=0, default=0),
+        int_field("quantity_kwh", minimum=0, default=0),
+        int_field("retired_kwh", minimum=0, default=0),
+        date_field("issued_on"),
+        date_field("expires_on"),
+        optional_text_field("retired_on"),
+        status_field(CERTIFICATE_STATUSES, "held"),
+    ),
+    status_field="status",
+    transitions={
+        "held": ("retired", "expired", "cancelled"),
+        "retired": (),
+        "expired": (),
+        "cancelled": (),
+    },
+    order_by="expires_on, id",
+)
+
+CARBON_STATUSES = ("draft", "posted", "void")
+
+CARBON_ENTRY_SPEC = EntitySpec(
+    name="carbon-entry",
+    table="carbon_entries",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        date_field("period_start"),
+        date_field("period_end"),
+        int_field("energy_kwh", minimum=0, default=0),
+        int_field("processed_kg", minimum=0, default=0),
+        int_field("emission_factor_g_per_kwh", minimum=0, default=0),
+        int_field("co2_grams", minimum=0, default=0),
+        int_field("intensity_g_per_tonne", minimum=0, default=0),
+        status_field(CARBON_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("posted", "void"),
+        "posted": ("void",),
+        "void": (),
+    },
+    order_by="period_start, id",
+)
+
+ENERGY_SPECS = (
+    ENERGY_METER_SPEC,
+    METER_READING_SPEC,
+    UTILITY_TARIFF_SPEC,
+    UTILITY_BILL_SPEC,
+    ENERGY_ALLOCATION_SPEC,
+    DEMAND_EVENT_SPEC,
+    RENEWABLE_CERTIFICATE_SPEC,
+    CARBON_ENTRY_SPEC,
+)
+
+
+def register_energy(registry: SpecRegistry) -> None:
+    for spec in ENERGY_SPECS:
+        registry.register(spec)
