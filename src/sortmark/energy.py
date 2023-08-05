@@ -134,3 +134,132 @@ def load_factor_bp(kwh: int, *, peak_kw: int, hours: int) -> int:
     _require_non_negative("peak_kw", peak_kw)
     _require_non_negative("hours", hours)
     return ratio_bp(kwh, peak_kw * hours)
+
+
+def demand_charge_cents(
+    peak_kw: int,
+    *,
+    contracted_kw: int,
+    demand_cents_per_kw: int,
+    excess_demand_bp: int = 15000,
+) -> tuple[int, int]:
+    """Peak demand charge and excess kW for one billing period.
+
+    Contracted capacity prices at the demand rate; kW above it
+    price at ``excess_demand_bp`` of that rate (15000 bp is one
+    and a half times), rounded half-up once on the excess part.
+    Returns ``(charge_cents, excess_kw)``.
+    """
+    _require_non_negative("peak_kw", peak_kw)
+    _require_non_negative("contracted_kw", contracted_kw)
+    _require_non_negative("demand_cents_per_kw", demand_cents_per_kw)
+    _require_non_negative("excess_demand_bp", excess_demand_bp)
+    excess_kw = max(0, peak_kw - contracted_kw)
+    contracted_charge = min(peak_kw, contracted_kw) * demand_cents_per_kw
+    excess_charge = div_half_up(
+        excess_kw * demand_cents_per_kw * excess_demand_bp, 10_000
+    )
+    return contracted_charge + excess_charge, excess_kw
+
+
+@dataclass(frozen=True)
+class ExpectedBill:
+    """What a bill should cost, itemised in exact cents."""
+
+    energy_cents: int
+    standing_cents: int
+    demand_cents: int
+    tax_cents: int
+    total_cents: int
+    excess_kw: int
+
+
+def expected_bill_cents(
+    *,
+    kwh: int,
+    days: int,
+    peak_kw: int,
+    contracted_kw: int,
+    band1_limit_kwh: int,
+    band1_millicents_per_kwh: int,
+    band2_millicents_per_kwh: int,
+    standing_charge_cents_per_day: int,
+    demand_cents_per_kw: int,
+    excess_demand_bp: int,
+    tax_bp: int,
+) -> ExpectedBill:
+    """Expected bill: bands + standing + demand, then tax on the sum.
+
+    Tax is ``tax_bp`` of the pre-tax total, rounded half-up once.
+    """
+    if isinstance(tax_bp, bool) or not isinstance(tax_bp, int) or not 0 <= tax_bp <= 10_000:
+        raise ValidationError("tax_bp must be between 0 and 10000")
+    bands = band_charge_cents(
+        kwh,
+        band1_limit_kwh=band1_limit_kwh,
+        band1_millicents_per_kwh=band1_millicents_per_kwh,
+        band2_millicents_per_kwh=band2_millicents_per_kwh,
+    )
+    standing = standing_charge_cents(days, standing_charge_cents_per_day)
+    demand, excess_kw = demand_charge_cents(
+        peak_kw,
+        contracted_kw=contracted_kw,
+        demand_cents_per_kw=demand_cents_per_kw,
+        excess_demand_bp=excess_demand_bp,
+    )
+    pre_tax = bands.energy_cents + standing + demand
+    tax = div_half_up(pre_tax * tax_bp, 10_000)
+    return ExpectedBill(
+        energy_cents=bands.energy_cents,
+        standing_cents=standing,
+        demand_cents=demand,
+        tax_cents=tax,
+        total_cents=pre_tax + tax,
+        excess_kw=excess_kw,
+    )
+
+
+def bill_variance(billed_cents: int, expected_cents: int) -> tuple[int, int]:
+    """Signed variance in cents and basis points of expected.
+
+    Basis points round half away from zero; a zero expected bill
+    reports zero bp when nothing was billed and 10000 bp when
+    something was, so an unexpected bill always looks material.
+    """
+    _require_non_negative("billed_cents", billed_cents)
+    _require_non_negative("expected_cents", expected_cents)
+    variance_cents = billed_cents - expected_cents
+    if expected_cents == 0:
+        return variance_cents, 10_000 if billed_cents else 0
+    return variance_cents, div_half_up(variance_cents * 10_000, expected_cents)
+
+
+def allocate_largest_remainder(total: int, weights: tuple[int, ...]) -> tuple[int, ...]:
+    """Split ``total`` by ``weights`` so the parts sum exactly.
+
+    Each part floors its exact share; the leftover units go one
+    each to the largest fractional remainders, ties broken by
+    position, so the split is deterministic and reproducible.
+    Zero-weight entries receive zero unless every weight is zero,
+    which is refused: there is no basis to split on.
+    """
+    _require_non_negative("total", total)
+    if not weights:
+        raise ValidationError("weights must not be empty")
+    for weight in weights:
+        _require_non_negative("weight", weight)
+    weight_sum = sum(weights)
+    if weight_sum == 0:
+        raise ValidationError("weights must not all be zero")
+    floors = [total * weight // weight_sum for weight in weights]
+    remainders = [total * weight % weight_sum for weight in weights]
+    leftover = total - sum(floors)
+    order = sorted(range(len(weights)), key=lambda i: (-remainders[i], i))
+    for index in order[:leftover]:
+        floors[index] += 1
+    return tuple(floors)
+
+
+def share_bp_of_weights(weights: tuple[int, ...]) -> tuple[int, ...]:
+    """Weights as basis-point shares summing to exactly 10000."""
+    return allocate_largest_remainder(10_000, weights)
