@@ -263,3 +263,74 @@ def allocate_largest_remainder(total: int, weights: tuple[int, ...]) -> tuple[in
 def share_bp_of_weights(weights: tuple[int, ...]) -> tuple[int, ...]:
     """Weights as basis-point shares summing to exactly 10000."""
     return allocate_largest_remainder(10_000, weights)
+
+
+def certificate_remaining_kwh(quantity_kwh: int, retired_kwh: int) -> int:
+    """Unretired kWh on a certificate; over-retirement is an error."""
+    _require_non_negative("quantity_kwh", quantity_kwh)
+    _require_non_negative("retired_kwh", retired_kwh)
+    if retired_kwh > quantity_kwh:
+        raise ValidationError("retired_kwh exceeds certificate quantity_kwh")
+    return quantity_kwh - retired_kwh
+
+
+def certificate_coverage_bp(retired_kwh: int, consumption_kwh: int) -> int:
+    """Retired certificates as floored bp of consumption kWh."""
+    _require_non_negative("retired_kwh", retired_kwh)
+    _require_non_negative("consumption_kwh", consumption_kwh)
+    return ratio_bp(retired_kwh, consumption_kwh)
+
+
+@dataclass(frozen=True)
+class CarbonFigures:
+    """Carbon totals for one period, exact integer grams."""
+
+    co2_grams: int
+    co2_kg: int
+    intensity_g_per_tonne: int
+    milli_kwh_per_tonne: int
+
+
+def carbon_figures(
+    *,
+    energy_kwh: int,
+    processed_kg: int,
+    emission_factor_g_per_kwh: int,
+) -> CarbonFigures:
+    """CO2 and intensity per tonne processed for one period.
+
+    Grams are ``energy_kwh`` times the emission factor, exact.
+    Intensity divides grams by processed tonnes
+    (``processed_kg`` / 1000), rounded half-up; energy intensity
+    is milli-kWh per tonne on the same basis. Zero processed
+    weight reports zero intensities rather than dividing, while
+    the gram total still stands.
+    """
+    _require_non_negative("energy_kwh", energy_kwh)
+    _require_non_negative("processed_kg", processed_kg)
+    _require_non_negative("emission_factor_g_per_kwh", emission_factor_g_per_kwh)
+    co2_grams = energy_kwh * emission_factor_g_per_kwh
+    if processed_kg == 0:
+        intensity = 0
+        milli_kwh = 0
+    else:
+        intensity = div_half_up(co2_grams * 1000, processed_kg)
+        milli_kwh = div_half_up(energy_kwh * 1_000_000, processed_kg)
+    return CarbonFigures(
+        co2_grams=co2_grams,
+        co2_kg=div_half_up(co2_grams, 1000),
+        intensity_g_per_tonne=intensity,
+        milli_kwh_per_tonne=milli_kwh,
+    )
+
+
+def cost_per_tonne_cents(total_cents: int, processed_kg: int) -> int:
+    """Energy cost in cents per tonne processed, half-up.
+
+    Zero processed weight reports zero rather than dividing.
+    """
+    _require_non_negative("total_cents", total_cents)
+    _require_non_negative("processed_kg", processed_kg)
+    if processed_kg == 0:
+        return 0
+    return div_half_up(total_cents * 1000, processed_kg)
