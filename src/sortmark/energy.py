@@ -18,9 +18,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
 from sortmark.validation import days_between, require_date
 
 
@@ -334,3 +338,115 @@ def cost_per_tonne_cents(total_cents: int, processed_kg: int) -> int:
     if processed_kg == 0:
         return 0
     return div_half_up(total_cents * 1000, processed_kg)
+
+
+def _meter_readings(
+    store: Store, registry: SpecRegistry, meter_id: int
+) -> list[dict[str, object]]:
+    return list_records(
+        store, registry, "meter-reading", filters={"meter_id": meter_id}, limit=1000
+    )
+
+
+def record_reading(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    meter_id: int,
+    read_on: str,
+    register_kwh: int,
+    kind: str = "actual",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a register reading and compute its consumption.
+
+    The meter must be active. Consumption is the delta from the
+    latest non-void reading before ``read_on`` (rollover-aware,
+    multiplier applied); the first reading is a baseline with
+    zero consumption. A second live reading on the same date is
+    refused, so a period's metered kWh never double-counts.
+    """
+    require_date("read_on", read_on)
+    _require_non_negative("register_kwh", register_kwh)
+    meter = get_record(store, registry, "energy-meter", meter_id)
+    if str(meter["status"]) != "active":
+        raise ConflictError(f"meter {meter['code']} is {meter['status']}, not active")
+    if read_on < str(meter["installed_on"]):
+        raise ConflictError(f"reading {read_on} predates meter {meter['code']} install")
+    prior = [
+        row
+        for row in _meter_readings(store, registry, meter_id)
+        if str(row["status"]) != "void"
+    ]
+    if any(str(row["read_on"]) == read_on for row in prior):
+        raise ConflictError(f"meter {meter['code']} already has a reading on {read_on}")
+    earlier = [row for row in prior if str(row["read_on"]) < read_on]
+    if earlier:
+        previous = max(earlier, key=lambda row: (str(row["read_on"]), row_int(row, "id")))
+        previous_register = row_int(previous, "register_kwh")
+        consumption = consumption_delta_kwh(
+            previous_register,
+            register_kwh,
+            rollover_modulus_kwh=row_int(meter, "rollover_modulus_kwh"),
+            multiplier=row_int(meter, "multiplier"),
+        )
+    else:
+        previous_register = register_kwh
+        consumption = 0
+        # Still validate the register against the modulus.
+        consumption_delta_kwh(
+            register_kwh,
+            register_kwh,
+            rollover_modulus_kwh=row_int(meter, "rollover_modulus_kwh"),
+            multiplier=row_int(meter, "multiplier"),
+        )
+    with store.transaction():
+        return create_record(
+            store,
+            registry,
+            "meter-reading",
+            {
+                "code": code,
+                "meter_id": meter_id,
+                "read_on": read_on,
+                "register_kwh": register_kwh,
+                "previous_register_kwh": previous_register,
+                "consumption_kwh": consumption,
+                "kind": kind,
+            },
+            actor=actor,
+        )
+
+
+def verify_reading(
+    store: Store, registry: SpecRegistry, reading_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Verify a recorded reading; only verified kWh bills reconcile."""
+    reading = get_record(store, registry, "meter-reading", reading_id)
+    if str(reading["status"]) != "recorded":
+        raise ConflictError(
+            f"reading {reading['code']} is {reading['status']}, not recorded"
+        )
+    with store.transaction():
+        return transition_record(
+            store, registry, "meter-reading", reading_id, "verified", actor=actor
+        )
+
+
+def metered_kwh(
+    store: Store,
+    registry: SpecRegistry,
+    meter_id: int,
+    *,
+    period_start: str,
+    period_end: str,
+) -> int:
+    """Verified consumption kWh read inside a period, inclusive."""
+    period_days(period_start, period_end)
+    return sum(
+        row_int(row, "consumption_kwh")
+        for row in _meter_readings(store, registry, meter_id)
+        if str(row["status"]) == "verified"
+        and period_start <= str(row["read_on"]) <= period_end
+    )
