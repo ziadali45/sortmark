@@ -24,7 +24,7 @@ from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import days_between, require_date
 
 
@@ -450,3 +450,119 @@ def metered_kwh(
         if str(row["status"]) == "verified"
         and period_start <= str(row["read_on"]) <= period_end
     )
+
+
+def activate_tariff(
+    store: Store, registry: SpecRegistry, tariff_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Activate a draft tariff, retiring the one it replaces.
+
+    Any other active tariff for the same facility and utility is
+    retired in the same transaction, so exactly one tariff prices
+    a utility at a facility at any moment. The tariff term must
+    not end before it starts.
+    """
+    tariff = get_record(store, registry, "utility-tariff", tariff_id)
+    if str(tariff["status"]) != "draft":
+        raise ConflictError(f"tariff {tariff['code']} is {tariff['status']}, not draft")
+    period_days(str(tariff["starts_on"]), str(tariff["ends_on"]))
+    others = list_records(
+        store,
+        registry,
+        "utility-tariff",
+        filters={"facility_id": row_int(tariff, "facility_id")},
+        limit=1000,
+    )
+    with store.transaction():
+        for other in others:
+            if (
+                row_int(other, "id") != tariff_id
+                and str(other["utility"]) == str(tariff["utility"])
+                and str(other["status"]) == "active"
+            ):
+                transition_record(
+                    store,
+                    registry,
+                    "utility-tariff",
+                    row_int(other, "id"),
+                    "retired",
+                    actor=actor,
+                )
+        return transition_record(
+            store, registry, "utility-tariff", tariff_id, "active", actor=actor
+        )
+
+
+def reconcile_bill(
+    store: Store,
+    registry: SpecRegistry,
+    bill_id: int,
+    *,
+    tolerance_bp: int = 200,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Reconcile a received or disputed bill against metered kWh.
+
+    Expected cents price the metered (verified) consumption
+    through the bill's tariff for the inclusive period, with the
+    meter's contracted kW and the bill's peak kW. Variance is
+    billed minus expected; within ``tolerance_bp`` either way the
+    bill reconciles, beyond it the bill is disputed. Metered,
+    expected and variance figures are stored in the same
+    transaction as the status move.
+    """
+    _require_non_negative("tolerance_bp", tolerance_bp)
+    bill = get_record(store, registry, "utility-bill", bill_id)
+    if str(bill["status"]) not in ("received", "disputed"):
+        raise ConflictError(f"bill {bill['code']} is {bill['status']}, not reconcilable")
+    meter = get_record(store, registry, "energy-meter", row_int(bill, "meter_id"))
+    tariff = get_record(store, registry, "utility-tariff", row_int(bill, "tariff_id"))
+    if str(tariff["utility"]) != str(meter["utility"]):
+        raise ConflictError(
+            f"tariff {tariff['code']} prices {tariff['utility']}, "
+            f"meter {meter['code']} measures {meter['utility']}"
+        )
+    days = period_days(str(bill["period_start"]), str(bill["period_end"]))
+    metered = metered_kwh(
+        store,
+        registry,
+        row_int(bill, "meter_id"),
+        period_start=str(bill["period_start"]),
+        period_end=str(bill["period_end"]),
+    )
+    expected = expected_bill_cents(
+        kwh=metered,
+        days=days,
+        peak_kw=row_int(bill, "peak_kw"),
+        contracted_kw=row_int(meter, "contracted_kw"),
+        band1_limit_kwh=row_int(tariff, "band1_limit_kwh"),
+        band1_millicents_per_kwh=row_int(tariff, "band1_millicents_per_kwh"),
+        band2_millicents_per_kwh=row_int(tariff, "band2_millicents_per_kwh"),
+        standing_charge_cents_per_day=row_int(tariff, "standing_charge_cents_per_day"),
+        demand_cents_per_kw=row_int(tariff, "demand_cents_per_kw"),
+        excess_demand_bp=row_int(tariff, "excess_demand_bp"),
+        tax_bp=row_int(tariff, "tax_bp"),
+    )
+    variance_cents, variance_bp = bill_variance(
+        row_int(bill, "billed_cents"), expected.total_cents
+    )
+    target = "reconciled" if abs(variance_bp) <= tolerance_bp else "disputed"
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "utility-bill",
+            bill_id,
+            {
+                "metered_kwh": metered,
+                "expected_cents": expected.total_cents,
+                "variance_cents": variance_cents,
+                "variance_bp": variance_bp,
+            },
+            actor=actor,
+        )
+        if str(bill["status"]) == target:
+            return get_record(store, registry, "utility-bill", bill_id)
+        return transition_record(
+            store, registry, "utility-bill", bill_id, target, actor=actor
+        )
