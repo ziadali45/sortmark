@@ -1,16 +1,11 @@
 """Energy and utilities: readings, tariffs, bills, allocations.
 
-Every figure is exact integer arithmetic through
-:mod:`sortmark.money`, rounded half-up once where a division
-produces cents. Consumption is integer kWh derived from register
-deltas with rollover handling; tariff unit prices are integer
-milli-cents per kWh so band pricing never loses a fraction of a
-cent before the single final rounding; allocation shares use the
-largest-remainder method so allocated cents and kWh sum exactly
-to the bill. Multi-step operations run in one transaction and
-move records only through their declared status transitions, so
-a refused step leaves no half-allocated bill or half-retired
-certificate behind. Reports live in
+Exact integer arithmetic through :mod:`sortmark.money`, rounded
+half-up once. Consumption is integer kWh from register deltas
+with rollover handling; tariff prices are milli-cents per kWh;
+allocations use largest remainder so parts sum exactly to the
+bill. Multi-step operations run in one transaction through the
+declared transitions. Periodic operations and reports live in
 :mod:`sortmark.energy_reports`.
 """
 
@@ -42,14 +37,11 @@ def consumption_delta_kwh(
     rollover_modulus_kwh: int = 0,
     multiplier: int = 1,
 ) -> int:
-    """kWh between two register values, handling register rollover.
+    """kWh between register values, handling rollover.
 
-    With a modulus (a five-dial register wraps at 100000) a
-    falling register is a wrap: consumption is the distance to
-    the modulus plus the new value. Without one, a falling
-    register is an error rather than negative consumption.
-    Register values must lie below the modulus when one is set.
-    The multiplier (current-transformer ratio) scales the delta.
+    With a modulus a falling register wraps (distance to the
+    modulus plus the new value); without one it is an error.
+    Values must lie below the modulus; multiplier scales delta.
     """
     _require_non_negative("previous_register_kwh", previous_register_kwh)
     _require_non_negative("register_kwh", register_kwh)
@@ -99,10 +91,7 @@ def band_charge_cents(
 ) -> BandCharge:
     """Price ``kwh`` across two bands, exact to the cent.
 
-    The first ``band1_limit_kwh`` price at band 1, the rest at
-    band 2; a zero limit prices everything at band 2. Milli-cent
-    products are summed first and rounded half-up once, so the
-    total reproduces from the inputs with no per-band rounding.
+    Milli-cent products are summed and rounded half-up once.
     """
     _require_non_negative("kwh", kwh)
     _require_non_negative("band1_limit_kwh", band1_limit_kwh)
@@ -110,14 +99,10 @@ def band_charge_cents(
     _require_non_negative("band2_millicents_per_kwh", band2_millicents_per_kwh)
     band1_kwh = min(kwh, band1_limit_kwh)
     band2_kwh = kwh - band1_kwh
-    millicents = (
-        band1_kwh * band1_millicents_per_kwh + band2_kwh * band2_millicents_per_kwh
-    )
-    return BandCharge(
-        band1_kwh=band1_kwh,
-        band2_kwh=band2_kwh,
-        energy_cents=div_half_up(millicents, 1000),
-    )
+    millicents = band1_kwh * band1_millicents_per_kwh
+    millicents += band2_kwh * band2_millicents_per_kwh
+    cents = div_half_up(millicents, 1000)
+    return BandCharge(band1_kwh=band1_kwh, band2_kwh=band2_kwh, energy_cents=cents)
 
 
 def standing_charge_cents(days: int, cents_per_day: int) -> int:
@@ -128,12 +113,7 @@ def standing_charge_cents(days: int, cents_per_day: int) -> int:
 
 
 def load_factor_bp(kwh: int, *, peak_kw: int, hours: int) -> int:
-    """Average demand as basis points of peak demand, floored.
-
-    ``kwh`` over ``hours`` against a ``peak_kw`` ceiling: a flat
-    load scores 10000, a spiky sorting line far less. Zero peak
-    or hours report zero rather than dividing.
-    """
+    """Average demand as floored bp of peak; zero peak/hours is 0."""
     _require_non_negative("kwh", kwh)
     _require_non_negative("peak_kw", peak_kw)
     _require_non_negative("hours", hours)
@@ -147,22 +127,16 @@ def demand_charge_cents(
     demand_cents_per_kw: int,
     excess_demand_bp: int = 15000,
 ) -> tuple[int, int]:
-    """Peak demand charge and excess kW for one billing period.
-
-    Contracted capacity prices at the demand rate; kW above it
-    price at ``excess_demand_bp`` of that rate (15000 bp is one
-    and a half times), rounded half-up once on the excess part.
-    Returns ``(charge_cents, excess_kw)``.
-    """
+    """Peak demand charge and excess kW: contracted kW at the
+    rate, excess at ``excess_demand_bp`` of it, half-up once."""
     _require_non_negative("peak_kw", peak_kw)
     _require_non_negative("contracted_kw", contracted_kw)
     _require_non_negative("demand_cents_per_kw", demand_cents_per_kw)
     _require_non_negative("excess_demand_bp", excess_demand_bp)
     excess_kw = max(0, peak_kw - contracted_kw)
     contracted_charge = min(peak_kw, contracted_kw) * demand_cents_per_kw
-    excess_charge = div_half_up(
-        excess_kw * demand_cents_per_kw * excess_demand_bp, 10_000
-    )
+    excess_milli = excess_kw * demand_cents_per_kw * excess_demand_bp
+    excess_charge = div_half_up(excess_milli, 10_000)
     return contracted_charge + excess_charge, excess_kw
 
 
@@ -192,10 +166,7 @@ def expected_bill_cents(
     excess_demand_bp: int,
     tax_bp: int,
 ) -> ExpectedBill:
-    """Expected bill: bands + standing + demand, then tax on the sum.
-
-    Tax is ``tax_bp`` of the pre-tax total, rounded half-up once.
-    """
+    """Expected bill: bands + standing + demand, then tax half-up."""
     if isinstance(tax_bp, bool) or not isinstance(tax_bp, int) or not 0 <= tax_bp <= 10_000:
         raise ValidationError("tax_bp must be between 0 and 10000")
     bands = band_charge_cents(
@@ -224,12 +195,8 @@ def expected_bill_cents(
 
 
 def bill_variance(billed_cents: int, expected_cents: int) -> tuple[int, int]:
-    """Signed variance in cents and basis points of expected.
-
-    Basis points round half away from zero; a zero expected bill
-    reports zero bp when nothing was billed and 10000 bp when
-    something was, so an unexpected bill always looks material.
-    """
+    """Signed variance cents and bp of expected, half away from
+    zero; zero expected with a bill reports 10000 bp."""
     _require_non_negative("billed_cents", billed_cents)
     _require_non_negative("expected_cents", expected_cents)
     variance_cents = billed_cents - expected_cents
@@ -239,14 +206,9 @@ def bill_variance(billed_cents: int, expected_cents: int) -> tuple[int, int]:
 
 
 def allocate_largest_remainder(total: int, weights: tuple[int, ...]) -> tuple[int, ...]:
-    """Split ``total`` by ``weights`` so the parts sum exactly.
-
-    Each part floors its exact share; the leftover units go one
-    each to the largest fractional remainders, ties broken by
-    position, so the split is deterministic and reproducible.
-    Zero-weight entries receive zero unless every weight is zero,
-    which is refused: there is no basis to split on.
-    """
+    """Split ``total`` by ``weights`` so parts sum exactly:
+    floors plus leftover units to largest remainders, ties by
+    position. All-zero weights are refused."""
     _require_non_negative("total", total)
     if not weights:
         raise ValidationError("weights must not be empty")
@@ -301,15 +263,8 @@ def carbon_figures(
     processed_kg: int,
     emission_factor_g_per_kwh: int,
 ) -> CarbonFigures:
-    """CO2 and intensity per tonne processed for one period.
-
-    Grams are ``energy_kwh`` times the emission factor, exact.
-    Intensity divides grams by processed tonnes
-    (``processed_kg`` / 1000), rounded half-up; energy intensity
-    is milli-kWh per tonne on the same basis. Zero processed
-    weight reports zero intensities rather than dividing, while
-    the gram total still stands.
-    """
+    """CO2 grams (kWh x factor, exact) and intensity per tonne
+    processed, half-up; zero processed kg reports zero intensity."""
     _require_non_negative("energy_kwh", energy_kwh)
     _require_non_negative("processed_kg", processed_kg)
     _require_non_negative("emission_factor_g_per_kwh", emission_factor_g_per_kwh)
@@ -329,10 +284,7 @@ def carbon_figures(
 
 
 def cost_per_tonne_cents(total_cents: int, processed_kg: int) -> int:
-    """Energy cost in cents per tonne processed, half-up.
-
-    Zero processed weight reports zero rather than dividing.
-    """
+    """Energy cost cents per tonne processed, half-up; 0 kg is 0."""
     _require_non_negative("total_cents", total_cents)
     _require_non_negative("processed_kg", processed_kg)
     if processed_kg == 0:
@@ -340,12 +292,8 @@ def cost_per_tonne_cents(total_cents: int, processed_kg: int) -> int:
     return div_half_up(total_cents * 1000, processed_kg)
 
 
-def _meter_readings(
-    store: Store, registry: SpecRegistry, meter_id: int
-) -> list[dict[str, object]]:
-    return list_records(
-        store, registry, "meter-reading", filters={"meter_id": meter_id}, limit=1000
-    )
+def _meter_readings(store: Store, reg: SpecRegistry, meter_id: int) -> list[dict[str, object]]:
+    return list_records(store, reg, "meter-reading", filters={"meter_id": meter_id}, limit=1000)
 
 
 def record_reading(
@@ -359,14 +307,9 @@ def record_reading(
     kind: str = "actual",
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Record a register reading and compute its consumption.
-
-    The meter must be active. Consumption is the delta from the
-    latest non-void reading before ``read_on`` (rollover-aware,
-    multiplier applied); the first reading is a baseline with
-    zero consumption. A second live reading on the same date is
-    refused, so a period's metered kWh never double-counts.
-    """
+    """Record a reading on an active meter, computing consumption
+    from the latest prior live reading; first is a zero baseline.
+    A second live reading on the same date is refused."""
     require_date("read_on", read_on)
     _require_non_negative("register_kwh", register_kwh)
     meter = get_record(store, registry, "energy-meter", meter_id)
@@ -455,24 +398,15 @@ def metered_kwh(
 def activate_tariff(
     store: Store, registry: SpecRegistry, tariff_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Activate a draft tariff, retiring the one it replaces.
-
-    Any other active tariff for the same facility and utility is
-    retired in the same transaction, so exactly one tariff prices
-    a utility at a facility at any moment. The tariff term must
-    not end before it starts.
-    """
+    """Activate a draft tariff, retiring any other active tariff
+    for the same facility and utility in one transaction."""
     tariff = get_record(store, registry, "utility-tariff", tariff_id)
     if str(tariff["status"]) != "draft":
         raise ConflictError(f"tariff {tariff['code']} is {tariff['status']}, not draft")
     period_days(str(tariff["starts_on"]), str(tariff["ends_on"]))
-    others = list_records(
-        store,
-        registry,
-        "utility-tariff",
-        filters={"facility_id": row_int(tariff, "facility_id")},
-        limit=1000,
-    )
+    facility_id = row_int(tariff, "facility_id")
+    others = list_records(store, registry, "utility-tariff", limit=1000,
+                          filters={"facility_id": facility_id})
     with store.transaction():
         for other in others:
             if (
@@ -501,16 +435,9 @@ def reconcile_bill(
     tolerance_bp: int = 200,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Reconcile a received or disputed bill against metered kWh.
-
-    Expected cents price the metered (verified) consumption
-    through the bill's tariff for the inclusive period, with the
-    meter's contracted kW and the bill's peak kW. Variance is
-    billed minus expected; within ``tolerance_bp`` either way the
-    bill reconciles, beyond it the bill is disputed. Metered,
-    expected and variance figures are stored in the same
-    transaction as the status move.
-    """
+    """Reconcile a received/disputed bill: price verified metered
+    kWh through its tariff, store variance, reconcile within
+    ``tolerance_bp`` else dispute, all in one transaction."""
     _require_non_negative("tolerance_bp", tolerance_bp)
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) not in ("received", "disputed"):
@@ -523,13 +450,9 @@ def reconcile_bill(
             f"meter {meter['code']} measures {meter['utility']}"
         )
     days = period_days(str(bill["period_start"]), str(bill["period_end"]))
-    metered = metered_kwh(
-        store,
-        registry,
-        row_int(bill, "meter_id"),
-        period_start=str(bill["period_start"]),
-        period_end=str(bill["period_end"]),
-    )
+    metered = metered_kwh(store, registry, row_int(bill, "meter_id"),
+                          period_start=str(bill["period_start"]),
+                          period_end=str(bill["period_end"]))
     expected = expected_bill_cents(
         kwh=metered,
         days=days,
@@ -543,9 +466,8 @@ def reconcile_bill(
         excess_demand_bp=row_int(tariff, "excess_demand_bp"),
         tax_bp=row_int(tariff, "tax_bp"),
     )
-    variance_cents, variance_bp = bill_variance(
-        row_int(bill, "billed_cents"), expected.total_cents
-    )
+    variance_cents, variance_bp = bill_variance(row_int(bill, "billed_cents"),
+                                                expected.total_cents)
     target = "reconciled" if abs(variance_bp) <= tolerance_bp else "disputed"
     with store.transaction():
         update_record(
