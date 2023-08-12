@@ -16,12 +16,15 @@ from dataclasses import dataclass
 from sortmark.energy import (
     allocate_largest_remainder,
     carbon_figures,
+    certificate_coverage_bp,
     certificate_remaining_kwh,
+    cost_per_tonne_cents,
     demand_charge_cents,
     period_days,
     share_bp_of_weights,
 )
 from sortmark.errors import ConflictError, ValidationError
+from sortmark.money import div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
@@ -360,3 +363,89 @@ def demand_peaks_by_meter(store: Store) -> list[dict[str, object]]:
         "WHERE d.status IN ('recorded', 'verified') "
         "GROUP BY d.meter_id ORDER BY peak_kw DESC, d.meter_id"
     )
+
+
+def certificate_coverage_by_facility(store: Store) -> list[dict[str, object]]:
+    """Held/retired certificate kWh and coverage of consumption.
+
+    Coverage is retired kWh as floored bp of verified electricity
+    consumption at the facility; cancelled certificates count
+    for nothing and are reported only as a count.
+    """
+    rows = store.query(
+        "SELECT f.id AS facility_id, f.code AS facility_code, "
+        "COALESCE(c.held_kwh, 0) AS held_kwh, "
+        "COALESCE(c.retired_kwh, 0) AS retired_kwh, "
+        "COALESCE(c.expired, 0) AS expired, "
+        "COALESCE(c.cancelled, 0) AS cancelled, "
+        "COALESCE(u.consumption_kwh, 0) AS consumption_kwh "
+        "FROM facilities f LEFT JOIN ("
+        "SELECT facility_id, "
+        "SUM(CASE WHEN status = 'held' THEN quantity_kwh - retired_kwh "
+        "ELSE 0 END) AS held_kwh, "
+        "SUM(retired_kwh) AS retired_kwh, "
+        "SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END) AS expired, "
+        "SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled "
+        "FROM renewable_certificates GROUP BY facility_id"
+        ") c ON c.facility_id = f.id LEFT JOIN ("
+        "SELECT m.facility_id, SUM(r.consumption_kwh) AS consumption_kwh "
+        "FROM meter_readings r JOIN energy_meters m ON m.id = r.meter_id "
+        "WHERE r.status = 'verified' AND m.utility = 'electricity' "
+        "GROUP BY m.facility_id"
+        ") u ON u.facility_id = f.id "
+        "WHERE c.facility_id IS NOT NULL OR u.facility_id IS NOT NULL "
+        "ORDER BY f.id"
+    )
+    return [
+        {**row, "coverage_bp": certificate_coverage_bp(
+            row_int(row, "retired_kwh"), row_int(row, "consumption_kwh"))}
+        for row in rows
+    ]
+
+
+def carbon_by_facility(store: Store) -> list[dict[str, object]]:
+    """Posted carbon totals and intensity per facility.
+
+    Intensity recomputes from summed grams and processed kg, so
+    a facility figure is the weighted truth, not an average of
+    period intensities.
+    """
+    rows = store.query(
+        "SELECT facility_id, COUNT(*) AS entries, "
+        "SUM(energy_kwh) AS energy_kwh, SUM(processed_kg) AS processed_kg, "
+        "SUM(co2_grams) AS co2_grams "
+        "FROM carbon_entries WHERE status = 'posted' "
+        "GROUP BY facility_id ORDER BY facility_id"
+    )
+    report: list[dict[str, object]] = []
+    for row in rows:
+        processed = row_int(row, "processed_kg")
+        grams = row_int(row, "co2_grams")
+        intensity = div_half_up(grams * 1000, processed) if processed else 0
+        report.append({**row, "co2_kg": div_half_up(grams, 1000),
+                       "intensity_g_per_tonne": intensity})
+    return report
+
+
+def meter_status_totals(store: Store) -> list[dict[str, object]]:
+    """Meter count per utility and lifecycle status."""
+    return store.query(
+        "SELECT utility, status, COUNT(*) AS meters FROM energy_meters "
+        "GROUP BY utility, status ORDER BY utility, status"
+    )
+
+
+def energy_cost_per_tonne(
+    store: Store, *, processed_kg: int
+) -> dict[str, object]:
+    """Paid bill cents per tonne processed, exact half-up."""
+    row = store.query_one(
+        "SELECT COALESCE(SUM(billed_cents), 0) AS paid_cents, "
+        "COALESCE(SUM(metered_kwh), 0) AS metered_kwh "
+        "FROM utility_bills WHERE status = 'paid'"
+    )
+    paid = row_int(row, "paid_cents") if row else 0
+    metered = row_int(row, "metered_kwh") if row else 0
+    return {"paid_cents": paid, "metered_kwh": metered,
+            "processed_kg": processed_kg,
+            "cost_cents_per_tonne": cost_per_tonne_cents(paid, processed_kg)}
