@@ -13,8 +13,27 @@ audit log through the domain functions. Write commands need the
 from __future__ import annotations
 
 from sortmark.cli_common import SubParsers
-from sortmark.energy import activate_tariff, record_reading, reconcile_bill, verify_reading
-from sortmark.energy_reports import AllocationShare, allocate_bill, approve_bill, pay_bill
+from sortmark.energy import activate_tariff, reconcile_bill, record_reading, verify_reading
+from sortmark.energy_reports import (
+    AllocationShare,
+    allocate_bill,
+    allocation_by_cost_centre,
+    approve_bill,
+    bill_status_totals,
+    carbon_by_facility,
+    certificate_coverage_by_facility,
+    consumption_by_utility,
+    demand_peaks_by_meter,
+    energy_cost_per_tonne,
+    meter_status_totals,
+    pay_bill,
+    post_carbon_entry,
+    record_demand_event,
+    replace_meter,
+    retire_certificate,
+    sweep_expired_certificates,
+    unpaid_bills,
+)
 from sortmark.errors import ValidationError
 
 ENERGY_COMMAND_PERMISSIONS = {
@@ -117,3 +136,105 @@ def _add_allocate_bill(subparsers: SubParsers) -> None:
             )
         }
     )
+
+
+def _add_demand_and_certificate_ops(subparsers: SubParsers) -> None:
+    demand = subparsers.add_parser("record-demand-event", help="record peak demand")
+    demand.add_argument("--code", required=True)
+    demand.add_argument("--meter-id", type=int, required=True)
+    demand.add_argument("--occurred-on", required=True, help="ISO date")
+    demand.add_argument("--peak-kw", type=int, required=True)
+    demand.add_argument("--duration-minutes", type=int, default=0)
+    demand.add_argument("--demand-cents-per-kw", type=int, required=True)
+    demand.add_argument("--excess-demand-bp", type=int, default=15000)
+    demand.set_defaults(
+        handler=lambda store, reg, args: record_demand_event(
+            store, reg, code=args.code, meter_id=args.meter_id,
+            occurred_on=args.occurred_on, peak_kw=args.peak_kw,
+            duration_minutes=args.duration_minutes,
+            demand_cents_per_kw=args.demand_cents_per_kw,
+            excess_demand_bp=args.excess_demand_bp, actor=args.actor,
+        )
+    )
+    retire = subparsers.add_parser("retire-certificate", help="retire certificate kWh")
+    retire.add_argument("--certificate-id", type=int, required=True)
+    retire.add_argument("--kwh", type=int, required=True)
+    retire.add_argument("--retired-on", required=True, help="ISO date")
+    retire.set_defaults(
+        handler=lambda store, reg, args: retire_certificate(
+            store, reg, args.certificate_id, kwh=args.kwh,
+            retired_on=args.retired_on, actor=args.actor,
+        )
+    )
+    sweep = subparsers.add_parser("sweep-certificates", help="expire old certificates")
+    sweep.add_argument("--on", required=True, help="ISO date")
+    sweep.set_defaults(
+        handler=lambda store, reg, args: sweep_expired_certificates(
+            store, reg, on_date=args.on, actor=args.actor
+        )
+    )
+
+
+def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
+    carbon = subparsers.add_parser("post-carbon-entry", help="post a carbon entry")
+    carbon.add_argument("--code", required=True)
+    carbon.add_argument("--facility-id", type=int, required=True)
+    carbon.add_argument("--period-start", required=True, help="ISO date")
+    carbon.add_argument("--period-end", required=True, help="ISO date")
+    carbon.add_argument("--energy-kwh", type=int, required=True)
+    carbon.add_argument("--processed-kg", type=int, required=True)
+    carbon.add_argument("--emission-factor-g-per-kwh", type=int, required=True)
+    carbon.set_defaults(
+        handler=lambda store, reg, args: post_carbon_entry(
+            store, reg, code=args.code, facility_id=args.facility_id,
+            period_start=args.period_start, period_end=args.period_end,
+            energy_kwh=args.energy_kwh, processed_kg=args.processed_kg,
+            emission_factor_g_per_kwh=args.emission_factor_g_per_kwh,
+            actor=args.actor,
+        )
+    )
+    replace = subparsers.add_parser("replace-meter", help="retire and replace a meter")
+    replace.add_argument("--meter-id", type=int, required=True)
+    replace.add_argument("--code", required=True)
+    replace.add_argument("--name", required=True)
+    replace.add_argument("--installed-on", required=True, help="ISO date")
+    replace.add_argument("--serial-ref", default="")
+    replace.set_defaults(
+        handler=lambda store, reg, args: replace_meter(
+            store, reg, args.meter_id, code=args.code, name=args.name,
+            installed_on=args.installed_on, serial_ref=args.serial_ref,
+            actor=args.actor,
+        )
+    )
+
+
+def _add_energy_report(subparsers: SubParsers) -> None:
+    cmd = subparsers.add_parser("energy-report", help="energy and utilities report")
+    cmd.add_argument("--on", required=True, help="ISO date for unpaid bills")
+    cmd.add_argument("--month", default=None, help="YYYY-MM consumption filter")
+    cmd.add_argument("--processed-kg", type=int, default=0)
+    cmd.set_defaults(
+        handler=lambda store, reg, args: {
+            "consumption_by_utility": consumption_by_utility(store, month=args.month),
+            "bill_status": bill_status_totals(store),
+            "unpaid_bills": unpaid_bills(store, on_date=args.on),
+            "allocation_by_cost_centre": allocation_by_cost_centre(store),
+            "demand_peaks": demand_peaks_by_meter(store),
+            "certificate_coverage": certificate_coverage_by_facility(store),
+            "carbon_by_facility": carbon_by_facility(store),
+            "meter_status": meter_status_totals(store),
+            "cost_per_tonne": energy_cost_per_tonne(
+                store, processed_kg=args.processed_kg
+            ),
+        }
+    )
+
+
+def add_energy_commands(subparsers: SubParsers) -> None:
+    """Register energy domain commands on the parser."""
+    _add_reading_ops(subparsers)
+    _add_tariff_and_bill_ops(subparsers)
+    _add_allocate_bill(subparsers)
+    _add_demand_and_certificate_ops(subparsers)
+    _add_carbon_and_meter_ops(subparsers)
+    _add_energy_report(subparsers)
