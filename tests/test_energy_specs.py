@@ -5,10 +5,12 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_energy import ENERGY_SPECS, register_energy
-from sortmark.records import create_record, row_int
+from sortmark.errors import ConflictError, TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code, list_records, row_int
 from sortmark.schema_energy import ENERGY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()
@@ -104,3 +106,95 @@ def test_energy_migrations_apply_once(store: Store) -> None:
         assert table in tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
+
+
+def test_meter_defaults_transitions_and_validation(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    meter = seed_meter(store, registry, facility_id)
+    assert meter["status"] == "active"
+    assert meter["contracted_kw"] == 400
+    assert get_by_code(store, registry, "energy-meter", "mtr1")["id"] == meter["id"]
+    faulty = transition_record(store, registry, "energy-meter",
+                               row_int(meter, "id"), "faulty")
+    assert faulty["status"] == "faulty"
+    back = transition_record(store, registry, "energy-meter",
+                             row_int(meter, "id"), "active")
+    assert back["status"] == "active"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "energy-meter",
+                          row_int(meter, "id"), "active")
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "energy-meter", row_int(meter, "id"),
+                      {"status": "retired"})
+    with pytest.raises(ConflictError):
+        seed_meter(store, registry, facility_id)
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "energy-meter",
+                      {"code": "MTR2", "facility_id": facility_id,
+                       "utility": "steam", "name": "Bad",
+                       "installed_on": "2027-01-01"})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "energy-meter",
+                      {"code": "MTR3", "facility_id": 9999,
+                       "name": "Orphan", "installed_on": "2027-01-01"})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "energy-meter",
+                      {"code": "MTR4", "facility_id": facility_id,
+                       "name": "Zero multiplier", "multiplier": 0,
+                       "installed_on": "2027-01-01"})
+
+
+def test_reading_and_tariff_specs(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    meter = seed_meter(store, registry, facility_id)
+    reading = create_record(
+        store, registry, "meter-reading",
+        {"code": "RD1", "meter_id": row_int(meter, "id"),
+         "read_on": "2027-01-31", "register_kwh": 1400,
+         "previous_register_kwh": 99900, "consumption_kwh": 1500},
+    )
+    assert reading["status"] == "recorded"
+    assert reading["kind"] == "actual"
+    verified = transition_record(store, registry, "meter-reading",
+                                 row_int(reading, "id"), "verified")
+    assert verified["status"] == "verified"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "meter-reading",
+                          row_int(reading, "id"), "recorded")
+    tariff = seed_tariff(store, registry, facility_id)
+    assert tariff["status"] == "draft"
+    assert tariff["excess_demand_bp"] == 15000
+    assert tariff["tax_bp"] == 500
+    active = transition_record(store, registry, "utility-tariff",
+                               row_int(tariff, "id"), "active")
+    assert active["status"] == "active"
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "utility-tariff",
+                      {"code": "TAR2", "facility_id": facility_id,
+                       "name": "Bad tax", "starts_on": "2027-01-01",
+                       "ends_on": "2027-12-31", "tax_bp": 10001})
+
+
+def test_bill_spec_lifecycle(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    meter = seed_meter(store, registry, facility_id)
+    tariff = seed_tariff(store, registry, facility_id)
+    bill = seed_bill(store, registry, row_int(meter, "id"), row_int(tariff, "id"))
+    assert bill["status"] == "received"
+    assert bill["metered_kwh"] == 0
+    assert bill["variance_cents"] == 0
+    for target in ("disputed", "reconciled", "approved", "paid"):
+        bill = transition_record(store, registry, "utility-bill",
+                                 row_int(bill, "id"), target)
+        assert bill["status"] == target
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "utility-bill",
+                          row_int(bill, "id"), "approved")
+    bills = list_records(store, registry, "utility-bill",
+                         filters={"status": "paid"})
+    assert [row["code"] for row in bills] == ["BILL1"]
+    with pytest.raises(ValidationError):
+        seed_bill(store, registry, row_int(meter, "id"), row_int(tariff, "id"),
+                  code="BILL2", billed_cents=-1)
