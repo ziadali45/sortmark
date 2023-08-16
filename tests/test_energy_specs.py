@@ -198,3 +198,84 @@ def test_bill_spec_lifecycle(store: Store, registry: SpecRegistry) -> None:
     with pytest.raises(ValidationError):
         seed_bill(store, registry, row_int(meter, "id"), row_int(tariff, "id"),
                   code="BILL2", billed_cents=-1)
+
+
+def test_allocation_and_demand_specs(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    line = create_record(store, registry, "line",
+                         {"code": "LINE1", "facility_id": facility_id,
+                          "name": "Optical sort", "capacity_kg_per_hour": 5000})
+    meter = seed_meter(store, registry, facility_id)
+    tariff = seed_tariff(store, registry, facility_id)
+    bill = seed_bill(store, registry, row_int(meter, "id"), row_int(tariff, "id"))
+    allocation = create_record(
+        store, registry, "energy-allocation",
+        {"code": "AL1", "bill_id": row_int(bill, "id"),
+         "line_id": row_int(line, "id"), "cost_centre": "sorting",
+         "weight": 3, "share_bp": 5000, "allocated_kwh": 750,
+         "allocated_cents": 335000},
+    )
+    assert allocation["status"] == "draft"
+    posted = transition_record(store, registry, "energy-allocation",
+                               row_int(allocation, "id"), "posted")
+    assert posted["status"] == "posted"
+    unlinked = create_record(
+        store, registry, "energy-allocation",
+        {"code": "AL2", "bill_id": row_int(bill, "id"),
+         "cost_centre": "baling", "weight": 2},
+    )
+    assert unlinked["line_id"] is None
+    event = create_record(
+        store, registry, "demand-event",
+        {"code": "DE1", "meter_id": row_int(meter, "id"),
+         "occurred_on": "2027-01-15", "peak_kw": 460,
+         "contracted_kw": 400, "excess_kw": 60,
+         "duration_minutes": 30, "charge_cents": 108000},
+    )
+    assert event["status"] == "recorded"
+    waived = transition_record(store, registry, "demand-event",
+                               row_int(event, "id"), "waived")
+    assert waived["status"] == "waived"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "demand-event",
+                          row_int(event, "id"), "verified")
+
+
+def test_certificate_and_carbon_specs(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    cert = create_record(
+        store, registry, "renewable-certificate",
+        {"code": "CERT1", "facility_id": facility_id,
+         "scheme": "guarantee_of_origin", "vintage_year": 2026,
+         "quantity_kwh": 2000, "issued_on": "2027-01-05",
+         "expires_on": "2027-12-31"},
+    )
+    assert cert["status"] == "held"
+    assert cert["retired_kwh"] == 0
+    assert cert["retired_on"] == ""
+    retired = transition_record(store, registry, "renewable-certificate",
+                                row_int(cert, "id"), "retired")
+    assert retired["status"] == "retired"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "renewable-certificate",
+                          row_int(cert, "id"), "held")
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "renewable-certificate",
+                      {"code": "CERT2", "facility_id": facility_id,
+                       "scheme": "carbon_credit", "quantity_kwh": 100,
+                       "issued_on": "2027-01-05", "expires_on": "2027-12-31"})
+    entry = create_record(
+        store, registry, "carbon-entry",
+        {"code": "CO1", "facility_id": facility_id,
+         "period_start": "2027-01-01", "period_end": "2027-01-31",
+         "energy_kwh": 1500, "processed_kg": 250000,
+         "emission_factor_g_per_kwh": 207, "co2_grams": 310500,
+         "intensity_g_per_tonne": 1242},
+    )
+    assert entry["status"] == "draft"
+    posted = transition_record(store, registry, "carbon-entry",
+                               row_int(entry, "id"), "posted")
+    assert posted["status"] == "posted"
+    entries = list_records(store, registry, "carbon-entry",
+                           filters={"facility_id": facility_id})
+    assert [row["code"] for row in entries] == ["CO1"]
