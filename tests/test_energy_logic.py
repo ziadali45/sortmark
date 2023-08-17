@@ -6,11 +6,19 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_energy import register_energy
 from sortmark.energy import (
+    allocate_largest_remainder,
     band_charge_cents,
+    bill_variance,
+    carbon_figures,
+    certificate_coverage_bp,
+    certificate_remaining_kwh,
     consumption_delta_kwh,
+    cost_per_tonne_cents,
     demand_charge_cents,
+    expected_bill_cents,
     load_factor_bp,
     period_days,
+    share_bp_of_weights,
     standing_charge_cents,
 )
 from sortmark.errors import ValidationError
@@ -122,3 +130,87 @@ def test_demand_charge_and_load_factor_exact() -> None:
     assert load_factor_bp(4600, peak_kw=460, hours=10) == 10000
     assert load_factor_bp(1500, peak_kw=0, hours=744) == 0
     assert load_factor_bp(1500, peak_kw=460, hours=0) == 0
+
+
+def test_expected_bill_and_variance_exact() -> None:
+    expected = expected_bill_cents(
+        kwh=1500, days=31, peak_kw=460, contracted_kw=400,
+        band1_limit_kwh=1000, band1_millicents_per_kwh=24375,
+        band2_millicents_per_kwh=18750,
+        standing_charge_cents_per_day=450, demand_cents_per_kw=1200,
+        excess_demand_bp=15000, tax_bp=500,
+    )
+    assert expected.energy_cents == 33750
+    assert expected.standing_cents == 13950
+    assert expected.demand_cents == 588000
+    assert expected.excess_kw == 60
+    # Pre-tax 635700; 5% tax is 31785; total 667485.
+    assert expected.tax_cents == 31785
+    assert expected.total_cents == 667485
+    # Billed 670000 is 2515 over: 2515/667485 = 37.68 bp -> 38.
+    assert bill_variance(670000, 667485) == (2515, 38)
+    assert bill_variance(667485, 667485) == (0, 0)
+    assert bill_variance(600000, 667485) == (-67485, -1011)
+    assert bill_variance(0, 0) == (0, 0)
+    assert bill_variance(5000, 0) == (5000, 10000)
+    with pytest.raises(ValidationError):
+        expected_bill_cents(
+            kwh=1500, days=31, peak_kw=460, contracted_kw=400,
+            band1_limit_kwh=1000, band1_millicents_per_kwh=24375,
+            band2_millicents_per_kwh=18750,
+            standing_charge_cents_per_day=450, demand_cents_per_kw=1200,
+            excess_demand_bp=15000, tax_bp=10001,
+        )
+
+
+def test_allocate_largest_remainder_sums_exactly() -> None:
+    # 670000 by 3:2:1; the leftover cent goes to the largest
+    # remainder (the weight-1 share), not the largest share.
+    parts = allocate_largest_remainder(670000, (3, 2, 1))
+    assert parts == (335000, 223333, 111667)
+    assert sum(parts) == 670000
+    assert allocate_largest_remainder(1500, (3, 2, 1)) == (750, 500, 250)
+    assert allocate_largest_remainder(100, (1, 1, 1)) == (34, 33, 33)
+    assert allocate_largest_remainder(101, (1, 1, 1)) == (34, 34, 33)
+    assert allocate_largest_remainder(1000, (0, 3, 1)) == (0, 750, 250)
+    assert allocate_largest_remainder(0, (3, 2, 1)) == (0, 0, 0)
+    assert allocate_largest_remainder(7, (1,)) == (7,)
+    shares = share_bp_of_weights((3, 2, 1))
+    assert shares == (5000, 3333, 1667)
+    assert sum(shares) == 10000
+    assert share_bp_of_weights((1, 1, 1)) == (3334, 3333, 3333)
+    with pytest.raises(ValidationError):
+        allocate_largest_remainder(100, ())
+    with pytest.raises(ValidationError):
+        allocate_largest_remainder(100, (0, 0))
+    with pytest.raises(ValidationError):
+        allocate_largest_remainder(100, (1, -1))
+    with pytest.raises(ValidationError):
+        allocate_largest_remainder(-100, (1, 1))
+
+
+def test_certificate_and_carbon_figures_exact() -> None:
+    assert certificate_remaining_kwh(2000, 1500) == 500
+    assert certificate_remaining_kwh(2000, 2000) == 0
+    with pytest.raises(ValidationError):
+        certificate_remaining_kwh(2000, 2001)
+    assert certificate_coverage_bp(1500, 1500) == 10000
+    assert certificate_coverage_bp(750, 1500) == 5000
+    assert certificate_coverage_bp(1000, 1500) == 6666
+    assert certificate_coverage_bp(1500, 0) == 0
+    figures = carbon_figures(energy_kwh=1500, processed_kg=250000,
+                             emission_factor_g_per_kwh=207)
+    assert figures.co2_grams == 310500
+    assert figures.co2_kg == 311
+    assert figures.intensity_g_per_tonne == 1242
+    assert figures.milli_kwh_per_tonne == 6000
+    idle = carbon_figures(energy_kwh=1500, processed_kg=0,
+                          emission_factor_g_per_kwh=207)
+    assert idle.co2_grams == 310500
+    assert idle.intensity_g_per_tonne == 0
+    assert idle.milli_kwh_per_tonne == 0
+    assert cost_per_tonne_cents(670000, 250000) == 2680
+    assert cost_per_tonne_cents(670000, 0) == 0
+    with pytest.raises(ValidationError):
+        carbon_figures(energy_kwh=-1, processed_kg=250000,
+                       emission_factor_g_per_kwh=207)
