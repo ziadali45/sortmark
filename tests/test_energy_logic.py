@@ -6,6 +6,7 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_energy import register_energy
 from sortmark.energy import (
+    activate_tariff,
     allocate_largest_remainder,
     band_charge_cents,
     bill_variance,
@@ -17,14 +18,21 @@ from sortmark.energy import (
     demand_charge_cents,
     expected_bill_cents,
     load_factor_bp,
+    metered_kwh,
     period_days,
+    reconcile_bill,
+    record_reading,
     share_bp_of_weights,
     standing_charge_cents,
+    verify_reading,
 )
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import get_record, row_int
 from sortmark.schema_energy import ENERGY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
+from test_energy_specs import seed_bill, seed_facility, seed_meter, seed_tariff
 
 
 @pytest.fixture()
@@ -214,3 +222,100 @@ def test_certificate_and_carbon_figures_exact() -> None:
     with pytest.raises(ValidationError):
         carbon_figures(energy_kwh=-1, processed_kg=250000,
                        emission_factor_g_per_kwh=207)
+
+
+def seed_january(
+    store: Store, registry: SpecRegistry, billed_cents: int = 670000
+) -> dict[str, int]:
+    """Facility, meter, active tariff, verified January readings, bill."""
+    facility_id = seed_facility(store, registry)
+    meter = seed_meter(store, registry, facility_id)
+    tariff = seed_tariff(store, registry, facility_id)
+    activate_tariff(store, registry, row_int(tariff, "id"))
+    baseline = record_reading(store, registry, code="RD0",
+                              meter_id=row_int(meter, "id"),
+                              read_on="2027-01-01", register_kwh=99900)
+    january = record_reading(store, registry, code="RD1",
+                             meter_id=row_int(meter, "id"),
+                             read_on="2027-01-31", register_kwh=1400)
+    verify_reading(store, registry, row_int(baseline, "id"))
+    verify_reading(store, registry, row_int(january, "id"))
+    bill = seed_bill(store, registry, row_int(meter, "id"),
+                     row_int(tariff, "id"), billed_cents=billed_cents)
+    return {"facility_id": facility_id, "meter_id": row_int(meter, "id"),
+            "tariff_id": row_int(tariff, "id"), "bill_id": row_int(bill, "id"),
+            "reading_id": row_int(january, "id")}
+
+
+def test_record_reading_rollover_and_guards(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_january(store, registry)
+    reading = get_record(store, registry, "meter-reading", ids["reading_id"])
+    assert reading["previous_register_kwh"] == 99900
+    assert reading["consumption_kwh"] == 1500
+    assert reading["status"] == "verified"
+    assert metered_kwh(store, registry, ids["meter_id"],
+                       period_start="2027-01-01",
+                       period_end="2027-01-31") == 1500
+    assert metered_kwh(store, registry, ids["meter_id"],
+                       period_start="2027-02-01",
+                       period_end="2027-02-28") == 0
+    with pytest.raises(ConflictError):
+        record_reading(store, registry, code="RD2", meter_id=ids["meter_id"],
+                       read_on="2027-01-31", register_kwh=1500)
+    with pytest.raises(ConflictError):
+        record_reading(store, registry, code="RD3", meter_id=ids["meter_id"],
+                       read_on="2026-11-30", register_kwh=99000)
+    with pytest.raises(ValidationError):
+        record_reading(store, registry, code="RD4", meter_id=ids["meter_id"],
+                       read_on="2027-02-28", register_kwh=100000)
+    with pytest.raises(ConflictError):
+        verify_reading(store, registry, ids["reading_id"])
+    transition_record(store, registry, "energy-meter", ids["meter_id"], "faulty")
+    with pytest.raises(ConflictError):
+        record_reading(store, registry, code="RD5", meter_id=ids["meter_id"],
+                       read_on="2027-02-28", register_kwh=2900)
+
+
+def test_activate_tariff_retires_previous(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    first = seed_tariff(store, registry, facility_id, code="TAR1")
+    second = seed_tariff(store, registry, facility_id, code="TAR2")
+    activate_tariff(store, registry, row_int(first, "id"))
+    activated = activate_tariff(store, registry, row_int(second, "id"))
+    assert activated["status"] == "active"
+    retired = get_record(store, registry, "utility-tariff", row_int(first, "id"))
+    assert retired["status"] == "retired"
+    with pytest.raises(ConflictError):
+        activate_tariff(store, registry, row_int(second, "id"))
+
+
+def test_reconcile_bill_within_and_beyond_tolerance(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_january(store, registry)
+    bill = reconcile_bill(store, registry, ids["bill_id"])
+    assert bill["status"] == "reconciled"
+    assert bill["metered_kwh"] == 1500
+    assert bill["expected_cents"] == 667485
+    assert bill["variance_cents"] == 2515
+    assert bill["variance_bp"] == 38
+    with pytest.raises(ConflictError):
+        reconcile_bill(store, registry, ids["bill_id"])
+
+
+def test_reconcile_bill_disputes_large_variance(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_january(store, registry, billed_cents=800000)
+    bill = reconcile_bill(store, registry, ids["bill_id"])
+    assert bill["status"] == "disputed"
+    assert bill["expected_cents"] == 667485
+    assert bill["variance_cents"] == 132515
+    # Re-reconciling a disputed bill at a wider tolerance settles it.
+    settled = reconcile_bill(store, registry, ids["bill_id"], tolerance_bp=2500)
+    assert settled["status"] == "reconciled"
+    assert settled["variance_bp"] == 1985
