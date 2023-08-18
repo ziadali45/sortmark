@@ -26,8 +26,16 @@ from sortmark.energy import (
     standing_charge_cents,
     verify_reading,
 )
+from sortmark.energy_reports import (
+    AllocationShare,
+    allocate_bill,
+    approve_bill,
+    pay_bill,
+    record_demand_event,
+    retire_certificate,
+)
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, row_int
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.schema_energy import ENERGY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -319,3 +327,94 @@ def test_reconcile_bill_disputes_large_variance(
     settled = reconcile_bill(store, registry, ids["bill_id"], tolerance_bp=2500)
     assert settled["status"] == "reconciled"
     assert settled["variance_bp"] == 1985
+
+
+def test_allocate_approve_pay_bill_exact(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_january(store, registry)
+    with pytest.raises(ConflictError):
+        approve_bill(store, registry, ids["bill_id"])
+    reconcile_bill(store, registry, ids["bill_id"])
+    shares = (
+        AllocationShare(code="AL1", cost_centre="sorting", weight=3),
+        AllocationShare(code="AL2", cost_centre="baling", weight=2),
+        AllocationShare(code="AL3", cost_centre="yard", weight=1),
+    )
+    allocations = allocate_bill(store, registry, ids["bill_id"], shares)
+    assert [row["allocated_cents"] for row in allocations] == [335000, 223333, 111667]
+    assert [row["allocated_kwh"] for row in allocations] == [750, 500, 250]
+    assert [row["share_bp"] for row in allocations] == [5000, 3333, 1667]
+    assert all(row["status"] == "posted" for row in allocations)
+    with pytest.raises(ConflictError):
+        allocate_bill(store, registry, ids["bill_id"], shares)
+    with pytest.raises(ConflictError):
+        pay_bill(store, registry, ids["bill_id"])
+    approved = approve_bill(store, registry, ids["bill_id"])
+    assert approved["status"] == "approved"
+    paid = pay_bill(store, registry, ids["bill_id"])
+    assert paid["status"] == "paid"
+
+
+def test_allocate_bill_rolls_back_on_duplicate_code(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_january(store, registry)
+    reconcile_bill(store, registry, ids["bill_id"])
+    shares = (
+        AllocationShare(code="AL1", cost_centre="sorting", weight=3),
+        AllocationShare(code="AL1", cost_centre="baling", weight=2),
+    )
+    with pytest.raises(ConflictError):
+        allocate_bill(store, registry, ids["bill_id"], shares)
+    # The first allocation rolled back with the second.
+    assert list_records(store, registry, "energy-allocation") == []
+    with pytest.raises(ValidationError):
+        allocate_bill(store, registry, ids["bill_id"], ())
+    duplicate_centres = (
+        AllocationShare(code="AL1", cost_centre="sorting", weight=3),
+        AllocationShare(code="AL2", cost_centre="sorting", weight=2),
+    )
+    with pytest.raises(ValidationError):
+        allocate_bill(store, registry, ids["bill_id"], duplicate_centres)
+    assert list_records(store, registry, "energy-allocation") == []
+
+
+def test_demand_event_and_certificate_retirement(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_january(store, registry)
+    event = record_demand_event(
+        store, registry, code="DE1", meter_id=ids["meter_id"],
+        occurred_on="2027-01-15", peak_kw=460, duration_minutes=30,
+        demand_cents_per_kw=1200,
+    )
+    assert event["contracted_kw"] == 400
+    assert event["excess_kw"] == 60
+    assert event["charge_cents"] == 108000
+    calm = record_demand_event(
+        store, registry, code="DE2", meter_id=ids["meter_id"],
+        occurred_on="2027-01-16", peak_kw=380, demand_cents_per_kw=1200,
+    )
+    assert calm["excess_kw"] == 0
+    assert calm["charge_cents"] == 0
+    cert = create_record(
+        store, registry, "renewable-certificate",
+        {"code": "CERT1", "facility_id": ids["facility_id"],
+         "quantity_kwh": 2000, "issued_on": "2027-01-05",
+         "expires_on": "2027-12-31"},
+    )
+    partial = retire_certificate(store, registry, row_int(cert, "id"),
+                                 kwh=1500, retired_on="2027-02-01")
+    assert partial["status"] == "held"
+    assert partial["retired_kwh"] == 1500
+    with pytest.raises(ConflictError):
+        retire_certificate(store, registry, row_int(cert, "id"),
+                           kwh=501, retired_on="2027-02-02")
+    full = retire_certificate(store, registry, row_int(cert, "id"),
+                              kwh=500, retired_on="2027-02-03")
+    assert full["status"] == "retired"
+    assert full["retired_kwh"] == 2000
+    with pytest.raises(ConflictError):
+        retire_certificate(store, registry, row_int(cert, "id"),
+                           kwh=1, retired_on="2027-02-04")
