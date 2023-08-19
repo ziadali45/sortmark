@@ -6,7 +6,8 @@ utility (electricity, gas, water, diesel) at each facility, reads
 the register, prices consumption through a banded tariff, and
 reconciles the supplier bill against what was metered before the
 cost is allocated to cost centres. Peak demand events, renewable
-certificates and a carbon ledger sit alongside. Energy is integer
+certificates, a carbon ledger and consumption targets sit
+alongside. Energy is integer
 kWh, demand integer kW, money integer cents, tariff unit prices
 integer milli-cents per kWh (so a 24.375 cent rate is exact), and
 shares integer basis points throughout. References are real
@@ -152,6 +153,20 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "ON demand_events (meter_id, occurred_on)",
             "CREATE INDEX idx_renewable_certificates_facility "
             "ON renewable_certificates (facility_id, status, expires_on)",
+            "CREATE TABLE energy_targets ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "utility TEXT NOT NULL DEFAULT 'electricity', "
+            "period_start TEXT NOT NULL, "
+            "period_end TEXT NOT NULL, "
+            "target_kwh INTEGER NOT NULL DEFAULT 0, "
+            "actual_kwh INTEGER NOT NULL DEFAULT 0, "
+            "variance_kwh INTEGER NOT NULL DEFAULT 0, "
+            "variance_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE INDEX idx_energy_targets_facility "
+            "ON energy_targets (facility_id, utility, status)",
             "CREATE INDEX idx_carbon_entries_facility "
             "ON carbon_entries (facility_id, period_start)",
         ],
