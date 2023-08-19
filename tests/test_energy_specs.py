@@ -83,7 +83,7 @@ def test_energy_specs_register_without_duplicates(registry: SpecRegistry) -> Non
     assert names == [
         "energy-meter", "meter-reading", "utility-tariff", "utility-bill",
         "energy-allocation", "demand-event", "renewable-certificate",
-        "carbon-entry",
+        "carbon-entry", "energy-target",
     ]
     for name in names:
         assert registry.names().count(name) == 1
@@ -101,7 +101,7 @@ def test_energy_migrations_apply_once(store: Store) -> None:
     for table in (
         "energy_meters", "meter_readings", "utility_tariffs", "utility_bills",
         "energy_allocations", "demand_events", "renewable_certificates",
-        "carbon_entries",
+        "carbon_entries", "energy_targets",
     ):
         assert table in tables
     assert store.integrity_check() == "ok"

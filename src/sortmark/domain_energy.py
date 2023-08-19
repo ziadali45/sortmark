@@ -262,6 +262,34 @@ CARBON_ENTRY_SPEC = EntitySpec(
     order_by="period_start, id",
 )
 
+TARGET_STATUSES = ("draft", "active", "met", "missed", "cancelled")
+
+ENERGY_TARGET_SPEC = EntitySpec(
+    name="energy-target",
+    table="energy_targets",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        choice_field("utility", UTILITIES, default="electricity"),
+        date_field("period_start"),
+        date_field("period_end"),
+        int_field("target_kwh", minimum=0, default=0),
+        int_field("actual_kwh", minimum=0, default=0),
+        int_field("variance_kwh", default=0),
+        int_field("variance_bp", default=0),
+        status_field(TARGET_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("active", "cancelled"),
+        "active": ("met", "missed", "cancelled"),
+        "met": (),
+        "missed": (),
+        "cancelled": (),
+    },
+    order_by="period_start, id",
+)
+
 ENERGY_SPECS = (
     ENERGY_METER_SPEC,
     METER_READING_SPEC,
@@ -271,6 +299,7 @@ ENERGY_SPECS = (
     DEMAND_EVENT_SPEC,
     RENEWABLE_CERTIFICATE_SPEC,
     CARBON_ENTRY_SPEC,
+    ENERGY_TARGET_SPEC,
 )
 
 
