@@ -1,12 +1,10 @@
 """Energy periodic operations and reports.
 
-Allocating a bill, recording a demand event, retiring renewable
-certificates, posting a carbon entry and sweeping expired
-certificates are the periodic operations; each runs in one
-transaction through the declared transitions with exact figures
-from :mod:`sortmark.energy`. Reports aggregate in SQL and only
-divide in Python, so a reported share or intensity reproduces
-from stored totals. Void and waived records never count.
+Allocating bills, demand events, certificate retirement, carbon
+posting, certificate sweeping, meter replacement and target
+evaluation each run in one transaction through the declared
+transitions. Reports aggregate in SQL and only divide in Python.
+Void and waived records never count.
 """
 
 from __future__ import annotations
@@ -75,15 +73,9 @@ def allocate_bill(
     *,
     actor: str = "cli",
 ) -> list[dict[str, object]]:
-    """Split a reconciled/approved bill across cost centres.
-
-    Billed cents and metered kWh split by weight with the
-    largest-remainder method, so both sum exactly to the bill;
-    share bp likewise sums to 10000. Allocations are created and
-    posted in one transaction: a duplicate code or bad line
-    rolls every allocation back. A bill with live allocations
-    cannot be allocated again.
-    """
+    """Split a reconciled/approved bill across cost centres by
+    weight (largest remainder, sums exact), created and posted in
+    one transaction. Live allocations block re-allocation."""
     if not shares:
         raise ValidationError("shares must not be empty")
     centres = [require_text("cost_centre", share.cost_centre) for share in shares]
@@ -133,13 +125,8 @@ def record_demand_event(
     excess_demand_bp: int = 15000,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Record a peak demand event against a meter's contracted kW.
-
-    ``charge_cents`` is the excess part only: kW above contracted
-    capacity at ``excess_demand_bp`` of the demand rate. An event
-    at or below contracted capacity charges zero and is still
-    recorded, so peak history is complete.
-    """
+    """Record a peak demand event; ``charge_cents`` is the excess
+    part only. At/below contracted capacity charges zero."""
     require_date("occurred_on", occurred_on)
     _require_non_negative("duration_minutes", duration_minutes)
     meter = get_record(store, registry, "energy-meter", meter_id)
@@ -169,13 +156,8 @@ def retire_certificate(
     retired_on: str,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Retire ``kwh`` of a held certificate, partly or in full.
-
-    Retirement after expiry, beyond the remaining quantity, or
-    of a non-held certificate is refused. Retiring the last kWh
-    moves the certificate to ``retired`` in the same transaction
-    as the quantity update.
-    """
+    """Retire ``kwh`` of a held certificate, partly or in full;
+    after expiry or beyond remaining quantity is refused."""
     require_date("retired_on", retired_on)
     if isinstance(kwh, bool) or not isinstance(kwh, int) or kwh <= 0:
         raise ValidationError("kwh must be a positive integer")
@@ -215,12 +197,7 @@ def post_carbon_entry(
     emission_factor_g_per_kwh: int,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Create and post a carbon entry with computed intensity.
-
-    CO2 grams and grams-per-tonne come from
-    :func:`sortmark.energy.carbon_figures`; the entry is created
-    draft and posted in one transaction.
-    """
+    """Create and post a carbon entry with computed intensity."""
     period_days(period_start, period_end)
     figures = carbon_figures(energy_kwh=energy_kwh, processed_kg=processed_kg,
                              emission_factor_g_per_kwh=emission_factor_g_per_kwh)
@@ -266,12 +243,9 @@ def replace_meter(
     serial_ref: str = "",
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Retire a meter and install its replacement atomically.
-
-    The replacement inherits facility, utility, rollover modulus,
-    multiplier and contracted kW. A duplicate code rolls the
-    retirement back, so the plant never loses its live meter.
-    """
+    """Retire a meter and install its replacement atomically,
+    inheriting facility/utility/modulus/multiplier/contracted kW.
+    A duplicate code rolls the retirement back."""
     require_date("installed_on", installed_on)
     meter = get_record(store, registry, "energy-meter", meter_id)
     if str(meter["status"]) == "retired":
@@ -449,3 +423,65 @@ def energy_cost_per_tonne(
     return {"paid_cents": paid, "metered_kwh": metered,
             "processed_kg": processed_kg,
             "cost_cents_per_tonne": cost_per_tonne_cents(paid, processed_kg)}
+
+
+def evaluate_energy_target(
+    store: Store, registry: SpecRegistry, target_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Evaluate a draft/active target against verified consumption.
+
+    Actual kWh sums verified readings for the facility and
+    utility inside the period. Variance is actual minus target
+    (negative is good); at or under target the target is ``met``,
+    above it ``missed``. A draft target activates first, all in
+    one transaction.
+    """
+    target = get_record(store, registry, "energy-target", target_id)
+    if str(target["status"]) not in ("draft", "active"):
+        raise ConflictError(f"target {target['code']} is {target['status']}")
+    period_days(str(target["period_start"]), str(target["period_end"]))
+    row = store.query_one(
+        "SELECT COALESCE(SUM(r.consumption_kwh), 0) AS actual_kwh "
+        "FROM meter_readings r JOIN energy_meters m ON m.id = r.meter_id "
+        "WHERE r.status = 'verified' AND m.facility_id = ? AND m.utility = ? "
+        "AND r.read_on >= ? AND r.read_on <= ?",
+        (row_int(target, "facility_id"), str(target["utility"]),
+         str(target["period_start"]), str(target["period_end"])),
+    )
+    actual = row_int(row, "actual_kwh") if row else 0
+    target_kwh = row_int(target, "target_kwh")
+    variance = actual - target_kwh
+    variance_bp = div_half_up(variance * 10_000, target_kwh) if target_kwh else 0
+    outcome = "met" if actual <= target_kwh else "missed"
+    with store.transaction():
+        if str(target["status"]) == "draft":
+            transition_record(store, registry, "energy-target", target_id,
+                              "active", actor=actor)
+        update_record(store, registry, "energy-target", target_id,
+                      {"actual_kwh": actual, "variance_kwh": variance,
+                       "variance_bp": variance_bp}, actor=actor)
+        return transition_record(store, registry, "energy-target", target_id,
+                                 outcome, actor=actor)
+
+
+def void_bill_allocations(
+    store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Void a bill's live allocations so it can be re-allocated.
+
+    Paid bills keep their allocations: the money has moved.
+    """
+    bill = get_record(store, registry, "utility-bill", bill_id)
+    if str(bill["status"]) == "paid":
+        raise ConflictError(f"bill {bill['code']} is paid; allocations stand")
+    live = [row for row in list_records(store, registry, "energy-allocation",
+                                        limit=1000, filters={"bill_id": bill_id})
+            if str(row["status"]) != "void"]
+    if not live:
+        raise ConflictError(f"bill {bill['code']} has no live allocations")
+    with store.transaction():
+        for row in live:
+            transition_record(store, registry, "energy-allocation",
+                              row_int(row, "id"), "void", actor=actor)
+    return {"bill_id": bill_id, "voided": len(live),
+            "codes": [str(row["code"]) for row in live]}
