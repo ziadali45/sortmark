@@ -29,10 +29,12 @@ from sortmark.energy_reports import (
     meter_status_totals,
     pay_bill,
     post_carbon_entry,
+    reading_quality_by_meter,
     record_demand_event,
     replace_meter,
     retire_certificate,
     sweep_expired_certificates,
+    target_outcomes,
     unpaid_bills,
     void_bill_allocations,
 )
@@ -227,6 +229,8 @@ def _add_energy_report(subparsers: SubParsers) -> None:
             "certificate_coverage": certificate_coverage_by_facility(store),
             "carbon_by_facility": carbon_by_facility(store),
             "meter_status": meter_status_totals(store),
+            "reading_quality": reading_quality_by_meter(store),
+            "target_outcomes": target_outcomes(store),
             "cost_per_tonne": energy_cost_per_tonne(
                 store, processed_kg=args.processed_kg
             ),
