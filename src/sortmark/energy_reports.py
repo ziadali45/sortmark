@@ -22,7 +22,7 @@ from sortmark.energy import (
     share_bp_of_weights,
 )
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import div_half_up
+from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
@@ -269,11 +269,7 @@ def replace_meter(
 def consumption_by_utility(
     store: Store, *, month: str | None = None
 ) -> list[dict[str, object]]:
-    """Verified consumption kWh per facility and utility.
-
-    ``month`` (YYYY-MM) filters by reading date; estimated
-    readings are counted separately so data quality is visible.
-    """
+    """Verified consumption per facility/utility; optional month."""
     require_month(month)
     where = "AND substr(r.read_on, 1, 7) = ?" if month else ""
     params: tuple[object, ...] = (month,) if month else ()
@@ -324,11 +320,7 @@ def allocation_by_cost_centre(store: Store) -> list[dict[str, object]]:
 
 
 def demand_peaks_by_meter(store: Store) -> list[dict[str, object]]:
-    """Peak kW, excess kW and excess charges per meter.
-
-    Waived and void events are excluded: a waived excess is not
-    a charge the plant carries.
-    """
+    """Peak/excess kW and charges per meter; waived/void excluded."""
     return store.query(
         "SELECT d.meter_id, m.code AS meter_code, m.utility, "
         "COUNT(*) AS events, MAX(d.peak_kw) AS peak_kw, "
@@ -340,12 +332,8 @@ def demand_peaks_by_meter(store: Store) -> list[dict[str, object]]:
 
 
 def certificate_coverage_by_facility(store: Store) -> list[dict[str, object]]:
-    """Held/retired certificate kWh and coverage of consumption.
-
-    Coverage is retired kWh as floored bp of verified electricity
-    consumption at the facility; cancelled certificates count
-    for nothing and are reported only as a count.
-    """
+    """Held/retired certificate kWh; coverage is retired as floored
+    bp of verified electricity consumption per facility."""
     rows = store.query(
         "SELECT f.id AS facility_id, f.code AS facility_code, "
         "COALESCE(c.held_kwh, 0) AS held_kwh, "
@@ -378,12 +366,8 @@ def certificate_coverage_by_facility(store: Store) -> list[dict[str, object]]:
 
 
 def carbon_by_facility(store: Store) -> list[dict[str, object]]:
-    """Posted carbon totals and intensity per facility.
-
-    Intensity recomputes from summed grams and processed kg, so
-    a facility figure is the weighted truth, not an average of
-    period intensities.
-    """
+    """Posted carbon totals per facility; intensity recomputes
+    from summed grams/kg, not an average of period figures."""
     rows = store.query(
         "SELECT facility_id, COUNT(*) AS entries, "
         "SUM(energy_kwh) AS energy_kwh, SUM(processed_kg) AS processed_kg, "
@@ -428,14 +412,8 @@ def energy_cost_per_tonne(
 def evaluate_energy_target(
     store: Store, registry: SpecRegistry, target_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Evaluate a draft/active target against verified consumption.
-
-    Actual kWh sums verified readings for the facility and
-    utility inside the period. Variance is actual minus target
-    (negative is good); at or under target the target is ``met``,
-    above it ``missed``. A draft target activates first, all in
-    one transaction.
-    """
+    """Evaluate a draft/active target against verified consumption
+    in its period: at/under target is ``met``, above ``missed``."""
     target = get_record(store, registry, "energy-target", target_id)
     if str(target["status"]) not in ("draft", "active"):
         raise ConflictError(f"target {target['code']} is {target['status']}")
@@ -485,3 +463,31 @@ def void_bill_allocations(
                               row_int(row, "id"), "void", actor=actor)
     return {"bill_id": bill_id, "voided": len(live),
             "codes": [str(row["code"]) for row in live]}
+
+
+def reading_quality_by_meter(store: Store) -> list[dict[str, object]]:
+    """Verified readings per meter with estimated share in bp.
+
+    A high estimated share means bills reconcile against guesses;
+    the share floors so quality is never overstated.
+    """
+    rows = store.query(
+        "SELECT r.meter_id, m.code AS meter_code, COUNT(*) AS readings, "
+        "SUM(r.consumption_kwh) AS consumption_kwh, "
+        "SUM(CASE WHEN r.kind = 'estimated' THEN r.consumption_kwh ELSE 0 END) "
+        "AS estimated_kwh FROM meter_readings r "
+        "JOIN energy_meters m ON m.id = r.meter_id "
+        "WHERE r.status = 'verified' GROUP BY r.meter_id ORDER BY r.meter_id"
+    )
+    return [{**row, "estimated_bp": ratio_bp(row_int(row, "estimated_kwh"),
+                                             row_int(row, "consumption_kwh"))}
+            for row in rows]
+
+
+def target_outcomes(store: Store) -> list[dict[str, object]]:
+    """Target count and target/actual kWh per lifecycle status."""
+    return store.query(
+        "SELECT status, COUNT(*) AS targets, SUM(target_kwh) AS target_kwh, "
+        "SUM(actual_kwh) AS actual_kwh, SUM(variance_kwh) AS variance_kwh "
+        "FROM energy_targets GROUP BY status ORDER BY status"
+    )
