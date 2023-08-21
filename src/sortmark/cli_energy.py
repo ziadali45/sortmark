@@ -25,6 +25,7 @@ from sortmark.energy_reports import (
     consumption_by_utility,
     demand_peaks_by_meter,
     energy_cost_per_tonne,
+    evaluate_energy_target,
     meter_status_totals,
     pay_bill,
     post_carbon_entry,
@@ -33,6 +34,7 @@ from sortmark.energy_reports import (
     retire_certificate,
     sweep_expired_certificates,
     unpaid_bills,
+    void_bill_allocations,
 )
 from sortmark.errors import ValidationError
 
@@ -49,6 +51,8 @@ ENERGY_COMMAND_PERMISSIONS = {
     "sweep-certificates": "energy.write",
     "post-carbon-entry": "energy.write",
     "replace-meter": "energy.write",
+    "evaluate-energy-target": "energy.write",
+    "void-allocations": "energy.write",
     "energy-report": "report.view",
 }
 
@@ -230,6 +234,27 @@ def _add_energy_report(subparsers: SubParsers) -> None:
     )
 
 
+def _add_target_and_void_ops(subparsers: SubParsers) -> None:
+    target = subparsers.add_parser(
+        "evaluate-energy-target", help="evaluate a consumption target"
+    )
+    target.add_argument("--target-id", type=int, required=True)
+    target.set_defaults(
+        handler=lambda store, reg, args: evaluate_energy_target(
+            store, reg, args.target_id, actor=args.actor
+        )
+    )
+    void = subparsers.add_parser(
+        "void-allocations", help="void a bill's live allocations"
+    )
+    void.add_argument("--bill-id", type=int, required=True)
+    void.set_defaults(
+        handler=lambda store, reg, args: void_bill_allocations(
+            store, reg, args.bill_id, actor=args.actor
+        )
+    )
+
+
 def add_energy_commands(subparsers: SubParsers) -> None:
     """Register energy domain commands on the parser."""
     _add_reading_ops(subparsers)
@@ -237,4 +262,5 @@ def add_energy_commands(subparsers: SubParsers) -> None:
     _add_allocate_bill(subparsers)
     _add_demand_and_certificate_ops(subparsers)
     _add_carbon_and_meter_ops(subparsers)
+    _add_target_and_void_ops(subparsers)
     _add_energy_report(subparsers)
