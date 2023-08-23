@@ -5,6 +5,33 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_energy import ENERGY_SPECS, register_energy
+from sortmark.energy import (
+    activate_tariff,
+    reconcile_bill,
+    record_reading,
+    verify_reading,
+)
+from sortmark.energy_reports import (
+    AllocationShare,
+    allocate_bill,
+    allocation_by_cost_centre,
+    approve_bill,
+    bill_status_totals,
+    carbon_by_facility,
+    certificate_coverage_by_facility,
+    consumption_by_utility,
+    demand_peaks_by_meter,
+    energy_cost_per_tonne,
+    evaluate_energy_target,
+    meter_status_totals,
+    pay_bill,
+    post_carbon_entry,
+    reading_quality_by_meter,
+    record_demand_event,
+    retire_certificate,
+    target_outcomes,
+    unpaid_bills,
+)
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, list_records, row_int
 from sortmark.schema_energy import ENERGY_MIGRATIONS
@@ -279,3 +306,117 @@ def test_certificate_and_carbon_specs(store: Store, registry: SpecRegistry) -> N
     entries = list_records(store, registry, "carbon-entry",
                            filters={"facility_id": facility_id})
     assert [row["code"] for row in entries] == ["CO1"]
+
+
+def seed_report_scenario(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    """January reconciled/allocated/paid, with demand, cert, carbon."""
+    facility_id = seed_facility(store, registry)
+    meter = seed_meter(store, registry, facility_id)
+    tariff = seed_tariff(store, registry, facility_id)
+    activate_tariff(store, registry, row_int(tariff, "id"))
+    baseline = record_reading(store, registry, code="RD0",
+                              meter_id=row_int(meter, "id"),
+                              read_on="2027-01-01", register_kwh=99900)
+    january = record_reading(store, registry, code="RD1",
+                             meter_id=row_int(meter, "id"),
+                             read_on="2027-01-31", register_kwh=1400,
+                             kind="estimated")
+    verify_reading(store, registry, row_int(baseline, "id"))
+    verify_reading(store, registry, row_int(january, "id"))
+    bill = seed_bill(store, registry, row_int(meter, "id"), row_int(tariff, "id"))
+    reconcile_bill(store, registry, row_int(bill, "id"))
+    allocate_bill(store, registry, row_int(bill, "id"), (
+        AllocationShare(code="AL1", cost_centre="sorting", weight=3),
+        AllocationShare(code="AL2", cost_centre="baling", weight=2),
+        AllocationShare(code="AL3", cost_centre="yard", weight=1),
+    ))
+    approve_bill(store, registry, row_int(bill, "id"))
+    record_demand_event(store, registry, code="DE1",
+                        meter_id=row_int(meter, "id"),
+                        occurred_on="2027-01-15", peak_kw=460,
+                        duration_minutes=30, demand_cents_per_kw=1200)
+    cert = create_record(store, registry, "renewable-certificate",
+                         {"code": "CERT1", "facility_id": facility_id,
+                          "quantity_kwh": 2000, "issued_on": "2027-01-05",
+                          "expires_on": "2027-12-31"})
+    retire_certificate(store, registry, row_int(cert, "id"), kwh=1500,
+                       retired_on="2027-02-01")
+    post_carbon_entry(store, registry, code="CO1", facility_id=facility_id,
+                      period_start="2027-01-01", period_end="2027-01-31",
+                      energy_kwh=1500, processed_kg=250000,
+                      emission_factor_g_per_kwh=207)
+    target = create_record(store, registry, "energy-target",
+                           {"code": "TGT1", "facility_id": facility_id,
+                            "period_start": "2027-01-01",
+                            "period_end": "2027-01-31", "target_kwh": 1600})
+    evaluate_energy_target(store, registry, row_int(target, "id"))
+    return {"facility_id": facility_id, "meter_id": row_int(meter, "id"),
+            "bill_id": row_int(bill, "id")}
+
+
+def test_energy_reports_exact_values(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_report_scenario(store, registry)
+    consumption = consumption_by_utility(store, month="2027-01")
+    assert consumption == [{
+        "facility_id": ids["facility_id"], "utility": "electricity",
+        "readings": 2, "consumption_kwh": 1500, "estimated_kwh": 1500,
+    }]
+    assert consumption_by_utility(store, month="2027-02") == []
+    with pytest.raises(ValidationError):
+        consumption_by_utility(store, month="2027-13")
+    assert bill_status_totals(store) == [{
+        "status": "approved", "bills": 1, "billed_kwh": 1520,
+        "metered_kwh": 1500, "billed_cents": 670000,
+        "expected_cents": 667485, "variance_cents": 2515,
+    }]
+    unpaid = unpaid_bills(store, on_date="2027-02-14")
+    assert [row["code"] for row in unpaid] == ["BILL1"]
+    assert unpaid[0]["billed_cents"] == 670000
+    assert unpaid_bills(store, on_date="2027-02-13") == []
+    centres = allocation_by_cost_centre(store)
+    assert [(row["cost_centre"], row["allocated_cents"]) for row in centres] == [
+        ("sorting", 335000), ("baling", 223333), ("yard", 111667),
+    ]
+    peaks = demand_peaks_by_meter(store)
+    assert peaks[0]["peak_kw"] == 460
+    assert peaks[0]["excess_kw"] == 60
+    assert peaks[0]["charge_cents"] == 108000
+
+
+def test_energy_reports_coverage_carbon_cost(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_report_scenario(store, registry)
+    coverage = certificate_coverage_by_facility(store)
+    assert coverage == [{
+        "facility_id": ids["facility_id"], "facility_code": "MRF1",
+        "held_kwh": 500, "retired_kwh": 1500, "expired": 0,
+        "cancelled": 0, "consumption_kwh": 1500, "coverage_bp": 10000,
+    }]
+    carbon = carbon_by_facility(store)
+    assert carbon == [{
+        "facility_id": ids["facility_id"], "entries": 1,
+        "energy_kwh": 1500, "processed_kg": 250000, "co2_grams": 310500,
+        "co2_kg": 311, "intensity_g_per_tonne": 1242,
+    }]
+    assert meter_status_totals(store) == [
+        {"utility": "electricity", "status": "active", "meters": 1}
+    ]
+    quality = reading_quality_by_meter(store)
+    assert quality[0]["readings"] == 2
+    assert quality[0]["estimated_kwh"] == 1500
+    assert quality[0]["estimated_bp"] == 10000
+    assert target_outcomes(store) == [{
+        "status": "met", "targets": 1, "target_kwh": 1600,
+        "actual_kwh": 1500, "variance_kwh": -100,
+    }]
+    # Nothing paid yet, so cost per tonne is zero until payment.
+    assert energy_cost_per_tonne(store, processed_kg=250000) == {
+        "paid_cents": 0, "metered_kwh": 0, "processed_kg": 250000,
+        "cost_cents_per_tonne": 0,
+    }
+    pay_bill(store, registry, ids["bill_id"])
+    assert energy_cost_per_tonne(store, processed_kg=250000) == {
+        "paid_cents": 670000, "metered_kwh": 1500,
+        "processed_kg": 250000, "cost_cents_per_tonne": 2680,
+    }
