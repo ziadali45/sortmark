@@ -167,8 +167,20 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE INDEX idx_energy_targets_facility "
             "ON energy_targets (facility_id, utility, status)",
+            "CREATE INDEX idx_energy_targets_period "
+            "ON energy_targets (period_start, period_end)",
             "CREATE INDEX idx_carbon_entries_facility "
             "ON carbon_entries (facility_id, period_start)",
+            "CREATE INDEX idx_carbon_entries_status "
+            "ON carbon_entries (status, period_start)",
+            "CREATE INDEX idx_energy_allocations_line "
+            "ON energy_allocations (line_id, status)",
+            "CREATE INDEX idx_demand_events_status "
+            "ON demand_events (status, occurred_on)",
+            "CREATE INDEX idx_meter_readings_kind "
+            "ON meter_readings (kind, status, read_on)",
+            "CREATE INDEX idx_utility_bills_period "
+            "ON utility_bills (period_start, period_end)",
         ],
     ),
 )
