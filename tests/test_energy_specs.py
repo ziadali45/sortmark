@@ -1,9 +1,11 @@
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from sortmark.app import all_migrations, build_registry
+from sortmark.cli_energy import ENERGY_COMMAND_PERMISSIONS, add_energy_commands
 from sortmark.domain_energy import ENERGY_SPECS, register_energy
 from sortmark.energy import (
     activate_tariff,
@@ -420,3 +422,72 @@ def test_energy_reports_coverage_carbon_cost(
         "paid_cents": 670000, "metered_kwh": 1500,
         "processed_kg": 250000, "cost_cents_per_tonne": 2680,
     }
+
+
+def run_energy_cli(
+    store: Store, registry: SpecRegistry, argv: list[str]
+) -> object:
+    parser = argparse.ArgumentParser(prog="sortmark")
+    parser.add_argument("--actor", default="cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_energy_commands(subparsers)
+    args = parser.parse_args(argv)
+    return args.handler(store, registry, args)
+
+
+def test_energy_cli_commands_and_permissions(
+    store: Store, registry: SpecRegistry
+) -> None:
+    assert ENERGY_COMMAND_PERMISSIONS["record-meter-reading"] == "energy.write"
+    assert ENERGY_COMMAND_PERMISSIONS["allocate-bill"] == "energy.write"
+    assert ENERGY_COMMAND_PERMISSIONS["evaluate-energy-target"] == "energy.write"
+    assert ENERGY_COMMAND_PERMISSIONS["energy-report"] == "report.view"
+    assert len(ENERGY_COMMAND_PERMISSIONS) == 15
+    facility_id = seed_facility(store, registry)
+    meter = seed_meter(store, registry, facility_id)
+    tariff = seed_tariff(store, registry, facility_id)
+    activated = run_energy_cli(store, registry, [
+        "activate-tariff", "--tariff-id", str(tariff["id"])])
+    assert isinstance(activated, dict)
+    assert activated["status"] == "active"
+    baseline = run_energy_cli(store, registry, [
+        "record-meter-reading", "--code", "RD0",
+        "--meter-id", str(meter["id"]), "--read-on", "2027-01-01",
+        "--register-kwh", "99900"])
+    january = run_energy_cli(store, registry, [
+        "record-meter-reading", "--code", "RD1",
+        "--meter-id", str(meter["id"]), "--read-on", "2027-01-31",
+        "--register-kwh", "1400"])
+    assert isinstance(baseline, dict) and isinstance(january, dict)
+    assert january["consumption_kwh"] == 1500
+    for reading in (baseline, january):
+        verified = run_energy_cli(store, registry, [
+            "verify-meter-reading", "--reading-id", str(reading["id"])])
+        assert isinstance(verified, dict)
+        assert verified["status"] == "verified"
+    bill = seed_bill(store, registry, row_int(meter, "id"), row_int(tariff, "id"))
+    reconciled = run_energy_cli(store, registry, [
+        "reconcile-bill", "--bill-id", str(bill["id"])])
+    assert isinstance(reconciled, dict)
+    assert reconciled["status"] == "reconciled"
+    assert reconciled["expected_cents"] == 667485
+    allocated = run_energy_cli(store, registry, [
+        "allocate-bill", "--bill-id", str(bill["id"]),
+        "--share", "AL1:sorting:3", "--share", "AL2:baling:2",
+        "--share", "AL3:yard:1"])
+    assert isinstance(allocated, dict)
+    allocations = allocated["allocations"]
+    assert isinstance(allocations, list)
+    assert [row["allocated_cents"] for row in allocations] == [
+        335000, 223333, 111667]
+    with pytest.raises(ValidationError):
+        run_energy_cli(store, registry, [
+            "allocate-bill", "--bill-id", str(bill["id"]),
+            "--share", "AL9:sorting"])
+    report = run_energy_cli(store, registry, [
+        "energy-report", "--on", "2027-02-14", "--month", "2027-01",
+        "--processed-kg", "250000"])
+    assert isinstance(report, dict)
+    assert report["consumption_by_utility"][0]["consumption_kwh"] == 1500
+    assert report["allocation_by_cost_centre"][0]["cost_centre"] == "sorting"
+    assert report["reading_quality"][0]["estimated_bp"] == 0
