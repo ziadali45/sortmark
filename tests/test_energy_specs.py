@@ -442,7 +442,8 @@ def test_energy_cli_commands_and_permissions(
     assert ENERGY_COMMAND_PERMISSIONS["allocate-bill"] == "energy.write"
     assert ENERGY_COMMAND_PERMISSIONS["evaluate-energy-target"] == "energy.write"
     assert ENERGY_COMMAND_PERMISSIONS["energy-report"] == "report.view"
-    assert len(ENERGY_COMMAND_PERMISSIONS) == 15
+    assert len(ENERGY_COMMAND_PERMISSIONS) == 17
+    assert ENERGY_COMMAND_PERMISSIONS["bill-variance"] == "report.view"
     facility_id = seed_facility(store, registry)
     meter = seed_meter(store, registry, facility_id)
     tariff = seed_tariff(store, registry, facility_id)
@@ -491,3 +492,8 @@ def test_energy_cli_commands_and_permissions(
     assert report["consumption_by_utility"][0]["consumption_kwh"] == 1500
     assert report["allocation_by_cost_centre"][0]["cost_centre"] == "sorting"
     assert report["reading_quality"][0]["estimated_bp"] == 0
+    variance = run_energy_cli(store, registry, [
+        "bill-variance", "--bill-id", str(bill["id"])])
+    assert isinstance(variance, dict)
+    assert variance["variance_cents"] == 2515
+    assert variance["variance_bp"] == 38

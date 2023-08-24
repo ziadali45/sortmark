@@ -13,7 +13,14 @@ audit log through the domain functions. Write commands need the
 from __future__ import annotations
 
 from sortmark.cli_common import SubParsers
-from sortmark.energy import activate_tariff, reconcile_bill, record_reading, verify_reading
+from sortmark.energy import (
+    activate_tariff,
+    bill_variance,
+    certificate_remaining_kwh,
+    reconcile_bill,
+    record_reading,
+    verify_reading,
+)
 from sortmark.energy_reports import (
     AllocationShare,
     allocate_bill,
@@ -39,6 +46,9 @@ from sortmark.energy_reports import (
     void_bill_allocations,
 )
 from sortmark.errors import ValidationError
+from sortmark.records import get_record, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 ENERGY_COMMAND_PERMISSIONS = {
     "record-meter-reading": "energy.write",
@@ -55,6 +65,8 @@ ENERGY_COMMAND_PERMISSIONS = {
     "replace-meter": "energy.write",
     "evaluate-energy-target": "energy.write",
     "void-allocations": "energy.write",
+    "bill-variance": "report.view",
+    "certificate-remaining": "report.view",
     "energy-report": "report.view",
 }
 
@@ -259,6 +271,60 @@ def _add_target_and_void_ops(subparsers: SubParsers) -> None:
     )
 
 
+def _bill_variance(
+    store: Store, registry: SpecRegistry, bill_id: int
+) -> dict[str, object]:
+    """Stored billed/expected figures with recomputed variance."""
+    bill = get_record(store, registry, "utility-bill", bill_id)
+    variance_cents, variance_bp = bill_variance(
+        row_int(bill, "billed_cents"), row_int(bill, "expected_cents")
+    )
+    return {
+        "bill_id": bill_id,
+        "code": bill["code"],
+        "status": bill["status"],
+        "billed_cents": row_int(bill, "billed_cents"),
+        "expected_cents": row_int(bill, "expected_cents"),
+        "variance_cents": variance_cents,
+        "variance_bp": variance_bp,
+    }
+
+
+def _certificate_remaining(
+    store: Store, registry: SpecRegistry, certificate_id: int
+) -> dict[str, object]:
+    """Quantity, retired and remaining kWh for one certificate."""
+    cert = get_record(store, registry, "renewable-certificate", certificate_id)
+    return {
+        "certificate_id": certificate_id,
+        "code": cert["code"],
+        "status": cert["status"],
+        "quantity_kwh": row_int(cert, "quantity_kwh"),
+        "retired_kwh": row_int(cert, "retired_kwh"),
+        "remaining_kwh": certificate_remaining_kwh(
+            row_int(cert, "quantity_kwh"), row_int(cert, "retired_kwh")
+        ),
+        "expires_on": cert["expires_on"],
+    }
+
+
+def _add_query_ops(subparsers: SubParsers) -> None:
+    variance = subparsers.add_parser("bill-variance", help="show bill variance")
+    variance.add_argument("--bill-id", type=int, required=True)
+    variance.set_defaults(
+        handler=lambda store, reg, args: _bill_variance(store, reg, args.bill_id)
+    )
+    remaining = subparsers.add_parser(
+        "certificate-remaining", help="show certificate remaining kWh"
+    )
+    remaining.add_argument("--certificate-id", type=int, required=True)
+    remaining.set_defaults(
+        handler=lambda store, reg, args: _certificate_remaining(
+            store, reg, args.certificate_id
+        )
+    )
+
+
 def add_energy_commands(subparsers: SubParsers) -> None:
     """Register energy domain commands on the parser."""
     _add_reading_ops(subparsers)
@@ -267,4 +333,5 @@ def add_energy_commands(subparsers: SubParsers) -> None:
     _add_demand_and_certificate_ops(subparsers)
     _add_carbon_and_meter_ops(subparsers)
     _add_target_and_void_ops(subparsers)
+    _add_query_ops(subparsers)
     _add_energy_report(subparsers)
