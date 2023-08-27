@@ -105,4 +105,53 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_capex_spends_project ON capex_spends (project_id, status)",
         ],
     ),
+    (
+        38,
+        [
+            "CREATE TABLE fixed_assets ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
+            "capex_project_id INTEGER REFERENCES capex_projects(id), "
+            "name TEXT NOT NULL, "
+            "category TEXT NOT NULL DEFAULT 'plant', "
+            "acquired_on TEXT NOT NULL, "
+            "cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "residual_cents INTEGER NOT NULL DEFAULT 0, "
+            "useful_life_months INTEGER NOT NULL DEFAULT 60, "
+            "accumulated_cents INTEGER NOT NULL DEFAULT 0, "
+            "months_depreciated INTEGER NOT NULL DEFAULT 0, "
+            "disposal_proceeds_cents INTEGER NOT NULL DEFAULT 0, "
+            "disposed_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'in_service')",
+            "CREATE TABLE depreciation_entries ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "asset_id INTEGER NOT NULL REFERENCES fixed_assets(id), "
+            "period_start TEXT NOT NULL, "
+            "period_end TEXT NOT NULL, "
+            "months INTEGER NOT NULL DEFAULT 1, "
+            "amount_cents INTEGER NOT NULL DEFAULT 0, "
+            "accumulated_after_cents INTEGER NOT NULL DEFAULT 0, "
+            "book_value_after_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'posted')",
+            "CREATE TABLE forecast_revisions ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "budget_id INTEGER NOT NULL REFERENCES budgets(id), "
+            "budget_line_id INTEGER REFERENCES budget_lines(id), "
+            "revised_on TEXT NOT NULL, "
+            "reason TEXT NOT NULL, "
+            "previous_forecast_cents INTEGER NOT NULL DEFAULT 0, "
+            "new_forecast_cents INTEGER NOT NULL DEFAULT 0, "
+            "delta_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE INDEX idx_fixed_assets_centre ON fixed_assets (cost_centre_id, status)",
+            "CREATE INDEX idx_fixed_assets_project ON fixed_assets (capex_project_id)",
+            "CREATE INDEX idx_depreciation_asset ON depreciation_entries (asset_id, status)",
+            "CREATE INDEX idx_depreciation_period ON depreciation_entries (period_end)",
+            "CREATE INDEX idx_forecast_budget ON forecast_revisions (budget_id, status)",
+            "CREATE INDEX idx_forecast_line ON forecast_revisions (budget_line_id)",
+        ],
+    ),
 )
