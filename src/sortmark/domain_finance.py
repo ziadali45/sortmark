@@ -212,3 +212,101 @@ CAPEX_SPEND_SPEC = EntitySpec(
     },
     order_by="spent_on, code, id",
 )
+
+ASSET_CATEGORIES = ("plant", "vehicle", "building", "it", "furniture", "other")
+
+ASSET_STATUSES = ("in_service", "fully_depreciated", "disposed")
+
+FIXED_ASSET_SPEC = EntitySpec(
+    name="fixed-asset",
+    table="fixed_assets",
+    fields=(
+        code_field(),
+        ref_field("cost_centre_id", "cost-centre"),
+        optional_ref_field("capex_project_id", "capex-project"),
+        text_field("name"),
+        choice_field("category", ASSET_CATEGORIES, default="plant"),
+        date_field("acquired_on"),
+        cents_field("cost_cents"),
+        cents_field("residual_cents"),
+        int_field("useful_life_months", minimum=1, default=60),
+        cents_field("accumulated_cents"),
+        int_field("months_depreciated", minimum=0, default=0),
+        cents_field("disposal_proceeds_cents"),
+        optional_text_field("disposed_on"),
+        status_field(ASSET_STATUSES, "in_service"),
+    ),
+    status_field="status",
+    transitions={
+        "in_service": ("fully_depreciated", "disposed"),
+        "fully_depreciated": ("disposed",),
+        "disposed": (),
+    },
+    order_by="acquired_on, code, id",
+)
+
+DEPRECIATION_STATUSES = ("posted", "void")
+
+DEPRECIATION_ENTRY_SPEC = EntitySpec(
+    name="depreciation-entry",
+    table="depreciation_entries",
+    fields=(
+        code_field(),
+        ref_field("asset_id", "fixed-asset"),
+        date_field("period_start"),
+        date_field("period_end"),
+        int_field("months", minimum=1, default=1),
+        cents_field("amount_cents"),
+        cents_field("accumulated_after_cents"),
+        cents_field("book_value_after_cents"),
+        status_field(DEPRECIATION_STATUSES, "posted"),
+    ),
+    status_field="status",
+    transitions={
+        "posted": ("void",),
+        "void": (),
+    },
+    order_by="period_end, code, id",
+)
+
+REVISION_STATUSES = ("draft", "applied", "rejected")
+
+FORECAST_REVISION_SPEC = EntitySpec(
+    name="forecast-revision",
+    table="forecast_revisions",
+    fields=(
+        code_field(),
+        ref_field("budget_id", "budget"),
+        optional_ref_field("budget_line_id", "budget-line"),
+        date_field("revised_on"),
+        text_field("reason"),
+        cents_field("previous_forecast_cents"),
+        cents_field("new_forecast_cents"),
+        int_field("delta_cents", default=0),
+        status_field(REVISION_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("applied", "rejected"),
+        "applied": (),
+        "rejected": (),
+    },
+    order_by="revised_on, code, id",
+)
+
+FINANCE_SPECS = (
+    COST_CENTRE_SPEC,
+    BUDGET_SPEC,
+    BUDGET_LINE_SPEC,
+    ACCRUAL_SPEC,
+    CAPEX_PROJECT_SPEC,
+    CAPEX_SPEND_SPEC,
+    FIXED_ASSET_SPEC,
+    DEPRECIATION_ENTRY_SPEC,
+    FORECAST_REVISION_SPEC,
+)
+
+
+def register_finance(registry: SpecRegistry) -> None:
+    for spec in FINANCE_SPECS:
+        registry.register(spec)
