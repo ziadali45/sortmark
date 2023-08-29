@@ -116,3 +116,99 @@ BUDGET_LINE_SPEC = EntitySpec(
     },
     order_by="category, code, id",
 )
+
+ACCRUAL_KINDS = ("expense", "revenue")
+
+ACCRUAL_STATUSES = ("posted", "reversed", "void")
+
+ACCRUAL_SPEC = EntitySpec(
+    name="accrual",
+    table="accruals",
+    fields=(
+        code_field(),
+        ref_field("cost_centre_id", "cost-centre"),
+        optional_ref_field("budget_line_id", "budget-line"),
+        choice_field("kind", ACCRUAL_KINDS, default="expense"),
+        text_field("description"),
+        cents_field("amount_cents"),
+        date_field("accrued_on"),
+        optional_text_field("reversal_on"),
+        optional_text_field("reversed_on"),
+        optional_ref_field("reversal_of_id", "accrual"),
+        status_field(ACCRUAL_STATUSES, "posted"),
+    ),
+    status_field="status",
+    transitions={
+        "posted": ("reversed", "void"),
+        "reversed": (),
+        "void": (),
+    },
+    order_by="accrued_on, code, id",
+)
+
+CAPEX_CATEGORIES = ("equipment", "vehicle", "building", "it", "other")
+
+CAPEX_STATUSES = (
+    "proposed",
+    "under_review",
+    "approved",
+    "rejected",
+    "in_progress",
+    "completed",
+    "cancelled",
+)
+
+APPROVAL_LEVELS = ("manager", "director", "board")
+
+CAPEX_PROJECT_SPEC = EntitySpec(
+    name="capex-project",
+    table="capex_projects",
+    fields=(
+        code_field(),
+        ref_field("cost_centre_id", "cost-centre"),
+        text_field("title"),
+        choice_field("category", CAPEX_CATEGORIES, default="equipment"),
+        cents_field("requested_cents"),
+        cents_field("approved_cents"),
+        cents_field("spent_cents"),
+        bp_field("contingency_bp", default=1000),
+        date_field("starts_on"),
+        optional_text_field("ends_on"),
+        optional_text_field("approval_level"),
+        status_field(CAPEX_STATUSES, "proposed"),
+    ),
+    status_field="status",
+    transitions={
+        "proposed": ("under_review", "cancelled"),
+        "under_review": ("approved", "rejected", "cancelled"),
+        "approved": ("in_progress", "cancelled"),
+        "rejected": (),
+        "in_progress": ("completed", "cancelled"),
+        "completed": (),
+        "cancelled": (),
+    },
+    order_by="starts_on, code, id",
+)
+
+SPEND_STATUSES = ("recorded", "approved", "void")
+
+CAPEX_SPEND_SPEC = EntitySpec(
+    name="capex-spend",
+    table="capex_spends",
+    fields=(
+        code_field(),
+        ref_field("project_id", "capex-project"),
+        text_field("description"),
+        cents_field("amount_cents"),
+        date_field("spent_on"),
+        optional_text_field("supplier_name"),
+        status_field(SPEND_STATUSES, "recorded"),
+    ),
+    status_field="status",
+    transitions={
+        "recorded": ("approved", "void"),
+        "approved": ("void",),
+        "void": (),
+    },
+    order_by="spent_on, code, id",
+)
