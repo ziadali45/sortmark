@@ -90,3 +90,95 @@ def forecast_delta_cents(previous_cents: int, new_cents: int) -> int:
     _require_non_negative("previous_cents", previous_cents)
     _require_non_negative("new_cents", new_cents)
     return new_cents - previous_cents
+
+
+def depreciable_cents(cost_cents: int, residual_cents: int) -> int:
+    """Cost less residual: the exact sum depreciation must reach."""
+    _require_non_negative("cost_cents", cost_cents)
+    _require_non_negative("residual_cents", residual_cents)
+    if residual_cents > cost_cents:
+        raise ValidationError("residual_cents cannot exceed cost_cents")
+    return cost_cents - residual_cents
+
+
+def straight_line_schedule(
+    cost_cents: int, residual_cents: int, useful_life_months: int
+) -> tuple[int, ...]:
+    """Monthly straight-line charges summing to cost minus residual.
+
+    Every month floors to ``depreciable // life`` and the final
+    month carries the exact remainder, so no cent is lost or
+    invented over the asset's life.
+    """
+    if isinstance(useful_life_months, bool) or not isinstance(useful_life_months, int):
+        raise ValidationError("useful_life_months must be an integer")
+    if useful_life_months < 1:
+        raise ValidationError("useful_life_months must be at least 1")
+    depreciable = depreciable_cents(cost_cents, residual_cents)
+    monthly = depreciable // useful_life_months
+    schedule = [monthly] * useful_life_months
+    schedule[-1] += depreciable - monthly * useful_life_months
+    return tuple(schedule)
+
+
+def depreciation_for_months(
+    cost_cents: int,
+    residual_cents: int,
+    useful_life_months: int,
+    *,
+    months_elapsed: int,
+    months: int,
+) -> int:
+    """Charge for ``months`` starting after ``months_elapsed``.
+
+    The window is clamped to the remaining life, so a run past
+    the end of the schedule charges only what is left and a run
+    on a fully depreciated asset charges exactly zero.
+    """
+    _require_non_negative("months_elapsed", months_elapsed)
+    if isinstance(months, bool) or not isinstance(months, int) or months < 1:
+        raise ValidationError("months must be a positive integer")
+    schedule = straight_line_schedule(cost_cents, residual_cents, useful_life_months)
+    return sum(schedule[months_elapsed : months_elapsed + months])
+
+
+def book_value_cents(cost_cents: int, accumulated_cents: int) -> int:
+    """Net book value; accumulated depreciation cannot exceed cost."""
+    _require_non_negative("cost_cents", cost_cents)
+    _require_non_negative("accumulated_cents", accumulated_cents)
+    if accumulated_cents > cost_cents:
+        raise ValidationError("accumulated_cents cannot exceed cost_cents")
+    return cost_cents - accumulated_cents
+
+
+MANAGER_LIMIT_CENTS = 500_000
+"""Up to 5,000.00 a cost-centre manager may approve alone."""
+
+DIRECTOR_LIMIT_CENTS = 5_000_000
+"""Up to 50,000.00 needs a director; above that, the board."""
+
+APPROVAL_RANK = {"manager": 1, "director": 2, "board": 3}
+
+
+def required_approval_level(amount_cents: int) -> str:
+    """Lowest approval level whose threshold covers ``amount_cents``."""
+    _require_non_negative("amount_cents", amount_cents)
+    if amount_cents <= MANAGER_LIMIT_CENTS:
+        return "manager"
+    if amount_cents <= DIRECTOR_LIMIT_CENTS:
+        return "director"
+    return "board"
+
+
+def approval_covers(level: str, amount_cents: int) -> bool:
+    """Whether ``level`` may approve ``amount_cents`` at the gate."""
+    if level not in APPROVAL_RANK:
+        raise ValidationError(f"approval level must be one of {', '.join(APPROVAL_RANK)}")
+    return APPROVAL_RANK[level] >= APPROVAL_RANK[required_approval_level(amount_cents)]
+
+
+def capex_ceiling_cents(requested_cents: int, contingency_bp: int) -> int:
+    """Requested sum plus contingency, half-up: the approval ceiling."""
+    _require_non_negative("requested_cents", requested_cents)
+    require_percent_bp("contingency_bp", contingency_bp)
+    return div_half_up(requested_cents * (BP_WHOLE + contingency_bp), BP_WHOLE)
