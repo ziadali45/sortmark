@@ -18,10 +18,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.validation import require_percent_bp
+from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import require_date, require_percent_bp
 
 
 @dataclass(frozen=True)
@@ -182,3 +186,112 @@ def capex_ceiling_cents(requested_cents: int, contingency_bp: int) -> int:
     _require_non_negative("requested_cents", requested_cents)
     require_percent_bp("contingency_bp", contingency_bp)
     return div_half_up(requested_cents * (BP_WHOLE + contingency_bp), BP_WHOLE)
+
+
+def _rows(
+    store: Store, registry: SpecRegistry, entity: str, field: str, value: int
+) -> list[dict[str, object]]:
+    return list_records(store, registry, entity, filters={field: value}, limit=1000)
+
+
+def _require_positive(name: str, value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValidationError(f"{name} must be a positive integer")
+    return value
+
+
+def budget_blockers(store: Store, registry: SpecRegistry, budget_id: int) -> tuple[str, ...]:
+    """Reasons a draft budget may not be approved.
+
+    The plan must be internally exact: at least one line, every
+    line still draft, planned lines summing to the budget total
+    to the cent, and a period that does not end before it starts.
+    """
+    budget = get_record(store, registry, "budget", budget_id)
+    blockers: list[str] = []
+    if str(budget["status"]) != "draft":
+        blockers.append(f"budget {budget['code']} is {budget['status']}, not draft")
+    if str(budget["period_end"]) < str(budget["period_start"]):
+        blockers.append(f"budget {budget['code']} period ends before it starts")
+    lines = _rows(store, registry, "budget-line", "budget_id", budget_id)
+    if not lines:
+        blockers.append(f"budget {budget['code']} has no lines")
+    planned = sum(row_int(line, "planned_cents") for line in lines)
+    if lines and planned != row_int(budget, "total_cents"):
+        blockers.append(
+            f"budget {budget['code']} lines plan {planned} cents, "
+            f"total is {row_int(budget, 'total_cents')} cents"
+        )
+    for line in lines:
+        if str(line["status"]) != "draft":
+            blockers.append(f"budget line {line['code']} is {line['status']}, not draft")
+    return tuple(blockers)
+
+
+def approve_budget(
+    store: Store, registry: SpecRegistry, budget_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Approve a draft budget and activate its lines atomically.
+
+    A line whose forecast was never set starts forecasting at its
+    plan, so the forecast roll-up is meaningful from day one.
+    """
+    blockers = budget_blockers(store, registry, budget_id)
+    if blockers:
+        raise ConflictError("; ".join(blockers))
+    with store.transaction():
+        for line in _rows(store, registry, "budget-line", "budget_id", budget_id):
+            if row_int(line, "forecast_cents") == 0 and row_int(line, "planned_cents") > 0:
+                update_record(
+                    store,
+                    registry,
+                    "budget-line",
+                    row_int(line, "id"),
+                    {"forecast_cents": row_int(line, "planned_cents")},
+                    actor=actor,
+                )
+            transition_record(
+                store, registry, "budget-line", row_int(line, "id"), "active", actor=actor
+            )
+        return transition_record(store, registry, "budget", budget_id, "approved", actor=actor)
+
+
+def activate_budget(
+    store: Store, registry: SpecRegistry, budget_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Move an approved budget to active; its centre must be active."""
+    budget = get_record(store, registry, "budget", budget_id)
+    centre = get_record(store, registry, "cost-centre", row_int(budget, "cost_centre_id"))
+    if str(centre["status"]) != "active":
+        raise ConflictError(f"cost centre {centre['code']} is {centre['status']}, not active")
+    return transition_record(store, registry, "budget", budget_id, "active", actor=actor)
+
+
+def record_actual(
+    store: Store,
+    registry: SpecRegistry,
+    line_id: int,
+    *,
+    amount_cents: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Add actual spend to an active line of an active budget.
+
+    Overspend is recorded, not refused: variance reporting exists
+    to show it. Frozen and closed lines refuse new actuals.
+    """
+    _require_positive("amount_cents", amount_cents)
+    line = get_record(store, registry, "budget-line", line_id)
+    if str(line["status"]) != "active":
+        raise ConflictError(f"budget line {line['code']} is {line['status']}, not active")
+    budget = get_record(store, registry, "budget", row_int(line, "budget_id"))
+    if str(budget["status"]) != "active":
+        raise ConflictError(f"budget {budget['code']} is {budget['status']}, not active")
+    return update_record(
+        store,
+        registry,
+        "budget-line",
+        line_id,
+        {"actual_cents": row_int(line, "actual_cents") + amount_cents},
+        actor=actor,
+    )
