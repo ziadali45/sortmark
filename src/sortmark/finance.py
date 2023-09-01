@@ -295,3 +295,124 @@ def record_actual(
         {"actual_cents": row_int(line, "actual_cents") + amount_cents},
         actor=actor,
     )
+
+
+def apply_forecast_revision(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    line_id: int,
+    revised_on: str,
+    reason: str,
+    new_forecast_cents: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Restate one line's forecast, keeping the exact delta on record.
+
+    The revision row is created and applied and the line updated
+    in one transaction; a duplicate revision code rolls the line
+    back to its previous forecast. Closed lines cannot be
+    reforecast, and a forecast below actuals already spent is
+    refused because the outturn cannot unspend money.
+    """
+    require_date("revised_on", revised_on)
+    _require_non_negative("new_forecast_cents", new_forecast_cents)
+    line = get_record(store, registry, "budget-line", line_id)
+    if str(line["status"]) in ("draft", "closed"):
+        raise ConflictError(f"budget line {line['code']} is {line['status']}, not reforecastable")
+    if new_forecast_cents < row_int(line, "actual_cents"):
+        raise ValidationError("new_forecast_cents cannot be below actual_cents already spent")
+    previous = row_int(line, "forecast_cents")
+    with store.transaction():
+        revision = create_record(
+            store,
+            registry,
+            "forecast-revision",
+            {
+                "code": code,
+                "budget_id": row_int(line, "budget_id"),
+                "budget_line_id": line_id,
+                "revised_on": revised_on,
+                "reason": reason,
+                "previous_forecast_cents": previous,
+                "new_forecast_cents": new_forecast_cents,
+                "delta_cents": forecast_delta_cents(previous, new_forecast_cents),
+            },
+            actor=actor,
+        )
+        revision = transition_record(
+            store, registry, "forecast-revision", row_int(revision, "id"), "applied", actor=actor
+        )
+        update_record(
+            store,
+            registry,
+            "budget-line",
+            line_id,
+            {"forecast_cents": new_forecast_cents},
+            actor=actor,
+        )
+    return revision
+
+
+def forecast_rollup(store: Store, registry: SpecRegistry, budget_id: int) -> dict[str, object]:
+    """Planned, actual and forecast totals for one budget, exact.
+
+    Cancelled and closed lines are excluded; every other line
+    counts. ``remaining_cents`` is forecast minus actual — what
+    is still expected to be spent — and forecast variance is
+    measured against the plan in cents and basis points.
+    """
+    budget = get_record(store, registry, "budget", budget_id)
+    lines = [
+        line
+        for line in _rows(store, registry, "budget-line", "budget_id", budget_id)
+        if str(line["status"]) != "closed"
+    ]
+    planned = sum(row_int(line, "planned_cents") for line in lines)
+    actual = sum(row_int(line, "actual_cents") for line in lines)
+    forecast = sum(row_int(line, "forecast_cents") for line in lines)
+    return {
+        "budget_id": budget_id,
+        "budget_code": str(budget["code"]),
+        "status": str(budget["status"]),
+        "lines": len(lines),
+        "planned_cents": planned,
+        "actual_cents": actual,
+        "forecast_cents": forecast,
+        "remaining_cents": forecast - actual,
+        "forecast_variance_cents": forecast - planned,
+        "forecast_variance_bp": (
+            div_half_up((forecast - planned) * BP_WHOLE, planned) if planned > 0 else 0
+        ),
+        "actual_variance_cents": actual - planned,
+    }
+
+
+def allocate_to_cost_centres(
+    store: Store, registry: SpecRegistry, *, total_cents: int
+) -> list[dict[str, object]]:
+    """Split a shared cost across active centres by allocation weight.
+
+    Shares come from :func:`allocation_shares`, so they sum to
+    ``total_cents`` exactly even when weights do not sum to
+    10000 bp. Inactive and closed centres take no share.
+    """
+    centres = [
+        centre
+        for centre in list_records(store, registry, "cost-centre", limit=1000)
+        if str(centre["status"]) == "active"
+    ]
+    if not centres:
+        raise ConflictError("no active cost centres to allocate to")
+    weights = tuple(row_int(centre, "allocation_weight_bp") for centre in centres)
+    shares = allocation_shares(total_cents, weights)
+    return [
+        {
+            "cost_centre_id": row_int(centre, "id"),
+            "cost_centre_code": str(centre["code"]),
+            "weight_bp": weight,
+            "share_cents": share,
+        }
+        for centre, weight, share in zip(centres, weights, shares, strict=True)
+    ]
