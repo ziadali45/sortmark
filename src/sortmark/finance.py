@@ -194,7 +194,8 @@ def _rows(
     return list_records(store, registry, entity, filters={field: value}, limit=1000)
 
 
-def _require_positive(name: str, value: int) -> int:
+def require_positive_cents(name: str, value: int) -> int:
+    """A strictly positive integer-cent amount, or a typed error."""
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ValidationError(f"{name} must be a positive integer")
     return value
@@ -280,7 +281,7 @@ def record_actual(
     Overspend is recorded, not refused: variance reporting exists
     to show it. Frozen and closed lines refuse new actuals.
     """
-    _require_positive("amount_cents", amount_cents)
+    require_positive_cents("amount_cents", amount_cents)
     line = get_record(store, registry, "budget-line", line_id)
     if str(line["status"]) != "active":
         raise ConflictError(f"budget line {line['code']} is {line['status']}, not active")
@@ -439,7 +440,7 @@ def post_accrual(
     centre's plan. The planned reversal date, when given, must
     not precede the accrual date.
     """
-    _require_positive("amount_cents", amount_cents)
+    require_positive_cents("amount_cents", amount_cents)
     require_date("accrued_on", accrued_on)
     if reversal_on:
         require_date("reversal_on", reversal_on)
@@ -525,87 +526,6 @@ def net_accrual_cents(rows: list[dict[str, object]]) -> int:
         else:
             total -= row_int(row, "amount_cents")
     return total
-
-
-def submit_capex(
-    store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Submit a proposed capital project for approval review.
-
-    A project asking for nothing, or owned by a centre that is
-    not active, never reaches the approval gate.
-    """
-    project = get_record(store, registry, "capex-project", project_id)
-    if row_int(project, "requested_cents") <= 0:
-        raise ValidationError(f"capex project {project['code']} requests no funding")
-    centre = get_record(store, registry, "cost-centre", row_int(project, "cost_centre_id"))
-    if str(centre["status"]) != "active":
-        raise ConflictError(f"cost centre {centre['code']} is {centre['status']}, not active")
-    return transition_record(store, registry, "capex-project", project_id, "under_review", actor=actor)
-
-
-def approve_capex(
-    store: Store,
-    registry: SpecRegistry,
-    project_id: int,
-    *,
-    approved_cents: int,
-    approval_level: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Approve a project under review through the threshold gate.
-
-    The approver's level must cover the approved sum (manager to
-    5,000.00, director to 50,000.00, board above), and the sum
-    may not exceed the request plus its contingency ceiling.
-    The approved sum and level are stored with the transition in
-    one transaction.
-    """
-    _require_positive("approved_cents", approved_cents)
-    project = get_record(store, registry, "capex-project", project_id)
-    if str(project["status"]) != "under_review":
-        raise ConflictError(
-            f"capex project {project['code']} is {project['status']}, not under_review"
-        )
-    ceiling = capex_ceiling_cents(
-        row_int(project, "requested_cents"), row_int(project, "contingency_bp")
-    )
-    if approved_cents > ceiling:
-        raise ConflictError(
-            f"approved {approved_cents} cents exceeds ceiling {ceiling} cents "
-            f"for project {project['code']}"
-        )
-    if not approval_covers(approval_level, approved_cents):
-        raise ConflictError(
-            f"{approval_level} cannot approve {approved_cents} cents; "
-            f"needs {required_approval_level(approved_cents)}"
-        )
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "capex-project",
-            project_id,
-            {"approved_cents": approved_cents, "approval_level": approval_level},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "capex-project", project_id, "approved", actor=actor
-        )
-
-
-def start_capex(
-    store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Start work on an approved capital project."""
-    return transition_record(store, registry, "capex-project", project_id, "in_progress", actor=actor)
-
-
-def reject_capex(
-    store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Reject a project under review; rejected is terminal."""
-    return transition_record(store, registry, "capex-project", project_id, "rejected", actor=actor)
 
 
 def record_capex_spend(
