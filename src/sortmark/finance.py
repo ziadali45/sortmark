@@ -1,16 +1,10 @@
-"""Finance planning: budgets, accruals, capex, assets, forecasts.
+"""Finance planning: budgets, accruals, forecasts, exact arithmetic.
 
 Every figure is exact integer cents. Variance basis points round
-half away from zero once through :func:`sortmark.money.div_half_up`;
-cost allocation uses largest-remainder apportionment so shares sum
-to the allocated total to the cent; straight-line depreciation
-floors each month and puts the exact remainder in the final
-period, so accumulated depreciation lands precisely on cost minus
-residual. Multi-step operations (budget approval, accrual
-reversal, capex spend, capitalisation, a depreciation run,
-forecast revision) execute in one transaction and move records
-only through their declared status transitions, so a refused step
-leaves no half-posted finance record behind. Reports live in
+half away from zero once; allocation shares sum to the total to
+the cent; depreciation puts its exact remainder in the final
+period. Multi-step operations run in one transaction through the
+declared status transitions. Capex, assets and reports live in
 :mod:`sortmark.finance_reports`.
 """
 
@@ -30,12 +24,10 @@ from sortmark.validation import require_date, require_percent_bp
 
 @dataclass(frozen=True)
 class Variance:
-    """Planned versus actual for one line or budget, in cents and bp.
+    """Planned versus actual: variance is actual minus planned.
 
-    ``variance_cents`` is actual minus planned: positive is an
-    overspend. ``variance_bp`` is that variance as basis points of
-    the plan, half-up; ``spent_bp`` is actual as basis points of
-    the plan, floored so consumption is never overstated.
+    ``variance_bp`` rounds half-up; ``spent_bp`` floors so
+    consumption is never overstated.
     """
 
     planned_cents: int
@@ -62,13 +54,10 @@ def budget_variance(planned_cents: int, actual_cents: int) -> Variance:
 
 
 def allocation_shares(total_cents: int, weights_bp: tuple[int, ...]) -> tuple[int, ...]:
-    """Apportion ``total_cents`` by basis-point weights, exactly.
+    """Apportion ``total_cents`` by weights, exactly.
 
-    Weights need not sum to 10000; they are normalised by their
-    own sum. Each share floors, then the leftover cents go one
-    each to the largest fractional remainders, ties broken by
-    position, so the shares always sum to ``total_cents`` and a
-    zero-weight centre receives exactly zero.
+    Weights are normalised by their own sum; shares floor, then
+    leftover cents go to the largest remainders, ties by position.
     """
     _require_non_negative("total_cents", total_cents)
     if not weights_bp:
@@ -108,12 +97,8 @@ def depreciable_cents(cost_cents: int, residual_cents: int) -> int:
 def straight_line_schedule(
     cost_cents: int, residual_cents: int, useful_life_months: int
 ) -> tuple[int, ...]:
-    """Monthly straight-line charges summing to cost minus residual.
-
-    Every month floors to ``depreciable // life`` and the final
-    month carries the exact remainder, so no cent is lost or
-    invented over the asset's life.
-    """
+    """Monthly charges summing to cost minus residual; the final
+    month carries the exact remainder."""
     if isinstance(useful_life_months, bool) or not isinstance(useful_life_months, int):
         raise ValidationError("useful_life_months must be an integer")
     if useful_life_months < 1:
@@ -133,12 +118,8 @@ def depreciation_for_months(
     months_elapsed: int,
     months: int,
 ) -> int:
-    """Charge for ``months`` starting after ``months_elapsed``.
-
-    The window is clamped to the remaining life, so a run past
-    the end of the schedule charges only what is left and a run
-    on a fully depreciated asset charges exactly zero.
-    """
+    """Charge for ``months`` after ``months_elapsed``, clamped to
+    the remaining life (zero once fully depreciated)."""
     _require_non_negative("months_elapsed", months_elapsed)
     if isinstance(months, bool) or not isinstance(months, int) or months < 1:
         raise ValidationError("months must be a positive integer")
@@ -232,11 +213,8 @@ def budget_blockers(store: Store, registry: SpecRegistry, budget_id: int) -> tup
 def approve_budget(
     store: Store, registry: SpecRegistry, budget_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Approve a draft budget and activate its lines atomically.
-
-    A line whose forecast was never set starts forecasting at its
-    plan, so the forecast roll-up is meaningful from day one.
-    """
+    """Approve a draft budget and activate its lines atomically;
+    unset forecasts start at plan."""
     blockers = budget_blockers(store, registry, budget_id)
     if blockers:
         raise ConflictError("; ".join(blockers))
@@ -276,11 +254,8 @@ def record_actual(
     amount_cents: int,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Add actual spend to an active line of an active budget.
-
-    Overspend is recorded, not refused: variance reporting exists
-    to show it. Frozen and closed lines refuse new actuals.
-    """
+    """Add actual spend to an active line of an active budget;
+    overspend is recorded, not refused."""
     require_positive_cents("amount_cents", amount_cents)
     line = get_record(store, registry, "budget-line", line_id)
     if str(line["status"]) != "active":
@@ -309,14 +284,8 @@ def apply_forecast_revision(
     new_forecast_cents: int,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Restate one line's forecast, keeping the exact delta on record.
-
-    The revision row is created and applied and the line updated
-    in one transaction; a duplicate revision code rolls the line
-    back to its previous forecast. Closed lines cannot be
-    reforecast, and a forecast below actuals already spent is
-    refused because the outturn cannot unspend money.
-    """
+    """Restate one line's forecast with the exact delta on record,
+    atomically; never below actuals already spent."""
     require_date("revised_on", revised_on)
     _require_non_negative("new_forecast_cents", new_forecast_cents)
     line = get_record(store, registry, "budget-line", line_id)
