@@ -22,6 +22,7 @@ from sortmark.finance import (
     require_positive_cents,
     required_approval_level,
 )
+from sortmark.money import div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
@@ -350,3 +351,100 @@ def run_depreciation(
                 store, registry, "fixed-asset", asset_id, "fully_depreciated", actor=actor
             )
     return entry
+
+
+def dispose_asset(
+    store: Store,
+    registry: SpecRegistry,
+    asset_id: int,
+    *,
+    proceeds_cents: int,
+    disposed_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Dispose an asset, reporting exact gain or loss on disposal.
+
+    Gain is proceeds minus net book value at disposal; a negative
+    figure is a loss. Proceeds and date are stored with the
+    transition in one transaction.
+    """
+    _require_non_negative("proceeds_cents", proceeds_cents)
+    require_date("disposed_on", disposed_on)
+    asset = get_record(store, registry, "fixed-asset", asset_id)
+    if str(asset["status"]) == "disposed":
+        raise ConflictError(f"fixed asset {asset['code']} is already disposed")
+    if disposed_on < str(asset["acquired_on"]):
+        raise ValidationError("disposed_on must not be before acquired_on")
+    book = book_value_cents(row_int(asset, "cost_cents"), row_int(asset, "accumulated_cents"))
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "fixed-asset",
+            asset_id,
+            {"disposal_proceeds_cents": proceeds_cents, "disposed_on": disposed_on},
+            actor=actor,
+        )
+        disposed = transition_record(
+            store, registry, "fixed-asset", asset_id, "disposed", actor=actor
+        )
+    return {
+        "asset": disposed,
+        "book_value_cents": book,
+        "gain_loss_cents": proceeds_cents - book,
+    }
+
+
+def budget_variance_report(store: Store) -> list[dict[str, object]]:
+    """Planned, actual and forecast per budget with exact variance.
+
+    Closed lines are excluded. Variance basis points are null
+    when nothing was planned, rather than a fabricated rate.
+    """
+    rows = store.query(
+        "SELECT b.id AS budget_id, b.code AS budget_code, b.cost_centre_id, "
+        "b.fiscal_year, b.status, COUNT(l.id) AS lines, "
+        "COALESCE(SUM(l.planned_cents), 0) AS planned_cents, "
+        "COALESCE(SUM(l.actual_cents), 0) AS actual_cents, "
+        "COALESCE(SUM(l.forecast_cents), 0) AS forecast_cents "
+        "FROM budgets b LEFT JOIN budget_lines l "
+        "ON l.budget_id = b.id AND l.status != 'closed' "
+        "GROUP BY b.id ORDER BY b.fiscal_year, b.code"
+    )
+    report: list[dict[str, object]] = []
+    for row in rows:
+        planned = row_int(row, "planned_cents")
+        actual = row_int(row, "actual_cents")
+        forecast = row_int(row, "forecast_cents")
+        report.append(
+            {
+                **row,
+                "variance_cents": actual - planned,
+                "variance_bp": (
+                    div_half_up((actual - planned) * 10_000, planned) if planned > 0 else None
+                ),
+                "forecast_variance_cents": forecast - planned,
+                "remaining_cents": forecast - actual,
+            }
+        )
+    return report
+
+
+def cost_centre_totals(store: Store) -> list[dict[str, object]]:
+    """Budget, capex and asset totals per cost centre."""
+    return store.query(
+        "SELECT c.id AS cost_centre_id, c.code AS cost_centre_code, c.kind, c.status, "
+        "c.allocation_weight_bp, "
+        "(SELECT COUNT(*) FROM budgets b WHERE b.cost_centre_id = c.id) AS budgets, "
+        "(SELECT COALESCE(SUM(l.planned_cents), 0) FROM budget_lines l "
+        "JOIN budgets b ON b.id = l.budget_id WHERE b.cost_centre_id = c.id "
+        "AND l.status != 'closed') AS planned_cents, "
+        "(SELECT COALESCE(SUM(l.actual_cents), 0) FROM budget_lines l "
+        "JOIN budgets b ON b.id = l.budget_id WHERE b.cost_centre_id = c.id "
+        "AND l.status != 'closed') AS actual_cents, "
+        "(SELECT COALESCE(SUM(p.spent_cents), 0) FROM capex_projects p "
+        "WHERE p.cost_centre_id = c.id AND p.status != 'cancelled') AS capex_spent_cents, "
+        "(SELECT COALESCE(SUM(a.cost_cents - a.accumulated_cents), 0) FROM fixed_assets a "
+        "WHERE a.cost_centre_id = c.id AND a.status != 'disposed') AS book_value_cents "
+        "FROM cost_centres c ORDER BY c.code"
+    )
