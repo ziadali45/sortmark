@@ -448,3 +448,101 @@ def cost_centre_totals(store: Store) -> list[dict[str, object]]:
         "WHERE a.cost_centre_id = c.id AND a.status != 'disposed') AS book_value_cents "
         "FROM cost_centres c ORDER BY c.code"
     )
+
+
+def accrual_summary(store: Store) -> list[dict[str, object]]:
+    """Net posted accrual per kind: originals less reversal entries."""
+    rows = store.query(
+        "SELECT kind, COUNT(*) AS entries, "
+        "SUM(CASE WHEN reversal_of_id IS NULL THEN amount_cents "
+        "ELSE -amount_cents END) AS net_cents "
+        "FROM accruals WHERE status = 'posted' GROUP BY kind ORDER BY kind"
+    )
+    return rows
+
+
+def overdue_reversals(store: Store, *, on_date: str) -> list[dict[str, object]]:
+    """Posted accruals whose planned reversal date has passed."""
+    require_date("on_date", on_date)
+    return store.query(
+        "SELECT id AS accrual_id, code, cost_centre_id, kind, amount_cents, "
+        "accrued_on, reversal_on, "
+        "CAST(julianday(?) - julianday(reversal_on) AS INTEGER) AS days_overdue "
+        "FROM accruals WHERE status = 'posted' AND reversal_of_id IS NULL "
+        "AND reversal_on != '' AND reversal_on < ? ORDER BY reversal_on, code",
+        (on_date, on_date),
+    )
+
+
+def capex_pipeline(store: Store) -> list[dict[str, object]]:
+    """Project count and requested/approved/spent per lifecycle status."""
+    return store.query(
+        "SELECT status, COUNT(*) AS projects, SUM(requested_cents) AS requested_cents, "
+        "SUM(approved_cents) AS approved_cents, SUM(spent_cents) AS spent_cents "
+        "FROM capex_projects GROUP BY status ORDER BY status"
+    )
+
+
+def capex_project_report(store: Store) -> list[dict[str, object]]:
+    """Per-project approved, spent, remaining and utilisation bp."""
+    rows = store.query(
+        "SELECT id AS project_id, code, cost_centre_id, category, status, "
+        "requested_cents, approved_cents, spent_cents, approval_level "
+        "FROM capex_projects ORDER BY starts_on, code"
+    )
+    return [
+        {
+            **row,
+            "remaining_cents": row_int(row, "approved_cents") - row_int(row, "spent_cents"),
+            "utilisation_bp": (
+                row_int(row, "spent_cents") * 10_000 // row_int(row, "approved_cents")
+                if row_int(row, "approved_cents") > 0
+                else 0
+            ),
+        }
+        for row in rows
+    ]
+
+
+def asset_register(store: Store) -> list[dict[str, object]]:
+    """Every asset with exact accumulated depreciation and book value."""
+    rows = store.query(
+        "SELECT id AS asset_id, code, cost_centre_id, capex_project_id, name, "
+        "category, acquired_on, cost_cents, residual_cents, useful_life_months, "
+        "accumulated_cents, months_depreciated, status "
+        "FROM fixed_assets ORDER BY acquired_on, code"
+    )
+    return [
+        {
+            **row,
+            "book_value_cents": row_int(row, "cost_cents") - row_int(row, "accumulated_cents"),
+            "remaining_months": max(
+                0, row_int(row, "useful_life_months") - row_int(row, "months_depreciated")
+            ),
+        }
+        for row in rows
+    ]
+
+
+def depreciation_totals(store: Store) -> list[dict[str, object]]:
+    """Posted depreciation cents per cost centre."""
+    return store.query(
+        "SELECT a.cost_centre_id, COUNT(*) AS entries, SUM(d.amount_cents) AS amount_cents "
+        "FROM depreciation_entries d JOIN fixed_assets a ON a.id = d.asset_id "
+        "WHERE d.status = 'posted' GROUP BY a.cost_centre_id ORDER BY a.cost_centre_id"
+    )
+
+
+def finance_summary(store: Store, *, on_date: str) -> dict[str, object]:
+    """One-call finance picture for the report command."""
+    require_date("on_date", on_date)
+    return {
+        "budgets": budget_variance_report(store),
+        "cost_centres": cost_centre_totals(store),
+        "accruals": accrual_summary(store),
+        "overdue_reversals": overdue_reversals(store, on_date=on_date),
+        "capex_pipeline": capex_pipeline(store),
+        "capex_projects": capex_project_report(store),
+        "assets": asset_register(store),
+        "depreciation": depreciation_totals(store),
+    }
