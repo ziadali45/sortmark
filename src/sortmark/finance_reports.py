@@ -27,6 +27,12 @@ from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 
+def _move_project(
+    store: Store, registry: SpecRegistry, project_id: int, target: str, actor: str
+) -> dict[str, object]:
+    return transition_record(store, registry, "capex-project", project_id, target, actor=actor)
+
+
 def submit_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
@@ -38,7 +44,7 @@ def submit_capex(
     centre = get_record(store, registry, "cost-centre", row_int(project, "cost_centre_id"))
     if str(centre["status"]) != "active":
         raise ConflictError(f"cost centre {centre['code']} is {centre['status']}, not active")
-    return transition_record(store, registry, "capex-project", project_id, "under_review", actor=actor)
+    return _move_project(store, registry, project_id, "under_review", actor)
 
 
 def approve_capex(
@@ -81,21 +87,21 @@ def approve_capex(
             {"approved_cents": approved_cents, "approval_level": approval_level},
             actor=actor,
         )
-        return transition_record(store, registry, "capex-project", project_id, "approved", actor=actor)
+        return _move_project(store, registry, project_id, "approved", actor)
 
 
 def start_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
     """Start work on an approved capital project."""
-    return transition_record(store, registry, "capex-project", project_id, "in_progress", actor=actor)
+    return _move_project(store, registry, project_id, "in_progress", actor)
 
 
 def reject_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
     """Reject a project under review; rejected is terminal."""
-    return transition_record(store, registry, "capex-project", project_id, "rejected", actor=actor)
+    return _move_project(store, registry, project_id, "rejected", actor)
 
 
 def record_capex_spend(
@@ -193,9 +199,7 @@ def complete_capex(
         update_record(
             store, registry, "capex-project", project_id, {"ends_on": ends_on}, actor=actor
         )
-        return transition_record(
-            store, registry, "capex-project", project_id, "completed", actor=actor
-        )
+        return _move_project(store, registry, project_id, "completed", actor)
 
 
 def capitalise_capex(
@@ -404,7 +408,6 @@ def cost_centre_totals(store: Store) -> list[dict[str, object]]:
 
 
 def accrual_summary(store: Store) -> list[dict[str, object]]:
-    """Net posted accrual per kind: originals less reversal entries."""
     return store.query(
         "SELECT kind, COUNT(*) AS entries, "
         "SUM(CASE WHEN reversal_of_id IS NULL THEN amount_cents "
@@ -427,7 +430,6 @@ def overdue_reversals(store: Store, *, on_date: str) -> list[dict[str, object]]:
 
 
 def capex_pipeline(store: Store) -> list[dict[str, object]]:
-    """Project count and requested/approved/spent per lifecycle status."""
     return store.query(
         "SELECT status, COUNT(*) AS projects, SUM(requested_cents) AS requested_cents, "
         "SUM(approved_cents) AS approved_cents, SUM(spent_cents) AS spent_cents "
@@ -477,7 +479,6 @@ def asset_register(store: Store) -> list[dict[str, object]]:
 
 
 def depreciation_totals(store: Store) -> list[dict[str, object]]:
-    """Posted depreciation cents per cost centre."""
     return store.query(
         "SELECT a.cost_centre_id, COUNT(*) AS entries, SUM(d.amount_cents) AS amount_cents "
         "FROM depreciation_entries d JOIN fixed_assets a ON a.id = d.asset_id "
@@ -495,6 +496,5 @@ def finance_summary(store: Store, *, on_date: str) -> dict[str, object]:
         "overdue_reversals": overdue_reversals(store, on_date=on_date),
         "capex_pipeline": capex_pipeline(store),
         "capex_projects": capex_project_report(store),
-        "assets": asset_register(store),
-        "depreciation": depreciation_totals(store),
+        "assets": asset_register(store), "depreciation": depreciation_totals(store),
     }
