@@ -1,13 +1,9 @@
 """Capital project operations, asset lifecycle and finance reports.
 
-Capex approval, spend, completion, capitalisation, depreciation
-runs and disposal are the periodic operations that move capital
-money; each runs in one transaction through the declared status
-transitions, with exact cents from :mod:`sortmark.finance`. The
-reports below aggregate in SQL and only divide in Python, so a
-reported variance or utilisation rate reproduces from stored
-totals. Void spends and void depreciation entries never count
-toward a total.
+Each operation runs in one transaction through the declared
+status transitions, with exact cents from :mod:`sortmark.finance`.
+Reports aggregate in SQL and only divide in Python; void rows
+never count toward a total.
 """
 
 from __future__ import annotations
@@ -34,20 +30,15 @@ from sortmark.validation import require_date
 def submit_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Submit a proposed capital project for approval review.
-
-    A project asking for nothing, or owned by a centre that is
-    not active, never reaches the approval gate.
-    """
+    """Submit a proposed project for review; unfunded projects and
+    inactive centres never reach the gate."""
     project = get_record(store, registry, "capex-project", project_id)
     if row_int(project, "requested_cents") <= 0:
         raise ValidationError(f"capex project {project['code']} requests no funding")
     centre = get_record(store, registry, "cost-centre", row_int(project, "cost_centre_id"))
     if str(centre["status"]) != "active":
         raise ConflictError(f"cost centre {centre['code']} is {centre['status']}, not active")
-    return transition_record(
-        store, registry, "capex-project", project_id, "under_review", actor=actor
-    )
+    return transition_record(store, registry, "capex-project", project_id, "under_review", actor=actor)
 
 
 def approve_capex(
@@ -59,14 +50,9 @@ def approve_capex(
     approval_level: str,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Approve a project under review through the threshold gate.
-
-    The approver's level must cover the approved sum (manager to
-    5,000.00, director to 50,000.00, board above), and the sum
-    may not exceed the request plus its contingency ceiling.
-    The approved sum and level are stored with the transition in
-    one transaction.
-    """
+    """Approve through the threshold gate: level must cover the sum
+    (manager 5,000.00, director 50,000.00, board above) and the sum
+    must fit the request-plus-contingency ceiling."""
     require_positive_cents("approved_cents", approved_cents)
     project = get_record(store, registry, "capex-project", project_id)
     if str(project["status"]) != "under_review":
@@ -95,18 +81,14 @@ def approve_capex(
             {"approved_cents": approved_cents, "approval_level": approval_level},
             actor=actor,
         )
-        return transition_record(
-            store, registry, "capex-project", project_id, "approved", actor=actor
-        )
+        return transition_record(store, registry, "capex-project", project_id, "approved", actor=actor)
 
 
 def start_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
     """Start work on an approved capital project."""
-    return transition_record(
-        store, registry, "capex-project", project_id, "in_progress", actor=actor
-    )
+    return transition_record(store, registry, "capex-project", project_id, "in_progress", actor=actor)
 
 
 def reject_capex(
@@ -128,13 +110,8 @@ def record_capex_spend(
     supplier_name: str = "",
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Record spend against an in-progress project, within approval.
-
-    The spend row and the project's running ``spent_cents`` move
-    in one transaction. Spend that would take the project past
-    its approved sum is refused whole — the gate is the approved
-    figure, not the original request.
-    """
+    """Record spend within approval, atomically; spend past the
+    approved sum is refused whole."""
     require_positive_cents("amount_cents", amount_cents)
     require_date("spent_on", spent_on)
     project = get_record(store, registry, "capex-project", project_id)
@@ -200,11 +177,8 @@ def complete_capex(
     ends_on: str,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Complete an in-progress project that has actually spent.
-
-    Completion stamps ``ends_on`` and freezes spend; capitalising
-    the result into a fixed asset is a separate, explicit step.
-    """
+    """Complete an in-progress project that has spent; stamps
+    ``ends_on`` and freezes spend."""
     require_date("ends_on", ends_on)
     project = get_record(store, registry, "capex-project", project_id)
     if str(project["status"]) != "in_progress":
@@ -237,14 +211,8 @@ def capitalise_capex(
     useful_life_months: int = 60,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Capitalise a completed project into a fixed asset.
-
-    The asset cost is the project's exact spent total, owned by
-    the project's cost centre and linked back to it. A project
-    capitalises once: a second asset for the same project is a
-    conflict, so spend can never be double-counted on the
-    register.
-    """
+    """Capitalise a completed project at its exact spent total;
+    a project capitalises once, never double-counted."""
     require_date("acquired_on", acquired_on)
     project = get_record(store, registry, "capex-project", project_id)
     if str(project["status"]) != "completed":
@@ -288,15 +256,8 @@ def run_depreciation(
     months: int = 1,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Post one straight-line depreciation entry for an asset.
-
-    The charge comes from the exact schedule (remainder in the
-    final period), clamped to the remaining life. Entry, asset
-    accumulated total and months depreciated move in one
-    transaction; reaching cost minus residual moves the asset to
-    ``fully_depreciated`` in the same unit. A duplicate entry
-    code rolls the asset back untouched.
-    """
+    """Post one straight-line entry, atomically; reaching cost
+    minus residual fully depreciates the asset in the same unit."""
     require_date("period_start", period_start)
     require_date("period_end", period_end)
     if period_end < period_start:
@@ -362,12 +323,7 @@ def dispose_asset(
     disposed_on: str,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Dispose an asset, reporting exact gain or loss on disposal.
-
-    Gain is proceeds minus net book value at disposal; a negative
-    figure is a loss. Proceeds and date are stored with the
-    transition in one transaction.
-    """
+    """Dispose an asset; gain is proceeds minus book value."""
     _require_non_negative("proceeds_cents", proceeds_cents)
     require_date("disposed_on", disposed_on)
     asset = get_record(store, registry, "fixed-asset", asset_id)
@@ -396,11 +352,8 @@ def dispose_asset(
 
 
 def budget_variance_report(store: Store) -> list[dict[str, object]]:
-    """Planned, actual and forecast per budget with exact variance.
-
-    Closed lines are excluded. Variance basis points are null
-    when nothing was planned, rather than a fabricated rate.
-    """
+    """Planned, actual and forecast per budget; variance bp is
+    null when nothing was planned."""
     rows = store.query(
         "SELECT b.id AS budget_id, b.code AS budget_code, b.cost_centre_id, "
         "b.fiscal_year, b.status, COUNT(l.id) AS lines, "
@@ -452,13 +405,12 @@ def cost_centre_totals(store: Store) -> list[dict[str, object]]:
 
 def accrual_summary(store: Store) -> list[dict[str, object]]:
     """Net posted accrual per kind: originals less reversal entries."""
-    rows = store.query(
+    return store.query(
         "SELECT kind, COUNT(*) AS entries, "
         "SUM(CASE WHEN reversal_of_id IS NULL THEN amount_cents "
         "ELSE -amount_cents END) AS net_cents "
         "FROM accruals WHERE status = 'posted' GROUP BY kind ORDER BY kind"
     )
-    return rows
 
 
 def overdue_reversals(store: Store, *, on_date: str) -> list[dict[str, object]]:
