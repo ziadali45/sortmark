@@ -1,0 +1,97 @@
+"""Finance CLI commands: budgets, accruals, capex, assets, forecasts.
+
+Entity groups (``cli_common``) cover record CRUD for cost
+centres, budgets, lines, accruals, projects, spends, assets,
+depreciation entries and forecast revisions; the commands here
+run the gated domain operations on top, so nothing in
+:mod:`sortmark.finance` or :mod:`sortmark.finance_reports` is
+library-only. Write commands need ``finance.write``; read-only
+roll-ups and reports need ``report.view``. Every handler returns
+JSON-serialisable data and records ``--actor`` in the audit log
+through the domain functions.
+"""
+
+from __future__ import annotations
+
+from sortmark.cli_common import SubParsers
+from sortmark.finance import (
+    activate_budget,
+    allocate_to_cost_centres,
+    apply_forecast_revision,
+    approve_budget,
+    budget_blockers,
+    forecast_rollup,
+    post_accrual,
+    record_actual,
+    reverse_accrual,
+)
+from sortmark.finance_reports import (
+    approve_capex,
+    capitalise_capex,
+    complete_capex,
+    dispose_asset,
+    finance_summary,
+    record_capex_spend,
+    reject_capex,
+    run_depreciation,
+    start_capex,
+    submit_capex,
+    void_capex_spend,
+)
+
+FINANCE_COMMAND_PERMISSIONS = {
+    "approve-budget": "finance.write",
+    "activate-budget": "finance.write",
+    "budget-blockers": "report.view",
+    "record-actual": "finance.write",
+    "apply-forecast-revision": "finance.write",
+    "forecast-rollup": "report.view",
+    "allocate-costs": "report.view",
+    "post-accrual": "finance.write",
+    "reverse-accrual": "finance.write",
+    "submit-capex": "finance.write",
+    "approve-capex": "finance.write",
+    "reject-capex": "finance.write",
+    "start-capex": "finance.write",
+    "record-capex-spend": "finance.write",
+    "void-capex-spend": "finance.write",
+    "complete-capex": "finance.write",
+    "capitalise-capex": "finance.write",
+    "run-depreciation": "finance.write",
+    "dispose-asset": "finance.write",
+    "finance-report": "report.view",
+}
+
+
+def _add_budget_commands(subparsers: SubParsers) -> None:
+    approve = subparsers.add_parser("approve-budget", help="approve a draft budget")
+    approve.add_argument("--budget-id", type=int, required=True)
+    approve.set_defaults(
+        handler=lambda store, reg, args: approve_budget(
+            store, reg, args.budget_id, actor=args.actor
+        )
+    )
+    activate = subparsers.add_parser("activate-budget", help="activate an approved budget")
+    activate.add_argument("--budget-id", type=int, required=True)
+    activate.set_defaults(
+        handler=lambda store, reg, args: activate_budget(
+            store, reg, args.budget_id, actor=args.actor
+        )
+    )
+    blockers = subparsers.add_parser(
+        "budget-blockers", help="list why a budget cannot be approved"
+    )
+    blockers.add_argument("--budget-id", type=int, required=True)
+    blockers.set_defaults(
+        handler=lambda store, reg, args: {
+            "blockers": list(budget_blockers(store, reg, args.budget_id))
+        }
+    )
+    actual = subparsers.add_parser("record-actual", help="record actual spend on a line")
+    actual.add_argument("--line-id", type=int, required=True)
+    actual.add_argument("--amount-cents", type=int, required=True)
+    actual.set_defaults(
+        handler=lambda store, reg, args: record_actual(
+            store, reg, args.line_id, amount_cents=args.amount_cents, actor=args.actor
+        )
+    )
