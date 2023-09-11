@@ -95,3 +95,81 @@ def _add_budget_commands(subparsers: SubParsers) -> None:
             store, reg, args.line_id, amount_cents=args.amount_cents, actor=args.actor
         )
     )
+
+
+def _add_forecast_commands(subparsers: SubParsers) -> None:
+    revise = subparsers.add_parser(
+        "apply-forecast-revision", help="restate a budget line forecast"
+    )
+    revise.add_argument("--code", required=True)
+    revise.add_argument("--line-id", type=int, required=True)
+    revise.add_argument("--revised-on", required=True, help="ISO date")
+    revise.add_argument("--reason", required=True)
+    revise.add_argument("--new-forecast-cents", type=int, required=True)
+    revise.set_defaults(
+        handler=lambda store, reg, args: apply_forecast_revision(
+            store,
+            reg,
+            code=args.code,
+            line_id=args.line_id,
+            revised_on=args.revised_on,
+            reason=args.reason,
+            new_forecast_cents=args.new_forecast_cents,
+            actor=args.actor,
+        )
+    )
+    rollup = subparsers.add_parser("forecast-rollup", help="planned actual forecast totals")
+    rollup.add_argument("--budget-id", type=int, required=True)
+    rollup.set_defaults(
+        handler=lambda store, reg, args: forecast_rollup(store, reg, args.budget_id)
+    )
+    allocate = subparsers.add_parser(
+        "allocate-costs", help="split a shared cost across active cost centres"
+    )
+    allocate.add_argument("--total-cents", type=int, required=True)
+    allocate.set_defaults(
+        handler=lambda store, reg, args: {
+            "allocations": allocate_to_cost_centres(store, reg, total_cents=args.total_cents)
+        }
+    )
+
+
+def _add_accrual_commands(subparsers: SubParsers) -> None:
+    post = subparsers.add_parser("post-accrual", help="post an accrual")
+    post.add_argument("--code", required=True)
+    post.add_argument("--cost-centre-id", type=int, required=True)
+    post.add_argument("--description", required=True)
+    post.add_argument("--amount-cents", type=int, required=True)
+    post.add_argument("--accrued-on", required=True, help="ISO date")
+    post.add_argument("--kind", default="expense")
+    post.add_argument("--budget-line-id", type=int, default=None)
+    post.add_argument("--reversal-on", default="", help="ISO date")
+    post.set_defaults(
+        handler=lambda store, reg, args: post_accrual(
+            store,
+            reg,
+            code=args.code,
+            cost_centre_id=args.cost_centre_id,
+            description=args.description,
+            amount_cents=args.amount_cents,
+            accrued_on=args.accrued_on,
+            kind=args.kind,
+            budget_line_id=args.budget_line_id,
+            reversal_on=args.reversal_on,
+            actor=args.actor,
+        )
+    )
+    reverse = subparsers.add_parser("reverse-accrual", help="reverse a posted accrual")
+    reverse.add_argument("--accrual-id", type=int, required=True)
+    reverse.add_argument("--reversal-code", required=True)
+    reverse.add_argument("--reversed-on", required=True, help="ISO date")
+    reverse.set_defaults(
+        handler=lambda store, reg, args: reverse_accrual(
+            store,
+            reg,
+            args.accrual_id,
+            reversal_code=args.reversal_code,
+            reversed_on=args.reversed_on,
+            actor=args.actor,
+        )
+    )
