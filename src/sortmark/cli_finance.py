@@ -173,3 +173,76 @@ def _add_accrual_commands(subparsers: SubParsers) -> None:
             actor=args.actor,
         )
     )
+
+
+def _add_capex_commands(subparsers: SubParsers) -> None:
+    submit = subparsers.add_parser("submit-capex", help="submit a capex project for review")
+    submit.add_argument("--project-id", type=int, required=True)
+    submit.set_defaults(
+        handler=lambda store, reg, args: submit_capex(
+            store, reg, args.project_id, actor=args.actor
+        )
+    )
+    approve = subparsers.add_parser("approve-capex", help="approve a capex project")
+    approve.add_argument("--project-id", type=int, required=True)
+    approve.add_argument("--approved-cents", type=int, required=True)
+    approve.add_argument("--approval-level", required=True, help="manager director or board")
+    approve.set_defaults(
+        handler=lambda store, reg, args: approve_capex(
+            store,
+            reg,
+            args.project_id,
+            approved_cents=args.approved_cents,
+            approval_level=args.approval_level,
+            actor=args.actor,
+        )
+    )
+    reject = subparsers.add_parser("reject-capex", help="reject a capex project")
+    reject.add_argument("--project-id", type=int, required=True)
+    reject.set_defaults(
+        handler=lambda store, reg, args: reject_capex(
+            store, reg, args.project_id, actor=args.actor
+        )
+    )
+    start = subparsers.add_parser("start-capex", help="start an approved capex project")
+    start.add_argument("--project-id", type=int, required=True)
+    start.set_defaults(
+        handler=lambda store, reg, args: start_capex(
+            store, reg, args.project_id, actor=args.actor
+        )
+    )
+    spend = subparsers.add_parser("record-capex-spend", help="record capex spend")
+    spend.add_argument("--code", required=True)
+    spend.add_argument("--project-id", type=int, required=True)
+    spend.add_argument("--description", required=True)
+    spend.add_argument("--amount-cents", type=int, required=True)
+    spend.add_argument("--spent-on", required=True, help="ISO date")
+    spend.add_argument("--supplier-name", default="")
+    spend.set_defaults(
+        handler=lambda store, reg, args: record_capex_spend(
+            store,
+            reg,
+            code=args.code,
+            project_id=args.project_id,
+            description=args.description,
+            amount_cents=args.amount_cents,
+            spent_on=args.spent_on,
+            supplier_name=args.supplier_name,
+            actor=args.actor,
+        )
+    )
+    void = subparsers.add_parser("void-capex-spend", help="void a capex spend")
+    void.add_argument("--spend-id", type=int, required=True)
+    void.set_defaults(
+        handler=lambda store, reg, args: void_capex_spend(
+            store, reg, args.spend_id, actor=args.actor
+        )
+    )
+    complete = subparsers.add_parser("complete-capex", help="complete a capex project")
+    complete.add_argument("--project-id", type=int, required=True)
+    complete.add_argument("--ends-on", required=True, help="ISO date")
+    complete.set_defaults(
+        handler=lambda store, reg, args: complete_capex(
+            store, reg, args.project_id, ends_on=args.ends_on, actor=args.actor
+        )
+    )
