@@ -246,3 +246,78 @@ def _add_capex_commands(subparsers: SubParsers) -> None:
             store, reg, args.project_id, ends_on=args.ends_on, actor=args.actor
         )
     )
+
+
+def _add_asset_commands(subparsers: SubParsers) -> None:
+    capitalise = subparsers.add_parser(
+        "capitalise-capex", help="capitalise a completed project as a fixed asset"
+    )
+    capitalise.add_argument("--code", required=True)
+    capitalise.add_argument("--project-id", type=int, required=True)
+    capitalise.add_argument("--name", required=True)
+    capitalise.add_argument("--acquired-on", required=True, help="ISO date")
+    capitalise.add_argument("--category", default="plant")
+    capitalise.add_argument("--residual-cents", type=int, default=0)
+    capitalise.add_argument("--useful-life-months", type=int, default=60)
+    capitalise.set_defaults(
+        handler=lambda store, reg, args: capitalise_capex(
+            store,
+            reg,
+            code=args.code,
+            project_id=args.project_id,
+            name=args.name,
+            acquired_on=args.acquired_on,
+            category=args.category,
+            residual_cents=args.residual_cents,
+            useful_life_months=args.useful_life_months,
+            actor=args.actor,
+        )
+    )
+    depreciate = subparsers.add_parser(
+        "run-depreciation", help="post a depreciation entry for an asset"
+    )
+    depreciate.add_argument("--code", required=True)
+    depreciate.add_argument("--asset-id", type=int, required=True)
+    depreciate.add_argument("--period-start", required=True, help="ISO date")
+    depreciate.add_argument("--period-end", required=True, help="ISO date")
+    depreciate.add_argument("--months", type=int, default=1)
+    depreciate.set_defaults(
+        handler=lambda store, reg, args: run_depreciation(
+            store,
+            reg,
+            code=args.code,
+            asset_id=args.asset_id,
+            period_start=args.period_start,
+            period_end=args.period_end,
+            months=args.months,
+            actor=args.actor,
+        )
+    )
+    dispose = subparsers.add_parser("dispose-asset", help="dispose a fixed asset")
+    dispose.add_argument("--asset-id", type=int, required=True)
+    dispose.add_argument("--proceeds-cents", type=int, required=True)
+    dispose.add_argument("--disposed-on", required=True, help="ISO date")
+    dispose.set_defaults(
+        handler=lambda store, reg, args: dispose_asset(
+            store,
+            reg,
+            args.asset_id,
+            proceeds_cents=args.proceeds_cents,
+            disposed_on=args.disposed_on,
+            actor=args.actor,
+        )
+    )
+    report = subparsers.add_parser("finance-report", help="budget capex and asset report")
+    report.add_argument("--on", required=True, help="ISO date for overdue reversals")
+    report.set_defaults(
+        handler=lambda store, reg, args: finance_summary(store, on_date=args.on)
+    )
+
+
+def add_finance_commands(subparsers: SubParsers) -> None:
+    """Register finance domain commands on the parser."""
+    _add_budget_commands(subparsers)
+    _add_forecast_commands(subparsers)
+    _add_accrual_commands(subparsers)
+    _add_capex_commands(subparsers)
+    _add_asset_commands(subparsers)
