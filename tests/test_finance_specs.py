@@ -133,3 +133,103 @@ def test_finance_migrations_apply_once(store: Store) -> None:
         assert table in tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
+
+
+def test_cost_centre_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    centre = seed_centre(store, registry, facility_id)
+    assert centre["status"] == "active"
+    assert centre["allocation_weight_bp"] == 6000
+    centre_id = row_int(centre, "id")
+    assert get_by_code(store, registry, "cost-centre", "ops1")["id"] == centre_id
+    inactive = transition_record(store, registry, "cost-centre", centre_id, "inactive")
+    assert inactive["status"] == "inactive"
+    active = transition_record(store, registry, "cost-centre", centre_id, "active")
+    assert active["status"] == "active"
+    closed = transition_record(store, registry, "cost-centre", centre_id, "closed")
+    assert closed["status"] == "closed"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "cost-centre", centre_id, "active")
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "cost-centre", centre_id, {"status": "active"})
+
+
+def test_cost_centre_validation(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    base = {"code": "OPS9", "facility_id": facility_id, "name": "Maintenance"}
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "cost-centre", {**base, "kind": "sales"})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "cost-centre", {**base, "allocation_weight_bp": 10001})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "cost-centre", {**base, "facility_id": 9999})
+    centre = create_record(store, registry, "cost-centre", base)
+    assert centre["kind"] == "operations"
+    assert centre["manager_name"] == ""
+    assert centre["allocation_weight_bp"] == 0
+    with pytest.raises(ConflictError):
+        create_record(store, registry, "cost-centre", base)
+
+
+def test_budget_and_line_defaults_and_transitions(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    centre = seed_centre(store, registry, facility_id)
+    budget = seed_budget(store, registry, row_int(centre, "id"))
+    assert budget["status"] == "draft"
+    assert budget["total_cents"] == 1_200_000
+    budget_id = row_int(budget, "id")
+    line = seed_line(store, registry, budget_id)
+    assert line["status"] == "draft"
+    assert line["actual_cents"] == 0
+    assert line["forecast_cents"] == 0
+    create_record(
+        store,
+        registry,
+        "budget-line",
+        {
+            "code": "LINE2",
+            "budget_id": budget_id,
+            "category": "labour",
+            "description": "Sorters",
+            "planned_cents": 500_000,
+        },
+    )
+    listed = list_records(store, registry, "budget-line", filters={"budget_id": budget_id})
+    assert [row["code"] for row in listed] == ["LINE1", "LINE2"]
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "budget", budget_id, "active")
+    approved = transition_record(store, registry, "budget", budget_id, "approved")
+    assert approved["status"] == "approved"
+    active = transition_record(store, registry, "budget", budget_id, "active")
+    assert active["status"] == "active"
+    closed = transition_record(store, registry, "budget", budget_id, "closed")
+    assert closed["status"] == "closed"
+    line_id = row_int(line, "id")
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "budget-line", line_id, "frozen")
+    transition_record(store, registry, "budget-line", line_id, "active")
+    frozen = transition_record(store, registry, "budget-line", line_id, "frozen")
+    assert frozen["status"] == "frozen"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "budget-line",
+            {"code": "LINE9", "budget_id": 9999, "description": "Ghost"},
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "budget",
+            {
+                "code": "BUD99",
+                "cost_centre_id": row_int(centre, "id"),
+                "title": "Bad year",
+                "fiscal_year": 1999,
+                "period_start": "2027-01-01",
+                "period_end": "2027-12-31",
+            },
+        )
