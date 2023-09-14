@@ -233,3 +233,126 @@ def test_budget_and_line_defaults_and_transitions(
                 "period_end": "2027-12-31",
             },
         )
+
+
+def seed_project(
+    store: Store, registry: SpecRegistry, centre_id: int, code: str = "CAP1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "capex-project",
+        {
+            "code": code,
+            "cost_centre_id": centre_id,
+            "title": "Optical sorter",
+            "category": "equipment",
+            "requested_cents": 4_500_000,
+            "starts_on": "2027-02-01",
+        },
+    )
+
+
+def test_accrual_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    centre = seed_centre(store, registry, facility_id)
+    accrual = create_record(
+        store,
+        registry,
+        "accrual",
+        {
+            "code": "ACC1",
+            "cost_centre_id": row_int(centre, "id"),
+            "description": "December electricity",
+            "amount_cents": 84_250,
+            "accrued_on": "2026-12-31",
+            "reversal_on": "2027-01-31",
+        },
+    )
+    assert accrual["status"] == "posted"
+    assert accrual["kind"] == "expense"
+    assert accrual["budget_line_id"] is None
+    assert accrual["reversal_of_id"] is None
+    assert accrual["reversed_on"] == ""
+    accrual_id = row_int(accrual, "id")
+    reversed_row = transition_record(store, registry, "accrual", accrual_id, "reversed")
+    assert reversed_row["status"] == "reversed"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "accrual", accrual_id, "void")
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "accrual",
+            {
+                "code": "ACC9",
+                "cost_centre_id": row_int(centre, "id"),
+                "kind": "deferred",
+                "description": "Bad kind",
+                "accrued_on": "2027-01-01",
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "accrual",
+            {
+                "code": "ACC8",
+                "cost_centre_id": row_int(centre, "id"),
+                "description": "Negative",
+                "amount_cents": -1,
+                "accrued_on": "2027-01-01",
+            },
+        )
+
+
+def test_capex_project_and_spend_specs(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    centre = seed_centre(store, registry, facility_id)
+    project = seed_project(store, registry, row_int(centre, "id"))
+    assert project["status"] == "proposed"
+    assert project["approved_cents"] == 0
+    assert project["spent_cents"] == 0
+    assert project["contingency_bp"] == 1000
+    assert project["approval_level"] == ""
+    assert project["ends_on"] == ""
+    project_id = row_int(project, "id")
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "capex-project", project_id, "approved")
+    transition_record(store, registry, "capex-project", project_id, "under_review")
+    transition_record(store, registry, "capex-project", project_id, "approved")
+    transition_record(store, registry, "capex-project", project_id, "in_progress")
+    spend = create_record(
+        store,
+        registry,
+        "capex-spend",
+        {
+            "code": "SPD1",
+            "project_id": project_id,
+            "description": "Deposit",
+            "amount_cents": 900_000,
+            "spent_on": "2027-02-15",
+            "supplier_name": "SortTech Ltd",
+        },
+    )
+    assert spend["status"] == "recorded"
+    spend_id = row_int(spend, "id")
+    approved = transition_record(store, registry, "capex-spend", spend_id, "approved")
+    assert approved["status"] == "approved"
+    void = transition_record(store, registry, "capex-spend", spend_id, "void")
+    assert void["status"] == "void"
+    completed = transition_record(store, registry, "capex-project", project_id, "completed")
+    assert completed["status"] == "completed"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "capex-spend",
+            {
+                "code": "SPD9",
+                "project_id": 9999,
+                "description": "Ghost",
+                "spent_on": "2027-02-15",
+            },
+        )
