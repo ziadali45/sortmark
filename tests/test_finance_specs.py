@@ -356,3 +356,131 @@ def test_capex_project_and_spend_specs(store: Store, registry: SpecRegistry) -> 
                 "spent_on": "2027-02-15",
             },
         )
+
+
+def test_fixed_asset_and_depreciation_specs(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    centre = seed_centre(store, registry, facility_id)
+    asset = create_record(
+        store,
+        registry,
+        "fixed-asset",
+        {
+            "code": "AST1",
+            "cost_centre_id": row_int(centre, "id"),
+            "name": "Balers line 2",
+            "category": "plant",
+            "acquired_on": "2027-03-01",
+            "cost_cents": 3_600_001,
+            "residual_cents": 1,
+            "useful_life_months": 36,
+        },
+    )
+    assert asset["status"] == "in_service"
+    assert asset["capex_project_id"] is None
+    assert asset["accumulated_cents"] == 0
+    assert asset["months_depreciated"] == 0
+    assert asset["disposal_proceeds_cents"] == 0
+    assert asset["disposed_on"] == ""
+    asset_id = row_int(asset, "id")
+    entry = create_record(
+        store,
+        registry,
+        "depreciation-entry",
+        {
+            "code": "DEP1",
+            "asset_id": asset_id,
+            "period_start": "2027-03-01",
+            "period_end": "2027-03-31",
+            "amount_cents": 100_000,
+            "accumulated_after_cents": 100_000,
+            "book_value_after_cents": 3_500_001,
+        },
+    )
+    assert entry["status"] == "posted"
+    assert entry["months"] == 1
+    entry_id = row_int(entry, "id")
+    void = transition_record(store, registry, "depreciation-entry", entry_id, "void")
+    assert void["status"] == "void"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "depreciation-entry", entry_id, "posted")
+    fully = transition_record(store, registry, "fixed-asset", asset_id, "fully_depreciated")
+    assert fully["status"] == "fully_depreciated"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "fixed-asset", asset_id, "in_service")
+    disposed = transition_record(store, registry, "fixed-asset", asset_id, "disposed")
+    assert disposed["status"] == "disposed"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "fixed-asset",
+            {
+                "code": "AST9",
+                "cost_centre_id": row_int(centre, "id"),
+                "name": "No life",
+                "acquired_on": "2027-03-01",
+                "useful_life_months": 0,
+            },
+        )
+
+
+def test_forecast_revision_spec(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    centre = seed_centre(store, registry, facility_id)
+    budget = seed_budget(store, registry, row_int(centre, "id"))
+    line = seed_line(store, registry, row_int(budget, "id"))
+    revision = create_record(
+        store,
+        registry,
+        "forecast-revision",
+        {
+            "code": "FCR1",
+            "budget_id": row_int(budget, "id"),
+            "budget_line_id": row_int(line, "id"),
+            "revised_on": "2027-06-30",
+            "reason": "Tariff rise",
+            "previous_forecast_cents": 700_000,
+            "new_forecast_cents": 770_000,
+            "delta_cents": 70_000,
+        },
+    )
+    assert revision["status"] == "draft"
+    assert revision["delta_cents"] == 70_000
+    revision_id = row_int(revision, "id")
+    applied = transition_record(store, registry, "forecast-revision", revision_id, "applied")
+    assert applied["status"] == "applied"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "forecast-revision", revision_id, "rejected")
+    whole = create_record(
+        store,
+        registry,
+        "forecast-revision",
+        {
+            "code": "FCR2",
+            "budget_id": row_int(budget, "id"),
+            "revised_on": "2027-07-31",
+            "reason": "Whole budget restated",
+            "previous_forecast_cents": 1_200_000,
+            "new_forecast_cents": 1_150_000,
+            "delta_cents": -50_000,
+        },
+    )
+    assert whole["budget_line_id"] is None
+    assert whole["delta_cents"] == -50_000
+    rejected = transition_record(
+        store, registry, "forecast-revision", row_int(whole, "id"), "rejected"
+    )
+    assert rejected["status"] == "rejected"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "forecast-revision",
+            {
+                "code": "FCR9",
+                "budget_id": 9999,
+                "revised_on": "2027-07-31",
+                "reason": "Ghost",
+            },
+        )
