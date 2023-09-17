@@ -231,3 +231,136 @@ def test_capex_approval_gates_by_threshold() -> None:
         approval_covers("chief", 100)
     with pytest.raises(ValidationError):
         capex_ceiling_cents(100, 10_001)
+
+
+def test_budget_approval_blockers_and_activation(
+    store: Store, registry: SpecRegistry
+) -> None:
+    centre = seed_centre(store, registry)
+    centre_id = row_int(centre, "id")
+    budget = create_record(
+        store,
+        registry,
+        "budget",
+        {
+            "code": "BUD27",
+            "cost_centre_id": centre_id,
+            "title": "Operations 2027",
+            "period_start": "2027-01-01",
+            "period_end": "2027-12-31",
+            "total_cents": 1_200_000,
+        },
+    )
+    budget_id = row_int(budget, "id")
+    assert budget_blockers(store, registry, budget_id) == ("budget BUD27 has no lines",)
+    create_record(
+        store,
+        registry,
+        "budget-line",
+        {
+            "code": "LINE1",
+            "budget_id": budget_id,
+            "category": "energy",
+            "description": "Electricity",
+            "planned_cents": 700_000,
+        },
+    )
+    blockers = budget_blockers(store, registry, budget_id)
+    assert blockers == ("budget BUD27 lines plan 700000 cents, total is 1200000 cents",)
+    with pytest.raises(ConflictError, match="lines plan 700000"):
+        approve_budget(store, registry, budget_id)
+    assert get_record(store, registry, "budget", budget_id)["status"] == "draft"
+    create_record(
+        store,
+        registry,
+        "budget-line",
+        {
+            "code": "LINE2",
+            "budget_id": budget_id,
+            "category": "labour",
+            "description": "Sorters",
+            "planned_cents": 500_000,
+            "forecast_cents": 480_000,
+        },
+    )
+    assert budget_blockers(store, registry, budget_id) == ()
+    approved = approve_budget(store, registry, budget_id, actor="finance-lead")
+    assert approved["status"] == "approved"
+    lines = list_records(store, registry, "budget-line", filters={"budget_id": budget_id})
+    assert [line["status"] for line in lines] == ["active", "active"]
+    assert [line["forecast_cents"] for line in lines] == [700_000, 480_000]
+    active = activate_budget(store, registry, budget_id)
+    assert active["status"] == "active"
+
+
+def test_record_actual_and_forecast_revision(store: Store, registry: SpecRegistry) -> None:
+    centre = seed_centre(store, registry)
+    budget, energy, labour = seed_active_budget(store, registry, row_int(centre, "id"))
+    energy_id = row_int(energy, "id")
+    updated = record_actual(store, registry, energy_id, amount_cents=770_000)
+    assert updated["actual_cents"] == 770_000
+    updated = record_actual(store, registry, energy_id, amount_cents=30_000)
+    assert updated["actual_cents"] == 800_000
+    with pytest.raises(ValidationError):
+        record_actual(store, registry, energy_id, amount_cents=0)
+    transition_record(store, registry, "budget-line", row_int(labour, "id"), "frozen")
+    with pytest.raises(ConflictError, match="not active"):
+        record_actual(store, registry, row_int(labour, "id"), amount_cents=100)
+    with pytest.raises(ValidationError, match="below actual"):
+        apply_forecast_revision(
+            store,
+            registry,
+            code="FCR0",
+            line_id=energy_id,
+            revised_on="2027-06-30",
+            reason="Too low",
+            new_forecast_cents=799_999,
+        )
+    revision = apply_forecast_revision(
+        store,
+        registry,
+        code="FCR1",
+        line_id=energy_id,
+        revised_on="2027-06-30",
+        reason="Tariff rise",
+        new_forecast_cents=880_000,
+    )
+    assert revision["status"] == "applied"
+    assert revision["previous_forecast_cents"] == 700_000
+    assert revision["new_forecast_cents"] == 880_000
+    assert revision["delta_cents"] == 180_000
+    assert revision["budget_id"] == budget["id"]
+    line = get_record(store, registry, "budget-line", energy_id)
+    assert line["forecast_cents"] == 880_000
+    with pytest.raises(ConflictError):
+        apply_forecast_revision(
+            store,
+            registry,
+            code="FCR1",
+            line_id=energy_id,
+            revised_on="2027-07-31",
+            reason="Duplicate code rolls back",
+            new_forecast_cents=900_000,
+        )
+    line = get_record(store, registry, "budget-line", energy_id)
+    assert line["forecast_cents"] == 880_000
+    rollup = forecast_rollup(store, registry, row_int(budget, "id"))
+    assert rollup["planned_cents"] == 1_200_000
+    assert rollup["actual_cents"] == 800_000
+    assert rollup["forecast_cents"] == 1_360_000
+    assert rollup["remaining_cents"] == 560_000
+    assert rollup["forecast_variance_cents"] == 160_000
+    assert rollup["forecast_variance_bp"] == 1333
+    assert rollup["lines"] == 2
+
+
+def test_allocate_to_cost_centres_exact(store: Store, registry: SpecRegistry) -> None:
+    seed_centre(store, registry, "OPS1", 6000)
+    seed_centre(store, registry, "MNT1", 4000)
+    closed = seed_centre(store, registry, "OLD1", 10_000)
+    transition_record(store, registry, "cost-centre", row_int(closed, "id"), "closed")
+    allocations = allocate_to_cost_centres(store, registry, total_cents=100_001)
+    assert [row["cost_centre_code"] for row in allocations] == ["MNT1", "OPS1"]
+    by_code = {str(row["cost_centre_code"]): row["share_cents"] for row in allocations}
+    assert by_code == {"MNT1": 40_000, "OPS1": 60_001}
+    assert sum(row_int(row, "share_cents") for row in allocations) == 100_001
