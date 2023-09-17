@@ -145,3 +145,89 @@ def seed_active_budget(
         get_record(store, registry, "budget-line", row_int(energy, "id")),
         get_record(store, registry, "budget-line", row_int(labour, "id")),
     )
+
+
+def test_budget_variance_exact_cents_and_bp() -> None:
+    over = budget_variance(700_000, 770_000)
+    assert over.variance_cents == 70_000
+    assert over.variance_bp == 1000
+    assert over.spent_bp == 11_000
+    under = budget_variance(800, 700)
+    assert under.variance_cents == -100
+    assert under.variance_bp == -1250
+    assert under.spent_bp == 8750
+    third = budget_variance(300, 301)
+    assert third.variance_cents == 1
+    assert third.variance_bp == 33
+    assert third.spent_bp == 10_033
+    half = budget_variance(320, 310)
+    assert half.variance_cents == -10
+    assert half.variance_bp == -313
+    assert half.spent_bp == 9687
+    exact = budget_variance(500_000, 500_000)
+    assert exact.variance_cents == 0
+    assert exact.variance_bp == 0
+    assert exact.spent_bp == 10_000
+    with pytest.raises(ValidationError):
+        budget_variance(0, 100)
+    with pytest.raises(ValidationError):
+        budget_variance(100, -1)
+
+
+def test_allocation_shares_sum_exactly() -> None:
+    assert allocation_shares(100_001, (6000, 4000)) == (60_001, 40_000)
+    assert allocation_shares(100, (3333, 3333, 3334)) == (33, 33, 34)
+    assert allocation_shares(10, (1, 1, 1)) == (4, 3, 3)
+    assert allocation_shares(999, (10_000, 0)) == (999, 0)
+    assert allocation_shares(0, (6000, 4000)) == (0, 0)
+    assert allocation_shares(7, (2500, 2500, 2500, 2500)) == (2, 2, 2, 1)
+    shares = allocation_shares(123_457, (1234, 2345, 3456, 2965))
+    assert sum(shares) == 123_457
+    with pytest.raises(ValidationError):
+        allocation_shares(100, ())
+    with pytest.raises(ValidationError):
+        allocation_shares(100, (0, 0))
+    with pytest.raises(ValidationError):
+        allocation_shares(-1, (5000, 5000))
+    with pytest.raises(ValidationError):
+        allocation_shares(100, (10_001,))
+
+
+def test_straight_line_depreciation_exact_remainder() -> None:
+    schedule = straight_line_schedule(100_003, 3, 7)
+    assert schedule == (14_285, 14_285, 14_285, 14_285, 14_285, 14_285, 14_290)
+    assert sum(schedule) == 100_000
+    even = straight_line_schedule(3_600_001, 1, 36)
+    assert even == (100_000,) * 36
+    assert straight_line_schedule(5000, 0, 1) == (5000,)
+    assert straight_line_schedule(5000, 5000, 4) == (0, 0, 0, 0)
+    assert depreciation_for_months(100_003, 3, 7, months_elapsed=0, months=3) == 42_855
+    assert depreciation_for_months(100_003, 3, 7, months_elapsed=6, months=3) == 14_290
+    assert depreciation_for_months(100_003, 3, 7, months_elapsed=7, months=1) == 0
+    assert book_value_cents(100_003, 42_855) == 57_148
+    with pytest.raises(ValidationError):
+        straight_line_schedule(100, 101, 12)
+    with pytest.raises(ValidationError):
+        straight_line_schedule(100, 0, 0)
+    with pytest.raises(ValidationError):
+        book_value_cents(100, 101)
+
+
+def test_capex_approval_gates_by_threshold() -> None:
+    assert required_approval_level(0) == "manager"
+    assert required_approval_level(500_000) == "manager"
+    assert required_approval_level(500_001) == "director"
+    assert required_approval_level(5_000_000) == "director"
+    assert required_approval_level(5_000_001) == "board"
+    assert approval_covers("manager", 500_000) is True
+    assert approval_covers("manager", 500_001) is False
+    assert approval_covers("director", 5_000_000) is True
+    assert approval_covers("board", 99_000_000) is True
+    assert capex_ceiling_cents(4_500_000, 1000) == 4_950_000
+    assert capex_ceiling_cents(999, 333) == 1032
+    assert capex_ceiling_cents(5, 1000) == 6
+    assert capex_ceiling_cents(100_000, 0) == 100_000
+    with pytest.raises(ValidationError):
+        approval_covers("chief", 100)
+    with pytest.raises(ValidationError):
+        capex_ceiling_cents(100, 10_001)
