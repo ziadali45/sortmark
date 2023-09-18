@@ -485,10 +485,11 @@ def reverse_accrual(
 
 
 def net_accrual_cents(rows: list[dict[str, object]]) -> int:
-    """Net posted accrual: originals add, reversal entries subtract."""
+    """Net accrual: originals add (reversed ones included, cancelled
+    by their reversal entry), reversal entries subtract, void excluded."""
     total = 0
     for row in rows:
-        if str(row["status"]) != "posted":
+        if str(row["status"]) == "void":
             continue
         if row["reversal_of_id"] is None:
             total += row_int(row, "amount_cents")
