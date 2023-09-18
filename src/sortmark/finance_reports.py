@@ -412,7 +412,7 @@ def accrual_summary(store: Store) -> list[dict[str, object]]:
         "SELECT kind, COUNT(*) AS entries, "
         "SUM(CASE WHEN reversal_of_id IS NULL THEN amount_cents "
         "ELSE -amount_cents END) AS net_cents "
-        "FROM accruals WHERE status = 'posted' GROUP BY kind ORDER BY kind"
+        "FROM accruals WHERE status != 'void' GROUP BY kind ORDER BY kind"
     )
 
 

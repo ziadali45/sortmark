@@ -364,3 +364,89 @@ def test_allocate_to_cost_centres_exact(store: Store, registry: SpecRegistry) ->
     by_code = {str(row["cost_centre_code"]): row["share_cents"] for row in allocations}
     assert by_code == {"MNT1": 40_000, "OPS1": 60_001}
     assert sum(row_int(row, "share_cents") for row in allocations) == 100_001
+
+
+def test_accrual_posting_and_exact_reversal(store: Store, registry: SpecRegistry) -> None:
+    centre = seed_centre(store, registry)
+    centre_id = row_int(centre, "id")
+    _budget, energy, _labour = seed_active_budget(store, registry, centre_id)
+    other = seed_centre(store, registry, "MNT1", 4000)
+    with pytest.raises(ConflictError, match="another cost centre"):
+        post_accrual(
+            store,
+            registry,
+            code="ACC0",
+            cost_centre_id=row_int(other, "id"),
+            description="Wrong centre",
+            amount_cents=100,
+            accrued_on="2026-12-31",
+            budget_line_id=row_int(energy, "id"),
+        )
+    accrual = post_accrual(
+        store,
+        registry,
+        code="ACC1",
+        cost_centre_id=centre_id,
+        description="December electricity",
+        amount_cents=84_250,
+        accrued_on="2026-12-31",
+        budget_line_id=row_int(energy, "id"),
+        reversal_on="2027-01-31",
+    )
+    assert accrual["status"] == "posted"
+    rows = list_records(store, registry, "accrual")
+    assert net_accrual_cents(rows) == 84_250
+    assert accrual_summary(store) == [
+        {"kind": "expense", "entries": 1, "net_cents": 84_250}
+    ]
+    overdue = overdue_reversals(store, on_date="2027-02-15")
+    assert len(overdue) == 1
+    assert overdue[0]["code"] == "ACC1"
+    assert overdue[0]["days_overdue"] == 15
+    with pytest.raises(ConflictError):
+        reverse_accrual(
+            store,
+            registry,
+            row_int(accrual, "id"),
+            reversal_code="ACC1",
+            reversed_on="2027-01-31",
+        )
+    still = get_record(store, registry, "accrual", row_int(accrual, "id"))
+    assert still["status"] == "posted"
+    assert still["reversed_on"] == ""
+    result = reverse_accrual(
+        store,
+        registry,
+        row_int(accrual, "id"),
+        reversal_code="ACC1R",
+        reversed_on="2027-01-31",
+    )
+    original = result["accrual"]
+    reversal = result["reversal"]
+    assert isinstance(original, dict) and isinstance(reversal, dict)
+    assert original["status"] == "reversed"
+    assert original["reversed_on"] == "2027-01-31"
+    assert reversal["status"] == "posted"
+    assert reversal["amount_cents"] == 84_250
+    assert reversal["reversal_of_id"] == accrual["id"]
+    assert reversal["budget_line_id"] == energy["id"]
+    rows = list_records(store, registry, "accrual")
+    assert net_accrual_cents(rows) == 0
+    assert accrual_summary(store) == [{"kind": "expense", "entries": 2, "net_cents": 0}]
+    assert overdue_reversals(store, on_date="2027-02-15") == []
+    with pytest.raises(ConflictError, match="itself a reversal"):
+        reverse_accrual(
+            store,
+            registry,
+            row_int(reversal, "id"),
+            reversal_code="ACC1RR",
+            reversed_on="2027-02-01",
+        )
+    with pytest.raises(ConflictError, match="not posted"):
+        reverse_accrual(
+            store,
+            registry,
+            row_int(accrual, "id"),
+            reversal_code="ACC1R2",
+            reversed_on="2027-02-01",
+        )
