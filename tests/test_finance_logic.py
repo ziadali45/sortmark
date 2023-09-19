@@ -450,3 +450,136 @@ def test_accrual_posting_and_exact_reversal(store: Store, registry: SpecRegistry
             reversal_code="ACC1R2",
             reversed_on="2027-02-01",
         )
+
+
+def seed_project(
+    store: Store, registry: SpecRegistry, centre_id: int, code: str = "CAP1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "capex-project",
+        {
+            "code": code,
+            "cost_centre_id": centre_id,
+            "title": "Optical sorter",
+            "category": "equipment",
+            "requested_cents": 4_500_000,
+            "contingency_bp": 1000,
+            "starts_on": "2027-02-01",
+        },
+    )
+
+
+def test_capex_gates_spend_and_completion(store: Store, registry: SpecRegistry) -> None:
+    centre = seed_centre(store, registry)
+    centre_id = row_int(centre, "id")
+    project = seed_project(store, registry, centre_id)
+    project_id = row_int(project, "id")
+    with pytest.raises(ConflictError, match="not under_review"):
+        approve_capex(
+            store, registry, project_id, approved_cents=4_500_000, approval_level="director"
+        )
+    submitted = submit_capex(store, registry, project_id)
+    assert submitted["status"] == "under_review"
+    with pytest.raises(ConflictError, match="exceeds ceiling 4950000"):
+        approve_capex(
+            store, registry, project_id, approved_cents=4_950_001, approval_level="board"
+        )
+    with pytest.raises(ConflictError, match="needs director"):
+        approve_capex(
+            store, registry, project_id, approved_cents=4_950_000, approval_level="manager"
+        )
+    still = get_record(store, registry, "capex-project", project_id)
+    assert still["status"] == "under_review"
+    assert still["approved_cents"] == 0
+    approved = approve_capex(
+        store, registry, project_id, approved_cents=4_950_000, approval_level="director"
+    )
+    assert approved["status"] == "approved"
+    assert approved["approved_cents"] == 4_950_000
+    assert approved["approval_level"] == "director"
+    with pytest.raises(ConflictError, match="not in_progress"):
+        record_capex_spend(
+            store,
+            registry,
+            code="SPD0",
+            project_id=project_id,
+            description="Too early",
+            amount_cents=100,
+            spent_on="2027-02-10",
+        )
+    started = start_capex(store, registry, project_id)
+    assert started["status"] == "in_progress"
+    spend = record_capex_spend(
+        store,
+        registry,
+        code="SPD1",
+        project_id=project_id,
+        description="Deposit",
+        amount_cents=900_000,
+        spent_on="2027-02-15",
+        supplier_name="SortTech Ltd",
+    )
+    assert spend["status"] == "recorded"
+    project = get_record(store, registry, "capex-project", project_id)
+    assert project["spent_cents"] == 900_000
+    with pytest.raises(ConflictError, match="past approved 4950000"):
+        record_capex_spend(
+            store,
+            registry,
+            code="SPD2",
+            project_id=project_id,
+            description="Too much",
+            amount_cents=4_050_001,
+            spent_on="2027-03-01",
+        )
+    project = get_record(store, registry, "capex-project", project_id)
+    assert project["spent_cents"] == 900_000
+    assert list_records(store, registry, "capex-spend") == [spend]
+    voided = void_capex_spend(store, registry, row_int(spend, "id"))
+    assert voided["status"] == "void"
+    project = get_record(store, registry, "capex-project", project_id)
+    assert project["spent_cents"] == 0
+    with pytest.raises(ConflictError, match="spent nothing"):
+        complete_capex(store, registry, project_id, ends_on="2027-04-30")
+    record_capex_spend(
+        store,
+        registry,
+        code="SPD3",
+        project_id=project_id,
+        description="Full payment",
+        amount_cents=4_950_000,
+        spent_on="2027-04-15",
+    )
+    completed = complete_capex(store, registry, project_id, ends_on="2027-04-30")
+    assert completed["status"] == "completed"
+    assert completed["ends_on"] == "2027-04-30"
+    assert completed["spent_cents"] == 4_950_000
+
+
+def test_capex_reject_and_zero_request(store: Store, registry: SpecRegistry) -> None:
+    centre = seed_centre(store, registry)
+    centre_id = row_int(centre, "id")
+    empty = create_record(
+        store,
+        registry,
+        "capex-project",
+        {
+            "code": "CAP0",
+            "cost_centre_id": centre_id,
+            "title": "Unfunded",
+            "starts_on": "2027-02-01",
+        },
+    )
+    with pytest.raises(ValidationError, match="requests no funding"):
+        submit_capex(store, registry, row_int(empty, "id"))
+    project = seed_project(store, registry, centre_id, "CAP2")
+    submit_capex(store, registry, row_int(project, "id"))
+    rejected = reject_capex(store, registry, row_int(project, "id"))
+    assert rejected["status"] == "rejected"
+    pipeline = capex_pipeline(store)
+    by_status = {str(row["status"]): row for row in pipeline}
+    assert by_status["proposed"]["projects"] == 1
+    assert by_status["rejected"]["projects"] == 1
+    assert by_status["rejected"]["requested_cents"] == 4_500_000
