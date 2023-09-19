@@ -33,9 +33,9 @@ from sortmark.finance_reports import (
     approve_capex,
     asset_register,
     budget_variance_report,
-    capitalise_capex,
     capex_pipeline,
     capex_project_report,
+    capitalise_capex,
     complete_capex,
     cost_centre_totals,
     depreciation_totals,
@@ -78,21 +78,12 @@ def seed_centre(
     store: Store, registry: SpecRegistry, code: str = "OPS1", weight_bp: int = 6000
 ) -> dict[str, object]:
     facility = create_record(
-        store,
-        registry,
-        "facility",
-        {"code": f"F-{code}", "name": "North Plant", "city": "Leeds"},
+        store, registry, "facility", {"code": f"F-{code}", "name": "North Plant", "city": "Leeds"}
     )
     return create_record(
-        store,
-        registry,
-        "cost-centre",
-        {
-            "code": code,
-            "facility_id": row_int(facility, "id"),
-            "name": f"Centre {code}",
-            "allocation_weight_bp": weight_bp,
-        },
+        store, registry, "cost-centre",
+        {"code": code, "facility_id": row_int(facility, "id"), "name": f"Centre {code}",
+         "allocation_weight_bp": weight_bp},
     )
 
 
@@ -100,43 +91,20 @@ def seed_active_budget(
     store: Store, registry: SpecRegistry, centre_id: int
 ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
     budget = create_record(
-        store,
-        registry,
-        "budget",
-        {
-            "code": "BUD27",
-            "cost_centre_id": centre_id,
-            "title": "Operations 2027",
-            "fiscal_year": 2027,
-            "period_start": "2027-01-01",
-            "period_end": "2027-12-31",
-            "total_cents": 1_200_000,
-        },
+        store, registry, "budget",
+        {"code": "BUD27", "cost_centre_id": centre_id, "title": "Operations 2027",
+         "fiscal_year": 2027, "period_start": "2027-01-01", "period_end": "2027-12-31",
+         "total_cents": 1_200_000},
     )
     energy = create_record(
-        store,
-        registry,
-        "budget-line",
-        {
-            "code": "LINE1",
-            "budget_id": row_int(budget, "id"),
-            "category": "energy",
-            "description": "Electricity",
-            "planned_cents": 700_000,
-        },
+        store, registry, "budget-line",
+        {"code": "LINE1", "budget_id": row_int(budget, "id"), "category": "energy",
+         "description": "Electricity", "planned_cents": 700_000},
     )
     labour = create_record(
-        store,
-        registry,
-        "budget-line",
-        {
-            "code": "LINE2",
-            "budget_id": row_int(budget, "id"),
-            "category": "labour",
-            "description": "Sorters",
-            "planned_cents": 500_000,
-            "forecast_cents": 480_000,
-        },
+        store, registry, "budget-line",
+        {"code": "LINE2", "budget_id": row_int(budget, "id"), "category": "labour",
+         "description": "Sorters", "planned_cents": 500_000, "forecast_cents": 480_000},
     )
     approve_budget(store, registry, row_int(budget, "id"))
     activate_budget(store, registry, row_int(budget, "id"))
@@ -149,25 +117,15 @@ def seed_active_budget(
 
 def test_budget_variance_exact_cents_and_bp() -> None:
     over = budget_variance(700_000, 770_000)
-    assert over.variance_cents == 70_000
-    assert over.variance_bp == 1000
-    assert over.spent_bp == 11_000
+    assert (over.variance_cents, over.variance_bp, over.spent_bp) == (70_000, 1000, 11_000)
     under = budget_variance(800, 700)
-    assert under.variance_cents == -100
-    assert under.variance_bp == -1250
-    assert under.spent_bp == 8750
+    assert (under.variance_cents, under.variance_bp, under.spent_bp) == (-100, -1250, 8750)
     third = budget_variance(300, 301)
-    assert third.variance_cents == 1
-    assert third.variance_bp == 33
-    assert third.spent_bp == 10_033
+    assert (third.variance_cents, third.variance_bp, third.spent_bp) == (1, 33, 10_033)
     half = budget_variance(320, 310)
-    assert half.variance_cents == -10
-    assert half.variance_bp == -313
-    assert half.spent_bp == 9687
+    assert (half.variance_cents, half.variance_bp, half.spent_bp) == (-10, -313, 9687)
     exact = budget_variance(500_000, 500_000)
-    assert exact.variance_cents == 0
-    assert exact.variance_bp == 0
-    assert exact.spent_bp == 10_000
+    assert (exact.variance_cents, exact.variance_bp, exact.spent_bp) == (0, 0, 10_000)
     with pytest.raises(ValidationError):
         budget_variance(0, 100)
     with pytest.raises(ValidationError):
@@ -214,18 +172,14 @@ def test_straight_line_depreciation_exact_remainder() -> None:
 
 
 def test_capex_approval_gates_by_threshold() -> None:
-    assert required_approval_level(0) == "manager"
-    assert required_approval_level(500_000) == "manager"
-    assert required_approval_level(500_001) == "director"
-    assert required_approval_level(5_000_000) == "director"
-    assert required_approval_level(5_000_001) == "board"
+    levels = [required_approval_level(n) for n in (0, 500_000, 500_001, 5_000_000, 5_000_001)]
+    assert levels == ["manager", "manager", "director", "director", "board"]
     assert approval_covers("manager", 500_000) is True
     assert approval_covers("manager", 500_001) is False
     assert approval_covers("director", 5_000_000) is True
     assert approval_covers("board", 99_000_000) is True
-    assert capex_ceiling_cents(4_500_000, 1000) == 4_950_000
-    assert capex_ceiling_cents(999, 333) == 1032
-    assert capex_ceiling_cents(5, 1000) == 6
+    ceilings = [capex_ceiling_cents(n, bp) for n, bp in ((4_500_000, 1000), (999, 333), (5, 1000))]
+    assert ceilings == [4_950_000, 1032, 6]
     assert capex_ceiling_cents(100_000, 0) == 100_000
     with pytest.raises(ValidationError):
         approval_covers("chief", 100)
@@ -239,31 +193,16 @@ def test_budget_approval_blockers_and_activation(
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
     budget = create_record(
-        store,
-        registry,
-        "budget",
-        {
-            "code": "BUD27",
-            "cost_centre_id": centre_id,
-            "title": "Operations 2027",
-            "period_start": "2027-01-01",
-            "period_end": "2027-12-31",
-            "total_cents": 1_200_000,
-        },
+        store, registry, "budget",
+        {"code": "BUD27", "cost_centre_id": centre_id, "title": "Operations 2027",
+         "period_start": "2027-01-01", "period_end": "2027-12-31", "total_cents": 1_200_000},
     )
     budget_id = row_int(budget, "id")
     assert budget_blockers(store, registry, budget_id) == ("budget BUD27 has no lines",)
     create_record(
-        store,
-        registry,
-        "budget-line",
-        {
-            "code": "LINE1",
-            "budget_id": budget_id,
-            "category": "energy",
-            "description": "Electricity",
-            "planned_cents": 700_000,
-        },
+        store, registry, "budget-line",
+        {"code": "LINE1", "budget_id": budget_id, "category": "energy",
+         "description": "Electricity", "planned_cents": 700_000},
     )
     blockers = budget_blockers(store, registry, budget_id)
     assert blockers == ("budget BUD27 lines plan 700000 cents, total is 1200000 cents",)
@@ -271,17 +210,9 @@ def test_budget_approval_blockers_and_activation(
         approve_budget(store, registry, budget_id)
     assert get_record(store, registry, "budget", budget_id)["status"] == "draft"
     create_record(
-        store,
-        registry,
-        "budget-line",
-        {
-            "code": "LINE2",
-            "budget_id": budget_id,
-            "category": "labour",
-            "description": "Sorters",
-            "planned_cents": 500_000,
-            "forecast_cents": 480_000,
-        },
+        store, registry, "budget-line",
+        {"code": "LINE2", "budget_id": budget_id, "category": "labour",
+         "description": "Sorters", "planned_cents": 500_000, "forecast_cents": 480_000},
     )
     assert budget_blockers(store, registry, budget_id) == ()
     approved = approve_budget(store, registry, budget_id, actor="finance-lead")
@@ -308,49 +239,30 @@ def test_record_actual_and_forecast_revision(store: Store, registry: SpecRegistr
         record_actual(store, registry, row_int(labour, "id"), amount_cents=100)
     with pytest.raises(ValidationError, match="below actual"):
         apply_forecast_revision(
-            store,
-            registry,
-            code="FCR0",
-            line_id=energy_id,
-            revised_on="2027-06-30",
-            reason="Too low",
-            new_forecast_cents=799_999,
+            store, registry, code="FCR0", line_id=energy_id, revised_on="2027-06-30",
+            reason="Too low", new_forecast_cents=799_999,
         )
     revision = apply_forecast_revision(
-        store,
-        registry,
-        code="FCR1",
-        line_id=energy_id,
-        revised_on="2027-06-30",
-        reason="Tariff rise",
-        new_forecast_cents=880_000,
+        store, registry, code="FCR1", line_id=energy_id, revised_on="2027-06-30",
+        reason="Tariff rise", new_forecast_cents=880_000,
     )
     assert revision["status"] == "applied"
     assert revision["previous_forecast_cents"] == 700_000
-    assert revision["new_forecast_cents"] == 880_000
-    assert revision["delta_cents"] == 180_000
+    assert (revision["new_forecast_cents"], revision["delta_cents"]) == (880_000, 180_000)
     assert revision["budget_id"] == budget["id"]
     line = get_record(store, registry, "budget-line", energy_id)
     assert line["forecast_cents"] == 880_000
     with pytest.raises(ConflictError):
         apply_forecast_revision(
-            store,
-            registry,
-            code="FCR1",
-            line_id=energy_id,
-            revised_on="2027-07-31",
-            reason="Duplicate code rolls back",
-            new_forecast_cents=900_000,
+            store, registry, code="FCR1", line_id=energy_id, revised_on="2027-07-31",
+            reason="Duplicate code rolls back", new_forecast_cents=900_000,
         )
     line = get_record(store, registry, "budget-line", energy_id)
     assert line["forecast_cents"] == 880_000
     rollup = forecast_rollup(store, registry, row_int(budget, "id"))
-    assert rollup["planned_cents"] == 1_200_000
-    assert rollup["actual_cents"] == 800_000
-    assert rollup["forecast_cents"] == 1_360_000
-    assert rollup["remaining_cents"] == 560_000
-    assert rollup["forecast_variance_cents"] == 160_000
-    assert rollup["forecast_variance_bp"] == 1333
+    assert (rollup["planned_cents"], rollup["actual_cents"]) == (1_200_000, 800_000)
+    assert (rollup["forecast_cents"], rollup["remaining_cents"]) == (1_360_000, 560_000)
+    assert (rollup["forecast_variance_cents"], rollup["forecast_variance_bp"]) == (160_000, 1333)
     assert rollup["lines"] == 2
 
 
@@ -373,81 +285,50 @@ def test_accrual_posting_and_exact_reversal(store: Store, registry: SpecRegistry
     other = seed_centre(store, registry, "MNT1", 4000)
     with pytest.raises(ConflictError, match="another cost centre"):
         post_accrual(
-            store,
-            registry,
-            code="ACC0",
-            cost_centre_id=row_int(other, "id"),
-            description="Wrong centre",
-            amount_cents=100,
-            accrued_on="2026-12-31",
+            store, registry, code="ACC0", cost_centre_id=row_int(other, "id"),
+            description="Wrong centre", amount_cents=100, accrued_on="2026-12-31",
             budget_line_id=row_int(energy, "id"),
         )
     accrual = post_accrual(
-        store,
-        registry,
-        code="ACC1",
-        cost_centre_id=centre_id,
-        description="December electricity",
-        amount_cents=84_250,
-        accrued_on="2026-12-31",
-        budget_line_id=row_int(energy, "id"),
-        reversal_on="2027-01-31",
+        store, registry, code="ACC1", cost_centre_id=centre_id,
+        description="December electricity", amount_cents=84_250, accrued_on="2026-12-31",
+        budget_line_id=row_int(energy, "id"), reversal_on="2027-01-31",
     )
     assert accrual["status"] == "posted"
-    rows = list_records(store, registry, "accrual")
-    assert net_accrual_cents(rows) == 84_250
-    assert accrual_summary(store) == [
-        {"kind": "expense", "entries": 1, "net_cents": 84_250}
-    ]
+    assert net_accrual_cents(list_records(store, registry, "accrual")) == 84_250
+    assert accrual_summary(store) == [{"kind": "expense", "entries": 1, "net_cents": 84_250}]
     overdue = overdue_reversals(store, on_date="2027-02-15")
     assert len(overdue) == 1
-    assert overdue[0]["code"] == "ACC1"
-    assert overdue[0]["days_overdue"] == 15
+    assert (overdue[0]["code"], overdue[0]["days_overdue"]) == ("ACC1", 15)
     with pytest.raises(ConflictError):
         reverse_accrual(
-            store,
-            registry,
-            row_int(accrual, "id"),
-            reversal_code="ACC1",
+            store, registry, row_int(accrual, "id"), reversal_code="ACC1",
             reversed_on="2027-01-31",
         )
     still = get_record(store, registry, "accrual", row_int(accrual, "id"))
-    assert still["status"] == "posted"
-    assert still["reversed_on"] == ""
+    assert (still["status"], still["reversed_on"]) == ("posted", "")
     result = reverse_accrual(
-        store,
-        registry,
-        row_int(accrual, "id"),
-        reversal_code="ACC1R",
+        store, registry, row_int(accrual, "id"), reversal_code="ACC1R",
         reversed_on="2027-01-31",
     )
     original = result["accrual"]
     reversal = result["reversal"]
     assert isinstance(original, dict) and isinstance(reversal, dict)
-    assert original["status"] == "reversed"
-    assert original["reversed_on"] == "2027-01-31"
-    assert reversal["status"] == "posted"
-    assert reversal["amount_cents"] == 84_250
+    assert (original["status"], original["reversed_on"]) == ("reversed", "2027-01-31")
+    assert (reversal["status"], reversal["amount_cents"]) == ("posted", 84_250)
     assert reversal["reversal_of_id"] == accrual["id"]
     assert reversal["budget_line_id"] == energy["id"]
-    rows = list_records(store, registry, "accrual")
-    assert net_accrual_cents(rows) == 0
+    assert net_accrual_cents(list_records(store, registry, "accrual")) == 0
     assert accrual_summary(store) == [{"kind": "expense", "entries": 2, "net_cents": 0}]
     assert overdue_reversals(store, on_date="2027-02-15") == []
     with pytest.raises(ConflictError, match="itself a reversal"):
         reverse_accrual(
-            store,
-            registry,
-            row_int(reversal, "id"),
-            reversal_code="ACC1RR",
+            store, registry, row_int(reversal, "id"), reversal_code="ACC1RR",
             reversed_on="2027-02-01",
         )
     with pytest.raises(ConflictError, match="not posted"):
         reverse_accrual(
-            store,
-            registry,
-            row_int(accrual, "id"),
-            reversal_code="ACC1R2",
+            store, registry, row_int(accrual, "id"), reversal_code="ACC1R2",
             reversed_on="2027-02-01",
         )
 
@@ -456,18 +337,10 @@ def seed_project(
     store: Store, registry: SpecRegistry, centre_id: int, code: str = "CAP1"
 ) -> dict[str, object]:
     return create_record(
-        store,
-        registry,
-        "capex-project",
-        {
-            "code": code,
-            "cost_centre_id": centre_id,
-            "title": "Optical sorter",
-            "category": "equipment",
-            "requested_cents": 4_500_000,
-            "contingency_bp": 1000,
-            "starts_on": "2027-02-01",
-        },
+        store, registry, "capex-project",
+        {"code": code, "cost_centre_id": centre_id, "title": "Optical sorter",
+         "category": "equipment", "requested_cents": 4_500_000, "contingency_bp": 1000,
+         "starts_on": "2027-02-01"},
     )
 
 
@@ -501,38 +374,22 @@ def test_capex_gates_spend_and_completion(store: Store, registry: SpecRegistry) 
     assert approved["approval_level"] == "director"
     with pytest.raises(ConflictError, match="not in_progress"):
         record_capex_spend(
-            store,
-            registry,
-            code="SPD0",
-            project_id=project_id,
-            description="Too early",
-            amount_cents=100,
-            spent_on="2027-02-10",
+            store, registry, code="SPD0", project_id=project_id, description="Too early",
+            amount_cents=100, spent_on="2027-02-10",
         )
     started = start_capex(store, registry, project_id)
     assert started["status"] == "in_progress"
     spend = record_capex_spend(
-        store,
-        registry,
-        code="SPD1",
-        project_id=project_id,
-        description="Deposit",
-        amount_cents=900_000,
-        spent_on="2027-02-15",
-        supplier_name="SortTech Ltd",
+        store, registry, code="SPD1", project_id=project_id, description="Deposit",
+        amount_cents=900_000, spent_on="2027-02-15", supplier_name="SortTech Ltd",
     )
     assert spend["status"] == "recorded"
     project = get_record(store, registry, "capex-project", project_id)
     assert project["spent_cents"] == 900_000
     with pytest.raises(ConflictError, match="past approved 4950000"):
         record_capex_spend(
-            store,
-            registry,
-            code="SPD2",
-            project_id=project_id,
-            description="Too much",
-            amount_cents=4_050_001,
-            spent_on="2027-03-01",
+            store, registry, code="SPD2", project_id=project_id, description="Too much",
+            amount_cents=4_050_001, spent_on="2027-03-01",
         )
     project = get_record(store, registry, "capex-project", project_id)
     assert project["spent_cents"] == 900_000
@@ -544,17 +401,11 @@ def test_capex_gates_spend_and_completion(store: Store, registry: SpecRegistry) 
     with pytest.raises(ConflictError, match="spent nothing"):
         complete_capex(store, registry, project_id, ends_on="2027-04-30")
     record_capex_spend(
-        store,
-        registry,
-        code="SPD3",
-        project_id=project_id,
-        description="Full payment",
-        amount_cents=4_950_000,
-        spent_on="2027-04-15",
+        store, registry, code="SPD3", project_id=project_id, description="Full payment",
+        amount_cents=4_950_000, spent_on="2027-04-15",
     )
     completed = complete_capex(store, registry, project_id, ends_on="2027-04-30")
-    assert completed["status"] == "completed"
-    assert completed["ends_on"] == "2027-04-30"
+    assert (completed["status"], completed["ends_on"]) == ("completed", "2027-04-30")
     assert completed["spent_cents"] == 4_950_000
 
 
@@ -562,15 +413,9 @@ def test_capex_reject_and_zero_request(store: Store, registry: SpecRegistry) -> 
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
     empty = create_record(
-        store,
-        registry,
-        "capex-project",
-        {
-            "code": "CAP0",
-            "cost_centre_id": centre_id,
-            "title": "Unfunded",
-            "starts_on": "2027-02-01",
-        },
+        store, registry, "capex-project",
+        {"code": "CAP0", "cost_centre_id": centre_id, "title": "Unfunded",
+         "starts_on": "2027-02-01"},
     )
     with pytest.raises(ValidationError, match="requests no funding"):
         submit_capex(store, registry, row_int(empty, "id"))
