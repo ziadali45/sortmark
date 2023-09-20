@@ -428,3 +428,86 @@ def test_capex_reject_and_zero_request(store: Store, registry: SpecRegistry) -> 
     assert by_status["proposed"]["projects"] == 1
     assert by_status["rejected"]["projects"] == 1
     assert by_status["rejected"]["requested_cents"] == 4_500_000
+
+
+def test_capitalise_depreciate_dispose_and_reports(
+    store: Store, registry: SpecRegistry
+) -> None:
+    centre = seed_centre(store, registry)
+    centre_id = row_int(centre, "id")
+    budget, energy, _labour = seed_active_budget(store, registry, centre_id)
+    record_actual(store, registry, row_int(energy, "id"), amount_cents=770_000)
+    project = create_record(
+        store, registry, "capex-project",
+        {"code": "CAP9", "cost_centre_id": centre_id, "title": "Sorter",
+         "requested_cents": 100_003, "contingency_bp": 0, "starts_on": "2027-02-01"},
+    )
+    project_id = row_int(project, "id")
+    submit_capex(store, registry, project_id)
+    approve_capex(store, registry, project_id, approved_cents=100_003, approval_level="manager")
+    start_capex(store, registry, project_id)
+    record_capex_spend(
+        store, registry, code="SPD9", project_id=project_id, description="Sorter",
+        amount_cents=100_003, spent_on="2027-02-15",
+    )
+    complete_capex(store, registry, project_id, ends_on="2027-02-28")
+    asset = capitalise_capex(
+        store, registry, code="AST9", project_id=project_id, name="Sorter",
+        acquired_on="2027-03-01", residual_cents=3, useful_life_months=7,
+    )
+    assert (asset["cost_cents"], asset["status"]) == (100_003, "in_service")
+    assert asset["capex_project_id"] == project_id
+    with pytest.raises(ConflictError, match="already capitalised"):
+        capitalise_capex(
+            store, registry, code="AST10", project_id=project_id, name="Again",
+            acquired_on="2027-03-01",
+        )
+    asset_id = row_int(asset, "id")
+    entry = run_depreciation(
+        store, registry, code="DEP9", asset_id=asset_id, period_start="2027-03-01",
+        period_end="2027-05-31", months=3,
+    )
+    assert (entry["amount_cents"], entry["accumulated_after_cents"]) == (42_855, 42_855)
+    assert entry["book_value_after_cents"] == 57_148
+    with pytest.raises(ConflictError):
+        run_depreciation(
+            store, registry, code="DEP9", asset_id=asset_id, period_start="2027-06-01",
+            period_end="2027-06-30", months=1,
+        )
+    asset = get_record(store, registry, "fixed-asset", asset_id)
+    assert (asset["accumulated_cents"], asset["months_depreciated"]) == (42_855, 3)
+    final = run_depreciation(
+        store, registry, code="DEP10", asset_id=asset_id, period_start="2027-06-01",
+        period_end="2027-09-30", months=10,
+    )
+    assert (final["months"], final["amount_cents"]) == (4, 57_145)
+    assert (final["accumulated_after_cents"], final["book_value_after_cents"]) == (100_000, 3)
+    asset = get_record(store, registry, "fixed-asset", asset_id)
+    assert asset["status"] == "fully_depreciated"
+    variance = budget_variance_report(store)
+    assert len(variance) == 1
+    assert (variance[0]["planned_cents"], variance[0]["actual_cents"]) == (1_200_000, 770_000)
+    assert (variance[0]["variance_cents"], variance[0]["variance_bp"]) == (-430_000, -3583)
+    totals = cost_centre_totals(store)
+    assert (totals[0]["planned_cents"], totals[0]["capex_spent_cents"]) == (1_200_000, 100_003)
+    assert totals[0]["book_value_cents"] == 3
+    projects = capex_project_report(store)
+    assert (projects[0]["remaining_cents"], projects[0]["utilisation_bp"]) == (0, 10_000)
+    register = asset_register(store)
+    assert (register[0]["book_value_cents"], register[0]["remaining_months"]) == (3, 0)
+    assert depreciation_totals(store) == [
+        {"cost_centre_id": centre_id, "entries": 2, "amount_cents": 100_000}
+    ]
+    summary = finance_summary(store, on_date="2027-10-01")
+    assert sorted(summary) == [
+        "accruals", "assets", "budgets", "capex_pipeline", "capex_projects",
+        "cost_centres", "depreciation", "overdue_reversals",
+    ]
+    assert summary["budgets"] == variance
+    disposed = dispose_asset(
+        store, registry, asset_id, proceeds_cents=10_000, disposed_on="2027-10-15"
+    )
+    assert (disposed["book_value_cents"], disposed["gain_loss_cents"]) == (3, 9997)
+    asset = disposed["asset"]
+    assert isinstance(asset, dict) and asset["status"] == "disposed"
+    assert budget["code"] == "BUD27"
