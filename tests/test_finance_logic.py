@@ -1,11 +1,9 @@
-import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from sortmark.app import all_migrations, build_registry
-from sortmark.cli_finance import FINANCE_COMMAND_PERMISSIONS, add_finance_commands
 from sortmark.domain_finance import register_finance
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.finance import (
@@ -133,12 +131,10 @@ def test_budget_variance_exact_cents_and_bp() -> None:
 
 
 def test_allocation_shares_sum_exactly() -> None:
-    assert allocation_shares(100_001, (6000, 4000)) == (60_001, 40_000)
-    assert allocation_shares(100, (3333, 3333, 3334)) == (33, 33, 34)
-    assert allocation_shares(10, (1, 1, 1)) == (4, 3, 3)
-    assert allocation_shares(999, (10_000, 0)) == (999, 0)
-    assert allocation_shares(0, (6000, 4000)) == (0, 0)
-    assert allocation_shares(7, (2500, 2500, 2500, 2500)) == (2, 2, 2, 1)
+    cases = [(100_001, (6000, 4000)), (100, (3333, 3333, 3334)), (10, (1, 1, 1)),
+             (999, (10_000, 0)), (0, (6000, 4000)), (7, (2500, 2500, 2500, 2500))]
+    assert [allocation_shares(total, w) for total, w in cases] == [
+        (60_001, 40_000), (33, 33, 34), (4, 3, 3), (999, 0), (0, 0), (2, 2, 2, 1)]
     shares = allocation_shares(123_457, (1234, 2345, 3456, 2965))
     assert sum(shares) == 123_457
     with pytest.raises(ValidationError):
@@ -159,9 +155,9 @@ def test_straight_line_depreciation_exact_remainder() -> None:
     assert even == (100_000,) * 36
     assert straight_line_schedule(5000, 0, 1) == (5000,)
     assert straight_line_schedule(5000, 5000, 4) == (0, 0, 0, 0)
-    assert depreciation_for_months(100_003, 3, 7, months_elapsed=0, months=3) == 42_855
-    assert depreciation_for_months(100_003, 3, 7, months_elapsed=6, months=3) == 14_290
-    assert depreciation_for_months(100_003, 3, 7, months_elapsed=7, months=1) == 0
+    charges = [depreciation_for_months(100_003, 3, 7, months_elapsed=e, months=m)
+               for e, m in ((0, 3), (6, 3), (7, 1))]
+    assert charges == [42_855, 14_290, 0]
     assert book_value_cents(100_003, 42_855) == 57_148
     with pytest.raises(ValidationError):
         straight_line_schedule(100, 101, 12)
@@ -218,8 +214,8 @@ def test_budget_approval_blockers_and_activation(
     approved = approve_budget(store, registry, budget_id, actor="finance-lead")
     assert approved["status"] == "approved"
     lines = list_records(store, registry, "budget-line", filters={"budget_id": budget_id})
-    assert [line["status"] for line in lines] == ["active", "active"]
-    assert [line["forecast_cents"] for line in lines] == [700_000, 480_000]
+    assert [(line["status"], line["forecast_cents"]) for line in lines] == [
+        ("active", 700_000), ("active", 480_000)]
     active = activate_budget(store, registry, budget_id)
     assert active["status"] == "active"
 
@@ -230,8 +226,7 @@ def test_record_actual_and_forecast_revision(store: Store, registry: SpecRegistr
     energy_id = row_int(energy, "id")
     updated = record_actual(store, registry, energy_id, amount_cents=770_000)
     assert updated["actual_cents"] == 770_000
-    updated = record_actual(store, registry, energy_id, amount_cents=30_000)
-    assert updated["actual_cents"] == 800_000
+    assert record_actual(store, registry, energy_id, amount_cents=30_000)["actual_cents"] == 800_000
     with pytest.raises(ValidationError):
         record_actual(store, registry, energy_id, amount_cents=0)
     transition_record(store, registry, "budget-line", row_int(labour, "id"), "frozen")
@@ -364,13 +359,11 @@ def test_capex_gates_spend_and_completion(store: Store, registry: SpecRegistry) 
             store, registry, project_id, approved_cents=4_950_000, approval_level="manager"
         )
     still = get_record(store, registry, "capex-project", project_id)
-    assert still["status"] == "under_review"
-    assert still["approved_cents"] == 0
+    assert (still["status"], still["approved_cents"]) == ("under_review", 0)
     approved = approve_capex(
         store, registry, project_id, approved_cents=4_950_000, approval_level="director"
     )
-    assert approved["status"] == "approved"
-    assert approved["approved_cents"] == 4_950_000
+    assert (approved["status"], approved["approved_cents"]) == ("approved", 4_950_000)
     assert approved["approval_level"] == "director"
     with pytest.raises(ConflictError, match="not in_progress"):
         record_capex_spend(
@@ -423,10 +416,8 @@ def test_capex_reject_and_zero_request(store: Store, registry: SpecRegistry) -> 
     submit_capex(store, registry, row_int(project, "id"))
     rejected = reject_capex(store, registry, row_int(project, "id"))
     assert rejected["status"] == "rejected"
-    pipeline = capex_pipeline(store)
-    by_status = {str(row["status"]): row for row in pipeline}
-    assert by_status["proposed"]["projects"] == 1
-    assert by_status["rejected"]["projects"] == 1
+    by_status = {str(row["status"]): row for row in capex_pipeline(store)}
+    assert (by_status["proposed"]["projects"], by_status["rejected"]["projects"]) == (1, 1)
     assert by_status["rejected"]["requested_cents"] == 4_500_000
 
 
@@ -435,7 +426,7 @@ def test_capitalise_depreciate_dispose_and_reports(
 ) -> None:
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
-    budget, energy, _labour = seed_active_budget(store, registry, centre_id)
+    _budget, energy, _labour = seed_active_budget(store, registry, centre_id)
     record_actual(store, registry, row_int(energy, "id"), amount_cents=770_000)
     project = create_record(
         store, registry, "capex-project",
@@ -499,15 +490,11 @@ def test_capitalise_depreciate_dispose_and_reports(
         {"cost_centre_id": centre_id, "entries": 2, "amount_cents": 100_000}
     ]
     summary = finance_summary(store, on_date="2027-10-01")
-    assert sorted(summary) == [
-        "accruals", "assets", "budgets", "capex_pipeline", "capex_projects",
-        "cost_centres", "depreciation", "overdue_reversals",
-    ]
+    assert set(summary) == {"accruals", "assets", "budgets", "capex_pipeline",
+                            "capex_projects", "cost_centres", "depreciation", "overdue_reversals"}
     assert summary["budgets"] == variance
-    disposed = dispose_asset(
-        store, registry, asset_id, proceeds_cents=10_000, disposed_on="2027-10-15"
-    )
+    disposed = dispose_asset(store, registry, asset_id, proceeds_cents=10_000,
+                             disposed_on="2027-10-15")
     assert (disposed["book_value_cents"], disposed["gain_loss_cents"]) == (3, 9997)
     asset = disposed["asset"]
     assert isinstance(asset, dict) and asset["status"] == "disposed"
-    assert budget["code"] == "BUD27"

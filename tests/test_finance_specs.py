@@ -1,9 +1,11 @@
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from sortmark.app import all_migrations, build_registry
+from sortmark.cli_finance import FINANCE_COMMAND_PERMISSIONS, add_finance_commands
 from sortmark.domain_finance import FINANCE_SPECS, register_finance
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, list_records, row_int
@@ -42,17 +44,9 @@ def seed_centre(
     store: Store, registry: SpecRegistry, facility_id: int, code: str = "OPS1"
 ) -> dict[str, object]:
     return create_record(
-        store,
-        registry,
-        "cost-centre",
-        {
-            "code": code,
-            "facility_id": facility_id,
-            "name": "Sorting operations",
-            "kind": "operations",
-            "manager_name": "Priya Shah",
-            "allocation_weight_bp": 6000,
-        },
+        store, registry, "cost-centre",
+        {"code": code, "facility_id": facility_id, "name": "Sorting operations",
+         "kind": "operations", "manager_name": "Priya Shah", "allocation_weight_bp": 6000},
     )
 
 
@@ -60,18 +54,10 @@ def seed_budget(
     store: Store, registry: SpecRegistry, centre_id: int, code: str = "BUD27"
 ) -> dict[str, object]:
     return create_record(
-        store,
-        registry,
-        "budget",
-        {
-            "code": code,
-            "cost_centre_id": centre_id,
-            "title": "Operations 2027",
-            "fiscal_year": 2027,
-            "period_start": "2027-01-01",
-            "period_end": "2027-12-31",
-            "total_cents": 1_200_000,
-        },
+        store, registry, "budget",
+        {"code": code, "cost_centre_id": centre_id, "title": "Operations 2027",
+         "fiscal_year": 2027, "period_start": "2027-01-01", "period_end": "2027-12-31",
+         "total_cents": 1_200_000},
     )
 
 
@@ -79,16 +65,9 @@ def seed_line(
     store: Store, registry: SpecRegistry, budget_id: int, code: str = "LINE1"
 ) -> dict[str, object]:
     return create_record(
-        store,
-        registry,
-        "budget-line",
-        {
-            "code": code,
-            "budget_id": budget_id,
-            "category": "energy",
-            "description": "Electricity",
-            "planned_cents": 700_000,
-        },
+        store, registry, "budget-line",
+        {"code": code, "budget_id": budget_id, "category": "energy",
+         "description": "Electricity", "planned_cents": 700_000},
     )
 
 
@@ -484,3 +463,37 @@ def test_forecast_revision_spec(store: Store, registry: SpecRegistry) -> None:
                 "reason": "Ghost",
             },
         )
+
+
+def test_finance_cli_commands_and_permissions(
+    store: Store, registry: SpecRegistry
+) -> None:
+    assert len(FINANCE_COMMAND_PERMISSIONS) == 20
+    writes = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items()
+              if perm == "finance.write"]
+    reads = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items()
+             if perm == "report.view"]
+    assert len(writes) == 16
+    assert sorted(reads) == [
+        "allocate-costs", "budget-blockers", "finance-report", "forecast-rollup"]
+    parser = argparse.ArgumentParser(prog="sortmark")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_finance_commands(subparsers)
+    facility_id = seed_facility(store, registry)
+    centre = seed_centre(store, registry, facility_id)
+    budget = seed_budget(store, registry, row_int(centre, "id"))
+    args = parser.parse_args(["budget-blockers", "--budget-id", str(budget["id"])])
+    args.actor = "tester"
+    assert args.handler(store, registry, args) == {
+        "blockers": ["budget BUD27 has no lines"]}
+    args = parser.parse_args(["allocate-costs", "--total-cents", "100001"])
+    args.actor = "tester"
+    result = args.handler(store, registry, args)
+    assert result["allocations"][0]["share_cents"] == 100_001
+    args = parser.parse_args(["finance-report", "--on", "2027-06-30"])
+    args.actor = "tester"
+    report = args.handler(store, registry, args)
+    assert report["budgets"][0]["budget_code"] == "BUD27"
+    assert report["budgets"][0]["variance_bp"] is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(["approve-capex", "--project-id", "1"])
