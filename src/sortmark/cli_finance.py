@@ -9,6 +9,16 @@ library-only. Write commands need ``finance.write``; read-only
 roll-ups and reports need ``report.view``. Every handler returns
 JSON-serialisable data and records ``--actor`` in the audit log
 through the domain functions.
+
+The command surface mirrors the finance workflow in order:
+approve and activate a budget, record actuals against its lines,
+restate forecasts and read the roll-up, split shared costs across
+cost centres, post and reverse accruals, submit and approve
+capital projects through their threshold gates, record and void
+spend, complete and capitalise projects, run depreciation,
+dispose assets, and read the combined finance report. Amounts on
+the command line are always integer cents, never decimal money,
+so a typed figure cannot round differently from a stored one.
 """
 
 from __future__ import annotations
