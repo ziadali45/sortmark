@@ -11,6 +11,11 @@ revisions restate a line's expected outturn with the previous
 figure and exact delta kept for audit. Money is integer cents and
 shares integer basis points throughout; status moves only through
 the declared transitions.
+
+Terminal statuses (closed, cancelled, rejected, reversed, void,
+disposed, applied) have no outgoing transitions: finance history
+is corrected by a new reversing or revising record, never by
+rewinding a settled one.
 """
 
 from __future__ import annotations
