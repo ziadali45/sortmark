@@ -13,6 +13,13 @@ not tied to one budget line, an asset bought outside a capital
 project, a forecast revision at whole-budget level) are nullable
 rather than sentinel ids. A reversal accrual points at the accrual
 it reverses through ``reversal_of_id`` on its own table.
+
+Indexes follow the report access paths: budgets and lines by cost
+centre and fiscal year, accruals by centre and planned reversal
+date, projects and spends by centre and status, assets by centre,
+depreciation by asset and period end, and forecast revisions by
+budget and line. No table stores a derived total that the domain
+layer cannot reproduce from its children in exact cents.
 """
 
 from __future__ import annotations
