@@ -62,3 +62,91 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_service_visits_due ON service_visits (status, due_on)",
         ],
     ),
+    (
+        40,
+        [
+            "CREATE TABLE security_patrols ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "party_id INTEGER REFERENCES parties(id), "
+            "route TEXT NOT NULL, "
+            "patrolled_on TEXT NOT NULL, "
+            "checkpoints_total INTEGER NOT NULL DEFAULT 0, "
+            "checkpoints_hit INTEGER NOT NULL DEFAULT 0, "
+            "coverage_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'planned')",
+            "CREATE TABLE site_keys ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "label TEXT NOT NULL, "
+            "copies_total INTEGER NOT NULL DEFAULT 1, "
+            "copies_out INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'active')",
+            "CREATE TABLE key_loans ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "key_id INTEGER NOT NULL REFERENCES site_keys(id), "
+            "party_id INTEGER REFERENCES parties(id), "
+            "holder_name TEXT NOT NULL, "
+            "loaned_on TEXT NOT NULL, "
+            "due_back_on TEXT NOT NULL, "
+            "returned_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'out')",
+            "CREATE INDEX idx_security_patrols_facility "
+            "ON security_patrols (facility_id, patrolled_on)",
+            "CREATE INDEX idx_security_patrols_party ON security_patrols (party_id)",
+            "CREATE INDEX idx_site_keys_facility ON site_keys (facility_id, status)",
+            "CREATE INDEX idx_key_loans_key ON key_loans (key_id, status)",
+            "CREATE INDEX idx_key_loans_due ON key_loans (status, due_back_on)",
+            "CREATE INDEX idx_key_loans_party ON key_loans (party_id)",
+        ],
+    ),
+    (
+        41,
+        [
+            "CREATE TABLE uniform_items ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "garment TEXT NOT NULL, "
+            "size TEXT NOT NULL, "
+            "stock_on_hand INTEGER NOT NULL DEFAULT 0, "
+            "reorder_level INTEGER NOT NULL DEFAULT 0, "
+            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'active')",
+            "CREATE TABLE uniform_issues ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "item_id INTEGER NOT NULL REFERENCES uniform_items(id), "
+            "holder_name TEXT NOT NULL, "
+            "quantity INTEGER NOT NULL DEFAULT 1, "
+            "returned_quantity INTEGER NOT NULL DEFAULT 0, "
+            "issued_on TEXT NOT NULL, "
+            "returned_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'issued')",
+            "CREATE TABLE facility_inspections ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+            "schedule_id INTEGER REFERENCES service_schedules(id), "
+            "party_id INTEGER REFERENCES parties(id), "
+            "area TEXT NOT NULL, "
+            "inspected_on TEXT NOT NULL, "
+            "checks_total INTEGER NOT NULL DEFAULT 0, "
+            "checks_passed INTEGER NOT NULL DEFAULT 0, "
+            "score_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'planned')",
+            "CREATE INDEX idx_uniform_items_facility "
+            "ON uniform_items (facility_id, status)",
+            "CREATE INDEX idx_uniform_issues_item ON uniform_issues (item_id, status)",
+            "CREATE INDEX idx_facility_inspections_facility "
+            "ON facility_inspections (facility_id, inspected_on)",
+            "CREATE INDEX idx_facility_inspections_schedule "
+            "ON facility_inspections (schedule_id)",
+            "CREATE INDEX idx_facility_inspections_party "
+            "ON facility_inspections (party_id)",
+        ],
+    ),
+)
