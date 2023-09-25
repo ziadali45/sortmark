@@ -1,0 +1,94 @@
+"""Site services entity specs.
+
+A service schedule is the recurring facilities obligation — cleaning,
+pest control, an internal waste-collection round, a security patrol
+rota or a periodic inspection — at one facility, performed by a
+contractor party where one is engaged and by site staff where the
+party link is NULL; no separate contractor entity duplicates the
+party. Each generated occurrence is a service visit scored on tasks
+done. Patrols record checkpoint coverage, the key register tracks
+copies out on loan, uniform items carry the stock balance behind
+each issue, and facility inspections score checks passed. Status
+moves only through the declared transitions; the gated operations in
+:mod:`sortmark.services` own scoring, credits and stock movement.
+"""
+
+from __future__ import annotations
+
+from sortmark.spec_helpers import (
+    bp_field,
+    cents_field,
+    choice_field,
+    code_field,
+    date_field,
+    int_field,
+    kg_field,
+    optional_ref_field,
+    optional_text_field,
+    ref_field,
+    status_field,
+    text_field,
+)
+from sortmark.specs import EntitySpec, SpecRegistry
+
+SCHEDULE_KINDS = ("cleaning", "pest_control", "waste_round", "security", "inspection", "other")
+
+SCHEDULE_STATUSES = ("active", "paused", "ended")
+
+SERVICE_SCHEDULE_SPEC = EntitySpec(
+    name="service-schedule",
+    table="service_schedules",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        optional_ref_field("party_id", "party"),
+        choice_field("kind", SCHEDULE_KINDS, default="cleaning"),
+        text_field("area"),
+        int_field("frequency_days", minimum=1, default=7),
+        date_field("starts_on"),
+        optional_text_field("ends_on"),
+        date_field("next_due_on"),
+        int_field("grace_days", minimum=0, default=0),
+        int_field("tasks_per_visit", minimum=1, default=1),
+        cents_field("visit_fee_cents"),
+        bp_field("credit_rate_bp"),
+        bp_field("credit_per_day_bp"),
+        bp_field("late_penalty_bp_per_day"),
+        status_field(SCHEDULE_STATUSES, "active"),
+    ),
+    status_field="status",
+    transitions={
+        "active": ("paused", "ended"),
+        "paused": ("active", "ended"),
+        "ended": (),
+    },
+    order_by="next_due_on, id",
+)
+
+VISIT_STATUSES = ("scheduled", "completed", "missed", "cancelled", "waived")
+
+SERVICE_VISIT_SPEC = EntitySpec(
+    name="service-visit",
+    table="service_visits",
+    fields=(
+        code_field(),
+        ref_field("schedule_id", "service-schedule"),
+        date_field("due_on"),
+        optional_text_field("visited_on"),
+        int_field("tasks_total", minimum=0, default=0),
+        int_field("tasks_done", minimum=0, default=0),
+        kg_field("collected_kg", default=0),
+        bp_field("score_bp"),
+        cents_field("credit_cents"),
+        status_field(VISIT_STATUSES, "scheduled"),
+    ),
+    status_field="status",
+    transitions={
+        "scheduled": ("completed", "missed", "cancelled"),
+        "completed": (),
+        "missed": ("waived",),
+        "cancelled": (),
+        "waived": (),
+    },
+    order_by="due_on, id",
+)
