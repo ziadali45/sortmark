@@ -92,3 +92,69 @@ SERVICE_VISIT_SPEC = EntitySpec(
     },
     order_by="due_on, id",
 )
+
+PATROL_STATUSES = ("planned", "in_progress", "completed", "abandoned")
+
+SECURITY_PATROL_SPEC = EntitySpec(
+    name="security-patrol",
+    table="security_patrols",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        optional_ref_field("party_id", "party"),
+        text_field("route"),
+        date_field("patrolled_on"),
+        int_field("checkpoints_total", minimum=0, default=0),
+        int_field("checkpoints_hit", minimum=0, default=0),
+        bp_field("coverage_bp"),
+        status_field(PATROL_STATUSES, "planned"),
+    ),
+    status_field="status",
+    transitions={
+        "planned": ("in_progress", "completed", "abandoned"),
+        "in_progress": ("completed", "abandoned"),
+        "completed": (),
+        "abandoned": (),
+    },
+    order_by="patrolled_on, id",
+)
+
+SITE_KEY_SPEC = EntitySpec(
+    name="site-key",
+    table="site_keys",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        text_field("label"),
+        int_field("copies_total", minimum=0, default=1),
+        int_field("copies_out", minimum=0, default=0),
+        status_field(("active", "retired"), "active"),
+    ),
+    status_field="status",
+    transitions={"active": ("retired",), "retired": ("active",)},
+    order_by="label, id",
+)
+
+KEY_LOAN_STATUSES = ("out", "returned", "lost")
+
+KEY_LOAN_SPEC = EntitySpec(
+    name="key-loan",
+    table="key_loans",
+    fields=(
+        code_field(),
+        ref_field("key_id", "site-key"),
+        optional_ref_field("party_id", "party"),
+        text_field("holder_name"),
+        date_field("loaned_on"),
+        date_field("due_back_on"),
+        optional_text_field("returned_on"),
+        status_field(KEY_LOAN_STATUSES, "out"),
+    ),
+    status_field="status",
+    transitions={
+        "out": ("returned", "lost"),
+        "returned": (),
+        "lost": (),
+    },
+    order_by="due_back_on, id",
+)
