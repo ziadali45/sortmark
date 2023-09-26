@@ -158,3 +158,88 @@ KEY_LOAN_SPEC = EntitySpec(
     },
     order_by="due_back_on, id",
 )
+
+UNIFORM_ITEM_SPEC = EntitySpec(
+    name="uniform-item",
+    table="uniform_items",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        text_field("garment"),
+        text_field("size"),
+        int_field("stock_on_hand", minimum=0, default=0),
+        int_field("reorder_level", minimum=0, default=0),
+        cents_field("unit_cost_cents"),
+        status_field(("active", "retired"), "active"),
+    ),
+    status_field="status",
+    transitions={"active": ("retired",), "retired": ("active",)},
+    order_by="garment, size, id",
+)
+
+UNIFORM_ISSUE_STATUSES = ("issued", "partially_returned", "returned", "written_off")
+
+UNIFORM_ISSUE_SPEC = EntitySpec(
+    name="uniform-issue",
+    table="uniform_issues",
+    fields=(
+        code_field(),
+        ref_field("item_id", "uniform-item"),
+        text_field("holder_name"),
+        int_field("quantity", minimum=1, default=1),
+        int_field("returned_quantity", minimum=0, default=0),
+        date_field("issued_on"),
+        optional_text_field("returned_on"),
+        status_field(UNIFORM_ISSUE_STATUSES, "issued"),
+    ),
+    status_field="status",
+    transitions={
+        "issued": ("partially_returned", "returned", "written_off"),
+        "partially_returned": ("returned", "written_off"),
+        "returned": (),
+        "written_off": (),
+    },
+    order_by="issued_on, id",
+)
+
+INSPECTION_STATUSES = ("planned", "completed", "cancelled")
+
+FACILITY_INSPECTION_SPEC = EntitySpec(
+    name="facility-inspection",
+    table="facility_inspections",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        optional_ref_field("schedule_id", "service-schedule"),
+        optional_ref_field("party_id", "party"),
+        text_field("area"),
+        date_field("inspected_on"),
+        int_field("checks_total", minimum=0, default=0),
+        int_field("checks_passed", minimum=0, default=0),
+        bp_field("score_bp"),
+        status_field(INSPECTION_STATUSES, "planned"),
+    ),
+    status_field="status",
+    transitions={
+        "planned": ("completed", "cancelled"),
+        "completed": (),
+        "cancelled": (),
+    },
+    order_by="inspected_on, id",
+)
+
+SERVICE_SPECS = (
+    SERVICE_SCHEDULE_SPEC,
+    SERVICE_VISIT_SPEC,
+    SECURITY_PATROL_SPEC,
+    SITE_KEY_SPEC,
+    KEY_LOAN_SPEC,
+    UNIFORM_ITEM_SPEC,
+    UNIFORM_ISSUE_SPEC,
+    FACILITY_INSPECTION_SPEC,
+)
+
+
+def register_services(registry: SpecRegistry) -> None:
+    for spec in SERVICE_SPECS:
+        registry.register(spec)
