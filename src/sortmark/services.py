@@ -192,3 +192,87 @@ def days_overdue(due_on: str, on_date: str) -> int:
     due = parse_date("due_on", due_on)
     on = parse_date("on_date", on_date)
     return max(0, (on - due).days)
+
+
+def _schedule_visits(
+    store: Store, registry: SpecRegistry, schedule_id: int
+) -> list[dict[str, object]]:
+    return list_records(
+        store, registry, "service-visit", filters={"schedule_id": schedule_id}, limit=1000
+    )
+
+
+def generate_due_visits(
+    store: Store,
+    registry: SpecRegistry,
+    schedule_id: int,
+    *,
+    through_on: str,
+    code_prefix: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Create scheduled visits for every occurrence due by a date.
+
+    Occurrences anchor on the schedule start and step by its
+    frequency, capped inclusively by its end date. A due date that
+    already has a visit in any status is skipped, so re-running a
+    generation is idempotent. Visit codes are the prefix plus the
+    due date (``CLN-20270105``); a code clash rolls the whole run
+    back. ``next_due_on`` advances past ``through_on`` in the same
+    transaction, and a schedule whose series has ended moves to
+    ``ended``. Only an active schedule generates visits.
+    """
+    require_date("through_on", through_on)
+    schedule = get_record(store, registry, "service-schedule", schedule_id)
+    if str(schedule["status"]) != "active":
+        raise ConflictError(
+            f"service schedule {schedule['code']} is {schedule['status']}, not active"
+        )
+    occurrences = due_dates(
+        starts_on=str(schedule["starts_on"]),
+        frequency_days=row_int(schedule, "frequency_days"),
+        through_on=through_on,
+        ends_on=str(schedule["ends_on"]),
+    )
+    existing = {str(visit["due_on"]) for visit in _schedule_visits(store, registry, schedule_id)}
+    created: list[dict[str, object]] = []
+    with store.transaction():
+        for due_on in occurrences:
+            if due_on in existing:
+                continue
+            created.append(
+                create_record(
+                    store,
+                    registry,
+                    "service-visit",
+                    {
+                        "code": f"{code_prefix}-{due_on.replace('-', '')}",
+                        "schedule_id": schedule_id,
+                        "due_on": due_on,
+                        "tasks_total": row_int(schedule, "tasks_per_visit"),
+                    },
+                    actor=actor,
+                )
+            )
+        following = next_due_after(
+            starts_on=str(schedule["starts_on"]),
+            frequency_days=row_int(schedule, "frequency_days"),
+            after_on=through_on,
+            ends_on=str(schedule["ends_on"]),
+        )
+        if following:
+            updated = update_record(
+                store,
+                registry,
+                "service-schedule",
+                schedule_id,
+                {"next_due_on": following},
+                actor=actor,
+            )
+        elif str(schedule["ends_on"]) and through_on >= str(schedule["ends_on"]):
+            updated = transition_record(
+                store, registry, "service-schedule", schedule_id, "ended", actor=actor
+            )
+        else:
+            updated = schedule
+    return {"schedule": updated, "visits": created, "created": len(created)}
