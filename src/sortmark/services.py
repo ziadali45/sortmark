@@ -276,3 +276,101 @@ def generate_due_visits(
         else:
             updated = schedule
     return {"schedule": updated, "visits": created, "created": len(created)}
+
+
+def complete_visit(
+    store: Store,
+    registry: SpecRegistry,
+    visit_id: int,
+    *,
+    visited_on: str,
+    tasks_done: int,
+    collected_kg: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Complete a scheduled visit and store its exact score.
+
+    The score is the tasks share in basis points less the schedule's
+    late penalty for days beyond grace. ``collected_kg`` records what
+    an internal waste round lifted. A visit cannot be completed
+    before its schedule starts, and tasks done cannot exceed the
+    visit's task total.
+    """
+    require_date("visited_on", visited_on)
+    _require_non_negative("collected_kg", collected_kg)
+    visit = get_record(store, registry, "service-visit", visit_id)
+    if str(visit["status"]) != "scheduled":
+        raise ConflictError(f"service visit {visit['code']} is {visit['status']}, not scheduled")
+    schedule = get_record(store, registry, "service-schedule", row_int(visit, "schedule_id"))
+    if visited_on < str(schedule["starts_on"]):
+        raise ConflictError(
+            f"visit {visit['code']} cannot complete before schedule "
+            f"{schedule['code']} starts {schedule['starts_on']}"
+        )
+    score = visit_score_bp(
+        tasks_done=tasks_done,
+        tasks_total=row_int(visit, "tasks_total"),
+        days_late=days_overdue(str(visit["due_on"]), visited_on),
+        grace_days=row_int(schedule, "grace_days"),
+        late_penalty_bp_per_day=row_int(schedule, "late_penalty_bp_per_day"),
+    )
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "service-visit",
+            visit_id,
+            {
+                "visited_on": visited_on,
+                "tasks_done": tasks_done,
+                "collected_kg": collected_kg,
+                "score_bp": score,
+            },
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "service-visit", visit_id, "completed", actor=actor
+        )
+
+
+def mark_visit_missed(
+    store: Store,
+    registry: SpecRegistry,
+    visit_id: int,
+    *,
+    on_date: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark a scheduled visit missed and store its service credit.
+
+    The visit must be past due plus the schedule's grace period; the
+    credit is the flat rate plus the per-day rate for each chargeable
+    day, capped at the visit fee, in exact cents.
+    """
+    require_date("on_date", on_date)
+    visit = get_record(store, registry, "service-visit", visit_id)
+    if str(visit["status"]) != "scheduled":
+        raise ConflictError(f"service visit {visit['code']} is {visit['status']}, not scheduled")
+    schedule = get_record(store, registry, "service-schedule", row_int(visit, "schedule_id"))
+    overdue = days_overdue(str(visit["due_on"]), on_date)
+    credit = missed_visit_credit(
+        visit_fee_cents=row_int(schedule, "visit_fee_cents"),
+        credit_rate_bp=row_int(schedule, "credit_rate_bp"),
+        credit_per_day_bp=row_int(schedule, "credit_per_day_bp"),
+        days_overdue=overdue,
+        grace_days=row_int(schedule, "grace_days"),
+    )
+    if credit.chargeable_days == 0:
+        raise ConflictError(
+            f"visit {visit['code']} is not past due plus grace on {on_date}"
+        )
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "service-visit",
+            visit_id,
+            {"credit_cents": credit.amount_cents},
+            actor=actor,
+        )
+        return transition_record(store, registry, "service-visit", visit_id, "missed", actor=actor)
