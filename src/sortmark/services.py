@@ -374,3 +374,71 @@ def mark_visit_missed(
             actor=actor,
         )
         return transition_record(store, registry, "service-visit", visit_id, "missed", actor=actor)
+
+
+def complete_patrol(
+    store: Store,
+    registry: SpecRegistry,
+    patrol_id: int,
+    *,
+    checkpoints_hit: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Complete a planned or in-progress patrol with exact coverage.
+
+    Coverage is checkpoints hit over checkpoints total, floored in
+    basis points. Hits cannot exceed the route total, and a route
+    with no checkpoints cannot be scored.
+    """
+    patrol = get_record(store, registry, "security-patrol", patrol_id)
+    if str(patrol["status"]) not in ("planned", "in_progress"):
+        raise ConflictError(
+            f"security patrol {patrol['code']} is {patrol['status']}, not completable"
+        )
+    coverage = patrol_coverage_bp(checkpoints_hit, row_int(patrol, "checkpoints_total"))
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "security-patrol",
+            patrol_id,
+            {"checkpoints_hit": checkpoints_hit, "coverage_bp": coverage},
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "security-patrol", patrol_id, "completed", actor=actor
+        )
+
+
+def complete_inspection(
+    store: Store,
+    registry: SpecRegistry,
+    inspection_id: int,
+    *,
+    checks_passed: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Complete a planned facility inspection and store its score.
+
+    The score is checks passed over checks total in basis points,
+    half-up; the letter grade derives from the stored score through
+    :func:`inspection_grade` rather than being stored twice.
+    """
+    inspection = get_record(store, registry, "facility-inspection", inspection_id)
+    if str(inspection["status"]) != "planned":
+        raise ConflictError(
+            f"facility inspection {inspection['code']} is {inspection['status']}, not planned"
+        )
+    score = inspection_score_bp(checks_passed, row_int(inspection, "checks_total"))
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "facility-inspection",
+            inspection_id,
+            {"checks_passed": checks_passed, "score_bp": score},
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "facility-inspection", inspection_id, "completed", actor=actor
+        )
