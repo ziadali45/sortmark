@@ -546,3 +546,116 @@ def report_key_lost(
             actor=actor,
         )
         return transition_record(store, registry, "key-loan", loan_id, "lost", actor=actor)
+
+
+def uniform_balance(stock_on_hand: int, outstanding: int) -> int:
+    """Garments accounted for: on the shelf plus out on issue."""
+    _require_non_negative("stock_on_hand", stock_on_hand)
+    _require_non_negative("outstanding", outstanding)
+    return stock_on_hand + outstanding
+
+
+def issue_uniform(
+    store: Store,
+    registry: SpecRegistry,
+    item_id: int,
+    *,
+    code: str,
+    holder_name: str,
+    quantity: int,
+    issued_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue garments from stock, decrementing the balance atomically.
+
+    The item must be active and hold at least ``quantity`` on hand;
+    the issue record and the stock decrement are one transaction, so
+    an over-issue leaves both untouched.
+    """
+    require_date("issued_on", issued_on)
+    _require_positive("quantity", quantity)
+    item = get_record(store, registry, "uniform-item", item_id)
+    if str(item["status"]) != "active":
+        raise ConflictError(f"uniform item {item['code']} is {item['status']}, not active")
+    if quantity > row_int(item, "stock_on_hand"):
+        raise ConflictError(
+            f"uniform item {item['code']} holds {item['stock_on_hand']}, "
+            f"cannot issue {quantity}"
+        )
+    with store.transaction():
+        issue = create_record(
+            store,
+            registry,
+            "uniform-issue",
+            {
+                "code": code,
+                "item_id": item_id,
+                "holder_name": holder_name,
+                "quantity": quantity,
+                "issued_on": issued_on,
+            },
+            actor=actor,
+        )
+        update_record(
+            store,
+            registry,
+            "uniform-item",
+            item_id,
+            {"stock_on_hand": row_int(item, "stock_on_hand") - quantity},
+            actor=actor,
+        )
+    return issue
+
+
+def return_uniform(
+    store: Store,
+    registry: SpecRegistry,
+    issue_id: int,
+    *,
+    quantity: int,
+    returned_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Return garments to stock; partial returns keep the issue open.
+
+    Returned quantity accumulates against the issued quantity and
+    can never exceed it. Stock rises by exactly the returned count,
+    and the issue moves to ``partially_returned`` or ``returned``
+    in the same transaction.
+    """
+    require_date("returned_on", returned_on)
+    _require_positive("quantity", quantity)
+    issue = get_record(store, registry, "uniform-issue", issue_id)
+    if str(issue["status"]) not in ("issued", "partially_returned"):
+        raise ConflictError(f"uniform issue {issue['code']} is {issue['status']}, not open")
+    if returned_on < str(issue["issued_on"]):
+        raise ValidationError("returned_on must not be before issued_on")
+    returned = row_int(issue, "returned_quantity") + quantity
+    if returned > row_int(issue, "quantity"):
+        raise ValidationError(
+            f"return of {quantity} exceeds outstanding "
+            f"{row_int(issue, 'quantity') - row_int(issue, 'returned_quantity')} "
+            f"on issue {issue['code']}"
+        )
+    item = get_record(store, registry, "uniform-item", row_int(issue, "item_id"))
+    target = "returned" if returned == row_int(issue, "quantity") else "partially_returned"
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "uniform-issue",
+            issue_id,
+            {"returned_quantity": returned, "returned_on": returned_on},
+            actor=actor,
+        )
+        update_record(
+            store,
+            registry,
+            "uniform-item",
+            row_int(item, "id"),
+            {"stock_on_hand": row_int(item, "stock_on_hand") + quantity},
+            actor=actor,
+        )
+        if str(issue["status"]) == target:
+            return get_record(store, registry, "uniform-issue", issue_id)
+        return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
