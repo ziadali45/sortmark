@@ -444,60 +444,6 @@ def complete_inspection(
         )
 
 
-def return_key(
-    store: Store,
-    registry: SpecRegistry,
-    loan_id: int,
-    *,
-    returned_on: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Return a loaned key copy to the hook, decrementing copies out."""
-    require_date("returned_on", returned_on)
-    loan = get_record(store, registry, "key-loan", loan_id)
-    if str(loan["status"]) != "out":
-        raise ConflictError(f"key loan {loan['code']} is {loan['status']}, not out")
-    if returned_on < str(loan["loaned_on"]):
-        raise ValidationError("returned_on must not be before loaned_on")
-    key = get_record(store, registry, "site-key", row_int(loan, "key_id"))
-    with store.transaction():
-        update_record(
-            store, registry, "key-loan", loan_id, {"returned_on": returned_on}, actor=actor
-        )
-        update_record(
-            store,
-            registry,
-            "site-key",
-            row_int(key, "id"),
-            {"copies_out": max(0, row_int(key, "copies_out") - 1)},
-            actor=actor,
-        )
-        return transition_record(store, registry, "key-loan", loan_id, "returned", actor=actor)
-
-
-def report_key_lost(
-    store: Store, registry: SpecRegistry, loan_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Write off a loaned copy as lost: total and out both drop by one."""
-    loan = get_record(store, registry, "key-loan", loan_id)
-    if str(loan["status"]) != "out":
-        raise ConflictError(f"key loan {loan['code']} is {loan['status']}, not out")
-    key = get_record(store, registry, "site-key", row_int(loan, "key_id"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "site-key",
-            row_int(key, "id"),
-            {
-                "copies_total": max(0, row_int(key, "copies_total") - 1),
-                "copies_out": max(0, row_int(key, "copies_out") - 1),
-            },
-            actor=actor,
-        )
-        return transition_record(store, registry, "key-loan", loan_id, "lost", actor=actor)
-
-
 def uniform_balance(stock_on_hand: int, outstanding: int) -> int:
     """Garments accounted for: on the shelf plus out on issue."""
     _require_non_negative("stock_on_hand", stock_on_hand)
