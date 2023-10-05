@@ -244,3 +244,71 @@ def return_uniform(
         if str(issue["status"]) == target:
             return get_record(store, registry, "uniform-issue", issue_id)
         return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
+
+
+def _all(store: Store, registry: SpecRegistry, entity: str) -> list[dict[str, object]]:
+    return list_records(store, registry, entity, limit=1000)
+
+
+def sweep_services(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Mark every visit past due plus grace as missed, with credits.
+
+    One transaction over all scheduled visits: each chargeable visit
+    moves to ``missed`` carrying its exact credit, and the sweep
+    reports how many were marked and the total credit cents earned.
+    Visits inside grace are left scheduled.
+    """
+    require_date("on_date", on_date)
+    schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
+    marked: list[dict[str, object]] = []
+    with store.transaction():
+        for visit in _all(store, registry, "service-visit"):
+            if str(visit["status"]) != "scheduled":
+                continue
+            schedule = schedules[row_int(visit, "schedule_id")]
+            overdue = days_overdue(str(visit["due_on"]), on_date)
+            if overdue <= row_int(schedule, "grace_days"):
+                continue
+            marked.append(
+                mark_visit_missed(store, registry, row_int(visit, "id"), on_date=on_date, actor=actor)
+            )
+    return {
+        "on_date": on_date,
+        "missed": len(marked),
+        "credit_cents": sum(row_int(visit, "credit_cents") for visit in marked),
+        "visits": marked,
+    }
+
+
+def overdue_visits(
+    store: Store, registry: SpecRegistry, *, on_date: str
+) -> list[dict[str, object]]:
+    """Scheduled visits past due on a date, with exact days overdue."""
+    require_date("on_date", on_date)
+    rows: list[dict[str, object]] = []
+    for visit in _all(store, registry, "service-visit"):
+        if str(visit["status"]) != "scheduled":
+            continue
+        overdue = days_overdue(str(visit["due_on"]), on_date)
+        if overdue > 0:
+            rows.append({**visit, "days_overdue": overdue})
+    rows.sort(key=lambda row: (-row_int(row, "days_overdue"), row_int(row, "id")))
+    return rows
+
+
+def overdue_key_loans(
+    store: Store, registry: SpecRegistry, *, on_date: str
+) -> list[dict[str, object]]:
+    """Key copies still out past their due-back date, most overdue first."""
+    require_date("on_date", on_date)
+    rows: list[dict[str, object]] = []
+    for loan in _all(store, registry, "key-loan"):
+        if str(loan["status"]) != "out":
+            continue
+        overdue = days_overdue(str(loan["due_back_on"]), on_date)
+        if overdue > 0:
+            rows.append({**loan, "days_overdue": overdue})
+    rows.sort(key=lambda row: (-row_int(row, "days_overdue"), row_int(row, "id")))
+    return rows
