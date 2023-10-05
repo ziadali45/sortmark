@@ -312,3 +312,66 @@ def overdue_key_loans(
             rows.append({**loan, "days_overdue": overdue})
     rows.sort(key=lambda row: (-row_int(row, "days_overdue"), row_int(row, "id")))
     return rows
+
+
+def schedule_performance(
+    store: Store, registry: SpecRegistry
+) -> list[dict[str, object]]:
+    """Per-schedule visit outcomes: counts, mean score, credit total.
+
+    Completion rate is completed over settled (completed plus
+    missed) visits, floored in basis points; mean score over
+    completed visits rounds half-up once. Waived and cancelled
+    visits settle nothing and count in neither rate.
+    """
+    visits = _all(store, registry, "service-visit")
+    rows: list[dict[str, object]] = []
+    for schedule in _all(store, registry, "service-schedule"):
+        own = [v for v in visits if row_int(v, "schedule_id") == row_int(schedule, "id")]
+        completed = [v for v in own if str(v["status"]) == "completed"]
+        missed = [v for v in own if str(v["status"]) == "missed"]
+        settled = len(completed) + len(missed)
+        rows.append(
+            {
+                "schedule_id": row_int(schedule, "id"),
+                "code": str(schedule["code"]),
+                "kind": str(schedule["kind"]),
+                "party_id": schedule["party_id"],
+                "scheduled": sum(1 for v in own if str(v["status"]) == "scheduled"),
+                "completed": len(completed),
+                "missed": len(missed),
+                "completion_bp": ratio_bp(len(completed), settled),
+                "mean_score_bp": (
+                    div_half_up(sum(row_int(v, "score_bp") for v in completed), len(completed))
+                    if completed
+                    else 0
+                ),
+                "credit_cents": sum(row_int(v, "credit_cents") for v in missed),
+                "collected_kg": sum(row_int(v, "collected_kg") for v in completed),
+            }
+        )
+    return rows
+
+
+def service_credit_totals(
+    store: Store, registry: SpecRegistry
+) -> list[dict[str, object]]:
+    """Missed-visit credits grouped by contractor party, largest first.
+
+    Schedules run by site staff group under a NULL party, so internal
+    misses stay visible instead of vanishing from the credit report.
+    """
+    schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
+    grouped: dict[object, dict[str, object]] = {}
+    for visit in _all(store, registry, "service-visit"):
+        if str(visit["status"]) != "missed":
+            continue
+        party_id = schedules[row_int(visit, "schedule_id")]["party_id"]
+        entry = grouped.setdefault(
+            party_id, {"party_id": party_id, "missed_visits": 0, "credit_cents": 0}
+        )
+        entry["missed_visits"] = row_int(entry, "missed_visits") + 1
+        entry["credit_cents"] = row_int(entry, "credit_cents") + row_int(visit, "credit_cents")
+    rows = list(grouped.values())
+    rows.sort(key=lambda row: (-row_int(row, "credit_cents"), str(row["party_id"])))
+    return rows
