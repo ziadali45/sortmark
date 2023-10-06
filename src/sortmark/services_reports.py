@@ -375,3 +375,96 @@ def service_credit_totals(
     rows = list(grouped.values())
     rows.sort(key=lambda row: (-row_int(row, "credit_cents"), str(row["party_id"])))
     return rows
+
+
+def patrol_coverage_summary(
+    store: Store, registry: SpecRegistry
+) -> list[dict[str, object]]:
+    """Completed patrol coverage per facility, checkpoint-weighted.
+
+    Coverage is total checkpoints hit over total checkpoints on
+    completed patrols, floored in basis points — a long route counts
+    for more than a short one, unlike a mean of patrol scores.
+    """
+    grouped: dict[int, dict[str, object]] = {}
+    for patrol in _all(store, registry, "security-patrol"):
+        if str(patrol["status"]) != "completed":
+            continue
+        facility_id = row_int(patrol, "facility_id")
+        entry = grouped.setdefault(
+            facility_id,
+            {"facility_id": facility_id, "patrols": 0, "hit": 0, "total": 0},
+        )
+        entry["patrols"] = row_int(entry, "patrols") + 1
+        entry["hit"] = row_int(entry, "hit") + row_int(patrol, "checkpoints_hit")
+        entry["total"] = row_int(entry, "total") + row_int(patrol, "checkpoints_total")
+    rows: list[dict[str, object]] = []
+    for facility_id in sorted(grouped):
+        entry = grouped[facility_id]
+        rows.append(
+            {
+                "facility_id": facility_id,
+                "patrols": row_int(entry, "patrols"),
+                "checkpoints_hit": row_int(entry, "hit"),
+                "checkpoints_total": row_int(entry, "total"),
+                "coverage_bp": ratio_bp(row_int(entry, "hit"), row_int(entry, "total")),
+            }
+        )
+    return rows
+
+
+def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Stock balance per uniform item: on hand, outstanding, accounted.
+
+    Outstanding is issued minus returned over open issues; written
+    off garments leave the accounted total. ``low_stock`` flags
+    active items at or below their reorder level, and the shelf
+    value is stock on hand at unit cost in exact cents.
+    """
+    issues = _all(store, registry, "uniform-issue")
+    rows: list[dict[str, object]] = []
+    for item in _all(store, registry, "uniform-item"):
+        outstanding = sum(
+            row_int(issue, "quantity") - row_int(issue, "returned_quantity")
+            for issue in issues
+            if row_int(issue, "item_id") == row_int(item, "id")
+            and str(issue["status"]) in ("issued", "partially_returned")
+        )
+        stock = row_int(item, "stock_on_hand")
+        rows.append(
+            {
+                "item_id": row_int(item, "id"),
+                "code": str(item["code"]),
+                "garment": str(item["garment"]),
+                "size": str(item["size"]),
+                "stock_on_hand": stock,
+                "outstanding": outstanding,
+                "accounted": uniform_balance(stock, outstanding),
+                "low_stock": str(item["status"]) == "active"
+                and stock <= row_int(item, "reorder_level"),
+                "shelf_value_cents": stock * row_int(item, "unit_cost_cents"),
+            }
+        )
+    return rows
+
+
+def inspection_summary(
+    store: Store, registry: SpecRegistry
+) -> list[dict[str, object]]:
+    """Completed inspections with their letter grades, worst first."""
+    rows: list[dict[str, object]] = []
+    for inspection in _all(store, registry, "facility-inspection"):
+        if str(inspection["status"]) != "completed":
+            continue
+        rows.append(
+            {
+                "inspection_id": row_int(inspection, "id"),
+                "code": str(inspection["code"]),
+                "facility_id": row_int(inspection, "facility_id"),
+                "area": str(inspection["area"]),
+                "score_bp": row_int(inspection, "score_bp"),
+                "grade": inspection_grade(row_int(inspection, "score_bp")),
+            }
+        )
+    rows.sort(key=lambda row: (row_int(row, "score_bp"), row_int(row, "inspection_id")))
+    return rows
