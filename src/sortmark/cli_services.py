@@ -153,3 +153,71 @@ def _add_key_ops(subparsers: SubParsers) -> None:
             store, reg, args.loan_id, actor=args.actor
         )
     )
+
+
+def _add_uniform_ops(subparsers: SubParsers) -> None:
+    issue = subparsers.add_parser("issue-uniform", help="issue uniforms from stock")
+    issue.add_argument("--item-id", type=int, required=True)
+    issue.add_argument("--code", required=True)
+    issue.add_argument("--holder-name", required=True)
+    issue.add_argument("--quantity", type=int, required=True)
+    issue.add_argument("--issued-on", required=True, help="ISO date")
+    issue.set_defaults(
+        handler=lambda store, reg, args: issue_uniform(
+            store,
+            reg,
+            args.item_id,
+            code=args.code,
+            holder_name=args.holder_name,
+            quantity=args.quantity,
+            issued_on=args.issued_on,
+            actor=args.actor,
+        )
+    )
+    returned = subparsers.add_parser("return-uniform", help="return uniforms to stock")
+    returned.add_argument("--issue-id", type=int, required=True)
+    returned.add_argument("--quantity", type=int, required=True)
+    returned.add_argument("--returned-on", required=True, help="ISO date")
+    returned.set_defaults(
+        handler=lambda store, reg, args: return_uniform(
+            store,
+            reg,
+            args.issue_id,
+            quantity=args.quantity,
+            returned_on=args.returned_on,
+            actor=args.actor,
+        )
+    )
+
+
+def _add_sweep_and_report(subparsers: SubParsers) -> None:
+    sweep = subparsers.add_parser("sweep-services", help="mark visits missed past grace")
+    sweep.add_argument("--on", required=True, help="ISO date")
+    sweep.set_defaults(
+        handler=lambda store, reg, args: sweep_services(
+            store, reg, on_date=args.on, actor=args.actor
+        )
+    )
+    report = subparsers.add_parser("services-report", help="site services report")
+    report.add_argument("--on", required=True, help="ISO date for overdue rows")
+    report.set_defaults(
+        handler=lambda store, reg, args: {
+            "schedule_performance": schedule_performance(store, reg),
+            "service_credits": service_credit_totals(store, reg),
+            "overdue_visits": overdue_visits(store, reg, on_date=args.on),
+            "overdue_key_loans": overdue_key_loans(store, reg, on_date=args.on),
+            "patrol_coverage": patrol_coverage_summary(store, reg),
+            "uniform_balances": uniform_balances(store, reg),
+            "inspections": inspection_summary(store, reg),
+        }
+    )
+
+
+def add_services_commands(subparsers: SubParsers) -> None:
+    """Register site services domain commands on the parser."""
+    _add_generate_due_visits(subparsers)
+    _add_visit_ops(subparsers)
+    _add_patrol_inspection_ops(subparsers)
+    _add_key_ops(subparsers)
+    _add_uniform_ops(subparsers)
+    _add_sweep_and_report(subparsers)
