@@ -92,3 +92,90 @@ def seed_schedule(
             "late_penalty_bp_per_day": 500,
         },
     )
+
+
+def test_migration_versions_are_39_to_41() -> None:
+    assert [version for version, _ in SERVICE_MIGRATIONS] == [39, 40, 41]
+
+
+def test_spec_names_and_tables() -> None:
+    assert [spec.name for spec in SERVICE_SPECS] == [
+        "service-schedule",
+        "service-visit",
+        "security-patrol",
+        "site-key",
+        "key-loan",
+        "uniform-item",
+        "uniform-issue",
+        "facility-inspection",
+    ]
+    assert [spec.table for spec in SERVICE_SPECS] == [
+        "service_schedules",
+        "service_visits",
+        "security_patrols",
+        "site_keys",
+        "key_loans",
+        "uniform_items",
+        "uniform_issues",
+        "facility_inspections",
+    ]
+
+
+def test_registry_registers_services_once(registry: SpecRegistry) -> None:
+    names = registry.names()
+    for spec in SERVICE_SPECS:
+        assert names.count(spec.name) == 1
+
+
+def test_tables_created(store: Store) -> None:
+    tables = store.table_names()
+    for spec in SERVICE_SPECS:
+        assert spec.table in tables
+    assert store.integrity_check() == "ok"
+    assert store.foreign_key_violations() == []
+
+
+def test_schedule_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = create_record(
+        store,
+        registry,
+        "service-schedule",
+        {
+            "code": "pest-monthly",
+            "facility_id": ids["facility_id"],
+            "area": "bale store",
+            "starts_on": "2027-01-01",
+            "next_due_on": "2027-01-01",
+        },
+    )
+    assert schedule["code"] == "PEST-MONTHLY"
+    assert schedule["kind"] == "cleaning"
+    assert schedule["party_id"] is None
+    assert schedule["frequency_days"] == 7
+    assert schedule["ends_on"] == ""
+    assert schedule["status"] == "active"
+    found = get_by_code(store, registry, "service-schedule", "PEST-MONTHLY")
+    assert found["id"] == schedule["id"]
+
+
+def test_schedule_rejects_bad_kind_and_frequency(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    base = {
+        "code": "BAD1",
+        "facility_id": ids["facility_id"],
+        "area": "yard",
+        "starts_on": "2027-01-01",
+        "next_due_on": "2027-01-01",
+    }
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "service-schedule", {**base, "kind": "gardening"})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "service-schedule", {**base, "frequency_days": 0})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "service-schedule", {**base, "credit_rate_bp": 10001})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "service-schedule", {**base, "facility_id": 9999})
+    assert list_records(store, registry, "service-schedule") == []
