@@ -294,3 +294,90 @@ def test_patrol_key_and_loan_specs(store: Store, registry: SpecRegistry) -> None
                 "due_back_on": "2027-01-05",
             },
         )
+
+
+def seed_uniform_item(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "UNI-HIVIS-M"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "uniform-item",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "garment": "hi-vis vest",
+            "size": "M",
+            "stock_on_hand": 20,
+            "reorder_level": 5,
+            "unit_cost_cents": 1250,
+        },
+    )
+
+
+def test_uniform_and_inspection_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_uniform_item(store, registry, ids)
+    assert item["status"] == "active"
+    issue = create_record(
+        store,
+        registry,
+        "uniform-issue",
+        {
+            "code": "ISS1",
+            "item_id": row_int(item, "id"),
+            "holder_name": "J. Picker",
+            "quantity": 2,
+            "issued_on": "2027-01-04",
+        },
+    )
+    assert issue["status"] == "issued"
+    assert issue["returned_quantity"] == 0
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "uniform-issue",
+            {
+                "code": "ISS2",
+                "item_id": row_int(item, "id"),
+                "holder_name": "J. Picker",
+                "quantity": 0,
+                "issued_on": "2027-01-04",
+            },
+        )
+    schedule = seed_schedule(store, registry, ids)
+    inspection = create_record(
+        store,
+        registry,
+        "facility-inspection",
+        {
+            "code": "INSP1",
+            "facility_id": ids["facility_id"],
+            "schedule_id": row_int(schedule, "id"),
+            "area": "sorting hall",
+            "inspected_on": "2027-01-10",
+            "checks_total": 40,
+        },
+    )
+    assert inspection["status"] == "planned"
+    assert inspection["party_id"] is None
+    assert inspection["score_bp"] == 0
+    cancelled = transition_record(
+        store, registry, "facility-inspection", row_int(inspection, "id"), "cancelled"
+    )
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(TransitionError):
+        transition_record(
+            store, registry, "facility-inspection", row_int(inspection, "id"), "completed"
+        )
+
+
+def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+    from sortmark.errors import ConflictError
+
+    ids = seed_base(store, registry)
+    seed_schedule(store, registry, ids)
+    with pytest.raises(ConflictError):
+        seed_schedule(store, registry, ids)
+    assert len(list_records(store, registry, "service-schedule")) == 1
