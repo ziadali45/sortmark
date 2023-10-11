@@ -179,3 +179,118 @@ def test_schedule_rejects_bad_kind_and_frequency(
     with pytest.raises(ValidationError):
         create_record(store, registry, "service-schedule", {**base, "facility_id": 9999})
     assert list_records(store, registry, "service-schedule") == []
+
+
+def seed_visit(
+    store: Store, registry: SpecRegistry, schedule_id: int, code: str = "CLN-20270104"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "service-visit",
+        {
+            "code": code,
+            "schedule_id": schedule_id,
+            "due_on": "2027-01-04",
+            "tasks_total": 12,
+        },
+    )
+
+
+def test_visit_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    visit = seed_visit(store, registry, row_int(schedule, "id"))
+    assert visit["status"] == "scheduled"
+    assert visit["visited_on"] == ""
+    assert visit["tasks_done"] == 0
+    assert visit["score_bp"] == 0
+    assert visit["credit_cents"] == 0
+    missed = transition_record(store, registry, "service-visit", row_int(visit, "id"), "missed")
+    assert missed["status"] == "missed"
+    waived = transition_record(store, registry, "service-visit", row_int(visit, "id"), "waived")
+    assert waived["status"] == "waived"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "service-visit", row_int(visit, "id"), "completed")
+
+
+def test_status_changes_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    with pytest.raises(TransitionError):
+        update_record(
+            store,
+            registry,
+            "service-schedule",
+            row_int(schedule, "id"),
+            {"status": "paused"},
+        )
+    paused = transition_record(
+        store, registry, "service-schedule", row_int(schedule, "id"), "paused"
+    )
+    assert paused["status"] == "paused"
+    ended = transition_record(
+        store, registry, "service-schedule", row_int(schedule, "id"), "ended"
+    )
+    assert ended["status"] == "ended"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "service-schedule", row_int(schedule, "id"), "active")
+
+
+def test_patrol_key_and_loan_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    patrol = create_record(
+        store,
+        registry,
+        "security-patrol",
+        {
+            "code": "PAT1",
+            "facility_id": ids["facility_id"],
+            "party_id": ids["party_id"],
+            "route": "perimeter",
+            "patrolled_on": "2027-01-04",
+            "checkpoints_total": 14,
+        },
+    )
+    assert patrol["status"] == "planned"
+    assert patrol["checkpoints_hit"] == 0
+    key = create_record(
+        store,
+        registry,
+        "site-key",
+        {
+            "code": "KEY-GATE",
+            "facility_id": ids["facility_id"],
+            "label": "main gate",
+            "copies_total": 3,
+        },
+    )
+    assert key["copies_out"] == 0
+    assert key["status"] == "active"
+    loan = create_record(
+        store,
+        registry,
+        "key-loan",
+        {
+            "code": "LOAN1",
+            "key_id": row_int(key, "id"),
+            "holder_name": "A. Driver",
+            "loaned_on": "2027-01-04",
+            "due_back_on": "2027-01-05",
+        },
+    )
+    assert loan["status"] == "out"
+    assert loan["party_id"] is None
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "key-loan",
+            {
+                "code": "LOAN2",
+                "key_id": 9999,
+                "holder_name": "Nobody",
+                "loaned_on": "2027-01-04",
+                "due_back_on": "2027-01-05",
+            },
+        )
