@@ -102,3 +102,89 @@ def test_due_dates_end_cap_inclusive() -> None:
         )
     with pytest.raises(ValidationError):
         due_dates(starts_on="2027-01-04", frequency_days=0, through_on="2027-02-01")
+
+
+def test_next_due_after_exact() -> None:
+    assert (
+        next_due_after(starts_on="2027-01-04", frequency_days=7, after_on="2027-01-03")
+        == "2027-01-04"
+    )
+    # Strictly after: on an occurrence, the next is a week later.
+    assert (
+        next_due_after(starts_on="2027-01-04", frequency_days=7, after_on="2027-01-11")
+        == "2027-01-18"
+    )
+    assert (
+        next_due_after(starts_on="2027-01-04", frequency_days=7, after_on="2027-01-13")
+        == "2027-01-18"
+    )
+    # Far future computed arithmetically: 2027-01-04 + 52*7 days.
+    assert (
+        next_due_after(starts_on="2027-01-04", frequency_days=7, after_on="2028-01-03")
+        == "2028-01-10"
+    )
+    # Past the end date there is no next occurrence.
+    assert (
+        next_due_after(
+            starts_on="2027-01-04",
+            frequency_days=7,
+            after_on="2027-01-18",
+            ends_on="2027-01-20",
+        )
+        == ""
+    )
+    assert (
+        next_due_after(
+            starts_on="2027-01-04",
+            frequency_days=7,
+            after_on="2027-01-11",
+            ends_on="2027-01-18",
+        )
+        == "2027-01-18"
+    )
+
+
+def test_visit_score_exact_values() -> None:
+    assert visit_score_bp(tasks_done=12, tasks_total=12) == 10000
+    assert visit_score_bp(tasks_done=0, tasks_total=12) == 0
+    # 9/12 = 7500 bp exactly.
+    assert visit_score_bp(tasks_done=9, tasks_total=12) == 7500
+    # 2/3 = 6666.66.. bp, half-up to 6667.
+    assert visit_score_bp(tasks_done=2, tasks_total=3) == 6667
+    # 1/8 = 1250 bp; one day late past 1 grace day at 500 bp/day.
+    assert (
+        visit_score_bp(
+            tasks_done=1,
+            tasks_total=8,
+            days_late=2,
+            grace_days=1,
+            late_penalty_bp_per_day=500,
+        )
+        == 750
+    )
+    # Inside grace there is no penalty.
+    assert (
+        visit_score_bp(
+            tasks_done=12,
+            tasks_total=12,
+            days_late=1,
+            grace_days=1,
+            late_penalty_bp_per_day=500,
+        )
+        == 10000
+    )
+    # Penalty never drives the score below zero.
+    assert (
+        visit_score_bp(
+            tasks_done=1,
+            tasks_total=12,
+            days_late=30,
+            grace_days=0,
+            late_penalty_bp_per_day=500,
+        )
+        == 0
+    )
+    with pytest.raises(ValidationError):
+        visit_score_bp(tasks_done=13, tasks_total=12)
+    with pytest.raises(ValidationError):
+        visit_score_bp(tasks_done=1, tasks_total=0)
