@@ -188,3 +188,101 @@ def test_visit_score_exact_values() -> None:
         visit_score_bp(tasks_done=13, tasks_total=12)
     with pytest.raises(ValidationError):
         visit_score_bp(tasks_done=1, tasks_total=0)
+
+
+def test_missed_visit_credit_exact_values() -> None:
+    # Fee 45000, flat 1000 bp + 2 chargeable days at 250 = 1500 bp,
+    # which is exactly 6750 cents.
+    credit = missed_visit_credit(
+        visit_fee_cents=45000,
+        credit_rate_bp=1000,
+        credit_per_day_bp=250,
+        days_overdue=3,
+        grace_days=1,
+    )
+    assert credit.days_overdue == 3
+    assert credit.chargeable_days == 2
+    assert credit.rate_bp == 1500
+    assert credit.amount_cents == 6750
+    # Inside grace: no credit at all.
+    inside = missed_visit_credit(
+        visit_fee_cents=45000,
+        credit_rate_bp=1000,
+        credit_per_day_bp=250,
+        days_overdue=1,
+        grace_days=1,
+    )
+    assert inside.chargeable_days == 0
+    assert inside.rate_bp == 0
+    assert inside.amount_cents == 0
+    # Rate caps at 10000 bp: credit never exceeds the fee.
+    capped = missed_visit_credit(
+        visit_fee_cents=45000,
+        credit_rate_bp=9000,
+        credit_per_day_bp=1000,
+        days_overdue=10,
+        grace_days=0,
+    )
+    assert capped.rate_bp == 10000
+    assert capped.amount_cents == 45000
+    # Half-up once: 9999 cents at 3333 bp = 3332.6667 -> 3333.
+    odd = missed_visit_credit(
+        visit_fee_cents=9999,
+        credit_rate_bp=3333,
+        credit_per_day_bp=0,
+        days_overdue=1,
+    )
+    assert odd.amount_cents == 3333
+    with pytest.raises(ValidationError):
+        missed_visit_credit(
+            visit_fee_cents=-1, credit_rate_bp=1000, credit_per_day_bp=0, days_overdue=1
+        )
+    with pytest.raises(ValidationError):
+        missed_visit_credit(
+            visit_fee_cents=45000, credit_rate_bp=10001, credit_per_day_bp=0, days_overdue=1
+        )
+
+
+def test_patrol_coverage_and_inspection_exact() -> None:
+    assert patrol_coverage_bp(14, 14) == 10000
+    assert patrol_coverage_bp(0, 14) == 0
+    # 11/14 = 7857.14.. bp, floored to 7857 (never overstated).
+    assert patrol_coverage_bp(11, 14) == 7857
+    # 2/3 coverage floors to 6666, unlike half-up visit scores.
+    assert patrol_coverage_bp(2, 3) == 6666
+    with pytest.raises(ValidationError):
+        patrol_coverage_bp(15, 14)
+    with pytest.raises(ValidationError):
+        patrol_coverage_bp(1, 0)
+    # 37/40 = 9250 bp exactly; 2/3 rounds half-up to 6667.
+    assert inspection_score_bp(37, 40) == 9250
+    assert inspection_score_bp(2, 3) == 6667
+    assert inspection_score_bp(0, 40) == 0
+    with pytest.raises(ValidationError):
+        inspection_score_bp(41, 40)
+
+
+def test_inspection_grade_bands() -> None:
+    assert inspection_grade(10000) == "A"
+    assert inspection_grade(9000) == "A"
+    assert inspection_grade(8999) == "B"
+    assert inspection_grade(7500) == "B"
+    assert inspection_grade(7499) == "C"
+    assert inspection_grade(6000) == "C"
+    assert inspection_grade(5999) == "D"
+    assert inspection_grade(4000) == "D"
+    assert inspection_grade(3999) == "E"
+    assert inspection_grade(0) == "E"
+    with pytest.raises(ValidationError):
+        inspection_grade(10001)
+
+
+def test_days_overdue_and_uniform_balance() -> None:
+    assert days_overdue("2027-01-04", "2027-01-04") == 0
+    assert days_overdue("2027-01-04", "2027-01-03") == 0
+    assert days_overdue("2027-01-04", "2027-01-11") == 7
+    assert days_overdue("2027-01-30", "2027-02-02") == 3
+    assert uniform_balance(17, 3) == 20
+    assert uniform_balance(0, 0) == 0
+    with pytest.raises(ValidationError):
+        uniform_balance(-1, 3)
