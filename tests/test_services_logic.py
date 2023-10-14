@@ -286,3 +286,116 @@ def test_days_overdue_and_uniform_balance() -> None:
     assert uniform_balance(0, 0) == 0
     with pytest.raises(ValidationError):
         uniform_balance(-1, 3)
+
+
+def test_generate_due_visits_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    result = generate_due_visits(
+        store,
+        registry,
+        row_int(schedule, "id"),
+        through_on="2027-01-20",
+        code_prefix="CLN",
+    )
+    assert result["created"] == 3
+    visits = result["visits"]
+    assert isinstance(visits, list)
+    assert [v["code"] for v in visits] == ["CLN-20270104", "CLN-20270111", "CLN-20270118"]
+    assert [v["due_on"] for v in visits] == ["2027-01-04", "2027-01-11", "2027-01-18"]
+    assert all(v["tasks_total"] == 12 for v in visits)
+    assert all(v["status"] == "scheduled" for v in visits)
+    updated = result["schedule"]
+    assert isinstance(updated, dict)
+    assert updated["next_due_on"] == "2027-01-25"
+    # Re-running through the same date creates nothing new.
+    again = generate_due_visits(
+        store,
+        registry,
+        row_int(schedule, "id"),
+        through_on="2027-01-20",
+        code_prefix="CLN",
+    )
+    assert again["created"] == 0
+    assert len(list_records(store, registry, "service-visit")) == 3
+    # Extending the horizon adds only the new occurrence.
+    extended = generate_due_visits(
+        store,
+        registry,
+        row_int(schedule, "id"),
+        through_on="2027-01-25",
+        code_prefix="CLN",
+    )
+    assert extended["created"] == 1
+    assert len(list_records(store, registry, "service-visit")) == 4
+
+
+def test_generate_visits_ends_schedule(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = create_record(
+        store,
+        registry,
+        "service-schedule",
+        {
+            "code": "PEST-FORT",
+            "facility_id": ids["facility_id"],
+            "kind": "pest_control",
+            "area": "bale store",
+            "frequency_days": 14,
+            "starts_on": "2027-01-01",
+            "ends_on": "2027-01-29",
+            "next_due_on": "2027-01-01",
+            "tasks_per_visit": 6,
+        },
+    )
+    result = generate_due_visits(
+        store, registry, row_int(schedule, "id"), through_on="2027-02-15", code_prefix="PEST"
+    )
+    assert result["created"] == 3
+    updated = result["schedule"]
+    assert isinstance(updated, dict)
+    assert updated["status"] == "ended"
+    with pytest.raises(ConflictError):
+        generate_due_visits(
+            store,
+            registry,
+            row_int(schedule, "id"),
+            through_on="2027-03-01",
+            code_prefix="PEST",
+        )
+
+
+def test_generate_visits_paused_refused(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    transition_record(store, registry, "service-schedule", row_int(schedule, "id"), "paused")
+    with pytest.raises(ConflictError):
+        generate_due_visits(
+            store,
+            registry,
+            row_int(schedule, "id"),
+            through_on="2027-01-20",
+            code_prefix="CLN",
+        )
+    assert list_records(store, registry, "service-visit") == []
+
+
+def test_generate_visits_code_clash_rolls_back(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    other = seed_schedule(store, registry, ids, code="CLN-OTHER")
+    # A visit on another schedule already owns the second code.
+    seed_visit(store, registry, row_int(other, "id"), code="CLN-20270111")
+    with pytest.raises(ConflictError):
+        generate_due_visits(
+            store,
+            registry,
+            row_int(schedule, "id"),
+            through_on="2027-01-20",
+            code_prefix="CLN",
+        )
+    # The first generated visit rolled back with the clash.
+    visits = list_records(store, registry, "service-visit")
+    assert [v["code"] for v in visits] == ["CLN-20270111"]
+    unchanged = get_record(store, registry, "service-schedule", row_int(schedule, "id"))
+    assert unchanged["next_due_on"] == "2027-01-04"
