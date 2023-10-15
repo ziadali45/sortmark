@@ -399,3 +399,96 @@ def test_generate_visits_code_clash_rolls_back(store: Store, registry: SpecRegis
     assert [v["code"] for v in visits] == ["CLN-20270111"]
     unchanged = get_record(store, registry, "service-schedule", row_int(schedule, "id"))
     assert unchanged["next_due_on"] == "2027-01-04"
+
+
+def test_complete_visit_scores_and_stores(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    visit = seed_visit(store, registry, row_int(schedule, "id"))
+    # Due 2027-01-04, visited 2027-01-06: 2 days late, 1 grace day,
+    # so 9/12 = 7500 bp less one 500 bp penalty day = 7000 bp.
+    done = complete_visit(
+        store,
+        registry,
+        row_int(visit, "id"),
+        visited_on="2027-01-06",
+        tasks_done=9,
+    )
+    assert done["status"] == "completed"
+    assert done["visited_on"] == "2027-01-06"
+    assert done["tasks_done"] == 9
+    assert done["score_bp"] == 7000
+    with pytest.raises(ConflictError):
+        complete_visit(
+            store, registry, row_int(visit, "id"), visited_on="2027-01-07", tasks_done=12
+        )
+
+
+def test_complete_visit_refusals_leave_visit_scheduled(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    visit = seed_visit(store, registry, row_int(schedule, "id"))
+    with pytest.raises(ValidationError):
+        complete_visit(
+            store, registry, row_int(visit, "id"), visited_on="2027-01-04", tasks_done=13
+        )
+    with pytest.raises(ConflictError):
+        complete_visit(
+            store, registry, row_int(visit, "id"), visited_on="2027-01-03", tasks_done=12
+        )
+    unchanged = get_record(store, registry, "service-visit", row_int(visit, "id"))
+    assert unchanged["status"] == "scheduled"
+    assert unchanged["score_bp"] == 0
+    assert unchanged["visited_on"] == ""
+
+
+def test_complete_waste_round_records_kg(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = create_record(
+        store,
+        registry,
+        "service-schedule",
+        {
+            "code": "WASTE-DAILY",
+            "facility_id": ids["facility_id"],
+            "kind": "waste_round",
+            "area": "residue bays",
+            "frequency_days": 1,
+            "starts_on": "2027-01-04",
+            "next_due_on": "2027-01-04",
+            "tasks_per_visit": 8,
+        },
+    )
+    generated = generate_due_visits(
+        store, registry, row_int(schedule, "id"), through_on="2027-01-04", code_prefix="WST"
+    )
+    visits = generated["visits"]
+    assert isinstance(visits, list)
+    done = complete_visit(
+        store,
+        registry,
+        row_int(visits[0], "id"),
+        visited_on="2027-01-04",
+        tasks_done=8,
+        collected_kg=1450,
+    )
+    assert done["collected_kg"] == 1450
+    assert done["score_bp"] == 10000
+
+
+def test_mark_visit_missed_credit_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    visit = seed_visit(store, registry, row_int(schedule, "id"))
+    # Due 2027-01-04 with 1 grace day: 2027-01-05 is still inside.
+    with pytest.raises(ConflictError):
+        mark_visit_missed(store, registry, row_int(visit, "id"), on_date="2027-01-05")
+    # On 2027-01-07: 3 days overdue, 2 chargeable, rate 1500 bp of
+    # the 45000 cent fee = 6750 cents.
+    missed = mark_visit_missed(store, registry, row_int(visit, "id"), on_date="2027-01-07")
+    assert missed["status"] == "missed"
+    assert missed["credit_cents"] == 6750
+    with pytest.raises(ConflictError):
+        mark_visit_missed(store, registry, row_int(visit, "id"), on_date="2027-01-08")
