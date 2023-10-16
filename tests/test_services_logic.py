@@ -492,3 +492,80 @@ def test_mark_visit_missed_credit_exact(store: Store, registry: SpecRegistry) ->
     assert missed["credit_cents"] == 6750
     with pytest.raises(ConflictError):
         mark_visit_missed(store, registry, row_int(visit, "id"), on_date="2027-01-08")
+
+
+def seed_patrol(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "PAT1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "security-patrol",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "party_id": ids["party_id"],
+            "route": "perimeter",
+            "patrolled_on": "2027-01-04",
+            "checkpoints_total": 14,
+        },
+    )
+
+
+def test_complete_patrol_coverage_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    patrol = seed_patrol(store, registry, ids)
+    # 11 of 14 checkpoints floors to 7857 bp.
+    done = complete_patrol(store, registry, row_int(patrol, "id"), checkpoints_hit=11)
+    assert done["status"] == "completed"
+    assert done["checkpoints_hit"] == 11
+    assert done["coverage_bp"] == 7857
+    with pytest.raises(ConflictError):
+        complete_patrol(store, registry, row_int(patrol, "id"), checkpoints_hit=14)
+
+
+def test_complete_patrol_refusals(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    patrol = seed_patrol(store, registry, ids)
+    with pytest.raises(ValidationError):
+        complete_patrol(store, registry, row_int(patrol, "id"), checkpoints_hit=15)
+    unchanged = get_record(store, registry, "security-patrol", row_int(patrol, "id"))
+    assert unchanged["status"] == "planned"
+    assert unchanged["coverage_bp"] == 0
+    transition_record(store, registry, "security-patrol", row_int(patrol, "id"), "abandoned")
+    with pytest.raises(ConflictError):
+        complete_patrol(store, registry, row_int(patrol, "id"), checkpoints_hit=14)
+
+
+def test_complete_inspection_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    inspection = create_record(
+        store,
+        registry,
+        "facility-inspection",
+        {
+            "code": "INSP1",
+            "facility_id": ids["facility_id"],
+            "area": "sorting hall",
+            "inspected_on": "2027-01-10",
+            "checks_total": 40,
+        },
+    )
+    with pytest.raises(ValidationError):
+        complete_inspection(store, registry, row_int(inspection, "id"), checks_passed=41)
+    # 37 of 40 checks = 9250 bp, grade A.
+    done = complete_inspection(store, registry, row_int(inspection, "id"), checks_passed=37)
+    assert done["status"] == "completed"
+    assert done["checks_passed"] == 37
+    assert done["score_bp"] == 9250
+    summary = inspection_summary(store, registry)
+    assert summary == [
+        {
+            "inspection_id": row_int(inspection, "id"),
+            "code": "INSP1",
+            "facility_id": ids["facility_id"],
+            "area": "sorting hall",
+            "score_bp": 9250,
+            "grade": "A",
+        }
+    ]
