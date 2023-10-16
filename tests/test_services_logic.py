@@ -569,3 +569,105 @@ def test_complete_inspection_exact(store: Store, registry: SpecRegistry) -> None
             "grade": "A",
         }
     ]
+
+
+def seed_key(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], copies: int = 3
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "site-key",
+        {
+            "code": "KEY-GATE",
+            "facility_id": ids["facility_id"],
+            "label": "main gate",
+            "copies_total": copies,
+        },
+    )
+
+
+def test_loan_and_return_key_counts(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    key = seed_key(store, registry, ids)
+    loan = loan_key(
+        store,
+        registry,
+        row_int(key, "id"),
+        code="LOAN1",
+        holder_name="A. Driver",
+        loaned_on="2027-01-04",
+        due_back_on="2027-01-05",
+        party_id=ids["party_id"],
+    )
+    assert loan["status"] == "out"
+    assert loan["party_id"] == ids["party_id"]
+    after_loan = get_record(store, registry, "site-key", row_int(key, "id"))
+    assert after_loan["copies_out"] == 1
+    assert after_loan["copies_total"] == 3
+    returned = return_key(store, registry, row_int(loan, "id"), returned_on="2027-01-05")
+    assert returned["status"] == "returned"
+    assert returned["returned_on"] == "2027-01-05"
+    after_return = get_record(store, registry, "site-key", row_int(key, "id"))
+    assert after_return["copies_out"] == 0
+    with pytest.raises(ConflictError):
+        return_key(store, registry, row_int(loan, "id"), returned_on="2027-01-06")
+
+
+def test_loan_key_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    key = seed_key(store, registry, ids, copies=1)
+    loan_key(
+        store,
+        registry,
+        row_int(key, "id"),
+        code="LOAN1",
+        holder_name="A. Driver",
+        loaned_on="2027-01-04",
+        due_back_on="2027-01-05",
+    )
+    # The only copy is out: a second loan is refused, nothing changes.
+    with pytest.raises(ConflictError):
+        loan_key(
+            store,
+            registry,
+            row_int(key, "id"),
+            code="LOAN2",
+            holder_name="B. Picker",
+            loaned_on="2027-01-04",
+            due_back_on="2027-01-05",
+        )
+    # A duplicate loan code rolls back the copies-out increment too.
+    other = create_record(
+        store,
+        registry,
+        "site-key",
+        {
+            "code": "KEY-YARD",
+            "facility_id": ids["facility_id"],
+            "label": "yard gate",
+            "copies_total": 2,
+        },
+    )
+    with pytest.raises(ConflictError):
+        loan_key(
+            store,
+            registry,
+            row_int(other, "id"),
+            code="LOAN1",
+            holder_name="B. Picker",
+            loaned_on="2027-01-04",
+            due_back_on="2027-01-05",
+        )
+    assert get_record(store, registry, "site-key", row_int(other, "id"))["copies_out"] == 0
+    assert len(list_records(store, registry, "key-loan")) == 1
+    with pytest.raises(ValidationError):
+        loan_key(
+            store,
+            registry,
+            row_int(other, "id"),
+            code="LOAN3",
+            holder_name="B. Picker",
+            loaned_on="2027-01-05",
+            due_back_on="2027-01-04",
+        )
