@@ -749,3 +749,90 @@ def test_issue_and_return_uniform_balance(store: Store, registry: SpecRegistry) 
     assert get_record(store, registry, "uniform-item", row_int(item, "id"))["stock_on_hand"] == 20
     with pytest.raises(ConflictError):
         return_uniform(store, registry, row_int(issue, "id"), quantity=1, returned_on="2027-01-23")
+
+
+def test_uniform_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_uniform_item(store, registry, ids)
+    # Over-issue: stock 20, asking 21 leaves stock and issues untouched.
+    with pytest.raises(ConflictError):
+        issue_uniform(
+            store,
+            registry,
+            row_int(item, "id"),
+            code="ISS1",
+            holder_name="J. Picker",
+            quantity=21,
+            issued_on="2027-01-04",
+        )
+    assert get_record(store, registry, "uniform-item", row_int(item, "id"))["stock_on_hand"] == 20
+    assert list_records(store, registry, "uniform-issue") == []
+    issue = issue_uniform(
+        store,
+        registry,
+        row_int(item, "id"),
+        code="ISS1",
+        holder_name="J. Picker",
+        quantity=2,
+        issued_on="2027-01-04",
+    )
+    # Returning more than outstanding is refused before any write.
+    with pytest.raises(ValidationError):
+        return_uniform(store, registry, row_int(issue, "id"), quantity=3, returned_on="2027-01-20")
+    assert get_record(store, registry, "uniform-item", row_int(item, "id"))["stock_on_hand"] == 18
+    unchanged = get_record(store, registry, "uniform-issue", row_int(issue, "id"))
+    assert unchanged["returned_quantity"] == 0
+    assert unchanged["status"] == "issued"
+    # Duplicate issue code rolls back the stock decrement.
+    with pytest.raises(ConflictError):
+        issue_uniform(
+            store,
+            registry,
+            row_int(item, "id"),
+            code="ISS1",
+            holder_name="K. Sorter",
+            quantity=1,
+            issued_on="2027-01-05",
+        )
+    assert get_record(store, registry, "uniform-item", row_int(item, "id"))["stock_on_hand"] == 18
+    with pytest.raises(ValidationError):
+        issue_uniform(
+            store,
+            registry,
+            row_int(item, "id"),
+            code="ISS2",
+            holder_name="K. Sorter",
+            quantity=0,
+            issued_on="2027-01-05",
+        )
+
+
+def test_sweep_services_marks_missed_with_credits(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    generate_due_visits(
+        store, registry, row_int(schedule, "id"), through_on="2027-01-18", code_prefix="CLN"
+    )
+    visits = list_records(store, registry, "service-visit")
+    complete_visit(
+        store, registry, row_int(visits[0], "id"), visited_on="2027-01-04", tasks_done=12
+    )
+    # On 2027-01-14: the 01-11 visit is 3 days overdue (2 chargeable,
+    # credit 6750); the 01-18 visit is not yet due.
+    result = sweep_services(store, registry, on_date="2027-01-14")
+    assert result["missed"] == 1
+    assert result["credit_cents"] == 6750
+    statuses = {v["code"]: v["status"] for v in list_records(store, registry, "service-visit")}
+    assert statuses == {
+        "CLN-20270104": "completed",
+        "CLN-20270111": "missed",
+        "CLN-20270118": "scheduled",
+    }
+    # A second sweep the same day marks nothing new.
+    again = sweep_services(store, registry, on_date="2027-01-14")
+    assert again["missed"] == 0
+    assert again["credit_cents"] == 0
+    overdue = overdue_visits(store, registry, on_date="2027-01-20")
+    assert [(row["code"], row["days_overdue"]) for row in overdue] == [("CLN-20270118", 2)]
