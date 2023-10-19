@@ -919,3 +919,66 @@ def test_patrol_and_uniform_reports(store: Store, registry: SpecRegistry) -> Non
             "shelf_value_cents": 6250,
         }
     ]
+
+
+def test_services_command_permissions() -> None:
+    assert SERVICES_COMMAND_PERMISSIONS == {
+        "generate-due-visits": "services.write",
+        "complete-visit": "services.write",
+        "miss-visit": "services.write",
+        "complete-patrol": "services.write",
+        "complete-inspection": "services.write",
+        "loan-key": "services.write",
+        "return-key": "services.write",
+        "report-key-lost": "services.write",
+        "issue-uniform": "services.write",
+        "return-uniform": "services.write",
+        "sweep-services": "services.write",
+        "services-report": "report.view",
+    }
+
+
+def test_services_cli_handlers(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_services_commands(subparsers)
+    args = parser.parse_args(
+        [
+            "generate-due-visits",
+            "--schedule-id",
+            str(schedule["id"]),
+            "--through-on",
+            "2027-01-11",
+            "--code-prefix",
+            "CLN",
+        ]
+    )
+    args.actor = "cli"
+    result = args.handler(store, registry, args)
+    assert result["created"] == 2
+    report_args = parser.parse_args(["services-report", "--on", "2027-01-20"])
+    report_args.actor = "cli"
+    report = report_args.handler(store, registry, report_args)
+    assert sorted(report) == [
+        "inspections",
+        "overdue_key_loans",
+        "overdue_visits",
+        "patrol_coverage",
+        "schedule_performance",
+        "service_credits",
+        "uniform_balances",
+    ]
+    assert [row["code"] for row in report["overdue_visits"]] == [
+        "CLN-20270104",
+        "CLN-20270111",
+    ]
+    sweep_args = parser.parse_args(["sweep-services", "--on", "2027-01-20"])
+    sweep_args.actor = "cli"
+    swept = sweep_args.handler(store, registry, sweep_args)
+    assert swept["missed"] == 2
+    # 01-04 visit: 15 chargeable days, rate capped path 1000+15*250
+    # = 4750 bp of 45000 = 21375. 01-11 visit: 8 chargeable days,
+    # rate 3000 bp of 45000 = 13500. Total 34875 cents.
+    assert swept["credit_cents"] == 34875
