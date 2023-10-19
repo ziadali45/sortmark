@@ -836,3 +836,86 @@ def test_sweep_services_marks_missed_with_credits(
     assert again["credit_cents"] == 0
     overdue = overdue_visits(store, registry, on_date="2027-01-20")
     assert [(row["code"], row["days_overdue"]) for row in overdue] == [("CLN-20270118", 2)]
+
+
+def test_schedule_performance_and_credit_totals(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    schedule = seed_schedule(store, registry, ids)
+    generate_due_visits(
+        store, registry, row_int(schedule, "id"), through_on="2027-01-25", code_prefix="CLN"
+    )
+    visits = list_records(store, registry, "service-visit")
+    complete_visit(
+        store, registry, row_int(visits[0], "id"), visited_on="2027-01-04", tasks_done=12
+    )
+    complete_visit(
+        store, registry, row_int(visits[1], "id"), visited_on="2027-01-11", tasks_done=9
+    )
+    mark_visit_missed(store, registry, row_int(visits[2], "id"), on_date="2027-01-21")
+    rows = schedule_performance(store, registry)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["code"] == "CLN-WEEKLY"
+    assert row["kind"] == "cleaning"
+    assert row["party_id"] == ids["party_id"]
+    assert row["scheduled"] == 1
+    assert row["completed"] == 2
+    assert row["missed"] == 1
+    # 2 of 3 settled completed floors to 6666 bp.
+    assert row["completion_bp"] == 6666
+    # Mean of 10000 and 7500 = 8750 bp exactly.
+    assert row["mean_score_bp"] == 8750
+    # Missed 01-18 on 01-21: 2 chargeable days, credit 6750 cents.
+    assert row["credit_cents"] == 6750
+    assert row["collected_kg"] == 0
+    totals = service_credit_totals(store, registry)
+    assert totals == [
+        {"party_id": ids["party_id"], "missed_visits": 1, "credit_cents": 6750}
+    ]
+
+
+def test_patrol_and_uniform_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    first = seed_patrol(store, registry, ids)
+    complete_patrol(store, registry, row_int(first, "id"), checkpoints_hit=11)
+    second = seed_patrol(store, registry, ids, code="PAT2")
+    complete_patrol(store, registry, row_int(second, "id"), checkpoints_hit=14)
+    seed_patrol(store, registry, ids, code="PAT3")
+    # Checkpoint-weighted: (11+14)/(14+14) = 25/28 floors to 8928 bp.
+    assert patrol_coverage_summary(store, registry) == [
+        {
+            "facility_id": ids["facility_id"],
+            "patrols": 2,
+            "checkpoints_hit": 25,
+            "checkpoints_total": 28,
+            "coverage_bp": 8928,
+        }
+    ]
+    item = seed_uniform_item(store, registry, ids)
+    issue = issue_uniform(
+        store,
+        registry,
+        row_int(item, "id"),
+        code="ISS1",
+        holder_name="J. Picker",
+        quantity=16,
+        issued_on="2027-01-04",
+    )
+    return_uniform(store, registry, row_int(issue, "id"), quantity=1, returned_on="2027-01-20")
+    # Stock 20-16+1 = 5 (at reorder level), outstanding 15, shelf
+    # value 5 x 1250 = 6250 cents.
+    assert uniform_balances(store, registry) == [
+        {
+            "item_id": row_int(item, "id"),
+            "code": "UNI-HIVIS-M",
+            "garment": "hi-vis vest",
+            "size": "M",
+            "stock_on_hand": 5,
+            "outstanding": 15,
+            "accounted": 20,
+            "low_stock": True,
+            "shelf_value_cents": 6250,
+        }
+    ]
