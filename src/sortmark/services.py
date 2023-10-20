@@ -63,9 +63,7 @@ def due_dates(
     return tuple(dates)
 
 
-def next_due_after(
-    *, starts_on: str, frequency_days: int, after_on: str, ends_on: str = ""
-) -> str:
+def next_due_after(*, starts_on: str, frequency_days: int, after_on: str, ends_on: str = "") -> str:
     """First occurrence strictly after ``after_on``, or "" past the end.
 
     Occurrences anchor on ``starts_on``: the answer is the smallest
@@ -361,9 +359,7 @@ def mark_visit_missed(
         grace_days=row_int(schedule, "grace_days"),
     )
     if credit.chargeable_days == 0:
-        raise ConflictError(
-            f"visit {visit['code']} is not past due plus grace on {on_date}"
-        )
+        raise ConflictError(f"visit {visit['code']} is not past due plus grace on {on_date}")
     with store.transaction():
         update_record(
             store,
@@ -442,5 +438,3 @@ def complete_inspection(
         return transition_record(
             store, registry, "facility-inspection", inspection_id, "completed", actor=actor
         )
-
-

@@ -164,8 +164,7 @@ def issue_uniform(
         raise ConflictError(f"uniform item {item['code']} is {item['status']}, not active")
     if quantity > row_int(item, "stock_on_hand"):
         raise ConflictError(
-            f"uniform item {item['code']} holds {item['stock_on_hand']}, "
-            f"cannot issue {quantity}"
+            f"uniform item {item['code']} holds {item['stock_on_hand']}, cannot issue {quantity}"
         )
     with store.transaction():
         issue = create_record(
@@ -272,7 +271,9 @@ def sweep_services(
             if overdue <= row_int(schedule, "grace_days"):
                 continue
             marked.append(
-                mark_visit_missed(store, registry, row_int(visit, "id"), on_date=on_date, actor=actor)
+                mark_visit_missed(
+                    store, registry, row_int(visit, "id"), on_date=on_date, actor=actor
+                )
             )
     return {
         "on_date": on_date,
@@ -314,9 +315,7 @@ def overdue_key_loans(
     return rows
 
 
-def schedule_performance(
-    store: Store, registry: SpecRegistry
-) -> list[dict[str, object]]:
+def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Per-schedule visit outcomes: counts, mean score, credit total.
 
     Completion rate is completed over settled (completed plus
@@ -353,9 +352,7 @@ def schedule_performance(
     return rows
 
 
-def service_credit_totals(
-    store: Store, registry: SpecRegistry
-) -> list[dict[str, object]]:
+def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Missed-visit credits grouped by contractor party, largest first.
 
     Schedules run by site staff group under a NULL party, so internal
@@ -377,9 +374,7 @@ def service_credit_totals(
     return rows
 
 
-def patrol_coverage_summary(
-    store: Store, registry: SpecRegistry
-) -> list[dict[str, object]]:
+def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Completed patrol coverage per facility, checkpoint-weighted.
 
     Coverage is total checkpoints hit over total checkpoints on
@@ -448,9 +443,7 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return rows
 
 
-def inspection_summary(
-    store: Store, registry: SpecRegistry
-) -> list[dict[str, object]]:
+def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Completed inspections with their letter grades, worst first."""
     rows: list[dict[str, object]] = []
     for inspection in _all(store, registry, "facility-inspection"):

@@ -64,19 +64,26 @@ def store(tmp_path: Path) -> Iterator[Store]:
 
 
 def test_due_dates_weekly_exact() -> None:
-    assert due_dates(
-        starts_on="2027-01-04", frequency_days=7, through_on="2027-01-25"
-    ) == ("2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25")
+    assert due_dates(starts_on="2027-01-04", frequency_days=7, through_on="2027-01-25") == (
+        "2027-01-04",
+        "2027-01-11",
+        "2027-01-18",
+        "2027-01-25",
+    )
     # Through date between occurrences stops at the last due one.
-    assert due_dates(
-        starts_on="2027-01-04", frequency_days=7, through_on="2027-01-24"
-    ) == ("2027-01-04", "2027-01-11", "2027-01-18")
+    assert due_dates(starts_on="2027-01-04", frequency_days=7, through_on="2027-01-24") == (
+        "2027-01-04",
+        "2027-01-11",
+        "2027-01-18",
+    )
     # Through before the start is a clean no-op.
     assert due_dates(starts_on="2027-01-04", frequency_days=7, through_on="2027-01-03") == ()
     # Daily pest checks across a month boundary.
-    assert due_dates(
-        starts_on="2027-01-30", frequency_days=2, through_on="2027-02-03"
-    ) == ("2027-01-30", "2027-02-01", "2027-02-03")
+    assert due_dates(starts_on="2027-01-30", frequency_days=2, through_on="2027-02-03") == (
+        "2027-01-30",
+        "2027-02-01",
+        "2027-02-03",
+    )
 
 
 def test_due_dates_end_cap_inclusive() -> None:
@@ -807,9 +814,7 @@ def test_uniform_refusals_roll_back(store: Store, registry: SpecRegistry) -> Non
         )
 
 
-def test_sweep_services_marks_missed_with_credits(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_sweep_services_marks_missed_with_credits(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     generate_due_visits(
@@ -838,9 +843,7 @@ def test_sweep_services_marks_missed_with_credits(
     assert [(row["code"], row["days_overdue"]) for row in overdue] == [("CLN-20270118", 2)]
 
 
-def test_schedule_performance_and_credit_totals(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_schedule_performance_and_credit_totals(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     generate_due_visits(
@@ -850,9 +853,7 @@ def test_schedule_performance_and_credit_totals(
     complete_visit(
         store, registry, row_int(visits[0], "id"), visited_on="2027-01-04", tasks_done=12
     )
-    complete_visit(
-        store, registry, row_int(visits[1], "id"), visited_on="2027-01-11", tasks_done=9
-    )
+    complete_visit(store, registry, row_int(visits[1], "id"), visited_on="2027-01-11", tasks_done=9)
     mark_visit_missed(store, registry, row_int(visits[2], "id"), on_date="2027-01-21")
     rows = schedule_performance(store, registry)
     assert len(rows) == 1
@@ -871,9 +872,7 @@ def test_schedule_performance_and_credit_totals(
     assert row["credit_cents"] == 6750
     assert row["collected_kg"] == 0
     totals = service_credit_totals(store, registry)
-    assert totals == [
-        {"party_id": ids["party_id"], "missed_visits": 1, "credit_cents": 6750}
-    ]
+    assert totals == [{"party_id": ids["party_id"], "missed_visits": 1, "credit_cents": 6750}]
 
 
 def test_patrol_and_uniform_reports(store: Store, registry: SpecRegistry) -> None:
