@@ -159,9 +159,7 @@ def test_schedule_defaults_and_code_lookup(store: Store, registry: SpecRegistry)
     assert found["id"] == schedule["id"]
 
 
-def test_schedule_rejects_bad_kind_and_frequency(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_schedule_rejects_bad_kind_and_frequency(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     base = {
         "code": "BAD1",
@@ -229,9 +227,7 @@ def test_status_changes_only_via_transition(store: Store, registry: SpecRegistry
         store, registry, "service-schedule", row_int(schedule, "id"), "paused"
     )
     assert paused["status"] == "paused"
-    ended = transition_record(
-        store, registry, "service-schedule", row_int(schedule, "id"), "ended"
-    )
+    ended = transition_record(store, registry, "service-schedule", row_int(schedule, "id"), "ended")
     assert ended["status"] == "ended"
     with pytest.raises(TransitionError):
         transition_record(store, registry, "service-schedule", row_int(schedule, "id"), "active")

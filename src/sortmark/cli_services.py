@@ -105,9 +105,7 @@ def _add_patrol_inspection_ops(subparsers: SubParsers) -> None:
             store, reg, args.patrol_id, checkpoints_hit=args.checkpoints_hit, actor=args.actor
         )
     )
-    inspection = subparsers.add_parser(
-        "complete-inspection", help="complete a facility inspection"
-    )
+    inspection = subparsers.add_parser("complete-inspection", help="complete a facility inspection")
     inspection.add_argument("--inspection-id", type=int, required=True)
     inspection.add_argument("--checks-passed", type=int, required=True)
     inspection.set_defaults(
@@ -149,9 +147,7 @@ def _add_key_ops(subparsers: SubParsers) -> None:
     lost = subparsers.add_parser("report-key-lost", help="write off a loaned key copy")
     lost.add_argument("--loan-id", type=int, required=True)
     lost.set_defaults(
-        handler=lambda store, reg, args: report_key_lost(
-            store, reg, args.loan_id, actor=args.actor
-        )
+        handler=lambda store, reg, args: report_key_lost(store, reg, args.loan_id, actor=args.actor)
     )
 
 

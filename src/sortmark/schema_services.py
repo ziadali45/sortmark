@@ -54,11 +54,9 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'scheduled')",
             "CREATE INDEX idx_service_schedules_facility "
             "ON service_schedules (facility_id, status)",
-            "CREATE INDEX idx_service_schedules_due "
-            "ON service_schedules (status, next_due_on)",
+            "CREATE INDEX idx_service_schedules_due ON service_schedules (status, next_due_on)",
             "CREATE INDEX idx_service_schedules_party ON service_schedules (party_id)",
-            "CREATE INDEX idx_service_visits_schedule "
-            "ON service_visits (schedule_id, status)",
+            "CREATE INDEX idx_service_visits_schedule ON service_visits (schedule_id, status)",
             "CREATE INDEX idx_service_visits_due ON service_visits (status, due_on)",
         ],
     ),
@@ -138,15 +136,12 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             "checks_passed INTEGER NOT NULL DEFAULT 0, "
             "score_bp INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'planned')",
-            "CREATE INDEX idx_uniform_items_facility "
-            "ON uniform_items (facility_id, status)",
+            "CREATE INDEX idx_uniform_items_facility ON uniform_items (facility_id, status)",
             "CREATE INDEX idx_uniform_issues_item ON uniform_issues (item_id, status)",
             "CREATE INDEX idx_facility_inspections_facility "
             "ON facility_inspections (facility_id, inspected_on)",
-            "CREATE INDEX idx_facility_inspections_schedule "
-            "ON facility_inspections (schedule_id)",
-            "CREATE INDEX idx_facility_inspections_party "
-            "ON facility_inspections (party_id)",
+            "CREATE INDEX idx_facility_inspections_schedule ON facility_inspections (schedule_id)",
+            "CREATE INDEX idx_facility_inspections_party ON facility_inspections (party_id)",
         ],
     ),
 )
