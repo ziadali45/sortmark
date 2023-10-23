@@ -130,4 +130,46 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "ON capacity_reservations (plan_line_id, status)",
         ],
     ),
+    (
+        44,
+        [
+            "CREATE TABLE downtime_window_plans ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
+            "capacity_id INTEGER REFERENCES line_capacities(id), "
+            "kind TEXT NOT NULL DEFAULT 'planned_maintenance', "
+            "reason TEXT NOT NULL, "
+            "starts_on TEXT NOT NULL, "
+            "ends_on TEXT NOT NULL, "
+            "planned_minutes INTEGER NOT NULL DEFAULT 0, "
+            "capacity_impact_kg INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'proposed')",
+            "CREATE TABLE plan_variance_reviews ("
+            "id INTEGER PRIMARY KEY, "
+            "code TEXT NOT NULL UNIQUE, "
+            "plan_id INTEGER NOT NULL REFERENCES production_plans(id), "
+            "plan_line_id INTEGER REFERENCES plan_lines(id), "
+            "reviewed_on TEXT NOT NULL, "
+            "planned_kg INTEGER NOT NULL DEFAULT 0, "
+            "actual_kg INTEGER NOT NULL DEFAULT 0, "
+            "variance_kg INTEGER NOT NULL DEFAULT 0, "
+            "variance_bp INTEGER NOT NULL DEFAULT 0, "
+            "cause TEXT NOT NULL DEFAULT 'other', "
+            "action TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'open')",
+            "CREATE INDEX idx_downtime_window_plans_line "
+            "ON downtime_window_plans (line_id, starts_on, status)",
+            "CREATE INDEX idx_downtime_window_plans_capacity "
+            "ON downtime_window_plans (capacity_id)",
+            "CREATE INDEX idx_plan_variance_reviews_plan "
+            "ON plan_variance_reviews (plan_id, status)",
+            "CREATE INDEX idx_plan_variance_reviews_line "
+            "ON plan_variance_reviews (plan_line_id)",
+            "CREATE INDEX idx_capacity_reservations_capacity "
+            "ON capacity_reservations (capacity_id)",
+            "CREATE INDEX idx_material_availabilities_forecast "
+            "ON material_availabilities (forecast_id)",
+        ],
+    ),
 )
