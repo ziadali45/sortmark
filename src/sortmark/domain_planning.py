@@ -24,6 +24,7 @@ from sortmark.spec_helpers import (
     date_field,
     int_field,
     kg_field,
+    optional_ref_field,
     optional_text_field,
     ref_field,
     status_field,
@@ -118,6 +119,90 @@ LINE_CAPACITY_SPEC = EntitySpec(
         "draft": ("confirmed", "superseded"),
         "confirmed": ("superseded",),
         "superseded": (),
+    },
+    order_by="starts_on, id",
+)
+
+FORECAST_METHODS = ("rolling_average", "seasonal", "contracted", "manual")
+
+FORECAST_STATUSES = ("draft", "published", "scored", "superseded")
+
+MATERIAL_FORECAST_SPEC = EntitySpec(
+    name="material-forecast",
+    table="material_forecasts",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        ref_field("material_id", "material"),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        choice_field("method", FORECAST_METHODS, default="rolling_average"),
+        kg_field("forecast_kg", default=0),
+        kg_field("actual_kg", default=0),
+        bp_field("confidence_bp", default=7000),
+        int_field("error_bp", minimum=0, default=0),
+        int_field("bias_bp", default=0),
+        status_field(FORECAST_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("published", "superseded"),
+        "published": ("scored", "superseded"),
+        "scored": (),
+        "superseded": (),
+    },
+    order_by="starts_on, id",
+)
+
+AVAILABILITY_STATUSES = ("draft", "confirmed", "stale")
+
+MATERIAL_AVAILABILITY_SPEC = EntitySpec(
+    name="material-availability",
+    table="material_availabilities",
+    fields=(
+        code_field(),
+        ref_field("facility_id", "facility"),
+        ref_field("material_id", "material"),
+        optional_ref_field("forecast_id", "material-forecast"),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        kg_field("available_kg", default=0),
+        kg_field("committed_kg", default=0),
+        kg_field("shortage_kg", default=0),
+        int_field("coverage_bp", minimum=0, default=0),
+        status_field(AVAILABILITY_STATUSES, "draft"),
+    ),
+    status_field="status",
+    transitions={
+        "draft": ("confirmed", "stale"),
+        "confirmed": ("stale",),
+        "stale": (),
+    },
+    order_by="starts_on, id",
+)
+
+RESERVATION_STATUSES = ("held", "confirmed", "released", "expired")
+
+CAPACITY_RESERVATION_SPEC = EntitySpec(
+    name="capacity-reservation",
+    table="capacity_reservations",
+    fields=(
+        code_field(),
+        ref_field("plan_line_id", "plan-line"),
+        ref_field("line_id", "line"),
+        optional_ref_field("capacity_id", "line-capacity"),
+        int_field("reserved_minutes", minimum=0, default=0),
+        kg_field("reserved_kg", default=0),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        status_field(RESERVATION_STATUSES, "held"),
+    ),
+    status_field="status",
+    transitions={
+        "held": ("confirmed", "released", "expired"),
+        "confirmed": ("released", "expired"),
+        "released": (),
+        "expired": (),
     },
     order_by="starts_on, id",
 )
