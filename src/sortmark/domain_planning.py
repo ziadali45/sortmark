@@ -30,7 +30,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 PLAN_HORIZONS = ("daily", "weekly", "monthly", "rolling")
 
@@ -206,3 +206,90 @@ CAPACITY_RESERVATION_SPEC = EntitySpec(
     },
     order_by="starts_on, id",
 )
+
+DOWNTIME_KINDS = (
+    "planned_maintenance",
+    "changeover",
+    "deep_clean",
+    "inspection",
+    "holiday",
+)
+
+DOWNTIME_STATUSES = ("proposed", "approved", "completed", "cancelled")
+
+DOWNTIME_WINDOW_PLAN_SPEC = EntitySpec(
+    name="downtime-window-plan",
+    table="downtime_window_plans",
+    fields=(
+        code_field(),
+        ref_field("line_id", "line"),
+        optional_ref_field("capacity_id", "line-capacity"),
+        choice_field("kind", DOWNTIME_KINDS, default="planned_maintenance"),
+        text_field("reason"),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        int_field("planned_minutes", minimum=0, default=0),
+        kg_field("capacity_impact_kg", default=0),
+        status_field(DOWNTIME_STATUSES, "proposed"),
+    ),
+    status_field="status",
+    transitions={
+        "proposed": ("approved", "cancelled"),
+        "approved": ("completed", "cancelled"),
+        "completed": (),
+        "cancelled": (),
+    },
+    order_by="starts_on, id",
+)
+
+VARIANCE_CAUSES = (
+    "feedstock_shortage",
+    "contamination",
+    "equipment",
+    "staffing",
+    "demand_change",
+    "other",
+)
+
+VARIANCE_REVIEW_STATUSES = ("open", "actioned", "closed")
+
+PLAN_VARIANCE_REVIEW_SPEC = EntitySpec(
+    name="plan-variance-review",
+    table="plan_variance_reviews",
+    fields=(
+        code_field(),
+        ref_field("plan_id", "production-plan"),
+        optional_ref_field("plan_line_id", "plan-line"),
+        date_field("reviewed_on"),
+        kg_field("planned_kg", default=0),
+        kg_field("actual_kg", default=0),
+        int_field("variance_kg", default=0),
+        int_field("variance_bp", default=0),
+        choice_field("cause", VARIANCE_CAUSES, default="other"),
+        optional_text_field("action"),
+        status_field(VARIANCE_REVIEW_STATUSES, "open"),
+    ),
+    status_field="status",
+    transitions={
+        "open": ("actioned", "closed"),
+        "actioned": ("closed",),
+        "closed": (),
+    },
+    order_by="reviewed_on, id",
+)
+
+PLANNING_SPECS = (
+    PRODUCTION_PLAN_SPEC,
+    PLAN_LINE_SPEC,
+    LINE_CAPACITY_SPEC,
+    MATERIAL_FORECAST_SPEC,
+    MATERIAL_AVAILABILITY_SPEC,
+    CAPACITY_RESERVATION_SPEC,
+    DOWNTIME_WINDOW_PLAN_SPEC,
+    PLAN_VARIANCE_REVIEW_SPEC,
+)
+
+
+def register_planning(registry: SpecRegistry) -> None:
+    for spec in PLANNING_SPECS:
+        registry.register(spec)
