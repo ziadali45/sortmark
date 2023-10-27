@@ -18,6 +18,10 @@ from fractions import Fraction
 from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.records import get_record, list_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import update_record
 from sortmark.validation import add_days
 from sortmark.validation import require_date as _require_date
 
@@ -215,3 +219,81 @@ def breach_threshold_bp(variance_value_bp: int, threshold_bp: int) -> bool:
     if threshold_bp > BP_WHOLE:
         raise ValidationError("threshold_bp must be between 0 and 10000")
     return abs(variance_value_bp) >= threshold_bp and variance_value_bp != 0
+
+
+def _plan_lines(
+    store: Store, registry: SpecRegistry, plan_id: int
+) -> list[dict[str, object]]:
+    rows = list_records(
+        store, registry, "plan-line", filters={"plan_id": plan_id}, limit=1000
+    )
+    return [row for row in rows if str(row["status"]) in LIVE_PLAN_LINE_STATUSES]
+
+
+def _overlapping(
+    rows: list[dict[str, object]], starts_on: str, ends_on: str
+) -> list[dict[str, object]]:
+    return [
+        row
+        for row in rows
+        if dates_overlap(str(row["starts_on"]), str(row["ends_on"]), starts_on, ends_on)
+    ]
+
+
+def refresh_line_capacity(
+    store: Store, registry: SpecRegistry, capacity_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Recompute effective capacity, planned kg and utilisation.
+
+    Planned kilograms are the live plan lines on the same sorting
+    line whose dates overlap the capacity period; cancelled plan
+    lines no longer load the line.
+    """
+    capacity = get_record(store, registry, "line-capacity", capacity_id)
+    effective = effective_capacity_kg(
+        row_int(capacity, "capacity_kg"),
+        row_int(capacity, "available_minutes"),
+        row_int(capacity, "downtime_minutes"),
+    )
+    lines = list_records(
+        store,
+        registry,
+        "plan-line",
+        filters={"line_id": row_int(capacity, "line_id")},
+        limit=1000,
+    )
+    live = [row for row in lines if str(row["status"]) in LIVE_PLAN_LINE_STATUSES]
+    planned = sum(
+        row_int(row, "planned_kg")
+        for row in _overlapping(live, str(capacity["starts_on"]), str(capacity["ends_on"]))
+    )
+    return update_record(
+        store,
+        registry,
+        "line-capacity",
+        capacity_id,
+        {
+            "effective_capacity_kg": effective,
+            "planned_kg": planned,
+            "utilisation_bp": utilisation_bp(planned, effective),
+        },
+        actor=actor,
+    )
+
+
+def refresh_plan_totals(
+    store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Store live plan-line planned/actual totals on the plan."""
+    lines = _plan_lines(store, registry, plan_id)
+    return update_record(
+        store,
+        registry,
+        "production-plan",
+        plan_id,
+        {
+            "planned_kg": sum(row_int(row, "planned_kg") for row in lines),
+            "actual_kg": sum(row_int(row, "actual_kg") for row in lines),
+        },
+        actor=actor,
+    )
