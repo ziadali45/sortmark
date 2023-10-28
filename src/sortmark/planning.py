@@ -297,3 +297,122 @@ def refresh_plan_totals(
         },
         actor=actor,
     )
+
+
+def _capacity_blockers(
+    store: Store,
+    registry: SpecRegistry,
+    plan: dict[str, object],
+    lines: list[dict[str, object]],
+) -> list[str]:
+    blockers: list[str] = []
+    by_line: dict[int, int] = {}
+    for row in lines:
+        line_id = row_int(row, "line_id")
+        by_line[line_id] = by_line.get(line_id, 0) + row_int(row, "planned_kg")
+    for line_id in sorted(by_line):
+        capacities = list_records(
+            store, registry, "line-capacity", filters={"line_id": line_id}, limit=1000
+        )
+        usable = [
+            row
+            for row in _overlapping(
+                capacities, str(plan["starts_on"]), str(plan["ends_on"])
+            )
+            if str(row["status"]) in ("draft", "confirmed")
+        ]
+        sorting_line = get_record(store, registry, "line", line_id)
+        if not usable:
+            blockers.append(f"line {sorting_line['code']} has no capacity for the plan period")
+            continue
+        effective = sum(
+            effective_capacity_kg(
+                row_int(row, "capacity_kg"),
+                row_int(row, "available_minutes"),
+                row_int(row, "downtime_minutes"),
+            )
+            for row in usable
+        )
+        if by_line[line_id] > effective:
+            blockers.append(
+                f"line {sorting_line['code']} planned {by_line[line_id]} kg "
+                f"exceeds effective capacity {effective} kg"
+            )
+    return blockers
+
+
+def _material_blockers(
+    store: Store,
+    registry: SpecRegistry,
+    plan: dict[str, object],
+    lines: list[dict[str, object]],
+) -> list[str]:
+    blockers: list[str] = []
+    by_material: dict[int, int] = {}
+    for row in lines:
+        material_id = row_int(row, "material_id")
+        by_material[material_id] = by_material.get(material_id, 0) + row_int(
+            row, "planned_kg"
+        )
+    for material_id in sorted(by_material):
+        rows = list_records(
+            store,
+            registry,
+            "material-availability",
+            filters={"material_id": material_id},
+            limit=1000,
+        )
+        usable = [
+            row
+            for row in _overlapping(rows, str(plan["starts_on"]), str(plan["ends_on"]))
+            if str(row["status"]) in ("draft", "confirmed")
+            and row_int(row, "facility_id") == row_int(plan, "facility_id")
+        ]
+        material = get_record(store, registry, "material", material_id)
+        if not usable:
+            blockers.append(
+                f"material {material['code']} has no availability for the plan period"
+            )
+            continue
+        free = sum(
+            max(0, row_int(row, "available_kg") - row_int(row, "committed_kg"))
+            for row in usable
+        )
+        if by_material[material_id] > free:
+            blockers.append(
+                f"material {material['code']} planned {by_material[material_id]} kg "
+                f"exceeds available {free} kg"
+            )
+    return blockers
+
+
+def plan_blockers(
+    store: Store, registry: SpecRegistry, plan_id: int
+) -> tuple[str, ...]:
+    """Reasons a draft plan may not freeze, in a stable order.
+
+    A feasible plan has live lines inside its horizon, fits the
+    effective capacity of every sorting line it loads, and does
+    not promise more of any material than availability leaves
+    free after existing commitments.
+    """
+    plan = get_record(store, registry, "production-plan", plan_id)
+    blockers: list[str] = []
+    if str(plan["status"]) != "draft":
+        blockers.append(f"plan {plan['code']} is {plan['status']}, not draft")
+    if str(plan["ends_on"]) < str(plan["starts_on"]):
+        blockers.append(f"plan {plan['code']} ends before it starts")
+    lines = _plan_lines(store, registry, plan_id)
+    if not lines:
+        blockers.append(f"plan {plan['code']} has no live plan lines")
+        return tuple(blockers)
+    for row in lines:
+        if str(row["starts_on"]) < str(plan["starts_on"]) or str(row["ends_on"]) > str(
+            plan["ends_on"]
+        ):
+            blockers.append(f"plan line {row['code']} falls outside the plan horizon")
+        if row_int(row, "planned_kg") <= 0:
+            blockers.append(f"plan line {row['code']} plans no kilograms")
+    blockers.extend(_capacity_blockers(store, registry, plan, lines))
+    blockers.extend(_material_blockers(store, registry, plan, lines))
+    return tuple(blockers)
