@@ -15,13 +15,13 @@ from __future__ import annotations
 
 from fractions import Fraction
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import add_days
 from sortmark.validation import require_date as _require_date
 
@@ -416,3 +416,79 @@ def plan_blockers(
     blockers.extend(_capacity_blockers(store, registry, plan, lines))
     blockers.extend(_material_blockers(store, registry, plan, lines))
     return tuple(blockers)
+
+
+def freeze_plan(
+    store: Store,
+    registry: SpecRegistry,
+    plan_id: int,
+    *,
+    frozen_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Freeze a feasible draft plan and confirm its reservations.
+
+    One transaction: totals refresh, planned lines move to
+    scheduled, held reservations for those lines confirm, and
+    the plan moves draft to frozen with its freeze date. Any
+    blocker refuses the whole freeze before anything moves.
+    """
+    _require_date("frozen_on", frozen_on)
+    blockers = plan_blockers(store, registry, plan_id)
+    if blockers:
+        raise ConflictError("; ".join(blockers))
+    with store.transaction():
+        refresh_plan_totals(store, registry, plan_id, actor=actor)
+        for row in _plan_lines(store, registry, plan_id):
+            if str(row["status"]) == "planned":
+                transition_record(
+                    store, registry, "plan-line", row_int(row, "id"), "scheduled", actor=actor
+                )
+            reservations = list_records(
+                store,
+                registry,
+                "capacity-reservation",
+                filters={"plan_line_id": row_int(row, "id")},
+                limit=1000,
+            )
+            for reservation in reservations:
+                if str(reservation["status"]) == "held":
+                    transition_record(
+                        store,
+                        registry,
+                        "capacity-reservation",
+                        row_int(reservation, "id"),
+                        "confirmed",
+                        actor=actor,
+                    )
+        update_record(
+            store, registry, "production-plan", plan_id, {"frozen_on": frozen_on}, actor=actor
+        )
+        return transition_record(
+            store, registry, "production-plan", plan_id, "frozen", actor=actor
+        )
+
+
+def assert_plan_line_editable(
+    store: Store, registry: SpecRegistry, plan_line_id: int, *, on_date: str
+) -> dict[str, object]:
+    """Refuse changes to a plan line inside its plan freeze window.
+
+    Rolling plans replan freely beyond the horizon, but a frozen
+    or active plan locks lines starting within ``freeze_days``
+    of the freeze date, judged on ``on_date`` as today.
+    """
+    _require_date("on_date", on_date)
+    line = get_record(store, registry, "plan-line", plan_line_id)
+    plan = get_record(store, registry, "production-plan", row_int(line, "plan_id"))
+    if str(plan["status"]) in ("completed", "cancelled"):
+        raise ConflictError(f"plan {plan['code']} is {plan['status']}, not editable")
+    frozen_on = str(plan["frozen_on"])
+    if frozen_on and str(plan["status"]) in ("frozen", "active"):
+        horizon = freeze_horizon(frozen_on, row_int(plan, "freeze_days"))
+        if on_date <= horizon and str(line["starts_on"]) <= horizon:
+            raise ConflictError(
+                f"plan line {line['code']} starts {line['starts_on']} "
+                f"inside the freeze window to {horizon}"
+            )
+    return line
