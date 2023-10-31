@@ -15,8 +15,13 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import (
     LIVE_RESERVATION_STATUSES,
+    breach_threshold_bp,
+    coverage_bp,
     dates_overlap,
+    forecast_bias_bp,
+    forecast_error_bp,
     refresh_plan_totals,
+    shortage_kg,
     variance_bp,
     variance_kg,
 )
@@ -195,3 +200,127 @@ def record_actual(
             )
         refresh_plan_totals(store, registry, row_int(plan, "id"), actor=actor)
     return updated
+
+
+def raise_variance_review(
+    store: Store,
+    registry: SpecRegistry,
+    plan_line_id: int,
+    *,
+    code: str,
+    reviewed_on: str,
+    cause: str = "other",
+    action: str = "",
+    actor: str = "cli",
+) -> dict[str, object] | None:
+    """Open a variance review when a line breaches its threshold.
+
+    Returns ``None`` when the line is inside the plan threshold,
+    so a routine review sweep creates reviews only where the
+    drift is real. The stored review carries the exact planned,
+    actual and variance figures it was raised on.
+    """
+    require_date("reviewed_on", reviewed_on)
+    line = get_record(store, registry, "plan-line", plan_line_id)
+    plan = get_record(store, registry, "production-plan", row_int(line, "plan_id"))
+    planned = row_int(line, "planned_kg")
+    actual = row_int(line, "actual_kg")
+    drift_bp = variance_bp(planned, actual)
+    if not breach_threshold_bp(drift_bp, row_int(plan, "variance_threshold_bp")):
+        return None
+    return create_record(
+        store,
+        registry,
+        "plan-variance-review",
+        {
+            "code": code,
+            "plan_id": row_int(plan, "id"),
+            "plan_line_id": plan_line_id,
+            "reviewed_on": reviewed_on,
+            "planned_kg": planned,
+            "actual_kg": actual,
+            "variance_kg": variance_kg(planned, actual),
+            "variance_bp": drift_bp,
+            "cause": cause,
+            "action": action,
+        },
+        actor=actor,
+    )
+
+
+def score_forecast(
+    store: Store,
+    registry: SpecRegistry,
+    forecast_id: int,
+    *,
+    actual_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Score a published forecast against the actual inbound kg."""
+    if isinstance(actual_kg, bool) or not isinstance(actual_kg, int) or actual_kg < 0:
+        raise ValidationError("actual_kg must be a non-negative integer")
+    forecast = get_record(store, registry, "material-forecast", forecast_id)
+    if str(forecast["status"]) != "published":
+        raise ConflictError(
+            f"forecast {forecast['code']} is {forecast['status']}, not published"
+        )
+    forecast_kg = row_int(forecast, "forecast_kg")
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "material-forecast",
+            forecast_id,
+            {
+                "actual_kg": actual_kg,
+                "error_bp": forecast_error_bp(forecast_kg, actual_kg),
+                "bias_bp": forecast_bias_bp(forecast_kg, actual_kg),
+            },
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "material-forecast", forecast_id, "scored", actor=actor
+        )
+
+
+def confirm_availability(
+    store: Store, registry: SpecRegistry, availability_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Confirm availability, storing shortage and coverage exactly.
+
+    A named forecast must be published or scored and cover the
+    same facility and material; availability never restates a
+    forecast it does not match.
+    """
+    row = get_record(store, registry, "material-availability", availability_id)
+    if str(row["status"]) != "draft":
+        raise ConflictError(f"availability {row['code']} is {row['status']}, not draft")
+    if row["forecast_id"] is not None:
+        forecast = get_record(
+            store, registry, "material-forecast", row_int(row, "forecast_id")
+        )
+        if str(forecast["status"]) not in ("published", "scored"):
+            raise ConflictError(
+                f"forecast {forecast['code']} is {forecast['status']}, not published"
+            )
+        if row_int(forecast, "material_id") != row_int(row, "material_id") or row_int(
+            forecast, "facility_id"
+        ) != row_int(row, "facility_id"):
+            raise ConflictError(f"forecast {forecast['code']} covers another stream")
+    available = row_int(row, "available_kg")
+    committed = row_int(row, "committed_kg")
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "material-availability",
+            availability_id,
+            {
+                "shortage_kg": shortage_kg(available, committed),
+                "coverage_bp": coverage_bp(available, committed),
+            },
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "material-availability", availability_id, "confirmed", actor=actor
+        )
