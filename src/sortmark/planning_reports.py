@@ -1,13 +1,9 @@
 """Planning operations on live plans, and planning reports.
 
-Reserving capacity, recording actuals against a plan line,
-raising a variance review, scoring a forecast, approving a
-planned downtime window and completing or sweeping plans are
-the operations that keep a frozen plan honest; each runs in one
-transaction through the declared status transitions, with exact
-figures from :mod:`sortmark.planning`. The reports aggregate in
-SQL and only divide in Python, so a reported utilisation, MAPE
-or coverage figure reproduces from stored totals.
+Each operation runs in one transaction through the declared
+status transitions, with exact figures from
+:mod:`sortmark.planning`; reports aggregate in SQL and only
+divide in Python, so figures reproduce from stored totals.
 """
 
 from __future__ import annotations
@@ -21,9 +17,12 @@ from sortmark.planning import (
     effective_capacity_kg,
     forecast_bias_bp,
     forecast_error_bp,
+    mape_bp,
+    mean_bias_bp,
     refresh_line_capacity,
     refresh_plan_totals,
     shortage_kg,
+    utilisation_bp,
     variance_bp,
     variance_kg,
 )
@@ -44,14 +43,8 @@ def reservation_conflicts(
     reserved_minutes: int,
     capacity_id: int | None = None,
 ) -> tuple[str, ...]:
-    """Why a new reservation would clash on one sorting line.
-
-    Live reservations overlapping the dates share the line, so
-    their minutes plus the new minutes must fit the capacity
-    period's productive minutes when a capacity row is named;
-    an approved downtime window overlapping the dates is a hard
-    clash regardless of minutes.
-    """
+    """Why a new reservation would clash: overlapping live
+    minutes beyond productive capacity, or approved downtime."""
     require_date("starts_on", starts_on)
     require_date("ends_on", ends_on)
     if ends_on < starts_on:
@@ -107,12 +100,8 @@ def reserve_capacity(
     capacity_id: int | None = None,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Hold line minutes for a planned or scheduled plan line.
-
-    Refuses on any reservation conflict; the reservation is
-    created ``held`` and a still-planned line moves to
-    ``scheduled`` in the same transaction.
-    """
+    """Hold line minutes for a plan line; created ``held`` and
+    a still-planned line moves to ``scheduled`` atomically."""
     line = get_record(store, registry, "plan-line", plan_line_id)
     if str(line["status"]) not in ("planned", "scheduled"):
         raise ConflictError(f"plan line {line['code']} is {line['status']}, not reservable")
@@ -161,14 +150,9 @@ def record_actual(
     complete: bool = False,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Record aggregate actual kg against a plan line.
-
-    This is the plan-versus-actual figure for the line, supplied
-    in aggregate; sorting runs themselves stay in the stock
-    domain. Variance kg/bp and plan totals refresh in the same
-    transaction, and ``complete`` closes the line through its
-    transition. The plan must be frozen or active.
-    """
+    """Record aggregate actual kg against a plan line (runs
+    stay in the stock domain); variance and totals refresh
+    atomically, ``complete`` closes the line."""
     if isinstance(actual_kg, bool) or not isinstance(actual_kg, int) or actual_kg < 0:
         raise ValidationError("actual_kg must be a non-negative integer")
     require_date("on_date", on_date)
@@ -215,13 +199,8 @@ def raise_variance_review(
     action: str = "",
     actor: str = "cli",
 ) -> dict[str, object] | None:
-    """Open a variance review when a line breaches its threshold.
-
-    Returns ``None`` when the line is inside the plan threshold,
-    so a routine review sweep creates reviews only where the
-    drift is real. The stored review carries the exact planned,
-    actual and variance figures it was raised on.
-    """
+    """Open a variance review on threshold breach, else ``None``;
+    the review carries the exact figures it was raised on."""
     require_date("reviewed_on", reviewed_on)
     line = get_record(store, registry, "plan-line", plan_line_id)
     plan = get_record(store, registry, "production-plan", row_int(line, "plan_id"))
@@ -288,12 +267,8 @@ def score_forecast(
 def confirm_availability(
     store: Store, registry: SpecRegistry, availability_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Confirm availability, storing shortage and coverage exactly.
-
-    A named forecast must be published or scored and cover the
-    same facility and material; availability never restates a
-    forecast it does not match.
-    """
+    """Confirm availability with exact shortage/coverage; a
+    named forecast must be published and cover the same stream."""
     row = get_record(store, registry, "material-availability", availability_id)
     if str(row["status"]) != "draft":
         raise ConflictError(f"availability {row['code']} is {row['status']}, not draft")
@@ -331,14 +306,9 @@ def confirm_availability(
 def approve_downtime_window(
     store: Store, registry: SpecRegistry, window_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Approve a planned downtime window against its capacity row.
-
-    The window's minutes join the capacity row's downtime and
-    its exact kilogram impact is stored, then utilisation is
-    refreshed — all in one transaction. A window with no
-    capacity row approves on its own; a window that would push
-    downtime past the available minutes is refused outright.
-    """
+    """Approve a downtime window: minutes join the capacity
+    row, exact kg impact stored, utilisation refreshed, all
+    atomically; downtime past available minutes is refused."""
     window = get_record(store, registry, "downtime-window-plan", window_id)
     if str(window["status"]) != "proposed":
         raise ConflictError(f"downtime window {window['code']} is {window['status']}")
@@ -393,12 +363,7 @@ def approve_downtime_window(
 def complete_plan(
     store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Complete an active plan whose lines are all settled.
-
-    Every live line must be completed (cancelled lines are
-    settled by definition); totals refresh before the plan
-    moves, in one transaction.
-    """
+    """Complete an active plan whose lines are all settled."""
     plan = get_record(store, registry, "production-plan", plan_id)
     if str(plan["status"]) != "active":
         raise ConflictError(f"plan {plan['code']} is {plan['status']}, not active")
@@ -421,11 +386,7 @@ def complete_plan(
 def sweep_reservations(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
 ) -> dict[str, object]:
-    """Expire held reservations whose window has passed.
-
-    Confirmed reservations are a commitment and are never swept;
-    only stale holds release their minutes back to the line.
-    """
+    """Expire stale held reservations; confirmed ones never sweep."""
     require_date("on_date", on_date)
     expired: list[dict[str, object]] = []
     with store.transaction():
@@ -446,3 +407,68 @@ def sweep_reservations(
                 )
             )
     return {"expired": expired}
+
+
+def plan_summary(store: Store) -> list[dict[str, object]]:
+    """Planned versus actual kg per plan, with signed variance bp."""
+    rows = store.query(
+        "SELECT p.id AS plan_id, p.code, p.facility_id, p.horizon, p.starts_on, "
+        "p.ends_on, p.status, COUNT(l.id) AS lines, "
+        "COALESCE(SUM(l.planned_kg), 0) AS planned_kg, "
+        "COALESCE(SUM(l.actual_kg), 0) AS actual_kg "
+        "FROM production_plans p LEFT JOIN plan_lines l "
+        "ON l.plan_id = p.id AND l.status != 'cancelled' "
+        "GROUP BY p.id ORDER BY p.starts_on, p.code"
+    )
+    return [
+        {
+            **row,
+            "variance_kg": variance_kg(row_int(row, "planned_kg"), row_int(row, "actual_kg")),
+            "variance_bp": variance_bp(row_int(row, "planned_kg"), row_int(row, "actual_kg")),
+        }
+        for row in rows
+    ]
+
+
+def line_utilisation(store: Store) -> list[dict[str, object]]:
+    """Effective capacity and utilisation per capacity row."""
+    rows = store.query(
+        "SELECT c.id AS capacity_id, c.code, c.line_id, c.starts_on, c.ends_on, "
+        "c.available_minutes, c.downtime_minutes, c.capacity_kg, "
+        "c.effective_capacity_kg, c.planned_kg, c.status "
+        "FROM line_capacities c ORDER BY c.starts_on, c.code"
+    )
+    return [
+        {
+            **row,
+            "utilisation_bp": utilisation_bp(
+                row_int(row, "planned_kg"), row_int(row, "effective_capacity_kg")
+            ),
+            "headroom_kg": row_int(row, "effective_capacity_kg") - row_int(row, "planned_kg"),
+        }
+        for row in rows
+    ]
+
+
+def forecast_accuracy(store: Store) -> list[dict[str, object]]:
+    """Exact MAPE and bias per material over scored forecasts."""
+    rows = store.query(
+        "SELECT material_id, forecast_kg, actual_kg FROM material_forecasts "
+        "WHERE status = 'scored' AND forecast_kg > 0 ORDER BY material_id, starts_on, id"
+    )
+    by_material: dict[int, list[tuple[int, int]]] = {}
+    for row in rows:
+        by_material.setdefault(row_int(row, "material_id"), []).append(
+            (row_int(row, "forecast_kg"), row_int(row, "actual_kg"))
+        )
+    return [
+        {
+            "material_id": material_id,
+            "periods": len(pairs),
+            "forecast_kg": sum(pair[0] for pair in pairs),
+            "actual_kg": sum(pair[1] for pair in pairs),
+            "mape_bp": mape_bp(pairs),
+            "bias_bp": mean_bias_bp(pairs),
+        }
+        for material_id, pairs in sorted(by_material.items())
+    ]
