@@ -472,3 +472,34 @@ def forecast_accuracy(store: Store) -> list[dict[str, object]]:
         }
         for material_id, pairs in sorted(by_material.items())
     ]
+
+
+def open_variance_reviews(store: Store) -> list[dict[str, object]]:
+    """Open/actioned variance reviews, largest drift first."""
+    return store.query(
+        "SELECT id AS review_id, code, plan_id, plan_line_id, reviewed_on, "
+        "planned_kg, actual_kg, variance_kg, variance_bp, cause, status "
+        "FROM plan_variance_reviews WHERE status IN ('open', 'actioned') "
+        "ORDER BY ABS(variance_bp) DESC, reviewed_on, code"
+    )
+
+
+def material_coverage(store: Store) -> list[dict[str, object]]:
+    """Availability versus commitment per material, with shortage."""
+    rows = store.query(
+        "SELECT material_id, COUNT(*) AS rows_count, SUM(available_kg) AS available_kg, "
+        "SUM(committed_kg) AS committed_kg FROM material_availabilities "
+        "WHERE status = 'confirmed' GROUP BY material_id ORDER BY material_id"
+    )
+    return [
+        {
+            **row,
+            "shortage_kg": shortage_kg(
+                row_int(row, "available_kg"), row_int(row, "committed_kg")
+            ),
+            "coverage_bp": coverage_bp(
+                row_int(row, "available_kg"), row_int(row, "committed_kg")
+            ),
+        }
+        for row in rows
+    ]
