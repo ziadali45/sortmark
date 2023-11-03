@@ -420,14 +420,14 @@ def plan_summary(store: Store) -> list[dict[str, object]]:
         "ON l.plan_id = p.id AND l.status != 'cancelled' "
         "GROUP BY p.id ORDER BY p.starts_on, p.code"
     )
-    return [
-        {
-            **row,
-            "variance_kg": variance_kg(row_int(row, "planned_kg"), row_int(row, "actual_kg")),
-            "variance_bp": variance_bp(row_int(row, "planned_kg"), row_int(row, "actual_kg")),
-        }
-        for row in rows
-    ]
+    report: list[dict[str, object]] = []
+    for row in rows:
+        planned, actual = row_int(row, "planned_kg"), row_int(row, "actual_kg")
+        report.append(
+            {**row, "variance_kg": variance_kg(planned, actual),
+             "variance_bp": variance_bp(planned, actual)}
+        )
+    return report
 
 
 def line_utilisation(store: Store) -> list[dict[str, object]]:
@@ -491,15 +491,11 @@ def material_coverage(store: Store) -> list[dict[str, object]]:
         "SUM(committed_kg) AS committed_kg FROM material_availabilities "
         "WHERE status = 'confirmed' GROUP BY material_id ORDER BY material_id"
     )
-    return [
-        {
-            **row,
-            "shortage_kg": shortage_kg(
-                row_int(row, "available_kg"), row_int(row, "committed_kg")
-            ),
-            "coverage_bp": coverage_bp(
-                row_int(row, "available_kg"), row_int(row, "committed_kg")
-            ),
-        }
-        for row in rows
-    ]
+    report: list[dict[str, object]] = []
+    for row in rows:
+        available, committed = row_int(row, "available_kg"), row_int(row, "committed_kg")
+        report.append(
+            {**row, "shortage_kg": shortage_kg(available, committed),
+             "coverage_bp": coverage_bp(available, committed)}
+        )
+    return report
