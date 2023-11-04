@@ -1,10 +1,6 @@
 """Planning operations on live plans, and planning reports.
-
 Each operation runs in one transaction through the declared
-status transitions, with exact figures from
-:mod:`sortmark.planning`; reports aggregate in SQL and only
-divide in Python, so figures reproduce from stored totals.
-"""
+status transitions; reports divide only in Python."""
 
 from __future__ import annotations
 
