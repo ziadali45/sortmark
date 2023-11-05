@@ -20,7 +20,14 @@ from sortmark.planning import (
     plan_blockers,
     refresh_line_capacity,
 )
-from sortmark.planning_reports import reserve_capacity
+from sortmark.planning_reports import (
+    approve_downtime_window,
+    confirm_availability,
+    raise_variance_review,
+    record_actual,
+    reserve_capacity,
+    score_forecast,
+)
 
 PLANNING_COMMAND_PERMISSIONS = {
     "plan-blockers": "report.view",
@@ -101,5 +108,77 @@ def _add_capacity_ops(subparsers: SubParsers) -> None:
             ends_on=args.ends_on,
             capacity_id=args.capacity_id,
             actor=args.actor,
+        )
+    )
+
+
+def _add_actual_ops(subparsers: SubParsers) -> None:
+    actual = subparsers.add_parser(
+        "record-plan-actual", help="record actual kg against a plan line"
+    )
+    actual.add_argument("--plan-line-id", type=int, required=True)
+    actual.add_argument("--actual-kg", type=int, required=True)
+    actual.add_argument("--on", required=True, help="ISO date")
+    actual.add_argument("--complete", action="store_true")
+    actual.set_defaults(
+        handler=lambda store, reg, args: record_actual(
+            store,
+            reg,
+            args.plan_line_id,
+            actual_kg=args.actual_kg,
+            on_date=args.on,
+            complete=args.complete,
+            actor=args.actor,
+        )
+    )
+    review = subparsers.add_parser(
+        "raise-variance-review", help="open a review if variance breaches threshold"
+    )
+    review.add_argument("--plan-line-id", type=int, required=True)
+    review.add_argument("--code", required=True)
+    review.add_argument("--reviewed-on", required=True, help="ISO date")
+    review.add_argument("--cause", default="other")
+    review.add_argument("--action", default="")
+    review.set_defaults(
+        handler=lambda store, reg, args: {
+            "review": raise_variance_review(
+                store,
+                reg,
+                args.plan_line_id,
+                code=args.code,
+                reviewed_on=args.reviewed_on,
+                cause=args.cause,
+                action=args.action,
+                actor=args.actor,
+            )
+        }
+    )
+
+
+def _add_forecast_ops(subparsers: SubParsers) -> None:
+    score = subparsers.add_parser("score-forecast", help="score a published forecast")
+    score.add_argument("--forecast-id", type=int, required=True)
+    score.add_argument("--actual-kg", type=int, required=True)
+    score.set_defaults(
+        handler=lambda store, reg, args: score_forecast(
+            store, reg, args.forecast_id, actual_kg=args.actual_kg, actor=args.actor
+        )
+    )
+    confirm = subparsers.add_parser(
+        "confirm-availability", help="confirm material availability"
+    )
+    confirm.add_argument("--availability-id", type=int, required=True)
+    confirm.set_defaults(
+        handler=lambda store, reg, args: confirm_availability(
+            store, reg, args.availability_id, actor=args.actor
+        )
+    )
+    approve = subparsers.add_parser(
+        "approve-downtime-window", help="approve a planned downtime window"
+    )
+    approve.add_argument("--window-id", type=int, required=True)
+    approve.set_defaults(
+        handler=lambda store, reg, args: approve_downtime_window(
+            store, reg, args.window_id, actor=args.actor
         )
     )
