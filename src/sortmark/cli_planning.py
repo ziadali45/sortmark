@@ -22,11 +22,18 @@ from sortmark.planning import (
 )
 from sortmark.planning_reports import (
     approve_downtime_window,
+    complete_plan,
     confirm_availability,
+    forecast_accuracy,
+    line_utilisation,
+    material_coverage,
+    open_variance_reviews,
+    plan_summary,
     raise_variance_review,
     record_actual,
     reserve_capacity,
     score_forecast,
+    sweep_reservations,
 )
 
 PLANNING_COMMAND_PERMISSIONS = {
@@ -182,3 +189,45 @@ def _add_forecast_ops(subparsers: SubParsers) -> None:
             store, reg, args.window_id, actor=args.actor
         )
     )
+
+
+def _add_close_ops(subparsers: SubParsers) -> None:
+    complete = subparsers.add_parser("complete-plan", help="complete a settled plan")
+    complete.add_argument("--plan-id", type=int, required=True)
+    complete.set_defaults(
+        handler=lambda store, reg, args: complete_plan(
+            store, reg, args.plan_id, actor=args.actor
+        )
+    )
+    sweep = subparsers.add_parser(
+        "sweep-reservations", help="expire stale held reservations"
+    )
+    sweep.add_argument("--on", required=True, help="ISO date")
+    sweep.set_defaults(
+        handler=lambda store, reg, args: sweep_reservations(
+            store, reg, on_date=args.on, actor=args.actor
+        )
+    )
+
+
+def _add_planning_report(subparsers: SubParsers) -> None:
+    cmd = subparsers.add_parser("planning-report", help="plan versus actual report")
+    cmd.set_defaults(
+        handler=lambda store, reg, args: {
+            "plans": plan_summary(store),
+            "line_utilisation": line_utilisation(store),
+            "forecast_accuracy": forecast_accuracy(store),
+            "open_variance_reviews": open_variance_reviews(store),
+            "material_coverage": material_coverage(store),
+        }
+    )
+
+
+def add_planning_commands(subparsers: SubParsers) -> None:
+    """Register planning domain commands on the parser."""
+    _add_freeze_plan(subparsers)
+    _add_capacity_ops(subparsers)
+    _add_actual_ops(subparsers)
+    _add_forecast_ops(subparsers)
+    _add_close_ops(subparsers)
+    _add_planning_report(subparsers)
