@@ -5,10 +5,12 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_planning import PLANNING_SPECS, register_planning
-from sortmark.records import create_record, row_int
+from sortmark.errors import TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code, list_records, row_int
 from sortmark.schema_planning import PLANNING_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()
@@ -137,3 +139,98 @@ def test_planning_migrations_apply_once(store: Store) -> None:
         assert table in tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
+
+
+def test_plan_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    plan = seed_plan(store, registry, ids)
+    assert plan["status"] == "draft"
+    assert plan["horizon"] == "weekly"
+    assert plan["freeze_days"] == 2
+    assert plan["variance_threshold_bp"] == 1000
+    assert plan["planned_kg"] == 0
+    assert plan["actual_kg"] == 0
+    assert plan["frozen_on"] == ""
+    plan_id = row_int(plan, "id")
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "production-plan", plan_id, "active")
+    frozen = transition_record(store, registry, "production-plan", plan_id, "frozen")
+    assert frozen["status"] == "frozen"
+    active = transition_record(store, registry, "production-plan", plan_id, "active")
+    assert active["status"] == "active"
+    assert get_by_code(store, registry, "production-plan", "plan1")["id"] == plan_id
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "production-plan", plan_id, {"status": "completed"})
+
+
+def test_plan_validation_rejects_bad_values(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    base = {
+        "code": "PLAN9",
+        "facility_id": ids["facility_id"],
+        "title": "Bad plan",
+        "starts_on": "2027-01-04",
+        "ends_on": "2027-01-10",
+    }
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "production-plan", {**base, "horizon": "yearly"})
+    with pytest.raises(ValidationError):
+        create_record(
+            store, registry, "production-plan", {**base, "variance_threshold_bp": 10001}
+        )
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "production-plan", {**base, "freeze_days": -1})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "production-plan", {**base, "facility_id": 9999})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "production-plan", {**base, "starts_on": "04-01-2027"})
+
+
+def test_plan_line_defaults_ordering_and_transitions(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    plan_id = row_int(seed_plan(store, registry, ids), "id")
+    second = seed_plan_line(store, registry, ids, plan_id, code="PL2", planned_kg=20000)
+    assert second["status"] == "planned"
+    assert second["actual_kg"] == 0
+    assert second["variance_kg"] == 0
+    assert second["variance_bp"] == 0
+    assert second["sequence_no"] == 1
+    assert second["priority"] == 3
+    create_record(
+        store,
+        registry,
+        "plan-line",
+        {
+            "code": "PL1",
+            "plan_id": plan_id,
+            "line_id": ids["line_id"],
+            "material_id": ids["material_id"],
+            "planned_kg": 80000,
+            "sequence_no": 2,
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+        },
+    )
+    listed = list_records(store, registry, "plan-line", filters={"plan_id": plan_id})
+    assert [row["code"] for row in listed] == ["PL2", "PL1"]
+    line_id = row_int(second, "id")
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "plan-line", line_id, "completed")
+    scheduled = transition_record(store, registry, "plan-line", line_id, "scheduled")
+    assert scheduled["status"] == "scheduled"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "plan-line",
+            {
+                "code": "PL9",
+                "plan_id": 9999,
+                "line_id": ids["line_id"],
+                "material_id": ids["material_id"],
+                "starts_on": "2027-01-04",
+                "ends_on": "2027-01-10",
+            },
+        )
