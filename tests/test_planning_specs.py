@@ -234,3 +234,155 @@ def test_plan_line_defaults_ordering_and_transitions(
                 "ends_on": "2027-01-10",
             },
         )
+
+
+def seed_capacity(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "CAP1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "line-capacity",
+        {
+            "code": code,
+            "line_id": ids["line_id"],
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+            "available_minutes": 2400,
+            "downtime_minutes": 240,
+            "capacity_kg": 100000,
+        },
+    )
+
+
+def test_capacity_forecast_and_availability_specs(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    capacity = seed_capacity(store, registry, ids)
+    assert capacity["status"] == "draft"
+    assert capacity["effective_capacity_kg"] == 0
+    assert capacity["utilisation_bp"] == 0
+    capacity_id = row_int(capacity, "id")
+    confirmed = transition_record(store, registry, "line-capacity", capacity_id, "confirmed")
+    assert confirmed["status"] == "confirmed"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "line-capacity", capacity_id, "draft")
+    forecast = create_record(
+        store,
+        registry,
+        "material-forecast",
+        {
+            "code": "FC1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+            "forecast_kg": 100000,
+        },
+    )
+    assert forecast["status"] == "draft"
+    assert forecast["method"] == "rolling_average"
+    assert forecast["confidence_bp"] == 7000
+    assert forecast["error_bp"] == 0
+    assert forecast["bias_bp"] == 0
+    availability = create_record(
+        store,
+        registry,
+        "material-availability",
+        {
+            "code": "AV1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "forecast_id": row_int(forecast, "id"),
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+            "available_kg": 100000,
+            "committed_kg": 10000,
+        },
+    )
+    assert availability["status"] == "draft"
+    assert availability["shortage_kg"] == 0
+    assert availability["coverage_bp"] == 0
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "material-forecast",
+            {
+                "code": "FC9",
+                "facility_id": ids["facility_id"],
+                "material_id": ids["material_id"],
+                "starts_on": "2027-01-04",
+                "ends_on": "2027-01-10",
+                "method": "guesswork",
+            },
+        )
+
+
+def test_reservation_downtime_and_review_specs(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    plan_id = row_int(seed_plan(store, registry, ids), "id")
+    plan_line = seed_plan_line(store, registry, ids, plan_id)
+    capacity = seed_capacity(store, registry, ids)
+    reservation = create_record(
+        store,
+        registry,
+        "capacity-reservation",
+        {
+            "code": "RES1",
+            "plan_line_id": row_int(plan_line, "id"),
+            "line_id": ids["line_id"],
+            "capacity_id": row_int(capacity, "id"),
+            "reserved_minutes": 80,
+            "reserved_kg": 80000,
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+        },
+    )
+    assert reservation["status"] == "held"
+    reservation_id = row_int(reservation, "id")
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "capacity-reservation", reservation_id, "held")
+    window = create_record(
+        store,
+        registry,
+        "downtime-window-plan",
+        {
+            "code": "DT1",
+            "line_id": ids["line_id"],
+            "capacity_id": row_int(capacity, "id"),
+            "reason": "Baler service",
+            "starts_on": "2027-01-06",
+            "ends_on": "2027-01-06",
+            "planned_minutes": 240,
+        },
+    )
+    assert window["status"] == "proposed"
+    assert window["kind"] == "planned_maintenance"
+    assert window["capacity_impact_kg"] == 0
+    review = create_record(
+        store,
+        registry,
+        "plan-variance-review",
+        {
+            "code": "VR1",
+            "plan_id": plan_id,
+            "plan_line_id": row_int(plan_line, "id"),
+            "reviewed_on": "2027-01-11",
+            "planned_kg": 80000,
+            "actual_kg": 72000,
+            "variance_kg": -8000,
+            "variance_bp": -1000,
+            "cause": "feedstock_shortage",
+        },
+    )
+    assert review["status"] == "open"
+    assert review["action"] == ""
+    review_id = row_int(review, "id")
+    actioned = transition_record(store, registry, "plan-variance-review", review_id, "actioned")
+    assert actioned["status"] == "actioned"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "plan-variance-review", review_id, "open")
