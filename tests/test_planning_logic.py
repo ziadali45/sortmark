@@ -7,8 +7,19 @@ from sortmark.app import all_migrations, build_registry
 from sortmark.domain_planning import register_planning
 from sortmark.errors import ValidationError
 from sortmark.planning import (
+    breach_threshold_bp,
+    coverage_bp,
+    dates_overlap,
     effective_capacity_kg,
+    forecast_bias_bp,
+    forecast_error_bp,
+    freeze_horizon,
     headroom_kg,
+    is_within_freeze,
+    mape_bp,
+    mean_bias_bp,
+    required_minutes,
+    shortage_kg,
     utilisation_bp,
     variance_bp,
     variance_kg,
@@ -71,3 +82,53 @@ def test_utilisation_and_effective_capacity_exact() -> None:
     assert utilisation_bp(80000, 0) == 0
     assert headroom_kg(90000, 80000) == 10000
     assert headroom_kg(90000, 99000) == -9000
+
+
+def test_forecast_error_and_mape_exact() -> None:
+    assert forecast_error_bp(100000, 90000) == 1000
+    assert forecast_error_bp(100000, 110000) == 1000
+    assert forecast_bias_bp(100000, 90000) == -1000
+    assert forecast_bias_bp(100000, 110000) == 1000
+    assert forecast_error_bp(0, 0) == 0
+    assert forecast_error_bp(0, 1000) == 10000
+    # APEs 10% and 10%: MAPE exactly 1000 bp, bias exactly 0.
+    pairs = [(100000, 90000), (50000, 55000)]
+    assert mape_bp(pairs) == 1000
+    assert mean_bias_bp(pairs) == 0
+    # APEs 1/3 and 1/6: mean 1/4 exactly, 2500 bp. Per-period
+    # rounding first would give (3333 + 1667) / 2 = 2500 too, so
+    # use thirds: 1/3 and 2/3 mean exactly 1/2 = 5000 bp.
+    assert mape_bp([(30000, 20000), (30000, 10000)]) == 5000
+    assert mean_bias_bp([(30000, 20000), (30000, 10000)]) == -5000
+    # Single period 1/16000 = 0.625 bp rounds half-up to 1.
+    assert mape_bp([(16000, 16001)]) == 1
+    with pytest.raises(ValidationError, match="zero forecast"):
+        mape_bp([(0, 1000)])
+    with pytest.raises(ValidationError):
+        mape_bp([])
+
+
+def test_coverage_freeze_and_overlap_rules() -> None:
+    assert coverage_bp(100000, 80000) == 12500
+    assert coverage_bp(70000, 80000) == 8750
+    assert coverage_bp(100000, 0) == 0
+    assert shortage_kg(70000, 80000) == 10000
+    assert shortage_kg(100000, 80000) == 0
+    assert required_minutes(80000, 60000) == 80
+    assert required_minutes(61000, 60000) == 61
+    assert required_minutes(0, 60000) == 0
+    with pytest.raises(ValidationError):
+        required_minutes(80000, 0)
+    assert dates_overlap("2027-01-04", "2027-01-10", "2027-01-10", "2027-01-12")
+    assert not dates_overlap("2027-01-04", "2027-01-10", "2027-01-11", "2027-01-12")
+    with pytest.raises(ValidationError):
+        dates_overlap("2027-01-10", "2027-01-04", "2027-01-04", "2027-01-10")
+    # Two-day freeze from Monday locks Monday and Tuesday.
+    assert freeze_horizon("2027-01-04", 2) == "2027-01-05"
+    assert is_within_freeze("2027-01-04", 2, "2027-01-05")
+    assert not is_within_freeze("2027-01-04", 2, "2027-01-06")
+    assert not is_within_freeze("2027-01-04", 0, "2027-01-04")
+    assert breach_threshold_bp(-1000, 1000)
+    assert breach_threshold_bp(1000, 1000)
+    assert not breach_threshold_bp(999, 1000)
+    assert not breach_threshold_bp(0, 0)
