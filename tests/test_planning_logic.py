@@ -5,7 +5,7 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_planning import register_planning
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import (
     breach_threshold_bp,
     coverage_bp,
@@ -14,19 +14,25 @@ from sortmark.planning import (
     forecast_bias_bp,
     forecast_error_bp,
     freeze_horizon,
+    freeze_plan,
     headroom_kg,
     is_within_freeze,
     mape_bp,
     mean_bias_bp,
+    plan_blockers,
+    refresh_line_capacity,
     required_minutes,
     shortage_kg,
     utilisation_bp,
     variance_bp,
     variance_kg,
 )
+from sortmark.records import create_record, get_record, row_int
 from sortmark.schema_planning import PLANNING_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
+from test_planning_specs import seed_base, seed_capacity, seed_plan, seed_plan_line
 
 
 @pytest.fixture()
@@ -132,3 +138,93 @@ def test_coverage_freeze_and_overlap_rules() -> None:
     assert breach_threshold_bp(1000, 1000)
     assert not breach_threshold_bp(999, 1000)
     assert not breach_threshold_bp(0, 0)
+
+
+def seed_availability(
+    store: Store,
+    registry: SpecRegistry,
+    ids: dict[str, int],
+    code: str = "AV1",
+    available_kg: int = 100000,
+    committed_kg: int = 10000,
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "material-availability",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+            "available_kg": available_kg,
+            "committed_kg": committed_kg,
+        },
+    )
+
+
+def seed_feasible_plan(
+    store: Store, registry: SpecRegistry, ids: dict[str, int]
+) -> tuple[int, int, int]:
+    """Plan PLAN1, line PL1 80 t, capacity 90 t effective, 90 t free."""
+    plan_id = row_int(seed_plan(store, registry, ids), "id")
+    plan_line_id = row_int(seed_plan_line(store, registry, ids, plan_id), "id")
+    capacity_id = row_int(seed_capacity(store, registry, ids), "id")
+    seed_availability(store, registry, ids)
+    return plan_id, plan_line_id, capacity_id
+
+
+def test_plan_blockers_cover_each_gate(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    plan_id = row_int(seed_plan(store, registry, ids), "id")
+    assert plan_blockers(store, registry, plan_id) == (
+        "plan PLAN1 has no live plan lines",
+    )
+    seed_plan_line(store, registry, ids, plan_id, planned_kg=95000)
+    assert plan_blockers(store, registry, plan_id) == (
+        "line LINE1 has no capacity for the plan period",
+        "material PET has no availability for the plan period",
+    )
+    seed_capacity(store, registry, ids)
+    seed_availability(store, registry, ids, available_kg=100000, committed_kg=10000)
+    # 95 t planned against 90 t effective capacity and 90 t free.
+    assert plan_blockers(store, registry, plan_id) == (
+        "line LINE1 planned 95000 kg exceeds effective capacity 90000 kg",
+        "material PET planned 95000 kg exceeds available 90000 kg",
+    )
+
+
+def test_freeze_plan_schedules_lines_and_totals(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
+    assert plan_blockers(store, registry, plan_id) == ()
+    refreshed = refresh_line_capacity(store, registry, capacity_id)
+    assert refreshed["effective_capacity_kg"] == 90000
+    assert refreshed["planned_kg"] == 80000
+    assert refreshed["utilisation_bp"] == 8888
+    frozen = freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
+    assert frozen["status"] == "frozen"
+    assert frozen["frozen_on"] == "2027-01-02"
+    assert frozen["planned_kg"] == 80000
+    assert frozen["actual_kg"] == 0
+    assert get_record(store, registry, "plan-line", plan_line_id)["status"] == "scheduled"
+    with pytest.raises(ConflictError, match="not draft"):
+        freeze_plan(store, registry, plan_id, frozen_on="2027-01-03")
+
+
+def test_freeze_refuses_infeasible_plan(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    plan_id = row_int(seed_plan(store, registry, ids), "id")
+    seed_plan_line(store, registry, ids, plan_id, planned_kg=95000)
+    seed_capacity(store, registry, ids)
+    seed_availability(store, registry, ids)
+    with pytest.raises(ConflictError, match="exceeds effective capacity"):
+        freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
+    plan = get_record(store, registry, "production-plan", plan_id)
+    assert plan["status"] == "draft"
+    assert plan["frozen_on"] == ""
+    transition_record(store, registry, "production-plan", plan_id, "cancelled")
+    assert plan_blockers(store, registry, plan_id)[0] == "plan PLAN1 is cancelled, not draft"
