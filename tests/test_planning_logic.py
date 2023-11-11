@@ -7,6 +7,7 @@ from sortmark.app import all_migrations, build_registry
 from sortmark.domain_planning import register_planning
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import (
+    assert_plan_line_editable,
     breach_threshold_bp,
     coverage_bp,
     dates_overlap,
@@ -26,6 +27,12 @@ from sortmark.planning import (
     utilisation_bp,
     variance_bp,
     variance_kg,
+)
+from sortmark.planning_reports import (
+    raise_variance_review,
+    record_actual,
+    reservation_conflicts,
+    reserve_capacity,
 )
 from sortmark.records import create_record, get_record, row_int
 from sortmark.schema_planning import PLANNING_MIGRATIONS
@@ -228,3 +235,120 @@ def test_freeze_refuses_infeasible_plan(store: Store, registry: SpecRegistry) ->
     assert plan["frozen_on"] == ""
     transition_record(store, registry, "production-plan", plan_id, "cancelled")
     assert plan_blockers(store, registry, plan_id)[0] == "plan PLAN1 is cancelled, not draft"
+
+
+def test_reserve_capacity_and_conflicts(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
+    reservation = reserve_capacity(
+        store,
+        registry,
+        code="RES1",
+        plan_line_id=plan_line_id,
+        reserved_minutes=80,
+        reserved_kg=80000,
+        starts_on="2027-01-04",
+        ends_on="2027-01-10",
+        capacity_id=capacity_id,
+    )
+    assert reservation["status"] == "held"
+    assert reservation["line_id"] == ids["line_id"]
+    assert get_record(store, registry, "plan-line", plan_line_id)["status"] == "scheduled"
+    # Productive minutes are 2400 - 240 = 2160; 80 + 2081 overflows.
+    conflicts = reservation_conflicts(
+        store,
+        registry,
+        line_id=ids["line_id"],
+        starts_on="2027-01-05",
+        ends_on="2027-01-06",
+        reserved_minutes=2081,
+        capacity_id=capacity_id,
+    )
+    assert conflicts == (
+        "line reservations 2161 minutes exceed productive capacity 2160 minutes",
+    )
+    with pytest.raises(ConflictError, match="exceed productive"):
+        reserve_capacity(
+            store,
+            registry,
+            code="RES2",
+            plan_line_id=plan_line_id,
+            reserved_minutes=2081,
+            reserved_kg=1000,
+            starts_on="2027-01-05",
+            ends_on="2027-01-06",
+            capacity_id=capacity_id,
+        )
+    assert store.scalar("SELECT COUNT(*) FROM capacity_reservations") == 1
+    # Freezing confirms the held reservation.
+    freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
+    stored = get_record(store, registry, "capacity-reservation", row_int(reservation, "id"))
+    assert stored["status"] == "confirmed"
+
+
+def test_record_actual_and_variance_review(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
+    with pytest.raises(ConflictError, match="not live"):
+        record_actual(store, registry, plan_line_id, actual_kg=72000, on_date="2027-01-10")
+    freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
+    updated = record_actual(
+        store, registry, plan_line_id, actual_kg=72000, on_date="2027-01-10", complete=True
+    )
+    assert updated["status"] == "completed"
+    assert updated["actual_kg"] == 72000
+    assert updated["variance_kg"] == -8000
+    assert updated["variance_bp"] == -1000
+    plan = get_record(store, registry, "production-plan", plan_id)
+    assert plan["planned_kg"] == 80000
+    assert plan["actual_kg"] == 72000
+    review = raise_variance_review(
+        store,
+        registry,
+        plan_line_id,
+        code="VR1",
+        reviewed_on="2027-01-11",
+        cause="feedstock_shortage",
+        action="Replan PET intake",
+    )
+    assert review is not None
+    assert review["status"] == "open"
+    assert review["variance_bp"] == -1000
+    assert review["cause"] == "feedstock_shortage"
+
+
+def test_variance_review_none_inside_threshold(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
+    freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
+    record_actual(store, registry, plan_line_id, actual_kg=76000, on_date="2027-01-10")
+    # -4000/80000 = -500 bp, inside the 1000 bp threshold.
+    assert (
+        raise_variance_review(
+            store, registry, plan_line_id, code="VR1", reviewed_on="2027-01-11"
+        )
+        is None
+    )
+    assert store.scalar("SELECT COUNT(*) FROM plan_variance_reviews") == 0
+    with pytest.raises(ValidationError):
+        record_actual(store, registry, plan_line_id, actual_kg=-1, on_date="2027-01-10")
+
+
+def test_freeze_window_guard(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
+    editable = assert_plan_line_editable(
+        store, registry, plan_line_id, on_date="2027-01-02"
+    )
+    assert editable["code"] == "PL1"
+    freeze_plan(store, registry, plan_id, frozen_on="2027-01-04")
+    # Freeze window 4-5 Jan; the line starts 4 Jan, so locked.
+    with pytest.raises(ConflictError, match="freeze window"):
+        assert_plan_line_editable(store, registry, plan_line_id, on_date="2027-01-05")
+    # After the window passes the guard releases.
+    released = assert_plan_line_editable(
+        store, registry, plan_line_id, on_date="2027-01-06"
+    )
+    assert released["code"] == "PL1"
