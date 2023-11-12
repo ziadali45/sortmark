@@ -30,12 +30,19 @@ from sortmark.planning import (
 )
 from sortmark.planning_reports import (
     approve_downtime_window,
+    complete_plan,
     confirm_availability,
+    forecast_accuracy,
+    line_utilisation,
+    material_coverage,
+    open_variance_reviews,
+    plan_summary,
     raise_variance_review,
     record_actual,
     reservation_conflicts,
     reserve_capacity,
     score_forecast,
+    sweep_reservations,
 )
 from sortmark.records import create_record, get_record, row_int
 from sortmark.schema_planning import PLANNING_MIGRATIONS
@@ -69,9 +76,7 @@ def test_variance_exact_values() -> None:
     assert variance_bp(80000, 72000) == -1000
     assert variance_bp(80000, 88000) == 1000
     assert variance_bp(80000, 80000) == 0
-    # -1/3 in bp is -3333.33..., half away from zero to -3333.
     assert variance_bp(30000, 20000) == -3333
-    # 1/16000 = 0.625 bp, half-up to 1; -0.625 bp to -1.
     assert variance_bp(16000, 16001) == 1
     assert variance_bp(16000, 15999) == -1
     assert variance_bp(0, 0) == 0
@@ -83,12 +88,10 @@ def test_variance_exact_values() -> None:
 
 
 def test_utilisation_and_effective_capacity_exact() -> None:
-    # 240 of 2400 minutes down: 100000 * 2160/2400 = 90000 exactly.
     assert effective_capacity_kg(100000, 2400, 240) == 90000
     assert effective_capacity_kg(100000, 2400, 0) == 100000
     assert effective_capacity_kg(100000, 2400, 2400) == 0
     assert effective_capacity_kg(0, 0, 0) == 0
-    # 100001 * 2/3 = 66667.33..., half-up to 66667.
     assert effective_capacity_kg(100001, 3, 1) == 66667
     with pytest.raises(ValidationError, match="exceeds"):
         effective_capacity_kg(100000, 2400, 2401)
@@ -107,13 +110,10 @@ def test_forecast_error_and_mape_exact() -> None:
     assert forecast_bias_bp(100000, 110000) == 1000
     assert forecast_error_bp(0, 0) == 0
     assert forecast_error_bp(0, 1000) == 10000
-    # APEs 10% and 10%: MAPE exactly 1000 bp, bias exactly 0.
     pairs = [(100000, 90000), (50000, 55000)]
     assert mape_bp(pairs) == 1000
     assert mean_bias_bp(pairs) == 0
-    # APEs 1/3 and 1/6: mean 1/4 exactly, 2500 bp. Per-period
-    # rounding first would give (3333 + 1667) / 2 = 2500 too, so
-    # use thirds: 1/3 and 2/3 mean exactly 1/2 = 5000 bp.
+    # APEs 1/3 and 2/3 mean exactly 1/2 = 5000 bp.
     assert mape_bp([(30000, 20000), (30000, 10000)]) == 5000
     assert mean_bias_bp([(30000, 20000), (30000, 10000)]) == -5000
     # Single period 1/16000 = 0.625 bp rounds half-up to 1.
@@ -414,7 +414,7 @@ def test_approve_downtime_window_exact_impact(
     store: Store, registry: SpecRegistry
 ) -> None:
     ids = seed_base(store, registry)
-    plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
+    _, _, capacity_id = seed_feasible_plan(store, registry, ids)
     refresh_line_capacity(store, registry, capacity_id)
     window = create_record(
         store,
@@ -448,4 +448,52 @@ def test_approve_downtime_window_exact_impact(
         reserved_minutes=60,
     )
     assert conflicts == ("approved downtime window DT1 overlaps the reservation",)
-    assert plan_id > 0 and plan_line_id > 0
+
+
+def test_complete_sweep_rollback_and_reports(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
+    reserve_capacity(store, registry, code="RES1", plan_line_id=plan_line_id,
+                     reserved_minutes=80, reserved_kg=80000,
+                     starts_on="2027-01-04", ends_on="2027-01-10",
+                     capacity_id=capacity_id)
+    with pytest.raises(ConflictError):
+        reserve_capacity(store, registry, code="RES1", plan_line_id=plan_line_id,
+                         reserved_minutes=10, reserved_kg=1000,
+                         starts_on="2027-01-04", ends_on="2027-01-10")
+    assert store.scalar("SELECT COUNT(*) FROM capacity_reservations") == 1
+    freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
+    transition_record(store, registry, "production-plan", plan_id, "active")
+    with pytest.raises(ConflictError, match="open plan lines"):
+        complete_plan(store, registry, plan_id)
+    record_actual(store, registry, plan_line_id, actual_kg=72000,
+                  on_date="2027-01-10", complete=True)
+    completed = complete_plan(store, registry, plan_id)
+    assert completed["status"] == "completed"
+    assert completed["actual_kg"] == 72000
+    held = create_record(store, registry, "capacity-reservation", {
+        "code": "RES9", "plan_line_id": plan_line_id, "line_id": ids["line_id"],
+        "reserved_minutes": 10, "starts_on": "2027-01-04", "ends_on": "2027-01-10"})
+    swept = sweep_reservations(store, registry, on_date="2027-01-11")
+    expired = swept["expired"]
+    assert isinstance(expired, list)
+    assert [row["code"] for row in expired] == ["RES9"]
+    assert get_record(store, registry, "capacity-reservation",
+                      row_int(held, "id"))["status"] == "expired"
+    refresh_line_capacity(store, registry, capacity_id)
+    raise_variance_review(store, registry, plan_line_id, code="VR1",
+                          reviewed_on="2027-01-11")
+    score_forecast(store, registry, seed_forecast(store, registry, ids, "FC1", 100000),
+                   actual_kg=90000)
+    score_forecast(store, registry, seed_forecast(store, registry, ids, "FC2", 50000),
+                   actual_kg=55000)
+    availability_id = row_int(get_record(store, registry, "material-availability", 1), "id")
+    confirm_availability(store, registry, availability_id)
+    assert plan_summary(store)[0]["variance_bp"] == -1000
+    assert line_utilisation(store)[0]["utilisation_bp"] == 8888
+    assert forecast_accuracy(store)[0]["mape_bp"] == 1000
+    assert forecast_accuracy(store)[0]["bias_bp"] == 0
+    assert material_coverage(store)[0]["coverage_bp"] == 100000
+    assert [row["code"] for row in open_variance_reviews(store)] == ["VR1"]
