@@ -29,10 +29,13 @@ from sortmark.planning import (
     variance_kg,
 )
 from sortmark.planning_reports import (
+    approve_downtime_window,
+    confirm_availability,
     raise_variance_review,
     record_actual,
     reservation_conflicts,
     reserve_capacity,
+    score_forecast,
 )
 from sortmark.records import create_record, get_record, row_int
 from sortmark.schema_planning import PLANNING_MIGRATIONS
@@ -352,3 +355,97 @@ def test_freeze_window_guard(store: Store, registry: SpecRegistry) -> None:
         store, registry, plan_line_id, on_date="2027-01-06"
     )
     assert released["code"] == "PL1"
+
+
+def seed_forecast(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str, forecast_kg: int
+) -> int:
+    forecast = create_record(
+        store,
+        registry,
+        "material-forecast",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+            "forecast_kg": forecast_kg,
+        },
+    )
+    forecast_id = row_int(forecast, "id")
+    transition_record(store, registry, "material-forecast", forecast_id, "published")
+    return forecast_id
+
+
+def test_score_forecast_and_confirm_availability(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    forecast_id = seed_forecast(store, registry, ids, "FC1", 100000)
+    scored = score_forecast(store, registry, forecast_id, actual_kg=90000)
+    assert scored["status"] == "scored"
+    assert scored["error_bp"] == 1000
+    assert scored["bias_bp"] == -1000
+    with pytest.raises(ConflictError, match="not published"):
+        score_forecast(store, registry, forecast_id, actual_kg=90000)
+    availability = create_record(
+        store,
+        registry,
+        "material-availability",
+        {
+            "code": "AV1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "forecast_id": forecast_id,
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+            "available_kg": 70000,
+            "committed_kg": 80000,
+        },
+    )
+    confirmed = confirm_availability(store, registry, row_int(availability, "id"))
+    assert confirmed["status"] == "confirmed"
+    assert confirmed["shortage_kg"] == 10000
+    assert confirmed["coverage_bp"] == 8750
+
+
+def test_approve_downtime_window_exact_impact(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
+    refresh_line_capacity(store, registry, capacity_id)
+    window = create_record(
+        store,
+        registry,
+        "downtime-window-plan",
+        {
+            "code": "DT1",
+            "line_id": ids["line_id"],
+            "capacity_id": capacity_id,
+            "reason": "Baler service",
+            "starts_on": "2027-01-06",
+            "ends_on": "2027-01-06",
+            "planned_minutes": 240,
+        },
+    )
+    approved = approve_downtime_window(store, registry, row_int(window, "id"))
+    assert approved["status"] == "approved"
+    # Downtime 240 -> 480 of 2400: effective 90000 -> 80000.
+    assert approved["capacity_impact_kg"] == 10000
+    capacity = get_record(store, registry, "line-capacity", capacity_id)
+    assert capacity["downtime_minutes"] == 480
+    assert capacity["effective_capacity_kg"] == 80000
+    assert capacity["utilisation_bp"] == 10000
+    # Approved downtime now clashes with a new reservation.
+    conflicts = reservation_conflicts(
+        store,
+        registry,
+        line_id=ids["line_id"],
+        starts_on="2027-01-06",
+        ends_on="2027-01-06",
+        reserved_minutes=60,
+    )
+    assert conflicts == ("approved downtime window DT1 overlaps the reservation",)
+    assert plan_id > 0 and plan_line_id > 0
