@@ -1,9 +1,11 @@
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from sortmark.app import all_migrations, build_registry
+from sortmark.cli_planning import PLANNING_COMMAND_PERMISSIONS, add_planning_commands
 from sortmark.domain_planning import PLANNING_SPECS, register_planning
 from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, list_records, row_int
@@ -386,3 +388,82 @@ def test_reservation_downtime_and_review_specs(
     assert actioned["status"] == "actioned"
     with pytest.raises(TransitionError):
         transition_record(store, registry, "plan-variance-review", review_id, "open")
+
+
+def run_cli(store: Store, registry: SpecRegistry, argv: list[str]) -> object:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--actor", default="cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_planning_commands(subparsers)
+    args = parser.parse_args(argv)
+    return args.handler(store, registry, args)
+
+
+def test_cli_permissions_fragment() -> None:
+    assert PLANNING_COMMAND_PERMISSIONS["freeze-plan"] == "planning.write"
+    assert PLANNING_COMMAND_PERMISSIONS["reserve-capacity"] == "planning.write"
+    assert PLANNING_COMMAND_PERMISSIONS["record-plan-actual"] == "planning.write"
+    assert PLANNING_COMMAND_PERMISSIONS["planning-report"] == "report.view"
+    assert PLANNING_COMMAND_PERMISSIONS["plan-blockers"] == "report.view"
+    assert len(PLANNING_COMMAND_PERMISSIONS) == 13
+
+
+def test_cli_freeze_actual_and_report_flow(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    plan_id = row_int(seed_plan(store, registry, ids), "id")
+    plan_line_id = row_int(seed_plan_line(store, registry, ids, plan_id), "id")
+    seed_capacity(store, registry, ids)
+    create_record(
+        store,
+        registry,
+        "material-availability",
+        {
+            "code": "AV1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+            "available_kg": 100000,
+            "committed_kg": 10000,
+        },
+    )
+    blockers = run_cli(store, registry, ["plan-blockers", "--plan-id", str(plan_id)])
+    assert blockers == {"blockers": []}
+    frozen = run_cli(
+        store,
+        registry,
+        ["freeze-plan", "--plan-id", str(plan_id), "--frozen-on", "2027-01-02"],
+    )
+    assert isinstance(frozen, dict)
+    assert frozen["status"] == "frozen"
+    assert frozen["planned_kg"] == 80000
+    actual = run_cli(
+        store,
+        registry,
+        [
+            "record-plan-actual",
+            "--plan-line-id",
+            str(plan_line_id),
+            "--actual-kg",
+            "72000",
+            "--on",
+            "2027-01-10",
+            "--complete",
+        ],
+    )
+    assert isinstance(actual, dict)
+    assert actual["variance_bp"] == -1000
+    report = run_cli(store, registry, ["planning-report"])
+    assert isinstance(report, dict)
+    assert set(report) == {
+        "plans",
+        "line_utilisation",
+        "forecast_accuracy",
+        "open_variance_reviews",
+        "material_coverage",
+    }
+    plans = report["plans"]
+    assert isinstance(plans, list)
+    assert plans[0]["variance_kg"] == -8000
