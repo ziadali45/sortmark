@@ -51,7 +51,6 @@ COST_CENTRE_SPEC = EntitySpec(
         bp_field("allocation_weight_bp"),
         status_field(CENTRE_STATUSES, "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("inactive", "closed"),
         "inactive": ("active", "closed"),
@@ -75,7 +74,6 @@ BUDGET_SPEC = EntitySpec(
         cents_field("total_cents"),
         status_field(BUDGET_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("approved", "cancelled"),
         "approved": ("active", "cancelled"),
@@ -112,7 +110,6 @@ BUDGET_LINE_SPEC = EntitySpec(
         cents_field("forecast_cents"),
         status_field(LINE_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "closed"),
         "active": ("frozen", "closed"),
@@ -142,7 +139,6 @@ ACCRUAL_SPEC = EntitySpec(
         optional_ref_field("reversal_of_id", "accrual"),
         status_field(ACCRUAL_STATUSES, "posted"),
     ),
-    status_field="status",
     transitions={
         "posted": ("reversed", "void"),
         "reversed": (),
@@ -182,7 +178,6 @@ CAPEX_PROJECT_SPEC = EntitySpec(
         optional_text_field("approval_level"),
         status_field(CAPEX_STATUSES, "proposed"),
     ),
-    status_field="status",
     transitions={
         "proposed": ("under_review", "cancelled"),
         "under_review": ("approved", "rejected", "cancelled"),
@@ -209,7 +204,6 @@ CAPEX_SPEND_SPEC = EntitySpec(
         optional_text_field("supplier_name"),
         status_field(SPEND_STATUSES, "recorded"),
     ),
-    status_field="status",
     transitions={
         "recorded": ("approved", "void"),
         "approved": ("void",),
@@ -241,7 +235,6 @@ FIXED_ASSET_SPEC = EntitySpec(
         optional_text_field("disposed_on"),
         status_field(ASSET_STATUSES, "in_service"),
     ),
-    status_field="status",
     transitions={
         "in_service": ("fully_depreciated", "disposed"),
         "fully_depreciated": ("disposed",),
@@ -266,7 +259,6 @@ DEPRECIATION_ENTRY_SPEC = EntitySpec(
         cents_field("book_value_after_cents"),
         status_field(DEPRECIATION_STATUSES, "posted"),
     ),
-    status_field="status",
     transitions={
         "posted": ("void",),
         "void": (),
@@ -290,7 +282,6 @@ FORECAST_REVISION_SPEC = EntitySpec(
         int_field("delta_cents", default=0),
         status_field(REVISION_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("applied", "rejected"),
         "applied": (),

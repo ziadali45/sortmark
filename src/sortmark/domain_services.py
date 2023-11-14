@@ -56,7 +56,6 @@ SERVICE_SCHEDULE_SPEC = EntitySpec(
         bp_field("late_penalty_bp_per_day"),
         status_field(SCHEDULE_STATUSES, "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("paused", "ended"),
         "paused": ("active", "ended"),
@@ -82,7 +81,6 @@ SERVICE_VISIT_SPEC = EntitySpec(
         cents_field("credit_cents"),
         status_field(VISIT_STATUSES, "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("completed", "missed", "cancelled"),
         "completed": (),
@@ -109,7 +107,6 @@ SECURITY_PATROL_SPEC = EntitySpec(
         bp_field("coverage_bp"),
         status_field(PATROL_STATUSES, "planned"),
     ),
-    status_field="status",
     transitions={
         "planned": ("in_progress", "completed", "abandoned"),
         "in_progress": ("completed", "abandoned"),
@@ -130,7 +127,6 @@ SITE_KEY_SPEC = EntitySpec(
         int_field("copies_out", minimum=0, default=0),
         status_field(("active", "retired"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("retired",), "retired": ("active",)},
     order_by="label, id",
 )
@@ -150,7 +146,6 @@ KEY_LOAN_SPEC = EntitySpec(
         optional_text_field("returned_on"),
         status_field(KEY_LOAN_STATUSES, "out"),
     ),
-    status_field="status",
     transitions={
         "out": ("returned", "lost"),
         "returned": (),
@@ -172,7 +167,6 @@ UNIFORM_ITEM_SPEC = EntitySpec(
         cents_field("unit_cost_cents"),
         status_field(("active", "retired"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("retired",), "retired": ("active",)},
     order_by="garment, size, id",
 )
@@ -192,7 +186,6 @@ UNIFORM_ISSUE_SPEC = EntitySpec(
         optional_text_field("returned_on"),
         status_field(UNIFORM_ISSUE_STATUSES, "issued"),
     ),
-    status_field="status",
     transitions={
         "issued": ("partially_returned", "returned", "written_off"),
         "partially_returned": ("returned", "written_off"),
@@ -219,7 +212,6 @@ FACILITY_INSPECTION_SPEC = EntitySpec(
         bp_field("score_bp"),
         status_field(INSPECTION_STATUSES, "planned"),
     ),
-    status_field="status",
     transitions={
         "planned": ("completed", "cancelled"),
         "completed": (),

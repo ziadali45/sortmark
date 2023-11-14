@@ -52,7 +52,6 @@ ENERGY_METER_SPEC = EntitySpec(
         date_field("installed_on"),
         status_field(METER_STATUSES, "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("faulty", "retired"),
         "faulty": ("active", "retired"),
@@ -78,7 +77,6 @@ METER_READING_SPEC = EntitySpec(
         choice_field("kind", READING_KINDS, default="actual"),
         status_field(READING_STATUSES, "recorded"),
     ),
-    status_field="status",
     transitions={
         "recorded": ("verified", "void"),
         "verified": ("void",),
@@ -111,7 +109,6 @@ UTILITY_TARIFF_SPEC = EntitySpec(
         bp_field("tax_bp"),
         status_field(TARIFF_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "retired"),
         "active": ("retired",),
@@ -141,7 +138,6 @@ UTILITY_BILL_SPEC = EntitySpec(
         int_field("peak_kw", minimum=0, default=0),
         status_field(BILL_STATUSES, "received"),
     ),
-    status_field="status",
     transitions={
         "received": ("reconciled", "disputed"),
         "reconciled": ("approved", "disputed"),
@@ -168,7 +164,6 @@ ENERGY_ALLOCATION_SPEC = EntitySpec(
         cents_field("allocated_cents"),
         status_field(ALLOCATION_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("posted", "void"),
         "posted": ("void",),
@@ -193,7 +188,6 @@ DEMAND_EVENT_SPEC = EntitySpec(
         cents_field("charge_cents"),
         status_field(DEMAND_STATUSES, "recorded"),
     ),
-    status_field="status",
     transitions={
         "recorded": ("verified", "waived", "void"),
         "verified": ("waived", "void"),
@@ -226,7 +220,6 @@ RENEWABLE_CERTIFICATE_SPEC = EntitySpec(
         optional_text_field("retired_on"),
         status_field(CERTIFICATE_STATUSES, "held"),
     ),
-    status_field="status",
     transitions={
         "held": ("retired", "expired", "cancelled"),
         "retired": (),
@@ -253,7 +246,6 @@ CARBON_ENTRY_SPEC = EntitySpec(
         int_field("intensity_g_per_tonne", minimum=0, default=0),
         status_field(CARBON_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("posted", "void"),
         "posted": ("void",),
@@ -279,7 +271,6 @@ ENERGY_TARGET_SPEC = EntitySpec(
         int_field("variance_bp", default=0),
         status_field(TARGET_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "cancelled"),
         "active": ("met", "missed", "cancelled"),
