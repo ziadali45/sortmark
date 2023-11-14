@@ -53,7 +53,6 @@ PRODUCTION_PLAN_SPEC = EntitySpec(
         optional_text_field("frozen_on"),
         status_field(PLAN_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("frozen", "cancelled"),
         "frozen": ("active", "cancelled"),
@@ -85,7 +84,6 @@ PLAN_LINE_SPEC = EntitySpec(
         int_field("variance_bp", default=0),
         status_field(PLAN_LINE_STATUSES, "planned"),
     ),
-    status_field="status",
     transitions={
         "planned": ("scheduled", "cancelled"),
         "scheduled": ("in_progress", "cancelled"),
@@ -114,7 +112,6 @@ LINE_CAPACITY_SPEC = EntitySpec(
         int_field("utilisation_bp", minimum=0, default=0),
         status_field(CAPACITY_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("confirmed", "superseded"),
         "confirmed": ("superseded",),
@@ -144,7 +141,6 @@ MATERIAL_FORECAST_SPEC = EntitySpec(
         int_field("bias_bp", default=0),
         status_field(FORECAST_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("published", "superseded"),
         "published": ("scored", "superseded"),
@@ -172,7 +168,6 @@ MATERIAL_AVAILABILITY_SPEC = EntitySpec(
         int_field("coverage_bp", minimum=0, default=0),
         status_field(AVAILABILITY_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("confirmed", "stale"),
         "confirmed": ("stale",),
@@ -197,7 +192,6 @@ CAPACITY_RESERVATION_SPEC = EntitySpec(
         date_field("ends_on"),
         status_field(RESERVATION_STATUSES, "held"),
     ),
-    status_field="status",
     transitions={
         "held": ("confirmed", "released", "expired"),
         "confirmed": ("released", "expired"),
@@ -232,7 +226,6 @@ DOWNTIME_WINDOW_PLAN_SPEC = EntitySpec(
         kg_field("capacity_impact_kg", default=0),
         status_field(DOWNTIME_STATUSES, "proposed"),
     ),
-    status_field="status",
     transitions={
         "proposed": ("approved", "cancelled"),
         "approved": ("completed", "cancelled"),
@@ -269,7 +262,6 @@ PLAN_VARIANCE_REVIEW_SPEC = EntitySpec(
         optional_text_field("action"),
         status_field(VARIANCE_REVIEW_STATUSES, "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("actioned", "closed"),
         "actioned": ("closed",),
