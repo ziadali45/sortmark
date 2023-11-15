@@ -8,28 +8,36 @@ from sortmark.audit import AUDIT_MIGRATION
 from sortmark.domain_commercial import register_commercial
 from sortmark.domain_contracts import register_contracts
 from sortmark.domain_core import register_core
+from sortmark.domain_energy import register_energy
 from sortmark.domain_env import register_env
+from sortmark.domain_finance import register_finance
 from sortmark.domain_inbound import register_inbound
 from sortmark.domain_lab import register_lab
 from sortmark.domain_logistics import register_logistics
 from sortmark.domain_maintenance import register_maintenance
 from sortmark.domain_ops import register_ops
 from sortmark.domain_people import register_people
+from sortmark.domain_planning import register_planning
 from sortmark.domain_quality import register_quality
 from sortmark.domain_safety import register_safety
+from sortmark.domain_services import register_services
 from sortmark.domain_stock import register_stock
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.schema_contracts import CONTRACT_MIGRATIONS
 from sortmark.schema_core import CORE_MIGRATIONS
+from sortmark.schema_energy import ENERGY_MIGRATIONS
 from sortmark.schema_env import ENV_MIGRATIONS
+from sortmark.schema_finance import FINANCE_MIGRATIONS
 from sortmark.schema_inbound import INBOUND_MIGRATIONS
 from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.schema_logistics import LOGISTICS_MIGRATIONS
 from sortmark.schema_maintenance import MAINTENANCE_MIGRATIONS
 from sortmark.schema_ops import OPS_MIGRATIONS
 from sortmark.schema_people import PEOPLE_MIGRATIONS
+from sortmark.schema_planning import PLANNING_MIGRATIONS
 from sortmark.schema_quality import QUALITY_MIGRATIONS
 from sortmark.schema_safety import SAFETY_MIGRATIONS
+from sortmark.schema_services import SERVICE_MIGRATIONS
 from sortmark.schema_stock import STOCK_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Migration, Store
@@ -50,6 +58,10 @@ def build_registry() -> SpecRegistry:
     register_safety(registry)
     register_lab(registry)
     register_contracts(registry)
+    register_energy(registry)
+    register_finance(registry)
+    register_services(registry)
+    register_planning(registry)
     return registry
 
 
@@ -69,6 +81,10 @@ def all_migrations() -> tuple[Migration, ...]:
         *SAFETY_MIGRATIONS,
         *LAB_MIGRATIONS,
         *CONTRACT_MIGRATIONS,
+        *ENERGY_MIGRATIONS,
+        *FINANCE_MIGRATIONS,
+        *SERVICE_MIGRATIONS,
+        *PLANNING_MIGRATIONS,
     )
 
 

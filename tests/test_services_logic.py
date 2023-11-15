@@ -926,7 +926,7 @@ def test_services_command_permissions() -> None:
         "complete-visit": "services.write",
         "miss-visit": "services.write",
         "complete-patrol": "services.write",
-        "complete-inspection": "services.write",
+        "complete-facility-inspection": "services.write",
         "loan-key": "services.write",
         "return-key": "services.write",
         "report-key-lost": "services.write",
