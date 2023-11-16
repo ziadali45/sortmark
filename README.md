@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-533 leaf commands in total. Entity groups (each with `add`, `list`,
+765 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -52,7 +52,18 @@ named volume.
 `test-result`, `quality-certificate`, `calibration-check`,
 `buyer-claim`, `claim-evidence`, `tender`, `tender-bid`,
 `contract-line`, `contract-amendment`, `contract-milestone`,
-`price-review`, `service-credit`.
+`price-review`, `service-credit`, `energy-meter`, `meter-reading`,
+`utility-tariff`, `utility-bill`, `energy-allocation`,
+`demand-event`, `renewable-certificate`, `carbon-entry`,
+`energy-target`, `cost-centre`, `budget`, `budget-line`, `accrual`,
+`capex-project`, `capex-spend`, `fixed-asset`,
+`depreciation-entry`, `forecast-revision`, `service-schedule`,
+`service-visit`, `security-patrol`, `site-key`, `key-loan`,
+`uniform-item`, `uniform-issue`, `facility-inspection`,
+`production-plan`, `plan-line`, `line-capacity`,
+`material-forecast`, `material-availability`,
+`capacity-reservation`, `downtime-window-plan`,
+`plan-variance-review`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -104,7 +115,27 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `lab-report`, `score-tender`, `award-tender`, `activate-contract`,
 `contract-blockers`, `record-delivery`, `sign-amendment`,
 `apply-amendment`, `complete-milestone`, `apply-price-review`,
-`sweep-contracts`, `contracts-report`.
+`sweep-contracts`, `contracts-report`, `record-meter-reading`,
+`verify-meter-reading`, `activate-tariff`, `reconcile-bill`,
+`approve-bill`, `pay-bill`, `allocate-bill`, `record-demand-event`,
+`retire-certificate`, `sweep-certificates`, `post-carbon-entry`,
+`replace-meter`, `evaluate-energy-target`, `void-allocations`,
+`bill-variance`, `certificate-remaining`, `energy-report`,
+`activate-budget`, `approve-budget`, `budget-blockers`,
+`allocate-costs`, `post-accrual`, `reverse-accrual`,
+`approve-capex`, `reject-capex`, `submit-capex`, `start-capex`,
+`complete-capex`, `capitalise-capex`, `record-capex-spend`,
+`void-capex-spend`, `dispose-asset`, `run-depreciation`,
+`apply-forecast-revision`, `forecast-rollup`, `finance-report`,
+`generate-due-visits`, `complete-visit`, `miss-visit`,
+`complete-patrol`, `complete-facility-inspection`, `loan-key`,
+`return-key`, `report-key-lost`, `issue-uniform`,
+`return-uniform`, `sweep-services`, `services-report`,
+`approve-downtime-window`, `complete-plan`,
+`confirm-availability`, `freeze-plan`, `plan-blockers`,
+`plan-line-editable`, `raise-variance-review`, `record-actual`,
+`record-plan-actual`, `refresh-line-capacity`, `reserve-capacity`,
+`score-forecast`, `sweep-reservations`, `planning-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
