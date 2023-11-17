@@ -24,6 +24,7 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     optional_ref_field,
     optional_text_field,
@@ -42,7 +43,7 @@ ENERGY_METER_SPEC = EntitySpec(
     table="energy_meters",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("utility", UTILITIES, default="electricity"),
         text_field("name"),
         optional_text_field("serial_ref"),
@@ -92,7 +93,7 @@ UTILITY_TARIFF_SPEC = EntitySpec(
     table="utility_tariffs",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("utility", UTILITIES, default="electricity"),
         text_field("name"),
         date_field("starts_on"),
@@ -210,7 +211,7 @@ RENEWABLE_CERTIFICATE_SPEC = EntitySpec(
     table="renewable_certificates",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("scheme", CERTIFICATE_SCHEMES, default="guarantee_of_origin"),
         int_field("vintage_year", minimum=0, default=0),
         int_field("quantity_kwh", minimum=0, default=0),
@@ -236,7 +237,7 @@ CARBON_ENTRY_SPEC = EntitySpec(
     table="carbon_entries",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         date_field("period_start"),
         date_field("period_end"),
         int_field("energy_kwh", minimum=0, default=0),
@@ -261,7 +262,7 @@ ENERGY_TARGET_SPEC = EntitySpec(
     table="energy_targets",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("utility", UTILITIES, default="electricity"),
         date_field("period_start"),
         date_field("period_end"),

@@ -80,6 +80,21 @@ def ref_field(name: str, entity: str) -> FieldSpec:
     return FieldSpec(name, partial(require_int, minimum=1), reference=entity, cli_type=int)
 
 
+def facility_ref() -> FieldSpec:
+    """The facility an entity belongs to; nearly every entity has one."""
+    return ref_field("facility_id", "facility")
+
+
+def material_ref() -> FieldSpec:
+    """The material stream an entity concerns."""
+    return ref_field("material_id", "material")
+
+
+def party_ref() -> FieldSpec:
+    """The counterparty an entity concerns."""
+    return ref_field("party_id", "party")
+
+
 def optional_ref_field(name: str, entity: str) -> FieldSpec:
     """An optional foreign-key field; omitted means NULL."""
     return FieldSpec(
@@ -90,6 +105,21 @@ def optional_ref_field(name: str, entity: str) -> FieldSpec:
         reference=entity,
         cli_type=int,
     )
+
+
+def optional_facility_ref() -> FieldSpec:
+    """Optional facility link; omitted means plant-wide."""
+    return optional_ref_field("facility_id", "facility")
+
+
+def optional_material_ref() -> FieldSpec:
+    """Optional material link; omitted means all streams."""
+    return optional_ref_field("material_id", "material")
+
+
+def optional_party_ref() -> FieldSpec:
+    """Optional counterparty link; omitted means internal."""
+    return optional_ref_field("party_id", "party")
 
 
 def minute_of_day_field(name: str) -> FieldSpec:

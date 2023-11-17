@@ -22,7 +22,10 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
+    optional_facility_ref,
+    optional_party_ref,
     optional_ref_field,
     optional_text_field,
     ref_field,
@@ -48,10 +51,10 @@ SAFETY_PERMIT_SPEC = EntitySpec(
     table="safety_permits",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         optional_ref_field("holder_user_id", "user"),
-        optional_ref_field("party_id", "party"),
+        optional_party_ref(),
         choice_field("permit_type", PERMIT_TYPES, default="general"),
         text_field("title"),
         date_field("valid_from"),
@@ -121,7 +124,7 @@ RISK_ASSESSMENT_SPEC = EntitySpec(
     table="risk_assessments",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         ref_field("assessor_user_id", "user"),
         text_field("title"),
@@ -159,7 +162,7 @@ HAZARD_SPEC = EntitySpec(
     table="hazards",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         optional_ref_field("risk_assessment_id", "risk-assessment"),
         text_field("title"),
@@ -194,7 +197,7 @@ PPE_ISSUE_SPEC = EntitySpec(
     fields=(
         code_field(),
         ref_field("user_id", "user"),
-        optional_ref_field("facility_id", "facility"),
+        optional_facility_ref(),
         choice_field("item", PPE_ITEMS),
         int_field("quantity", minimum=1, default=1),
         cents_field("unit_cost_cents"),
@@ -241,7 +244,7 @@ SAFETY_INSPECTION_SPEC = EntitySpec(
     table="safety_inspections",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         ref_field("inspector_user_id", "user"),
         choice_field("inspection_type", INSPECTION_TYPES, default="routine"),
@@ -268,7 +271,7 @@ SAFETY_DRILL_SPEC = EntitySpec(
     table="safety_drills",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("drill_type", DRILL_TYPES, default="fire"),
         date_field("scheduled_on"),
         optional_text_field("conducted_on"),
