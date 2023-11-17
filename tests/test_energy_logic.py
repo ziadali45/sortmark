@@ -41,7 +41,6 @@ from sortmark.energy_reports import (
 )
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, list_records, row_int
-from sortmark.schema_energy import ENERGY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -59,7 +58,7 @@ def registry() -> SpecRegistry:
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "energy.db")
-    opened.migrate((*all_migrations(), *ENERGY_MIGRATIONS))
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 

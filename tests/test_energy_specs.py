@@ -55,7 +55,7 @@ def registry() -> SpecRegistry:
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     opened = Store(tmp_path / "energy.db")
-    opened.migrate((*all_migrations(), *ENERGY_MIGRATIONS))
+    opened.migrate(all_migrations())
     yield opened
     opened.close()
 
