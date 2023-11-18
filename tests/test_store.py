@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from sortmark.app import all_migrations, build_registry
+from sortmark.records import create_record, list_all_records
 from sortmark.store import Store, filter_params
 
 MIGRATIONS = [
@@ -62,6 +64,28 @@ def test_nested_transaction_rolls_back_as_one_unit(tmp_path: Path) -> None:
             raise RuntimeError("inner boom")
     rows = store.query("SELECT name FROM thing ORDER BY id")
     assert rows == [{"name": "outer"}]
+    store.close()
+
+
+def test_list_all_records_pages_past_one_page(tmp_path: Path) -> None:
+    store = Store(tmp_path / "plant.db")
+    store.migrate(all_migrations())
+    registry = build_registry()
+    for index in range(5):
+        create_record(
+            store,
+            registry,
+            "facility",
+            {"code": f"F{index}", "name": f"Plant {index}", "city": "Leeds"},
+        )
+    rows = list_all_records(store, registry, "facility", page_size=2)
+    assert [row["code"] for row in rows] == ["F0", "F1", "F2", "F3", "F4"]
+    active = list_all_records(
+        store, registry, "facility", filters={"status": "active"}, page_size=2
+    )
+    assert len(active) == 5
+    closed = list_all_records(store, registry, "facility", filters={"status": "closed"})
+    assert closed == []
     store.close()
 
 
