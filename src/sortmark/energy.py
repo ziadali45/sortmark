@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -293,7 +293,7 @@ def cost_per_tonne_cents(total_cents: int, processed_kg: int) -> int:
 
 
 def _meter_readings(store: Store, reg: SpecRegistry, meter_id: int) -> list[dict[str, object]]:
-    return list_records(store, reg, "meter-reading", filters={"meter_id": meter_id}, limit=1000)
+    return list_all_records(store, reg, "meter-reading", filters={"meter_id": meter_id})
 
 
 def record_reading(
@@ -405,8 +405,9 @@ def activate_tariff(
         raise ConflictError(f"tariff {tariff['code']} is {tariff['status']}, not draft")
     period_days(str(tariff["starts_on"]), str(tariff["ends_on"]))
     facility_id = row_int(tariff, "facility_id")
-    others = list_records(store, registry, "utility-tariff", limit=1000,
-                          filters={"facility_id": facility_id})
+    others = list_all_records(
+        store, registry, "utility-tariff", filters={"facility_id": facility_id}
+    )
     with store.transaction():
         for other in others:
             if (

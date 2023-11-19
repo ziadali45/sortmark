@@ -15,7 +15,7 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.export_docs import document_blockers, shipment_documents
 from sortmark.logistics import carrier_blockers
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -64,9 +64,7 @@ def allocate_bale(
         raise ConflictError(f"bale {bale['code']} is not at the shipment facility")
     if row_int(bale, "material_id") != row_int(shipment, "material_id"):
         raise ConflictError(f"bale {bale['code']} is not the shipment material")
-    existing = list_records(
-        store, registry, "booking-bale", filters={"bale_id": bale_id}, limit=10000
-    )
+    existing = list_all_records(store, registry, "booking-bale", filters={"bale_id": bale_id})
     if any(row["status"] in ("allocated", "loaded") for row in existing):
         raise ConflictError(f"bale {bale['code']} is already allocated to a booking")
     weight = row_int(bale, "weight_kg")
@@ -291,8 +289,8 @@ def deliver_booking(
         raise ConflictError(f"booking {booking['code']} is {booking['status']}, not dispatched")
     if delivered_on < str(booking["dispatched_on"]):
         raise ValidationError("delivered_on is before dispatched_on")
-    movements = list_records(
-        store, registry, "unit-movement", filters={"booking_id": booking_id}, limit=10000
+    movements = list_all_records(
+        store, registry, "unit-movement", filters={"booking_id": booking_id}
     )
     with store.transaction():
         transition_record(store, registry, "dispatch-booking", booking_id, "delivered", actor=actor)
