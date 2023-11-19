@@ -24,7 +24,7 @@ from sortmark.energy import (
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -84,8 +84,9 @@ def allocate_bill(
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) not in ("reconciled", "approved"):
         raise ConflictError(f"bill {bill['code']} is {bill['status']}, not allocatable")
-    existing = list_records(store, registry, "energy-allocation", limit=1000,
-                            filters={"bill_id": bill_id})
+    existing = list_all_records(
+        store, registry, "energy-allocation", filters={"bill_id": bill_id}
+    )
     if any(str(row["status"]) != "void" for row in existing):
         raise ConflictError(f"bill {bill['code']} already has allocations")
     weights = tuple(share.weight for share in shares)
@@ -221,8 +222,9 @@ def sweep_expired_certificates(
 ) -> dict[str, object]:
     """Expire held certificates whose expiry has passed by ``on_date``."""
     require_date("on_date", on_date)
-    held = list_records(store, registry, "renewable-certificate", limit=1000,
-                        filters={"status": "held"})
+    held = list_all_records(
+        store, registry, "renewable-certificate", filters={"status": "held"}
+    )
     expired = [row for row in held if str(row["expires_on"]) < on_date]
     with store.transaction():
         for row in expired:
@@ -452,9 +454,13 @@ def void_bill_allocations(
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) == "paid":
         raise ConflictError(f"bill {bill['code']} is paid; allocations stand")
-    live = [row for row in list_records(store, registry, "energy-allocation",
-                                        limit=1000, filters={"bill_id": bill_id})
-            if str(row["status"]) != "void"]
+    live = [
+        row
+        for row in list_all_records(
+            store, registry, "energy-allocation", filters={"bill_id": bill_id}
+        )
+        if str(row["status"]) != "void"
+    ]
     if not live:
         raise ConflictError(f"bill {bill['code']} has no live allocations")
     with store.transaction():
