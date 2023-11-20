@@ -59,9 +59,7 @@ def utilisation_bp(planned_kg: int, effective_capacity_kg: int) -> int:
     return ratio_bp(planned_kg, effective_capacity_kg)
 
 
-def effective_capacity_kg(
-    capacity_kg: int, available_minutes: int, downtime_minutes: int
-) -> int:
+def effective_capacity_kg(capacity_kg: int, available_minutes: int, downtime_minutes: int) -> int:
     """Capacity left after planned downtime, half-up once.
 
     ``capacity_kg`` is the nameplate for ``available_minutes``;
@@ -221,12 +219,8 @@ def breach_threshold_bp(variance_value_bp: int, threshold_bp: int) -> bool:
     return abs(variance_value_bp) >= threshold_bp and variance_value_bp != 0
 
 
-def _plan_lines(
-    store: Store, registry: SpecRegistry, plan_id: int
-) -> list[dict[str, object]]:
-    rows = list_records(
-        store, registry, "plan-line", filters={"plan_id": plan_id}, limit=1000
-    )
+def _plan_lines(store: Store, registry: SpecRegistry, plan_id: int) -> list[dict[str, object]]:
+    rows = list_records(store, registry, "plan-line", filters={"plan_id": plan_id}, limit=1000)
     return [row for row in rows if str(row["status"]) in LIVE_PLAN_LINE_STATUSES]
 
 
@@ -316,9 +310,7 @@ def _capacity_blockers(
         )
         usable = [
             row
-            for row in _overlapping(
-                capacities, str(plan["starts_on"]), str(plan["ends_on"])
-            )
+            for row in _overlapping(capacities, str(plan["starts_on"]), str(plan["ends_on"]))
             if str(row["status"]) in ("draft", "confirmed")
         ]
         sorting_line = get_record(store, registry, "line", line_id)
@@ -351,9 +343,7 @@ def _material_blockers(
     by_material: dict[int, int] = {}
     for row in lines:
         material_id = row_int(row, "material_id")
-        by_material[material_id] = by_material.get(material_id, 0) + row_int(
-            row, "planned_kg"
-        )
+        by_material[material_id] = by_material.get(material_id, 0) + row_int(row, "planned_kg")
     for material_id in sorted(by_material):
         rows = list_records(
             store,
@@ -370,13 +360,10 @@ def _material_blockers(
         ]
         material = get_record(store, registry, "material", material_id)
         if not usable:
-            blockers.append(
-                f"material {material['code']} has no availability for the plan period"
-            )
+            blockers.append(f"material {material['code']} has no availability for the plan period")
             continue
         free = sum(
-            max(0, row_int(row, "available_kg") - row_int(row, "committed_kg"))
-            for row in usable
+            max(0, row_int(row, "available_kg") - row_int(row, "committed_kg")) for row in usable
         )
         if by_material[material_id] > free:
             blockers.append(
@@ -386,9 +373,7 @@ def _material_blockers(
     return blockers
 
 
-def plan_blockers(
-    store: Store, registry: SpecRegistry, plan_id: int
-) -> tuple[str, ...]:
+def plan_blockers(store: Store, registry: SpecRegistry, plan_id: int) -> tuple[str, ...]:
     """Reasons a draft plan may not freeze, in a stable order.
 
     A feasible plan has live lines inside its horizon, fits the
@@ -464,9 +449,7 @@ def freeze_plan(
         update_record(
             store, registry, "production-plan", plan_id, {"frozen_on": frozen_on}, actor=actor
         )
-        return transition_record(
-            store, registry, "production-plan", plan_id, "frozen", actor=actor
-        )
+        return transition_record(store, registry, "production-plan", plan_id, "frozen", actor=actor)
 
 
 def assert_plan_line_editable(
