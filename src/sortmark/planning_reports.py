@@ -61,9 +61,7 @@ def reservation_conflicts(
     ]
     if capacity_id is not None:
         capacity = get_record(store, registry, "line-capacity", capacity_id)
-        productive = row_int(capacity, "available_minutes") - row_int(
-            capacity, "downtime_minutes"
-        )
+        productive = row_int(capacity, "available_minutes") - row_int(capacity, "downtime_minutes")
         booked = sum(row_int(row, "reserved_minutes") for row in live)
         if booked + reserved_minutes > productive:
             conflicts.append(
@@ -77,9 +75,7 @@ def reservation_conflicts(
         if str(window["status"]) == "approved" and dates_overlap(
             str(window["starts_on"]), str(window["ends_on"]), starts_on, ends_on
         ):
-            conflicts.append(
-                f"approved downtime window {window['code']} overlaps the reservation"
-            )
+            conflicts.append(f"approved downtime window {window['code']} overlaps the reservation")
     return tuple(conflicts)
 
 
@@ -126,13 +122,9 @@ def reserve_capacity(
     if capacity_id is not None:
         values["capacity_id"] = capacity_id
     with store.transaction():
-        reservation = create_record(
-            store, registry, "capacity-reservation", values, actor=actor
-        )
+        reservation = create_record(store, registry, "capacity-reservation", values, actor=actor)
         if str(line["status"]) == "planned":
-            transition_record(
-                store, registry, "plan-line", plan_line_id, "scheduled", actor=actor
-            )
+            transition_record(store, registry, "plan-line", plan_line_id, "scheduled", actor=actor)
     return reservation
 
 
@@ -238,9 +230,7 @@ def score_forecast(
         raise ValidationError("actual_kg must be a non-negative integer")
     forecast = get_record(store, registry, "material-forecast", forecast_id)
     if str(forecast["status"]) != "published":
-        raise ConflictError(
-            f"forecast {forecast['code']} is {forecast['status']}, not published"
-        )
+        raise ConflictError(f"forecast {forecast['code']} is {forecast['status']}, not published")
     forecast_kg = row_int(forecast, "forecast_kg")
     with store.transaction():
         update_record(
@@ -269,9 +259,7 @@ def confirm_availability(
     if str(row["status"]) != "draft":
         raise ConflictError(f"availability {row['code']} is {row['status']}, not draft")
     if row["forecast_id"] is not None:
-        forecast = get_record(
-            store, registry, "material-forecast", row_int(row, "forecast_id")
-        )
+        forecast = get_record(store, registry, "material-forecast", row_int(row, "forecast_id"))
         if str(forecast["status"]) not in ("published", "scored"):
             raise ConflictError(
                 f"forecast {forecast['code']} is {forecast['status']}, not published"
@@ -346,10 +334,7 @@ def approve_downtime_window(
                 registry,
                 "line-capacity",
                 row_int(capacity, "id"),
-                {
-                    "downtime_minutes": row_int(capacity, "downtime_minutes")
-                    + planned_minutes
-                },
+                {"downtime_minutes": row_int(capacity, "downtime_minutes") + planned_minutes},
                 actor=actor,
             )
             refresh_line_capacity(store, registry, row_int(capacity, "id"), actor=actor)
@@ -363,9 +348,7 @@ def complete_plan(
     plan = get_record(store, registry, "production-plan", plan_id)
     if str(plan["status"]) != "active":
         raise ConflictError(f"plan {plan['code']} is {plan['status']}, not active")
-    lines = list_records(
-        store, registry, "plan-line", filters={"plan_id": plan_id}, limit=1000
-    )
+    lines = list_records(store, registry, "plan-line", filters={"plan_id": plan_id}, limit=1000)
     open_lines = [
         row for row in lines if str(row["status"]) in ("planned", "scheduled", "in_progress")
     ]
@@ -420,8 +403,11 @@ def plan_summary(store: Store) -> list[dict[str, object]]:
     for row in rows:
         planned, actual = row_int(row, "planned_kg"), row_int(row, "actual_kg")
         report.append(
-            {**row, "variance_kg": variance_kg(planned, actual),
-             "variance_bp": variance_bp(planned, actual)}
+            {
+                **row,
+                "variance_kg": variance_kg(planned, actual),
+                "variance_bp": variance_bp(planned, actual),
+            }
         )
     return report
 
@@ -491,7 +477,10 @@ def material_coverage(store: Store) -> list[dict[str, object]]:
     for row in rows:
         available, committed = row_int(row, "available_kg"), row_int(row, "committed_kg")
         report.append(
-            {**row, "shortage_kg": shortage_kg(available, committed),
-             "coverage_bp": coverage_bp(available, committed)}
+            {
+                **row,
+                "shortage_kg": shortage_kg(available, committed),
+                "coverage_bp": coverage_bp(available, committed),
+            }
         )
     return report

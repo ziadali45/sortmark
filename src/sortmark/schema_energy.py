@@ -46,10 +46,8 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'recorded')",
             "CREATE INDEX idx_energy_meters_facility "
             "ON energy_meters (facility_id, utility, status)",
-            "CREATE INDEX idx_meter_readings_meter "
-            "ON meter_readings (meter_id, read_on)",
-            "CREATE INDEX idx_meter_readings_status "
-            "ON meter_readings (status, read_on)",
+            "CREATE INDEX idx_meter_readings_meter ON meter_readings (meter_id, read_on)",
+            "CREATE INDEX idx_meter_readings_status ON meter_readings (status, read_on)",
         ],
     ),
     (
@@ -89,10 +87,8 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'received')",
             "CREATE INDEX idx_utility_tariffs_facility "
             "ON utility_tariffs (facility_id, utility, status)",
-            "CREATE INDEX idx_utility_bills_meter "
-            "ON utility_bills (meter_id, period_start)",
-            "CREATE INDEX idx_utility_bills_status "
-            "ON utility_bills (status, due_on)",
+            "CREATE INDEX idx_utility_bills_meter ON utility_bills (meter_id, period_start)",
+            "CREATE INDEX idx_utility_bills_status ON utility_bills (status, due_on)",
             "CREATE INDEX idx_utility_bills_tariff ON utility_bills (tariff_id)",
         ],
     ),
@@ -145,12 +141,10 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "co2_grams INTEGER NOT NULL DEFAULT 0, "
             "intensity_g_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'draft')",
-            "CREATE INDEX idx_energy_allocations_bill "
-            "ON energy_allocations (bill_id, status)",
+            "CREATE INDEX idx_energy_allocations_bill ON energy_allocations (bill_id, status)",
             "CREATE INDEX idx_energy_allocations_centre "
             "ON energy_allocations (cost_centre, status)",
-            "CREATE INDEX idx_demand_events_meter "
-            "ON demand_events (meter_id, occurred_on)",
+            "CREATE INDEX idx_demand_events_meter ON demand_events (meter_id, occurred_on)",
             "CREATE INDEX idx_renewable_certificates_facility "
             "ON renewable_certificates (facility_id, status, expires_on)",
             "CREATE TABLE energy_targets ("
@@ -167,20 +161,14 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE INDEX idx_energy_targets_facility "
             "ON energy_targets (facility_id, utility, status)",
-            "CREATE INDEX idx_energy_targets_period "
-            "ON energy_targets (period_start, period_end)",
+            "CREATE INDEX idx_energy_targets_period ON energy_targets (period_start, period_end)",
             "CREATE INDEX idx_carbon_entries_facility "
             "ON carbon_entries (facility_id, period_start)",
-            "CREATE INDEX idx_carbon_entries_status "
-            "ON carbon_entries (status, period_start)",
-            "CREATE INDEX idx_energy_allocations_line "
-            "ON energy_allocations (line_id, status)",
-            "CREATE INDEX idx_demand_events_status "
-            "ON demand_events (status, occurred_on)",
-            "CREATE INDEX idx_meter_readings_kind "
-            "ON meter_readings (kind, status, read_on)",
-            "CREATE INDEX idx_utility_bills_period "
-            "ON utility_bills (period_start, period_end)",
+            "CREATE INDEX idx_carbon_entries_status ON carbon_entries (status, period_start)",
+            "CREATE INDEX idx_energy_allocations_line ON energy_allocations (line_id, status)",
+            "CREATE INDEX idx_demand_events_status ON demand_events (status, occurred_on)",
+            "CREATE INDEX idx_meter_readings_kind ON meter_readings (kind, status, read_on)",
+            "CREATE INDEX idx_utility_bills_period ON utility_bills (period_start, period_end)",
         ],
     ),
 )
