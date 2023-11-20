@@ -496,5 +496,6 @@ def finance_summary(store: Store, *, on_date: str) -> dict[str, object]:
         "overdue_reversals": overdue_reversals(store, on_date=on_date),
         "capex_pipeline": capex_pipeline(store),
         "capex_projects": capex_project_report(store),
-        "assets": asset_register(store), "depreciation": depreciation_totals(store),
+        "assets": asset_register(store),
+        "depreciation": depreciation_totals(store),
     }

@@ -83,8 +83,9 @@ def _parse_shares(raw: list[str]) -> tuple[AllocationShare, ...]:
             line_id = int(parts[3]) if len(parts) == 4 else None
         except ValueError:
             raise ValidationError(f"share {item!r} weight/line must be integers") from None
-        shares.append(AllocationShare(code=parts[0], cost_centre=parts[1],
-                                      weight=weight, line_id=line_id))
+        shares.append(
+            AllocationShare(code=parts[0], cost_centre=parts[1], weight=weight, line_id=line_id)
+        )
     return tuple(shares)
 
 
@@ -97,9 +98,14 @@ def _add_reading_ops(subparsers: SubParsers) -> None:
     cmd.add_argument("--kind", default="actual", choices=("actual", "estimated"))
     cmd.set_defaults(
         handler=lambda store, reg, args: record_reading(
-            store, reg, code=args.code, meter_id=args.meter_id,
-            read_on=args.read_on, register_kwh=args.register_kwh,
-            kind=args.kind, actor=args.actor,
+            store,
+            reg,
+            code=args.code,
+            meter_id=args.meter_id,
+            read_on=args.read_on,
+            register_kwh=args.register_kwh,
+            kind=args.kind,
+            actor=args.actor,
         )
     )
     verify = subparsers.add_parser("verify-meter-reading", help="verify a reading")
@@ -124,7 +130,10 @@ def _add_tariff_and_bill_ops(subparsers: SubParsers) -> None:
     reconcile.add_argument("--tolerance-bp", type=int, default=200)
     reconcile.set_defaults(
         handler=lambda store, reg, args: reconcile_bill(
-            store, reg, args.bill_id, tolerance_bp=args.tolerance_bp,
+            store,
+            reg,
+            args.bill_id,
+            tolerance_bp=args.tolerance_bp,
             actor=args.actor,
         )
     )
@@ -144,12 +153,19 @@ def _add_tariff_and_bill_ops(subparsers: SubParsers) -> None:
 def _add_allocate_bill(subparsers: SubParsers) -> None:
     cmd = subparsers.add_parser("allocate-bill", help="split a bill by cost centre")
     cmd.add_argument("--bill-id", type=int, required=True)
-    cmd.add_argument("--share", action="append", required=True,
-                     help="CODE:CENTRE:WEIGHT[:LINE_ID], repeat per centre")
+    cmd.add_argument(
+        "--share",
+        action="append",
+        required=True,
+        help="CODE:CENTRE:WEIGHT[:LINE_ID], repeat per centre",
+    )
     cmd.set_defaults(
         handler=lambda store, reg, args: {
             "allocations": allocate_bill(
-                store, reg, args.bill_id, _parse_shares(args.share),
+                store,
+                reg,
+                args.bill_id,
+                _parse_shares(args.share),
                 actor=args.actor,
             )
         }
@@ -167,11 +183,16 @@ def _add_demand_and_certificate_ops(subparsers: SubParsers) -> None:
     demand.add_argument("--excess-demand-bp", type=int, default=15000)
     demand.set_defaults(
         handler=lambda store, reg, args: record_demand_event(
-            store, reg, code=args.code, meter_id=args.meter_id,
-            occurred_on=args.occurred_on, peak_kw=args.peak_kw,
+            store,
+            reg,
+            code=args.code,
+            meter_id=args.meter_id,
+            occurred_on=args.occurred_on,
+            peak_kw=args.peak_kw,
             duration_minutes=args.duration_minutes,
             demand_cents_per_kw=args.demand_cents_per_kw,
-            excess_demand_bp=args.excess_demand_bp, actor=args.actor,
+            excess_demand_bp=args.excess_demand_bp,
+            actor=args.actor,
         )
     )
     retire = subparsers.add_parser("retire-certificate", help="retire certificate kWh")
@@ -180,8 +201,12 @@ def _add_demand_and_certificate_ops(subparsers: SubParsers) -> None:
     retire.add_argument("--retired-on", required=True, help="ISO date")
     retire.set_defaults(
         handler=lambda store, reg, args: retire_certificate(
-            store, reg, args.certificate_id, kwh=args.kwh,
-            retired_on=args.retired_on, actor=args.actor,
+            store,
+            reg,
+            args.certificate_id,
+            kwh=args.kwh,
+            retired_on=args.retired_on,
+            actor=args.actor,
         )
     )
     sweep = subparsers.add_parser("sweep-certificates", help="expire old certificates")
@@ -204,9 +229,14 @@ def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
     carbon.add_argument("--emission-factor-g-per-kwh", type=int, required=True)
     carbon.set_defaults(
         handler=lambda store, reg, args: post_carbon_entry(
-            store, reg, code=args.code, facility_id=args.facility_id,
-            period_start=args.period_start, period_end=args.period_end,
-            energy_kwh=args.energy_kwh, processed_kg=args.processed_kg,
+            store,
+            reg,
+            code=args.code,
+            facility_id=args.facility_id,
+            period_start=args.period_start,
+            period_end=args.period_end,
+            energy_kwh=args.energy_kwh,
+            processed_kg=args.processed_kg,
             emission_factor_g_per_kwh=args.emission_factor_g_per_kwh,
             actor=args.actor,
         )
@@ -219,8 +249,13 @@ def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
     replace.add_argument("--serial-ref", default="")
     replace.set_defaults(
         handler=lambda store, reg, args: replace_meter(
-            store, reg, args.meter_id, code=args.code, name=args.name,
-            installed_on=args.installed_on, serial_ref=args.serial_ref,
+            store,
+            reg,
+            args.meter_id,
+            code=args.code,
+            name=args.name,
+            installed_on=args.installed_on,
+            serial_ref=args.serial_ref,
             actor=args.actor,
         )
     )
@@ -243,26 +278,20 @@ def _add_energy_report(subparsers: SubParsers) -> None:
             "meter_status": meter_status_totals(store),
             "reading_quality": reading_quality_by_meter(store),
             "target_outcomes": target_outcomes(store),
-            "cost_per_tonne": energy_cost_per_tonne(
-                store, processed_kg=args.processed_kg
-            ),
+            "cost_per_tonne": energy_cost_per_tonne(store, processed_kg=args.processed_kg),
         }
     )
 
 
 def _add_target_and_void_ops(subparsers: SubParsers) -> None:
-    target = subparsers.add_parser(
-        "evaluate-energy-target", help="evaluate a consumption target"
-    )
+    target = subparsers.add_parser("evaluate-energy-target", help="evaluate a consumption target")
     target.add_argument("--target-id", type=int, required=True)
     target.set_defaults(
         handler=lambda store, reg, args: evaluate_energy_target(
             store, reg, args.target_id, actor=args.actor
         )
     )
-    void = subparsers.add_parser(
-        "void-allocations", help="void a bill's live allocations"
-    )
+    void = subparsers.add_parser("void-allocations", help="void a bill's live allocations")
     void.add_argument("--bill-id", type=int, required=True)
     void.set_defaults(
         handler=lambda store, reg, args: void_bill_allocations(
@@ -271,9 +300,7 @@ def _add_target_and_void_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _bill_variance(
-    store: Store, registry: SpecRegistry, bill_id: int
-) -> dict[str, object]:
+def _bill_variance(store: Store, registry: SpecRegistry, bill_id: int) -> dict[str, object]:
     """Stored billed/expected figures with recomputed variance."""
     bill = get_record(store, registry, "utility-bill", bill_id)
     variance_cents, variance_bp = bill_variance(
@@ -311,17 +338,13 @@ def _certificate_remaining(
 def _add_query_ops(subparsers: SubParsers) -> None:
     variance = subparsers.add_parser("bill-variance", help="show bill variance")
     variance.add_argument("--bill-id", type=int, required=True)
-    variance.set_defaults(
-        handler=lambda store, reg, args: _bill_variance(store, reg, args.bill_id)
-    )
+    variance.set_defaults(handler=lambda store, reg, args: _bill_variance(store, reg, args.bill_id))
     remaining = subparsers.add_parser(
         "certificate-remaining", help="show certificate remaining kWh"
     )
     remaining.add_argument("--certificate-id", type=int, required=True)
     remaining.set_defaults(
-        handler=lambda store, reg, args: _certificate_remaining(
-            store, reg, args.certificate_id
-        )
+        handler=lambda store, reg, args: _certificate_remaining(store, reg, args.certificate_id)
     )
 
 

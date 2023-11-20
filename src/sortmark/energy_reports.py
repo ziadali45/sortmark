@@ -39,8 +39,7 @@ def approve_bill(
     if str(bill["status"]) != "reconciled":
         raise ConflictError(f"bill {bill['code']} is {bill['status']}, not reconciled")
     with store.transaction():
-        return transition_record(store, registry, "utility-bill", bill_id, "approved",
-                                 actor=actor)
+        return transition_record(store, registry, "utility-bill", bill_id, "approved", actor=actor)
 
 
 def pay_bill(
@@ -51,8 +50,7 @@ def pay_bill(
     if str(bill["status"]) != "approved":
         raise ConflictError(f"bill {bill['code']} is {bill['status']}, not approved")
     with store.transaction():
-        return transition_record(store, registry, "utility-bill", bill_id, "paid",
-                                 actor=actor)
+        return transition_record(store, registry, "utility-bill", bill_id, "paid", actor=actor)
 
 
 @dataclass(frozen=True)
@@ -84,9 +82,7 @@ def allocate_bill(
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) not in ("reconciled", "approved"):
         raise ConflictError(f"bill {bill['code']} is {bill['status']}, not allocatable")
-    existing = list_all_records(
-        store, registry, "energy-allocation", filters={"bill_id": bill_id}
-    )
+    existing = list_all_records(store, registry, "energy-allocation", filters={"bill_id": bill_id})
     if any(str(row["status"]) != "void" for row in existing):
         raise ConflictError(f"bill {bill['code']} already has allocations")
     weights = tuple(share.weight for share in shares)
@@ -99,17 +95,27 @@ def allocate_bill(
             shares, centres, cents, kwh, share_bp, strict=True
         ):
             values: dict[str, object] = {
-                "code": share.code, "bill_id": bill_id, "cost_centre": centre,
-                "weight": share.weight, "share_bp": bp,
-                "allocated_kwh": kilo, "allocated_cents": cent,
+                "code": share.code,
+                "bill_id": bill_id,
+                "cost_centre": centre,
+                "weight": share.weight,
+                "share_bp": bp,
+                "allocated_kwh": kilo,
+                "allocated_cents": cent,
             }
             if share.line_id is not None:
                 values["line_id"] = share.line_id
-            created = create_record(store, registry, "energy-allocation", values,
-                                    actor=actor)
-            posted.append(transition_record(store, registry, "energy-allocation",
-                                            row_int(created, "id"), "posted",
-                                            actor=actor))
+            created = create_record(store, registry, "energy-allocation", values, actor=actor)
+            posted.append(
+                transition_record(
+                    store,
+                    registry,
+                    "energy-allocation",
+                    row_int(created, "id"),
+                    "posted",
+                    actor=actor,
+                )
+            )
     return posted
 
 
@@ -133,17 +139,27 @@ def record_demand_event(
     meter = get_record(store, registry, "energy-meter", meter_id)
     contracted_kw = row_int(meter, "contracted_kw")
     total, excess_kw = demand_charge_cents(
-        peak_kw, contracted_kw=contracted_kw,
-        demand_cents_per_kw=demand_cents_per_kw, excess_demand_bp=excess_demand_bp,
+        peak_kw,
+        contracted_kw=contracted_kw,
+        demand_cents_per_kw=demand_cents_per_kw,
+        excess_demand_bp=excess_demand_bp,
     )
     charge = total - min(peak_kw, contracted_kw) * demand_cents_per_kw
     with store.transaction():
         return create_record(
-            store, registry, "demand-event",
-            {"code": code, "meter_id": meter_id, "occurred_on": occurred_on,
-             "peak_kw": peak_kw, "contracted_kw": contracted_kw,
-             "excess_kw": excess_kw, "duration_minutes": duration_minutes,
-             "charge_cents": charge},
+            store,
+            registry,
+            "demand-event",
+            {
+                "code": code,
+                "meter_id": meter_id,
+                "occurred_on": occurred_on,
+                "peak_kw": peak_kw,
+                "contracted_kw": contracted_kw,
+                "excess_kw": excess_kw,
+                "duration_minutes": duration_minutes,
+                "charge_cents": charge,
+            },
             actor=actor,
         )
 
@@ -167,21 +183,25 @@ def retire_certificate(
         raise ConflictError(f"certificate {cert['code']} is {cert['status']}, not held")
     if retired_on > str(cert["expires_on"]):
         raise ConflictError(f"certificate {cert['code']} expired {cert['expires_on']}")
-    remaining = certificate_remaining_kwh(row_int(cert, "quantity_kwh"),
-                                          row_int(cert, "retired_kwh"))
+    remaining = certificate_remaining_kwh(
+        row_int(cert, "quantity_kwh"), row_int(cert, "retired_kwh")
+    )
     if kwh > remaining:
-        raise ConflictError(
-            f"certificate {cert['code']} has {remaining} kWh remaining, not {kwh}"
-        )
+        raise ConflictError(f"certificate {cert['code']} has {remaining} kWh remaining, not {kwh}")
     retired = row_int(cert, "retired_kwh") + kwh
     with store.transaction():
-        updated = update_record(store, registry, "renewable-certificate",
-                                certificate_id,
-                                {"retired_kwh": retired, "retired_on": retired_on},
-                                actor=actor)
+        updated = update_record(
+            store,
+            registry,
+            "renewable-certificate",
+            certificate_id,
+            {"retired_kwh": retired, "retired_on": retired_on},
+            actor=actor,
+        )
         if retired == row_int(cert, "quantity_kwh"):
-            updated = transition_record(store, registry, "renewable-certificate",
-                                        certificate_id, "retired", actor=actor)
+            updated = transition_record(
+                store, registry, "renewable-certificate", certificate_id, "retired", actor=actor
+            )
     return updated
 
 
@@ -200,21 +220,32 @@ def post_carbon_entry(
 ) -> dict[str, object]:
     """Create and post a carbon entry with computed intensity."""
     period_days(period_start, period_end)
-    figures = carbon_figures(energy_kwh=energy_kwh, processed_kg=processed_kg,
-                             emission_factor_g_per_kwh=emission_factor_g_per_kwh)
+    figures = carbon_figures(
+        energy_kwh=energy_kwh,
+        processed_kg=processed_kg,
+        emission_factor_g_per_kwh=emission_factor_g_per_kwh,
+    )
     with store.transaction():
         created = create_record(
-            store, registry, "carbon-entry",
-            {"code": code, "facility_id": facility_id,
-             "period_start": period_start, "period_end": period_end,
-             "energy_kwh": energy_kwh, "processed_kg": processed_kg,
-             "emission_factor_g_per_kwh": emission_factor_g_per_kwh,
-             "co2_grams": figures.co2_grams,
-             "intensity_g_per_tonne": figures.intensity_g_per_tonne},
+            store,
+            registry,
+            "carbon-entry",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "period_start": period_start,
+                "period_end": period_end,
+                "energy_kwh": energy_kwh,
+                "processed_kg": processed_kg,
+                "emission_factor_g_per_kwh": emission_factor_g_per_kwh,
+                "co2_grams": figures.co2_grams,
+                "intensity_g_per_tonne": figures.intensity_g_per_tonne,
+            },
             actor=actor,
         )
-        return transition_record(store, registry, "carbon-entry",
-                                 row_int(created, "id"), "posted", actor=actor)
+        return transition_record(
+            store, registry, "carbon-entry", row_int(created, "id"), "posted", actor=actor
+        )
 
 
 def sweep_expired_certificates(
@@ -222,16 +253,18 @@ def sweep_expired_certificates(
 ) -> dict[str, object]:
     """Expire held certificates whose expiry has passed by ``on_date``."""
     require_date("on_date", on_date)
-    held = list_all_records(
-        store, registry, "renewable-certificate", filters={"status": "held"}
-    )
+    held = list_all_records(store, registry, "renewable-certificate", filters={"status": "held"})
     expired = [row for row in held if str(row["expires_on"]) < on_date]
     with store.transaction():
         for row in expired:
-            transition_record(store, registry, "renewable-certificate",
-                              row_int(row, "id"), "expired", actor=actor)
-    return {"on_date": on_date, "expired": len(expired),
-            "codes": [str(row["code"]) for row in expired]}
+            transition_record(
+                store, registry, "renewable-certificate", row_int(row, "id"), "expired", actor=actor
+            )
+    return {
+        "on_date": on_date,
+        "expired": len(expired),
+        "codes": [str(row["code"]) for row in expired],
+    }
 
 
 def replace_meter(
@@ -253,24 +286,27 @@ def replace_meter(
     if str(meter["status"]) == "retired":
         raise ConflictError(f"meter {meter['code']} is already retired")
     with store.transaction():
-        transition_record(store, registry, "energy-meter", meter_id, "retired",
-                          actor=actor)
+        transition_record(store, registry, "energy-meter", meter_id, "retired", actor=actor)
         return create_record(
-            store, registry, "energy-meter",
-            {"code": code, "facility_id": row_int(meter, "facility_id"),
-             "utility": str(meter["utility"]), "name": name,
-             "serial_ref": serial_ref,
-             "rollover_modulus_kwh": row_int(meter, "rollover_modulus_kwh"),
-             "multiplier": row_int(meter, "multiplier"),
-             "contracted_kw": row_int(meter, "contracted_kw"),
-             "installed_on": installed_on},
+            store,
+            registry,
+            "energy-meter",
+            {
+                "code": code,
+                "facility_id": row_int(meter, "facility_id"),
+                "utility": str(meter["utility"]),
+                "name": name,
+                "serial_ref": serial_ref,
+                "rollover_modulus_kwh": row_int(meter, "rollover_modulus_kwh"),
+                "multiplier": row_int(meter, "multiplier"),
+                "contracted_kw": row_int(meter, "contracted_kw"),
+                "installed_on": installed_on,
+            },
             actor=actor,
         )
 
 
-def consumption_by_utility(
-    store: Store, *, month: str | None = None
-) -> list[dict[str, object]]:
+def consumption_by_utility(store: Store, *, month: str | None = None) -> list[dict[str, object]]:
     """Verified consumption per facility/utility; optional month."""
     require_month(month)
     where = "AND substr(r.read_on, 1, 7) = ?" if month else ""
@@ -361,8 +397,12 @@ def certificate_coverage_by_facility(store: Store) -> list[dict[str, object]]:
         "ORDER BY f.id"
     )
     return [
-        {**row, "coverage_bp": certificate_coverage_bp(
-            row_int(row, "retired_kwh"), row_int(row, "consumption_kwh"))}
+        {
+            **row,
+            "coverage_bp": certificate_coverage_bp(
+                row_int(row, "retired_kwh"), row_int(row, "consumption_kwh")
+            ),
+        }
         for row in rows
     ]
 
@@ -382,8 +422,9 @@ def carbon_by_facility(store: Store) -> list[dict[str, object]]:
         processed = row_int(row, "processed_kg")
         grams = row_int(row, "co2_grams")
         intensity = div_half_up(grams * 1000, processed) if processed else 0
-        report.append({**row, "co2_kg": div_half_up(grams, 1000),
-                       "intensity_g_per_tonne": intensity})
+        report.append(
+            {**row, "co2_kg": div_half_up(grams, 1000), "intensity_g_per_tonne": intensity}
+        )
     return report
 
 
@@ -395,9 +436,7 @@ def meter_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def energy_cost_per_tonne(
-    store: Store, *, processed_kg: int
-) -> dict[str, object]:
+def energy_cost_per_tonne(store: Store, *, processed_kg: int) -> dict[str, object]:
     """Paid bill cents per tonne processed, exact half-up."""
     row = store.query_one(
         "SELECT COALESCE(SUM(billed_cents), 0) AS paid_cents, "
@@ -406,9 +445,12 @@ def energy_cost_per_tonne(
     )
     paid = row_int(row, "paid_cents") if row else 0
     metered = row_int(row, "metered_kwh") if row else 0
-    return {"paid_cents": paid, "metered_kwh": metered,
-            "processed_kg": processed_kg,
-            "cost_cents_per_tonne": cost_per_tonne_cents(paid, processed_kg)}
+    return {
+        "paid_cents": paid,
+        "metered_kwh": metered,
+        "processed_kg": processed_kg,
+        "cost_cents_per_tonne": cost_per_tonne_cents(paid, processed_kg),
+    }
 
 
 def evaluate_energy_target(
@@ -425,8 +467,12 @@ def evaluate_energy_target(
         "FROM meter_readings r JOIN energy_meters m ON m.id = r.meter_id "
         "WHERE r.status = 'verified' AND m.facility_id = ? AND m.utility = ? "
         "AND r.read_on >= ? AND r.read_on <= ?",
-        (row_int(target, "facility_id"), str(target["utility"]),
-         str(target["period_start"]), str(target["period_end"])),
+        (
+            row_int(target, "facility_id"),
+            str(target["utility"]),
+            str(target["period_start"]),
+            str(target["period_end"]),
+        ),
     )
     actual = row_int(row, "actual_kwh") if row else 0
     target_kwh = row_int(target, "target_kwh")
@@ -435,13 +481,16 @@ def evaluate_energy_target(
     outcome = "met" if actual <= target_kwh else "missed"
     with store.transaction():
         if str(target["status"]) == "draft":
-            transition_record(store, registry, "energy-target", target_id,
-                              "active", actor=actor)
-        update_record(store, registry, "energy-target", target_id,
-                      {"actual_kwh": actual, "variance_kwh": variance,
-                       "variance_bp": variance_bp}, actor=actor)
-        return transition_record(store, registry, "energy-target", target_id,
-                                 outcome, actor=actor)
+            transition_record(store, registry, "energy-target", target_id, "active", actor=actor)
+        update_record(
+            store,
+            registry,
+            "energy-target",
+            target_id,
+            {"actual_kwh": actual, "variance_kwh": variance, "variance_bp": variance_bp},
+            actor=actor,
+        )
+        return transition_record(store, registry, "energy-target", target_id, outcome, actor=actor)
 
 
 def void_bill_allocations(
@@ -465,10 +514,10 @@ def void_bill_allocations(
         raise ConflictError(f"bill {bill['code']} has no live allocations")
     with store.transaction():
         for row in live:
-            transition_record(store, registry, "energy-allocation",
-                              row_int(row, "id"), "void", actor=actor)
-    return {"bill_id": bill_id, "voided": len(live),
-            "codes": [str(row["code"]) for row in live]}
+            transition_record(
+                store, registry, "energy-allocation", row_int(row, "id"), "void", actor=actor
+            )
+    return {"bill_id": bill_id, "voided": len(live), "codes": [str(row["code"]) for row in live]}
 
 
 def reading_quality_by_meter(store: Store) -> list[dict[str, object]]:
@@ -485,9 +534,15 @@ def reading_quality_by_meter(store: Store) -> list[dict[str, object]]:
         "JOIN energy_meters m ON m.id = r.meter_id "
         "WHERE r.status = 'verified' GROUP BY r.meter_id ORDER BY r.meter_id"
     )
-    return [{**row, "estimated_bp": ratio_bp(row_int(row, "estimated_kwh"),
-                                             row_int(row, "consumption_kwh"))}
-            for row in rows]
+    return [
+        {
+            **row,
+            "estimated_bp": ratio_bp(
+                row_int(row, "estimated_kwh"), row_int(row, "consumption_kwh")
+            ),
+        }
+        for row in rows
+    ]
 
 
 def target_outcomes(store: Store) -> list[dict[str, object]]:
