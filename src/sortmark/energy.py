@@ -318,9 +318,7 @@ def record_reading(
     if read_on < str(meter["installed_on"]):
         raise ConflictError(f"reading {read_on} predates meter {meter['code']} install")
     prior = [
-        row
-        for row in _meter_readings(store, registry, meter_id)
-        if str(row["status"]) != "void"
+        row for row in _meter_readings(store, registry, meter_id) if str(row["status"]) != "void"
     ]
     if any(str(row["read_on"]) == read_on for row in prior):
         raise ConflictError(f"meter {meter['code']} already has a reading on {read_on}")
@@ -368,9 +366,7 @@ def verify_reading(
     """Verify a recorded reading; only verified kWh bills reconcile."""
     reading = get_record(store, registry, "meter-reading", reading_id)
     if str(reading["status"]) != "recorded":
-        raise ConflictError(
-            f"reading {reading['code']} is {reading['status']}, not recorded"
-        )
+        raise ConflictError(f"reading {reading['code']} is {reading['status']}, not recorded")
     with store.transaction():
         return transition_record(
             store, registry, "meter-reading", reading_id, "verified", actor=actor
@@ -390,8 +386,7 @@ def metered_kwh(
     return sum(
         row_int(row, "consumption_kwh")
         for row in _meter_readings(store, registry, meter_id)
-        if str(row["status"]) == "verified"
-        and period_start <= str(row["read_on"]) <= period_end
+        if str(row["status"]) == "verified" and period_start <= str(row["read_on"]) <= period_end
     )
 
 
@@ -451,9 +446,13 @@ def reconcile_bill(
             f"meter {meter['code']} measures {meter['utility']}"
         )
     days = period_days(str(bill["period_start"]), str(bill["period_end"]))
-    metered = metered_kwh(store, registry, row_int(bill, "meter_id"),
-                          period_start=str(bill["period_start"]),
-                          period_end=str(bill["period_end"]))
+    metered = metered_kwh(
+        store,
+        registry,
+        row_int(bill, "meter_id"),
+        period_start=str(bill["period_start"]),
+        period_end=str(bill["period_end"]),
+    )
     expected = expected_bill_cents(
         kwh=metered,
         days=days,
@@ -467,8 +466,7 @@ def reconcile_bill(
         excess_demand_bp=row_int(tariff, "excess_demand_bp"),
         tax_bp=row_int(tariff, "tax_bp"),
     )
-    variance_cents, variance_bp = bill_variance(row_int(bill, "billed_cents"),
-                                                expected.total_cents)
+    variance_cents, variance_bp = bill_variance(row_int(bill, "billed_cents"), expected.total_cents)
     target = "reconciled" if abs(variance_bp) <= tolerance_bp else "disputed"
     with store.transaction():
         update_record(
@@ -486,6 +484,4 @@ def reconcile_bill(
         )
         if str(bill["status"]) == target:
             return get_record(store, registry, "utility-bill", bill_id)
-        return transition_record(
-            store, registry, "utility-bill", bill_id, target, actor=actor
-        )
+        return transition_record(store, registry, "utility-bill", bill_id, target, actor=actor)

@@ -62,14 +62,10 @@ def _add_freeze_plan(subparsers: SubParsers) -> None:
             store, reg, args.plan_id, frozen_on=args.frozen_on, actor=args.actor
         )
     )
-    blockers = subparsers.add_parser(
-        "plan-blockers", help="list why a plan cannot freeze"
-    )
+    blockers = subparsers.add_parser("plan-blockers", help="list why a plan cannot freeze")
     blockers.add_argument("--plan-id", type=int, required=True)
     blockers.set_defaults(
-        handler=lambda store, reg, args: {
-            "blockers": list(plan_blockers(store, reg, args.plan_id))
-        }
+        handler=lambda store, reg, args: {"blockers": list(plan_blockers(store, reg, args.plan_id))}
     )
     editable = subparsers.add_parser(
         "plan-line-editable", help="check a plan line against the freeze window"
@@ -84,18 +80,14 @@ def _add_freeze_plan(subparsers: SubParsers) -> None:
 
 
 def _add_capacity_ops(subparsers: SubParsers) -> None:
-    refresh = subparsers.add_parser(
-        "refresh-line-capacity", help="recompute capacity utilisation"
-    )
+    refresh = subparsers.add_parser("refresh-line-capacity", help="recompute capacity utilisation")
     refresh.add_argument("--capacity-id", type=int, required=True)
     refresh.set_defaults(
         handler=lambda store, reg, args: refresh_line_capacity(
             store, reg, args.capacity_id, actor=args.actor
         )
     )
-    reserve = subparsers.add_parser(
-        "reserve-capacity", help="hold line minutes for a plan line"
-    )
+    reserve = subparsers.add_parser("reserve-capacity", help="hold line minutes for a plan line")
     reserve.add_argument("--code", required=True)
     reserve.add_argument("--plan-line-id", type=int, required=True)
     reserve.add_argument("--reserved-minutes", type=int, required=True)
@@ -171,9 +163,7 @@ def _add_forecast_ops(subparsers: SubParsers) -> None:
             store, reg, args.forecast_id, actual_kg=args.actual_kg, actor=args.actor
         )
     )
-    confirm = subparsers.add_parser(
-        "confirm-availability", help="confirm material availability"
-    )
+    confirm = subparsers.add_parser("confirm-availability", help="confirm material availability")
     confirm.add_argument("--availability-id", type=int, required=True)
     confirm.set_defaults(
         handler=lambda store, reg, args: confirm_availability(
@@ -195,13 +185,9 @@ def _add_close_ops(subparsers: SubParsers) -> None:
     complete = subparsers.add_parser("complete-plan", help="complete a settled plan")
     complete.add_argument("--plan-id", type=int, required=True)
     complete.set_defaults(
-        handler=lambda store, reg, args: complete_plan(
-            store, reg, args.plan_id, actor=args.actor
-        )
+        handler=lambda store, reg, args: complete_plan(store, reg, args.plan_id, actor=args.actor)
     )
-    sweep = subparsers.add_parser(
-        "sweep-reservations", help="expire stale held reservations"
-    )
+    sweep = subparsers.add_parser("sweep-reservations", help="expire stale held reservations")
     sweep.add_argument("--on", required=True, help="ISO date")
     sweep.set_defaults(
         handler=lambda store, reg, args: sweep_reservations(

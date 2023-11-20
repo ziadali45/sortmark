@@ -88,9 +88,7 @@ def _add_budget_commands(subparsers: SubParsers) -> None:
             store, reg, args.budget_id, actor=args.actor
         )
     )
-    blockers = subparsers.add_parser(
-        "budget-blockers", help="list why a budget cannot be approved"
-    )
+    blockers = subparsers.add_parser("budget-blockers", help="list why a budget cannot be approved")
     blockers.add_argument("--budget-id", type=int, required=True)
     blockers.set_defaults(
         handler=lambda store, reg, args: {
@@ -108,9 +106,7 @@ def _add_budget_commands(subparsers: SubParsers) -> None:
 
 
 def _add_forecast_commands(subparsers: SubParsers) -> None:
-    revise = subparsers.add_parser(
-        "apply-forecast-revision", help="restate a budget line forecast"
-    )
+    revise = subparsers.add_parser("apply-forecast-revision", help="restate a budget line forecast")
     revise.add_argument("--code", required=True)
     revise.add_argument("--line-id", type=int, required=True)
     revise.add_argument("--revised-on", required=True, help="ISO date")
@@ -189,9 +185,7 @@ def _add_capex_commands(subparsers: SubParsers) -> None:
     submit = subparsers.add_parser("submit-capex", help="submit a capex project for review")
     submit.add_argument("--project-id", type=int, required=True)
     submit.set_defaults(
-        handler=lambda store, reg, args: submit_capex(
-            store, reg, args.project_id, actor=args.actor
-        )
+        handler=lambda store, reg, args: submit_capex(store, reg, args.project_id, actor=args.actor)
     )
     approve = subparsers.add_parser("approve-capex", help="approve a capex project")
     approve.add_argument("--project-id", type=int, required=True)
@@ -210,16 +204,12 @@ def _add_capex_commands(subparsers: SubParsers) -> None:
     reject = subparsers.add_parser("reject-capex", help="reject a capex project")
     reject.add_argument("--project-id", type=int, required=True)
     reject.set_defaults(
-        handler=lambda store, reg, args: reject_capex(
-            store, reg, args.project_id, actor=args.actor
-        )
+        handler=lambda store, reg, args: reject_capex(store, reg, args.project_id, actor=args.actor)
     )
     start = subparsers.add_parser("start-capex", help="start an approved capex project")
     start.add_argument("--project-id", type=int, required=True)
     start.set_defaults(
-        handler=lambda store, reg, args: start_capex(
-            store, reg, args.project_id, actor=args.actor
-        )
+        handler=lambda store, reg, args: start_capex(store, reg, args.project_id, actor=args.actor)
     )
     spend = subparsers.add_parser("record-capex-spend", help="record capex spend")
     spend.add_argument("--code", required=True)
@@ -319,9 +309,7 @@ def _add_asset_commands(subparsers: SubParsers) -> None:
     )
     report = subparsers.add_parser("finance-report", help="budget capex and asset report")
     report.add_argument("--on", required=True, help="ISO date for overdue reversals")
-    report.set_defaults(
-        handler=lambda store, reg, args: finance_summary(store, on_date=args.on)
-    )
+    report.set_defaults(handler=lambda store, reg, args: finance_summary(store, on_date=args.on))
 
 
 def add_finance_commands(subparsers: SubParsers) -> None:
