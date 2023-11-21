@@ -73,8 +73,7 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_plan_lines_plan ON plan_lines (plan_id, status)",
             "CREATE INDEX idx_plan_lines_line ON plan_lines (line_id, starts_on)",
             "CREATE INDEX idx_plan_lines_material ON plan_lines (material_id)",
-            "CREATE INDEX idx_line_capacities_line "
-            "ON line_capacities (line_id, starts_on, status)",
+            "CREATE INDEX idx_line_capacities_line ON line_capacities (line_id, starts_on, status)",
         ],
     ),
     (
@@ -164,8 +163,7 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "ON downtime_window_plans (capacity_id)",
             "CREATE INDEX idx_plan_variance_reviews_plan "
             "ON plan_variance_reviews (plan_id, status)",
-            "CREATE INDEX idx_plan_variance_reviews_line "
-            "ON plan_variance_reviews (plan_line_id)",
+            "CREATE INDEX idx_plan_variance_reviews_line ON plan_variance_reviews (plan_line_id)",
             "CREATE INDEX idx_capacity_reservations_capacity "
             "ON capacity_reservations (capacity_id)",
             "CREATE INDEX idx_material_availabilities_forecast "
