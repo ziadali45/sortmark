@@ -71,8 +71,7 @@ def test_consumption_delta_and_rollover_exact() -> None:
     assert consumption_delta_kwh(99999, 0, rollover_modulus_kwh=100000) == 1
     # Current-transformer multiplier scales the delta.
     assert consumption_delta_kwh(100, 160, multiplier=40) == 2400
-    assert consumption_delta_kwh(99900, 1400, rollover_modulus_kwh=100000,
-                                 multiplier=2) == 3000
+    assert consumption_delta_kwh(99900, 1400, rollover_modulus_kwh=100000, multiplier=2) == 3000
     with pytest.raises(ValidationError):
         consumption_delta_kwh(2500, 1000)
     with pytest.raises(ValidationError):
@@ -98,51 +97,48 @@ def test_period_days_and_standing_charge_exact() -> None:
 
 
 def test_band_charge_exact_cents() -> None:
-    charge = band_charge_cents(1500, band1_limit_kwh=1000,
-                               band1_millicents_per_kwh=24375,
-                               band2_millicents_per_kwh=18750)
+    charge = band_charge_cents(
+        1500, band1_limit_kwh=1000, band1_millicents_per_kwh=24375, band2_millicents_per_kwh=18750
+    )
     assert charge.band1_kwh == 1000
     assert charge.band2_kwh == 500
     # 1000*24.375 + 500*18.750 = 24375 + 9375 = 33750 cents.
     assert charge.energy_cents == 33750
-    below = band_charge_cents(400, band1_limit_kwh=1000,
-                              band1_millicents_per_kwh=24375,
-                              band2_millicents_per_kwh=18750)
+    below = band_charge_cents(
+        400, band1_limit_kwh=1000, band1_millicents_per_kwh=24375, band2_millicents_per_kwh=18750
+    )
     assert (below.band1_kwh, below.band2_kwh) == (400, 0)
     assert below.energy_cents == 9750
     # Zero limit prices everything at band 2.
-    flat = band_charge_cents(100, band1_limit_kwh=0,
-                             band1_millicents_per_kwh=24375,
-                             band2_millicents_per_kwh=18750)
+    flat = band_charge_cents(
+        100, band1_limit_kwh=0, band1_millicents_per_kwh=24375, band2_millicents_per_kwh=18750
+    )
     assert (flat.band1_kwh, flat.band2_kwh, flat.energy_cents) == (0, 100, 1875)
     # Half-up once: 1 kWh at 24.375c is 24c; 2 kWh is 48.75 -> 49.
-    one = band_charge_cents(1, band1_limit_kwh=1000,
-                            band1_millicents_per_kwh=24375,
-                            band2_millicents_per_kwh=18750)
-    two = band_charge_cents(2, band1_limit_kwh=1000,
-                            band1_millicents_per_kwh=24375,
-                            band2_millicents_per_kwh=18750)
+    one = band_charge_cents(
+        1, band1_limit_kwh=1000, band1_millicents_per_kwh=24375, band2_millicents_per_kwh=18750
+    )
+    two = band_charge_cents(
+        2, band1_limit_kwh=1000, band1_millicents_per_kwh=24375, band2_millicents_per_kwh=18750
+    )
     assert one.energy_cents == 24
     assert two.energy_cents == 49
     with pytest.raises(ValidationError):
-        band_charge_cents(-1, band1_limit_kwh=1000,
-                          band1_millicents_per_kwh=24375,
-                          band2_millicents_per_kwh=18750)
+        band_charge_cents(
+            -1, band1_limit_kwh=1000, band1_millicents_per_kwh=24375, band2_millicents_per_kwh=18750
+        )
 
 
 def test_demand_charge_and_load_factor_exact() -> None:
     # 400 contracted at 1200 = 480000; 60 excess at 1.5x = 108000.
-    assert demand_charge_cents(460, contracted_kw=400,
-                               demand_cents_per_kw=1200) == (588000, 60)
-    assert demand_charge_cents(400, contracted_kw=400,
-                               demand_cents_per_kw=1200) == (480000, 0)
-    assert demand_charge_cents(250, contracted_kw=400,
-                               demand_cents_per_kw=1200) == (300000, 0)
-    assert demand_charge_cents(0, contracted_kw=400,
-                               demand_cents_per_kw=1200) == (0, 0)
+    assert demand_charge_cents(460, contracted_kw=400, demand_cents_per_kw=1200) == (588000, 60)
+    assert demand_charge_cents(400, contracted_kw=400, demand_cents_per_kw=1200) == (480000, 0)
+    assert demand_charge_cents(250, contracted_kw=400, demand_cents_per_kw=1200) == (300000, 0)
+    assert demand_charge_cents(0, contracted_kw=400, demand_cents_per_kw=1200) == (0, 0)
     # Excess at par: 60 * 1200 = 72000 on top of 480000.
-    assert demand_charge_cents(460, contracted_kw=400, demand_cents_per_kw=1200,
-                               excess_demand_bp=10000) == (552000, 60)
+    assert demand_charge_cents(
+        460, contracted_kw=400, demand_cents_per_kw=1200, excess_demand_bp=10000
+    ) == (552000, 60)
     with pytest.raises(ValidationError):
         demand_charge_cents(-1, contracted_kw=400, demand_cents_per_kw=1200)
     # 1500 kWh over 744 h at 460 kW peak: 1500/342240 = 43 bp.
@@ -154,11 +150,17 @@ def test_demand_charge_and_load_factor_exact() -> None:
 
 def test_expected_bill_and_variance_exact() -> None:
     expected = expected_bill_cents(
-        kwh=1500, days=31, peak_kw=460, contracted_kw=400,
-        band1_limit_kwh=1000, band1_millicents_per_kwh=24375,
+        kwh=1500,
+        days=31,
+        peak_kw=460,
+        contracted_kw=400,
+        band1_limit_kwh=1000,
+        band1_millicents_per_kwh=24375,
         band2_millicents_per_kwh=18750,
-        standing_charge_cents_per_day=450, demand_cents_per_kw=1200,
-        excess_demand_bp=15000, tax_bp=500,
+        standing_charge_cents_per_day=450,
+        demand_cents_per_kw=1200,
+        excess_demand_bp=15000,
+        tax_bp=500,
     )
     assert expected.energy_cents == 33750
     assert expected.standing_cents == 13950
@@ -175,11 +177,17 @@ def test_expected_bill_and_variance_exact() -> None:
     assert bill_variance(5000, 0) == (5000, 10000)
     with pytest.raises(ValidationError):
         expected_bill_cents(
-            kwh=1500, days=31, peak_kw=460, contracted_kw=400,
-            band1_limit_kwh=1000, band1_millicents_per_kwh=24375,
+            kwh=1500,
+            days=31,
+            peak_kw=460,
+            contracted_kw=400,
+            band1_limit_kwh=1000,
+            band1_millicents_per_kwh=24375,
             band2_millicents_per_kwh=18750,
-            standing_charge_cents_per_day=450, demand_cents_per_kw=1200,
-            excess_demand_bp=15000, tax_bp=10001,
+            standing_charge_cents_per_day=450,
+            demand_cents_per_kw=1200,
+            excess_demand_bp=15000,
+            tax_bp=10001,
         )
 
 
@@ -218,22 +226,19 @@ def test_certificate_and_carbon_figures_exact() -> None:
     assert certificate_coverage_bp(750, 1500) == 5000
     assert certificate_coverage_bp(1000, 1500) == 6666
     assert certificate_coverage_bp(1500, 0) == 0
-    figures = carbon_figures(energy_kwh=1500, processed_kg=250000,
-                             emission_factor_g_per_kwh=207)
+    figures = carbon_figures(energy_kwh=1500, processed_kg=250000, emission_factor_g_per_kwh=207)
     assert figures.co2_grams == 310500
     assert figures.co2_kg == 311
     assert figures.intensity_g_per_tonne == 1242
     assert figures.milli_kwh_per_tonne == 6000
-    idle = carbon_figures(energy_kwh=1500, processed_kg=0,
-                          emission_factor_g_per_kwh=207)
+    idle = carbon_figures(energy_kwh=1500, processed_kg=0, emission_factor_g_per_kwh=207)
     assert idle.co2_grams == 310500
     assert idle.intensity_g_per_tonne == 0
     assert idle.milli_kwh_per_tonne == 0
     assert cost_per_tonne_cents(670000, 250000) == 2680
     assert cost_per_tonne_cents(670000, 0) == 0
     with pytest.raises(ValidationError):
-        carbon_figures(energy_kwh=-1, processed_kg=250000,
-                       emission_factor_g_per_kwh=207)
+        carbon_figures(energy_kwh=-1, processed_kg=250000, emission_factor_g_per_kwh=207)
 
 
 def seed_january(
@@ -244,19 +249,34 @@ def seed_january(
     meter = seed_meter(store, registry, facility_id)
     tariff = seed_tariff(store, registry, facility_id)
     activate_tariff(store, registry, row_int(tariff, "id"))
-    baseline = record_reading(store, registry, code="RD0",
-                              meter_id=row_int(meter, "id"),
-                              read_on="2027-01-01", register_kwh=99900)
-    january = record_reading(store, registry, code="RD1",
-                             meter_id=row_int(meter, "id"),
-                             read_on="2027-01-31", register_kwh=1400)
+    baseline = record_reading(
+        store,
+        registry,
+        code="RD0",
+        meter_id=row_int(meter, "id"),
+        read_on="2027-01-01",
+        register_kwh=99900,
+    )
+    january = record_reading(
+        store,
+        registry,
+        code="RD1",
+        meter_id=row_int(meter, "id"),
+        read_on="2027-01-31",
+        register_kwh=1400,
+    )
     verify_reading(store, registry, row_int(baseline, "id"))
     verify_reading(store, registry, row_int(january, "id"))
-    bill = seed_bill(store, registry, row_int(meter, "id"),
-                     row_int(tariff, "id"), billed_cents=billed_cents)
-    return {"facility_id": facility_id, "meter_id": row_int(meter, "id"),
-            "tariff_id": row_int(tariff, "id"), "bill_id": row_int(bill, "id"),
-            "reading_id": row_int(january, "id")}
+    bill = seed_bill(
+        store, registry, row_int(meter, "id"), row_int(tariff, "id"), billed_cents=billed_cents
+    )
+    return {
+        "facility_id": facility_id,
+        "meter_id": row_int(meter, "id"),
+        "tariff_id": row_int(tariff, "id"),
+        "bill_id": row_int(bill, "id"),
+        "reading_id": row_int(january, "id"),
+    }
 
 
 def test_record_reading_rollover_and_guards(store: Store, registry: SpecRegistry) -> None:
@@ -265,27 +285,57 @@ def test_record_reading_rollover_and_guards(store: Store, registry: SpecRegistry
     assert reading["previous_register_kwh"] == 99900
     assert reading["consumption_kwh"] == 1500
     assert reading["status"] == "verified"
-    assert metered_kwh(store, registry, ids["meter_id"],
-                       period_start="2027-01-01",
-                       period_end="2027-01-31") == 1500
-    assert metered_kwh(store, registry, ids["meter_id"],
-                       period_start="2027-02-01",
-                       period_end="2027-02-28") == 0
+    assert (
+        metered_kwh(
+            store, registry, ids["meter_id"], period_start="2027-01-01", period_end="2027-01-31"
+        )
+        == 1500
+    )
+    assert (
+        metered_kwh(
+            store, registry, ids["meter_id"], period_start="2027-02-01", period_end="2027-02-28"
+        )
+        == 0
+    )
     with pytest.raises(ConflictError):
-        record_reading(store, registry, code="RD2", meter_id=ids["meter_id"],
-                       read_on="2027-01-31", register_kwh=1500)
+        record_reading(
+            store,
+            registry,
+            code="RD2",
+            meter_id=ids["meter_id"],
+            read_on="2027-01-31",
+            register_kwh=1500,
+        )
     with pytest.raises(ConflictError):
-        record_reading(store, registry, code="RD3", meter_id=ids["meter_id"],
-                       read_on="2026-11-30", register_kwh=99000)
+        record_reading(
+            store,
+            registry,
+            code="RD3",
+            meter_id=ids["meter_id"],
+            read_on="2026-11-30",
+            register_kwh=99000,
+        )
     with pytest.raises(ValidationError):
-        record_reading(store, registry, code="RD4", meter_id=ids["meter_id"],
-                       read_on="2027-02-28", register_kwh=100000)
+        record_reading(
+            store,
+            registry,
+            code="RD4",
+            meter_id=ids["meter_id"],
+            read_on="2027-02-28",
+            register_kwh=100000,
+        )
     with pytest.raises(ConflictError):
         verify_reading(store, registry, ids["reading_id"])
     transition_record(store, registry, "energy-meter", ids["meter_id"], "faulty")
     with pytest.raises(ConflictError):
-        record_reading(store, registry, code="RD5", meter_id=ids["meter_id"],
-                       read_on="2027-02-28", register_kwh=2900)
+        record_reading(
+            store,
+            registry,
+            code="RD5",
+            meter_id=ids["meter_id"],
+            read_on="2027-02-28",
+            register_kwh=2900,
+        )
 
 
 def test_activate_tariff_retires_previous(store: Store, registry: SpecRegistry) -> None:
@@ -372,80 +422,115 @@ def test_allocate_bill_rolls_back(store: Store, registry: SpecRegistry) -> None:
     assert list_records(store, registry, "energy-allocation") == []
 
 
-def test_demand_event_and_certificate_retirement(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_demand_event_and_certificate_retirement(store: Store, registry: SpecRegistry) -> None:
     ids = seed_january(store, registry)
     event = record_demand_event(
-        store, registry, code="DE1", meter_id=ids["meter_id"],
-        occurred_on="2027-01-15", peak_kw=460, duration_minutes=30,
+        store,
+        registry,
+        code="DE1",
+        meter_id=ids["meter_id"],
+        occurred_on="2027-01-15",
+        peak_kw=460,
+        duration_minutes=30,
         demand_cents_per_kw=1200,
     )
     assert event["contracted_kw"] == 400
     assert event["excess_kw"] == 60
     assert event["charge_cents"] == 108000
     calm = record_demand_event(
-        store, registry, code="DE2", meter_id=ids["meter_id"],
-        occurred_on="2027-01-16", peak_kw=380, demand_cents_per_kw=1200,
+        store,
+        registry,
+        code="DE2",
+        meter_id=ids["meter_id"],
+        occurred_on="2027-01-16",
+        peak_kw=380,
+        demand_cents_per_kw=1200,
     )
     assert calm["excess_kw"] == 0
     assert calm["charge_cents"] == 0
     cert = create_record(
-        store, registry, "renewable-certificate",
-        {"code": "CERT1", "facility_id": ids["facility_id"],
-         "quantity_kwh": 2000, "issued_on": "2027-01-05",
-         "expires_on": "2027-12-31"},
+        store,
+        registry,
+        "renewable-certificate",
+        {
+            "code": "CERT1",
+            "facility_id": ids["facility_id"],
+            "quantity_kwh": 2000,
+            "issued_on": "2027-01-05",
+            "expires_on": "2027-12-31",
+        },
     )
-    partial = retire_certificate(store, registry, row_int(cert, "id"),
-                                 kwh=1500, retired_on="2027-02-01")
+    partial = retire_certificate(
+        store, registry, row_int(cert, "id"), kwh=1500, retired_on="2027-02-01"
+    )
     assert partial["status"] == "held"
     assert partial["retired_kwh"] == 1500
     with pytest.raises(ConflictError):
-        retire_certificate(store, registry, row_int(cert, "id"),
-                           kwh=501, retired_on="2027-02-02")
-    full = retire_certificate(store, registry, row_int(cert, "id"),
-                              kwh=500, retired_on="2027-02-03")
+        retire_certificate(store, registry, row_int(cert, "id"), kwh=501, retired_on="2027-02-02")
+    full = retire_certificate(
+        store, registry, row_int(cert, "id"), kwh=500, retired_on="2027-02-03"
+    )
     assert full["status"] == "retired"
     assert full["retired_kwh"] == 2000
     with pytest.raises(ConflictError):
-        retire_certificate(store, registry, row_int(cert, "id"),
-                           kwh=1, retired_on="2027-02-04")
+        retire_certificate(store, registry, row_int(cert, "id"), kwh=1, retired_on="2027-02-04")
 
 
-def test_carbon_sweep_and_replace_meter(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_carbon_sweep_and_replace_meter(store: Store, registry: SpecRegistry) -> None:
     ids = seed_january(store, registry)
     entry = post_carbon_entry(
-        store, registry, code="CO1", facility_id=ids["facility_id"],
-        period_start="2027-01-01", period_end="2027-01-31",
-        energy_kwh=1500, processed_kg=250000, emission_factor_g_per_kwh=207,
+        store,
+        registry,
+        code="CO1",
+        facility_id=ids["facility_id"],
+        period_start="2027-01-01",
+        period_end="2027-01-31",
+        energy_kwh=1500,
+        processed_kg=250000,
+        emission_factor_g_per_kwh=207,
     )
     assert entry["status"] == "posted"
     assert entry["co2_grams"] == 310500
     assert entry["intensity_g_per_tonne"] == 1242
     stale = create_record(
-        store, registry, "renewable-certificate",
-        {"code": "CERT9", "facility_id": ids["facility_id"],
-         "quantity_kwh": 500, "issued_on": "2026-01-05",
-         "expires_on": "2026-12-31"},
+        store,
+        registry,
+        "renewable-certificate",
+        {
+            "code": "CERT9",
+            "facility_id": ids["facility_id"],
+            "quantity_kwh": 500,
+            "issued_on": "2026-01-05",
+            "expires_on": "2026-12-31",
+        },
     )
     with pytest.raises(ConflictError):
-        retire_certificate(store, registry, row_int(stale, "id"),
-                           kwh=100, retired_on="2027-01-10")
+        retire_certificate(store, registry, row_int(stale, "id"), kwh=100, retired_on="2027-01-10")
     swept = sweep_expired_certificates(store, registry, on_date="2027-01-10")
     assert swept == {"on_date": "2027-01-10", "expired": 1, "codes": ["CERT9"]}
     again = sweep_expired_certificates(store, registry, on_date="2027-01-11")
     assert again["expired"] == 0
     with pytest.raises(ConflictError):
-        replace_meter(store, registry, ids["meter_id"], code="MTR1",
-                      name="Duplicate", installed_on="2027-02-01")
+        replace_meter(
+            store,
+            registry,
+            ids["meter_id"],
+            code="MTR1",
+            name="Duplicate",
+            installed_on="2027-02-01",
+        )
     # Rollback: the original meter is still active after the clash.
     original = get_record(store, registry, "energy-meter", ids["meter_id"])
     assert original["status"] == "active"
-    replacement = replace_meter(store, registry, ids["meter_id"], code="MTR2",
-                                name="Main incomer 2",
-                                installed_on="2027-02-01", serial_ref="SN-200")
+    replacement = replace_meter(
+        store,
+        registry,
+        ids["meter_id"],
+        code="MTR2",
+        name="Main incomer 2",
+        installed_on="2027-02-01",
+        serial_ref="SN-200",
+    )
     assert replacement["status"] == "active"
     assert replacement["contracted_kw"] == 400
     assert replacement["rollover_modulus_kwh"] == 100000
@@ -453,15 +538,20 @@ def test_carbon_sweep_and_replace_meter(
     assert retired["status"] == "retired"
 
 
-def test_evaluate_target_and_void_allocations(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_evaluate_target_and_void_allocations(store: Store, registry: SpecRegistry) -> None:
     ids = seed_january(store, registry)
     target = create_record(
-        store, registry, "energy-target",
-        {"code": "TGT1", "facility_id": ids["facility_id"],
-         "utility": "electricity", "period_start": "2027-01-01",
-         "period_end": "2027-01-31", "target_kwh": 1600},
+        store,
+        registry,
+        "energy-target",
+        {
+            "code": "TGT1",
+            "facility_id": ids["facility_id"],
+            "utility": "electricity",
+            "period_start": "2027-01-01",
+            "period_end": "2027-01-31",
+            "target_kwh": 1600,
+        },
     )
     evaluated = evaluate_energy_target(store, registry, row_int(target, "id"))
     assert evaluated["status"] == "met"
@@ -469,22 +559,35 @@ def test_evaluate_target_and_void_allocations(
     assert evaluated["variance_kwh"] == -100
     assert evaluated["variance_bp"] == -625
     stretch = create_record(
-        store, registry, "energy-target",
-        {"code": "TGT2", "facility_id": ids["facility_id"],
-         "utility": "electricity", "period_start": "2027-01-01",
-         "period_end": "2027-01-31", "target_kwh": 1200},
+        store,
+        registry,
+        "energy-target",
+        {
+            "code": "TGT2",
+            "facility_id": ids["facility_id"],
+            "utility": "electricity",
+            "period_start": "2027-01-01",
+            "period_end": "2027-01-31",
+            "target_kwh": 1200,
+        },
     )
     missed = evaluate_energy_target(store, registry, row_int(stretch, "id"))
     assert missed["status"] == "missed"
     assert missed["variance_kwh"] == 300
     assert missed["variance_bp"] == 2500
     reconcile_bill(store, registry, ids["bill_id"])
-    allocate_bill(store, registry, ids["bill_id"],
-                  (AllocationShare(code="AL1", cost_centre="sorting", weight=1),))
+    allocate_bill(
+        store,
+        registry,
+        ids["bill_id"],
+        (AllocationShare(code="AL1", cost_centre="sorting", weight=1),),
+    )
     voided = void_bill_allocations(store, registry, ids["bill_id"])
     assert voided == {"bill_id": ids["bill_id"], "voided": 1, "codes": ["AL1"]}
     again = allocate_bill(
-        store, registry, ids["bill_id"],
+        store,
+        registry,
+        ids["bill_id"],
         (AllocationShare(code="AL2", cost_centre="baling", weight=1),),
     )
     assert again[0]["allocated_cents"] == 670000
