@@ -44,9 +44,17 @@ def seed_centre(
     store: Store, registry: SpecRegistry, facility_id: int, code: str = "OPS1"
 ) -> dict[str, object]:
     return create_record(
-        store, registry, "cost-centre",
-        {"code": code, "facility_id": facility_id, "name": "Sorting operations",
-         "kind": "operations", "manager_name": "Priya Shah", "allocation_weight_bp": 6000},
+        store,
+        registry,
+        "cost-centre",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "name": "Sorting operations",
+            "kind": "operations",
+            "manager_name": "Priya Shah",
+            "allocation_weight_bp": 6000,
+        },
     )
 
 
@@ -54,10 +62,18 @@ def seed_budget(
     store: Store, registry: SpecRegistry, centre_id: int, code: str = "BUD27"
 ) -> dict[str, object]:
     return create_record(
-        store, registry, "budget",
-        {"code": code, "cost_centre_id": centre_id, "title": "Operations 2027",
-         "fiscal_year": 2027, "period_start": "2027-01-01", "period_end": "2027-12-31",
-         "total_cents": 1_200_000},
+        store,
+        registry,
+        "budget",
+        {
+            "code": code,
+            "cost_centre_id": centre_id,
+            "title": "Operations 2027",
+            "fiscal_year": 2027,
+            "period_start": "2027-01-01",
+            "period_end": "2027-12-31",
+            "total_cents": 1_200_000,
+        },
     )
 
 
@@ -65,9 +81,16 @@ def seed_line(
     store: Store, registry: SpecRegistry, budget_id: int, code: str = "LINE1"
 ) -> dict[str, object]:
     return create_record(
-        store, registry, "budget-line",
-        {"code": code, "budget_id": budget_id, "category": "energy",
-         "description": "Electricity", "planned_cents": 700_000},
+        store,
+        registry,
+        "budget-line",
+        {
+            "code": code,
+            "budget_id": budget_id,
+            "category": "energy",
+            "description": "Electricity",
+            "planned_cents": 700_000,
+        },
     )
 
 
@@ -150,9 +173,7 @@ def test_cost_centre_validation(store: Store, registry: SpecRegistry) -> None:
         create_record(store, registry, "cost-centre", base)
 
 
-def test_budget_and_line_defaults_and_transitions(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_budget_and_line_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     centre = seed_centre(store, registry, facility_id)
     budget = seed_budget(store, registry, row_int(centre, "id"))
@@ -465,17 +486,17 @@ def test_forecast_revision_spec(store: Store, registry: SpecRegistry) -> None:
         )
 
 
-def test_finance_cli_commands_and_permissions(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_finance_cli_commands_and_permissions(store: Store, registry: SpecRegistry) -> None:
     assert len(FINANCE_COMMAND_PERMISSIONS) == 20
-    writes = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items()
-              if perm == "finance.write"]
-    reads = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items()
-             if perm == "report.view"]
+    writes = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items() if perm == "finance.write"]
+    reads = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items() if perm == "report.view"]
     assert len(writes) == 16
     assert sorted(reads) == [
-        "allocate-costs", "budget-blockers", "finance-report", "forecast-rollup"]
+        "allocate-costs",
+        "budget-blockers",
+        "finance-report",
+        "forecast-rollup",
+    ]
     parser = argparse.ArgumentParser(prog="sortmark")
     subparsers = parser.add_subparsers(dest="command", required=True)
     add_finance_commands(subparsers)
@@ -484,8 +505,7 @@ def test_finance_cli_commands_and_permissions(
     budget = seed_budget(store, registry, row_int(centre, "id"))
     args = parser.parse_args(["budget-blockers", "--budget-id", str(budget["id"])])
     args.actor = "tester"
-    assert args.handler(store, registry, args) == {
-        "blockers": ["budget BUD27 has no lines"]}
+    assert args.handler(store, registry, args) == {"blockers": ["budget BUD27 has no lines"]}
     args = parser.parse_args(["allocate-costs", "--total-cents", "100001"])
     args.actor = "tester"
     result = args.handler(store, registry, args)
