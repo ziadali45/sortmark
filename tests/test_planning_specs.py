@@ -177,9 +177,7 @@ def test_plan_validation_rejects_bad_values(store: Store, registry: SpecRegistry
     with pytest.raises(ValidationError):
         create_record(store, registry, "production-plan", {**base, "horizon": "yearly"})
     with pytest.raises(ValidationError):
-        create_record(
-            store, registry, "production-plan", {**base, "variance_threshold_bp": 10001}
-        )
+        create_record(store, registry, "production-plan", {**base, "variance_threshold_bp": 10001})
     with pytest.raises(ValidationError):
         create_record(store, registry, "production-plan", {**base, "freeze_days": -1})
     with pytest.raises(ValidationError):
@@ -188,9 +186,7 @@ def test_plan_validation_rejects_bad_values(store: Store, registry: SpecRegistry
         create_record(store, registry, "production-plan", {**base, "starts_on": "04-01-2027"})
 
 
-def test_plan_line_defaults_ordering_and_transitions(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_plan_line_defaults_ordering_and_transitions(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     second = seed_plan_line(store, registry, ids, plan_id, code="PL2", planned_kg=20000)
@@ -257,9 +253,7 @@ def seed_capacity(
     )
 
 
-def test_capacity_forecast_and_availability_specs(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_capacity_forecast_and_availability_specs(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     capacity = seed_capacity(store, registry, ids)
     assert capacity["status"] == "draft"
@@ -322,9 +316,7 @@ def test_capacity_forecast_and_availability_specs(
         )
 
 
-def test_reservation_downtime_and_review_specs(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_reservation_downtime_and_review_specs(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     plan_line = seed_plan_line(store, registry, ids, plan_id)
@@ -408,9 +400,7 @@ def test_cli_permissions_fragment() -> None:
     assert len(PLANNING_COMMAND_PERMISSIONS) == 13
 
 
-def test_cli_freeze_actual_and_report_flow(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_cli_freeze_actual_and_report_flow(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     plan_line_id = row_int(seed_plan_line(store, registry, ids, plan_id), "id")
