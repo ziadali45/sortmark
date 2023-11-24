@@ -188,9 +188,7 @@ def seed_feasible_plan(
 def test_plan_blockers_cover_each_gate(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
-    assert plan_blockers(store, registry, plan_id) == (
-        "plan PLAN1 has no live plan lines",
-    )
+    assert plan_blockers(store, registry, plan_id) == ("plan PLAN1 has no live plan lines",)
     seed_plan_line(store, registry, ids, plan_id, planned_kg=95000)
     assert plan_blockers(store, registry, plan_id) == (
         "line LINE1 has no capacity for the plan period",
@@ -205,9 +203,7 @@ def test_plan_blockers_cover_each_gate(store: Store, registry: SpecRegistry) -> 
     )
 
 
-def test_freeze_plan_schedules_lines_and_totals(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_freeze_plan_schedules_lines_and_totals(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
     assert plan_blockers(store, registry, plan_id) == ()
@@ -267,9 +263,7 @@ def test_reserve_capacity_and_conflicts(store: Store, registry: SpecRegistry) ->
         reserved_minutes=2081,
         capacity_id=capacity_id,
     )
-    assert conflicts == (
-        "line reservations 2161 minutes exceed productive capacity 2160 minutes",
-    )
+    assert conflicts == ("line reservations 2161 minutes exceed productive capacity 2160 minutes",)
     with pytest.raises(ConflictError, match="exceed productive"):
         reserve_capacity(
             store,
@@ -320,18 +314,14 @@ def test_record_actual_and_variance_review(store: Store, registry: SpecRegistry)
     assert review["cause"] == "feedstock_shortage"
 
 
-def test_variance_review_none_inside_threshold(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_variance_review_none_inside_threshold(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
     freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
     record_actual(store, registry, plan_line_id, actual_kg=76000, on_date="2027-01-10")
     # -4000/80000 = -500 bp, inside the 1000 bp threshold.
     assert (
-        raise_variance_review(
-            store, registry, plan_line_id, code="VR1", reviewed_on="2027-01-11"
-        )
+        raise_variance_review(store, registry, plan_line_id, code="VR1", reviewed_on="2027-01-11")
         is None
     )
     assert store.scalar("SELECT COUNT(*) FROM plan_variance_reviews") == 0
@@ -342,18 +332,14 @@ def test_variance_review_none_inside_threshold(
 def test_freeze_window_guard(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
-    editable = assert_plan_line_editable(
-        store, registry, plan_line_id, on_date="2027-01-02"
-    )
+    editable = assert_plan_line_editable(store, registry, plan_line_id, on_date="2027-01-02")
     assert editable["code"] == "PL1"
     freeze_plan(store, registry, plan_id, frozen_on="2027-01-04")
     # Freeze window 4-5 Jan; the line starts 4 Jan, so locked.
     with pytest.raises(ConflictError, match="freeze window"):
         assert_plan_line_editable(store, registry, plan_line_id, on_date="2027-01-05")
     # After the window passes the guard releases.
-    released = assert_plan_line_editable(
-        store, registry, plan_line_id, on_date="2027-01-06"
-    )
+    released = assert_plan_line_editable(store, registry, plan_line_id, on_date="2027-01-06")
     assert released["code"] == "PL1"
 
 
@@ -378,9 +364,7 @@ def seed_forecast(
     return forecast_id
 
 
-def test_score_forecast_and_confirm_availability(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_score_forecast_and_confirm_availability(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     forecast_id = seed_forecast(store, registry, ids, "FC1", 100000)
     scored = score_forecast(store, registry, forecast_id, actual_kg=90000)
@@ -410,9 +394,7 @@ def test_score_forecast_and_confirm_availability(
     assert confirmed["coverage_bp"] == 8750
 
 
-def test_approve_downtime_window_exact_impact(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_approve_downtime_window_exact_impact(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     _, _, capacity_id = seed_feasible_plan(store, registry, ids)
     refresh_line_capacity(store, registry, capacity_id)
@@ -450,45 +432,71 @@ def test_approve_downtime_window_exact_impact(
     assert conflicts == ("approved downtime window DT1 overlaps the reservation",)
 
 
-def test_complete_sweep_rollback_and_reports(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_complete_sweep_rollback_and_reports(store: Store, registry: SpecRegistry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
-    reserve_capacity(store, registry, code="RES1", plan_line_id=plan_line_id,
-                     reserved_minutes=80, reserved_kg=80000,
-                     starts_on="2027-01-04", ends_on="2027-01-10",
-                     capacity_id=capacity_id)
+    reserve_capacity(
+        store,
+        registry,
+        code="RES1",
+        plan_line_id=plan_line_id,
+        reserved_minutes=80,
+        reserved_kg=80000,
+        starts_on="2027-01-04",
+        ends_on="2027-01-10",
+        capacity_id=capacity_id,
+    )
     with pytest.raises(ConflictError):
-        reserve_capacity(store, registry, code="RES1", plan_line_id=plan_line_id,
-                         reserved_minutes=10, reserved_kg=1000,
-                         starts_on="2027-01-04", ends_on="2027-01-10")
+        reserve_capacity(
+            store,
+            registry,
+            code="RES1",
+            plan_line_id=plan_line_id,
+            reserved_minutes=10,
+            reserved_kg=1000,
+            starts_on="2027-01-04",
+            ends_on="2027-01-10",
+        )
     assert store.scalar("SELECT COUNT(*) FROM capacity_reservations") == 1
     freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
     transition_record(store, registry, "production-plan", plan_id, "active")
     with pytest.raises(ConflictError, match="open plan lines"):
         complete_plan(store, registry, plan_id)
-    record_actual(store, registry, plan_line_id, actual_kg=72000,
-                  on_date="2027-01-10", complete=True)
+    record_actual(
+        store, registry, plan_line_id, actual_kg=72000, on_date="2027-01-10", complete=True
+    )
     completed = complete_plan(store, registry, plan_id)
     assert completed["status"] == "completed"
     assert completed["actual_kg"] == 72000
-    held = create_record(store, registry, "capacity-reservation", {
-        "code": "RES9", "plan_line_id": plan_line_id, "line_id": ids["line_id"],
-        "reserved_minutes": 10, "starts_on": "2027-01-04", "ends_on": "2027-01-10"})
+    held = create_record(
+        store,
+        registry,
+        "capacity-reservation",
+        {
+            "code": "RES9",
+            "plan_line_id": plan_line_id,
+            "line_id": ids["line_id"],
+            "reserved_minutes": 10,
+            "starts_on": "2027-01-04",
+            "ends_on": "2027-01-10",
+        },
+    )
     swept = sweep_reservations(store, registry, on_date="2027-01-11")
     expired = swept["expired"]
     assert isinstance(expired, list)
     assert [row["code"] for row in expired] == ["RES9"]
-    assert get_record(store, registry, "capacity-reservation",
-                      row_int(held, "id"))["status"] == "expired"
+    assert (
+        get_record(store, registry, "capacity-reservation", row_int(held, "id"))["status"]
+        == "expired"
+    )
     refresh_line_capacity(store, registry, capacity_id)
-    raise_variance_review(store, registry, plan_line_id, code="VR1",
-                          reviewed_on="2027-01-11")
-    score_forecast(store, registry, seed_forecast(store, registry, ids, "FC1", 100000),
-                   actual_kg=90000)
-    score_forecast(store, registry, seed_forecast(store, registry, ids, "FC2", 50000),
-                   actual_kg=55000)
+    raise_variance_review(store, registry, plan_line_id, code="VR1", reviewed_on="2027-01-11")
+    score_forecast(
+        store, registry, seed_forecast(store, registry, ids, "FC1", 100000), actual_kg=90000
+    )
+    score_forecast(
+        store, registry, seed_forecast(store, registry, ids, "FC2", 50000), actual_kg=55000
+    )
     availability_id = row_int(get_record(store, registry, "material-availability", 1), "id")
     confirm_availability(store, registry, availability_id)
     assert plan_summary(store)[0]["variance_bp"] == -1000
