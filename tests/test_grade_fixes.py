@@ -115,9 +115,7 @@ def test_import_runs_field_validators(store: Store, registry: SpecRegistry) -> N
 
 
 def test_import_fk_violation_rolls_back(store: Store, registry: SpecRegistry) -> None:
-    create_record(
-        store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
-    )
+    create_record(store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"})
     payload: dict[str, object] = {
         "format": "sortmark-export-1",
         "tables": {
