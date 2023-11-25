@@ -16,7 +16,7 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import _optional_id, claim_valuation
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, drop_none, get_record, list_records, row_int
+from sortmark.records import create_record, drop_none, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -110,8 +110,8 @@ def claim_evidence_rows(
 ) -> list[dict[str, object]]:
     """Every evidence row on one claim, in id order."""
     get_record(store, registry, "buyer-claim", claim_id)
-    return list_records(
-        store, registry, "claim-evidence", filters={"claim_id": claim_id}, limit=1000
+    return list_all_records(
+        store, registry, "claim-evidence", filters={"claim_id": claim_id}
     )
 
 
@@ -304,8 +304,8 @@ def issue_certificate(
     blockers = certificate_blockers(results)
     if blockers:
         raise ConflictError("; ".join(blockers))
-    samples = list_records(
-        store, registry, "lab-sample", filters={"shipment_id": shipment_id}, limit=1000
+    samples = list_all_records(
+        store, registry, "lab-sample", filters={"shipment_id": shipment_id}
     )
     with store.transaction():
         certificate = create_record(

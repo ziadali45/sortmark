@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -172,7 +172,7 @@ def capex_ceiling_cents(requested_cents: int, contingency_bp: int) -> int:
 def _rows(
     store: Store, registry: SpecRegistry, entity: str, field: str, value: int
 ) -> list[dict[str, object]]:
-    return list_records(store, registry, entity, filters={field: value}, limit=1000)
+    return list_all_records(store, registry, entity, filters={field: value})
 
 
 def require_positive_cents(name: str, value: int) -> int:
@@ -370,7 +370,7 @@ def allocate_to_cost_centres(
     """
     centres = [
         centre
-        for centre in list_records(store, registry, "cost-centre", limit=1000)
+        for centre in list_all_records(store, registry, "cost-centre")
         if str(centre["status"]) == "active"
     ]
     if not centres:
