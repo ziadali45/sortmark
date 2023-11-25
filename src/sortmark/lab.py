@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, kg_value_cents
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, drop_none, get_record, list_records, row_int
+from sortmark.records import create_record, drop_none, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -280,7 +280,7 @@ def turnaround_days(sample: dict[str, object]) -> int | None:
 def sample_tests(store: Store, registry: SpecRegistry, sample_id: int) -> list[dict[str, object]]:
     """Every lab test queued against one sample, in id order."""
     get_record(store, registry, "lab-sample", sample_id)
-    return list_records(store, registry, "lab-test", filters={"sample_id": sample_id}, limit=1000)
+    return list_all_records(store, registry, "lab-test", filters={"sample_id": sample_id})
 
 
 def schedule_test(
