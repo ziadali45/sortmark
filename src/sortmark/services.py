@@ -21,7 +21,7 @@ from datetime import timedelta
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -195,9 +195,7 @@ def days_overdue(due_on: str, on_date: str) -> int:
 def _schedule_visits(
     store: Store, registry: SpecRegistry, schedule_id: int
 ) -> list[dict[str, object]]:
-    return list_records(
-        store, registry, "service-visit", filters={"schedule_id": schedule_id}, limit=1000
-    )
+    return list_all_records(store, registry, "service-visit", filters={"schedule_id": schedule_id})
 
 
 def generate_due_visits(
