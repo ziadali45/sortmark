@@ -18,7 +18,7 @@ from fractions import Fraction
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import get_record, list_records, row_int
+from sortmark.records import get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -220,7 +220,7 @@ def breach_threshold_bp(variance_value_bp: int, threshold_bp: int) -> bool:
 
 
 def _plan_lines(store: Store, registry: SpecRegistry, plan_id: int) -> list[dict[str, object]]:
-    rows = list_records(store, registry, "plan-line", filters={"plan_id": plan_id}, limit=1000)
+    rows = list_all_records(store, registry, "plan-line", filters={"plan_id": plan_id})
     return [row for row in rows if str(row["status"]) in LIVE_PLAN_LINE_STATUSES]
 
 
@@ -249,12 +249,8 @@ def refresh_line_capacity(
         row_int(capacity, "available_minutes"),
         row_int(capacity, "downtime_minutes"),
     )
-    lines = list_records(
-        store,
-        registry,
-        "plan-line",
-        filters={"line_id": row_int(capacity, "line_id")},
-        limit=1000,
+    lines = list_all_records(
+        store, registry, "plan-line", filters={"line_id": row_int(capacity, "line_id")}
     )
     live = [row for row in lines if str(row["status"]) in LIVE_PLAN_LINE_STATUSES]
     planned = sum(
@@ -305,8 +301,8 @@ def _capacity_blockers(
         line_id = row_int(row, "line_id")
         by_line[line_id] = by_line.get(line_id, 0) + row_int(row, "planned_kg")
     for line_id in sorted(by_line):
-        capacities = list_records(
-            store, registry, "line-capacity", filters={"line_id": line_id}, limit=1000
+        capacities = list_all_records(
+            store, registry, "line-capacity", filters={"line_id": line_id}
         )
         usable = [
             row
@@ -345,12 +341,8 @@ def _material_blockers(
         material_id = row_int(row, "material_id")
         by_material[material_id] = by_material.get(material_id, 0) + row_int(row, "planned_kg")
     for material_id in sorted(by_material):
-        rows = list_records(
-            store,
-            registry,
-            "material-availability",
-            filters={"material_id": material_id},
-            limit=1000,
+        rows = list_all_records(
+            store, registry, "material-availability", filters={"material_id": material_id}
         )
         usable = [
             row
@@ -429,12 +421,11 @@ def freeze_plan(
                 transition_record(
                     store, registry, "plan-line", row_int(row, "id"), "scheduled", actor=actor
                 )
-            reservations = list_records(
+            reservations = list_all_records(
                 store,
                 registry,
                 "capacity-reservation",
                 filters={"plan_line_id": row_int(row, "id")},
-                limit=1000,
             )
             for reservation in reservations:
                 if str(reservation["status"]) == "held":

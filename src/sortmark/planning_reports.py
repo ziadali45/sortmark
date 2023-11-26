@@ -22,7 +22,7 @@ from sortmark.planning import (
     variance_bp,
     variance_kg,
 )
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -50,8 +50,8 @@ def reservation_conflicts(
     if reserved_minutes <= 0:
         raise ValidationError("reserved_minutes must be positive")
     conflicts: list[str] = []
-    existing = list_records(
-        store, registry, "capacity-reservation", filters={"line_id": line_id}, limit=1000
+    existing = list_all_records(
+        store, registry, "capacity-reservation", filters={"line_id": line_id}
     )
     live = [
         row
@@ -68,8 +68,8 @@ def reservation_conflicts(
                 f"line reservations {booked + reserved_minutes} minutes "
                 f"exceed productive capacity {productive} minutes"
             )
-    windows = list_records(
-        store, registry, "downtime-window-plan", filters={"line_id": line_id}, limit=1000
+    windows = list_all_records(
+        store, registry, "downtime-window-plan", filters={"line_id": line_id}
     )
     for window in windows:
         if str(window["status"]) == "approved" and dates_overlap(
@@ -348,7 +348,7 @@ def complete_plan(
     plan = get_record(store, registry, "production-plan", plan_id)
     if str(plan["status"]) != "active":
         raise ConflictError(f"plan {plan['code']} is {plan['status']}, not active")
-    lines = list_records(store, registry, "plan-line", filters={"plan_id": plan_id}, limit=1000)
+    lines = list_all_records(store, registry, "plan-line", filters={"plan_id": plan_id})
     open_lines = [
         row for row in lines if str(row["status"]) in ("planned", "scheduled", "in_progress")
     ]
