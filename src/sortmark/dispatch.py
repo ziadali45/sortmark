@@ -45,6 +45,20 @@ def allocate_bale(
     code: str,
     actor: str = "cli",
 ) -> dict[str, object]:
+    """Allocate a bale; checks and writes share one transaction."""
+    with store.transaction():
+        return _allocate_bale(store, registry, booking_id, bale_id, code=code, actor=actor)
+
+
+def _allocate_bale(
+    store: Store,
+    registry: SpecRegistry,
+    booking_id: int,
+    bale_id: int,
+    *,
+    code: str,
+    actor: str = "cli",
+) -> dict[str, object]:
     """Allocate a stored bale to a booking, reserving it atomically.
 
     The bale must match the shipment's facility and material, must

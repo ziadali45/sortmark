@@ -69,14 +69,18 @@ class Store:
         Reentrant: a nested transaction runs under a savepoint, so a
         multi-step operation can wrap record-engine calls (each of
         which opens its own transaction) and still commit or roll
-        back as one unit. Only the outermost exit commits.
+        back as one unit. Only the outermost exit commits. The outer
+        transaction begins IMMEDIATE so check-then-write sequences
+        inside it cannot race another CLI process between the check
+        and the write.
         """
         if self._txn_depth == 0:
             self._txn_depth = 1
             if not self._conn.in_transaction:
-                # Explicit BEGIN so a nested savepoint RELEASE can
-                # never commit the outer unit early.
-                self._conn.execute("BEGIN")
+                # Explicit BEGIN IMMEDIATE so a nested savepoint
+                # RELEASE can never commit the outer unit early and
+                # the write lock is held from the first check.
+                self._conn.execute("BEGIN IMMEDIATE")
             try:
                 yield self._conn
             except BaseException:
