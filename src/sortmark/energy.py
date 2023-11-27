@@ -307,6 +307,31 @@ def record_reading(
     kind: str = "actual",
     actor: str = "cli",
 ) -> dict[str, object]:
+    """Record a reading; duplicate checks and write share one transaction."""
+    with store.transaction():
+        return _record_reading(
+            store,
+            registry,
+            code=code,
+            meter_id=meter_id,
+            read_on=read_on,
+            register_kwh=register_kwh,
+            kind=kind,
+            actor=actor,
+        )
+
+
+def _record_reading(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    meter_id: int,
+    read_on: str,
+    register_kwh: int,
+    kind: str = "actual",
+    actor: str = "cli",
+) -> dict[str, object]:
     """Record a reading on an active meter, computing consumption
     from the latest prior live reading; first is a zero baseline.
     A second live reading on the same date is refused."""
