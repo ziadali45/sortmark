@@ -19,9 +19,10 @@ from sortmark.spec_helpers import (
     date_field,
     int_field,
     kg_field,
+    material_ref,
     optional_ref_field,
     optional_text_field,
-    ref_field,
+    party_ref,
     status_field,
     text_field,
 )
@@ -34,7 +35,7 @@ PRICE_INDEX_SPEC = EntitySpec(
     table="price_indexes",
     fields=(
         code_field(),
-        ref_field("material_id", "material"),
+        material_ref(),
         text_field("index_name"),
         date_field("period_start"),
         date_field("period_end"),
@@ -56,8 +57,8 @@ SETTLEMENT_SPEC = EntitySpec(
     table="settlements",
     fields=(
         code_field(),
-        ref_field("party_id", "party"),
-        ref_field("material_id", "material"),
+        party_ref(),
+        material_ref(),
         optional_ref_field("shipment_id", "shipment"),
         date_field("period_start"),
         date_field("period_end"),
@@ -90,7 +91,7 @@ PAYMENT_SPEC = EntitySpec(
     table="payments",
     fields=(
         code_field(),
-        ref_field("party_id", "party"),
+        party_ref(),
         optional_ref_field("invoice_id", "invoice"),
         optional_ref_field("settlement_id", "settlement"),
         cents_field("amount_cents"),
@@ -120,7 +121,7 @@ CREDIT_NOTE_SPEC = EntitySpec(
     table="credit_notes",
     fields=(
         code_field(),
-        ref_field("party_id", "party"),
+        party_ref(),
         optional_ref_field("invoice_id", "invoice"),
         cents_field("amount_cents"),
         cents_field("applied_cents"),
@@ -147,8 +148,8 @@ REBATE_SPEC = EntitySpec(
     table="rebates",
     fields=(
         code_field(),
-        ref_field("party_id", "party"),
-        ref_field("material_id", "material"),
+        party_ref(),
+        material_ref(),
         optional_ref_field("settlement_id", "settlement"),
         date_field("period_start"),
         date_field("period_end"),
@@ -178,7 +179,7 @@ DEDUCTION_SPEC = EntitySpec(
     table="deductions",
     fields=(
         code_field(),
-        ref_field("party_id", "party"),
+        party_ref(),
         optional_ref_field("settlement_id", "settlement"),
         optional_ref_field("shipment_id", "shipment"),
         choice_field("kind", DEDUCTION_KINDS, default="other"),
