@@ -39,6 +39,30 @@ def test_leaf_command_count_is_pinned() -> None:
     assert "movement transition" not in leaves  # movement has no status
 
 
+def leaf_parsers(
+    parser: argparse.ArgumentParser, prefix: str = ""
+) -> list[tuple[str, argparse.ArgumentParser]]:
+    leaves: list[tuple[str, argparse.ArgumentParser]] = []
+    has_subparsers = False
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            has_subparsers = True
+            for name, subparser in action.choices.items():
+                leaves.extend(leaf_parsers(subparser, f"{prefix}{name} "))
+    if not has_subparsers:
+        leaves.append((prefix.strip(), parser))
+    return leaves
+
+
+def test_every_leaf_command_formats_help() -> None:
+    leaves = leaf_parsers(build_parser())
+    assert len(leaves) == 765
+    for name, parser in leaves:
+        help_text = parser.format_help()
+        assert name.split()[-1] in help_text, name
+        assert "usage:" in help_text, name
+
+
 def test_every_domain_command_has_a_permission() -> None:
     entities = set(build_registry().names())
     top = set(top_level_commands())
