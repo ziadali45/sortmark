@@ -16,7 +16,7 @@ from sortmark.emission_rules import (
     escalation_for,
 )
 from sortmark.errors import NotFoundError, ValidationError
-from sortmark.records import create_record
+from sortmark.records import create_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import update_record
@@ -52,7 +52,7 @@ def reclassify_emission(
     if not rows:
         raise NotFoundError(f"emission-reading {reading_id} not found")
     classification = classify_reading(
-        int(str(rows[0]["value_milli"])), int(str(rows[0]["limit_milli"]))
+        row_int(rows[0], "value_milli"), row_int(rows[0], "limit_milli")
     )
     return update_record(
         store,
@@ -94,7 +94,7 @@ def recent_values_milli(store: Store, facility_id: int, parameter: str, limit: i
         "ORDER BY measured_on DESC, id DESC LIMIT ?",
         (facility_id, parameter, limit),
     )
-    return [int(str(row["value_milli"])) for row in reversed(rows)]
+    return [row_int(row, "value_milli") for row in reversed(rows)]
 
 
 def record_noise(
