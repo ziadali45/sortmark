@@ -200,8 +200,8 @@ def register_sample(
     shipment_id = _optional_id(values, "shipment_id")
     if bale_id is None and shipment_id is None:
         raise ValidationError("a lab sample needs a bale_id or a shipment_id")
-    material_id = int(str(values["material_id"]))
-    facility_id = int(str(values["facility_id"]))
+    material_id = row_int(values, "material_id")
+    facility_id = row_int(values, "facility_id")
     if bale_id is not None:
         bale = get_record(store, registry, "bale", bale_id)
         if bale["status"] == "rejected":
@@ -297,7 +297,7 @@ def schedule_test(
     parameter, and belong to the sample's material, so a result is
     never compared with another material's contract.
     """
-    sample = get_record(store, registry, "lab-sample", int(str(values["sample_id"])))
+    sample = get_record(store, registry, "lab-sample", row_int(values, "sample_id"))
     if sample["status"] not in ("received", "in_analysis"):
         raise ConflictError(f"sample {sample['code']} is {sample['status']}, not in the lab")
     limit_id = _optional_id(values, "spec_limit_id")
