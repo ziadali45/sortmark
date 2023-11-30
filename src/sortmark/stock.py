@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
-from sortmark.records import get_record
+from sortmark.records import get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -31,9 +31,9 @@ def run_yield_bp(input_kg: int, output_kg: int) -> int:
 
 def run_summary(store: Store, registry: SpecRegistry, run_id: int) -> dict[str, object]:
     run = get_record(store, registry, "run", run_id)
-    input_kg = int(str(run["input_kg"]))
-    output_kg = int(str(run["output_kg"]))
-    residue_kg = int(str(run["residue_kg"]))
+    input_kg = row_int(run, "input_kg")
+    output_kg = row_int(run, "output_kg")
+    residue_kg = row_int(run, "residue_kg")
     return {
         "run": run["code"],
         "input_kg": input_kg,
@@ -41,7 +41,7 @@ def run_summary(store: Store, registry: SpecRegistry, run_id: int) -> dict[str, 
         "residue_kg": residue_kg,
         "unaccounted_kg": input_kg - output_kg - residue_kg,
         "yield_bp": run_yield_bp(input_kg, output_kg),
-        "downtime_minutes": int(str(run["downtime_minutes"])),
+        "downtime_minutes": row_int(run, "downtime_minutes"),
     }
 
 
