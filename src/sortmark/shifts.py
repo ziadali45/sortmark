@@ -9,7 +9,7 @@ stored shifts.
 from __future__ import annotations
 
 from sortmark.errors import ConflictError
-from sortmark.records import create_record, drop_none, get_record
+from sortmark.records import create_record, drop_none, get_record, row_int
 from sortmark.shift_rules import intervals_overlap, net_minutes, shift_interval
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -45,10 +45,10 @@ def find_overlaps(
     )
     clashes: list[dict[str, object]] = []
     for row in rows:
-        if exclude_shift_id is not None and int(str(row["id"])) == exclude_shift_id:
+        if exclude_shift_id is not None and row_int(row, "id") == exclude_shift_id:
             continue
         existing = shift_interval(
-            str(row["shift_date"]), int(str(row["start_minute"])), int(str(row["end_minute"]))
+            str(row["shift_date"]), row_int(row, "start_minute"), row_int(row, "end_minute")
         )
         if intervals_overlap(proposed, existing):
             clashes.append(row)
@@ -64,12 +64,12 @@ def schedule_shift(
     user = get_record(store, registry, "user", user_id)
     if user["status"] != "active":
         raise ConflictError(f"user {user['code']} is not active")
-    if int(str(user["facility_id"])) != facility_id:
+    if row_int(user, "facility_id") != facility_id:
         raise ConflictError(f"user {user['code']} belongs to another facility")
     line_id = values.get("line_id")
     if line_id is not None:
         line = get_record(store, registry, "line", require_int("line_id", line_id, minimum=1))
-        if int(str(line["facility_id"])) != facility_id:
+        if row_int(line, "facility_id") != facility_id:
             raise ConflictError(f"line {line['code']} belongs to another facility")
     start = require_int("start_minute", values.get("start_minute"), minimum=0, maximum=1439)
     end = require_int("end_minute", values.get("end_minute"), minimum=0, maximum=1439)
