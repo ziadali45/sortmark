@@ -172,7 +172,7 @@ def issue_ppe(
     alongside its inputs so spend reports reproduce exactly. An
     expiry before the issue date is refused.
     """
-    user = get_record(store, registry, "user", int(str(values["user_id"])))
+    user = get_record(store, registry, "user", row_int(values, "user_id"))
     if user["status"] != "active":
         raise ConflictError(f"user {user['code']} is {user['status']}, not active")
     issued_on = require_date("issued_on", values["issued_on"])
