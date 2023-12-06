@@ -26,6 +26,7 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     optional_ref_field,
     optional_text_field,
@@ -44,7 +45,7 @@ COST_CENTRE_SPEC = EntitySpec(
     table="cost_centres",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("name"),
         choice_field("kind", CENTRE_KINDS, default="operations"),
         optional_text_field("manager_name"),

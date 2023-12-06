@@ -7,9 +7,9 @@ from sortmark.spec_helpers import (
     cents_field,
     choice_field,
     code_field,
+    facility_ref,
     int_field,
     optional_text_field,
-    ref_field,
     status_field,
     text_field,
 )
@@ -77,7 +77,7 @@ LINE_SPEC = EntitySpec(
     table="sorting_lines",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("name"),
         int_field("capacity_kg_per_hour", minimum=1),
         status_field(("running", "maintenance", "stopped"), "running"),
