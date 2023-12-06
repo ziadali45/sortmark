@@ -14,6 +14,7 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     kg_field,
     minute_of_day_field,
@@ -121,7 +122,7 @@ SPARE_PART_SPEC = EntitySpec(
     table="spare_parts",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("name"),
         choice_field("category", SPARE_CATEGORIES, default="other"),
         choice_field("unit", SPARE_UNITS, default="each"),
