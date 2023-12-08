@@ -8,10 +8,12 @@ from sortmark.spec_helpers import (
     cents_field,
     code_field,
     date_field,
+    facility_ref,
     kg_field,
+    material_ref,
     optional_ref_field,
+    party_ref,
     recorded_status_field,
-    ref_field,
     status_field,
 )
 from sortmark.specs import EntitySpec, SpecRegistry
@@ -21,8 +23,8 @@ SAMPLE_SPEC = EntitySpec(
     table="quality_samples",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
-        ref_field("material_id", "material"),
+        facility_ref(),
+        material_ref(),
         kg_field("sample_kg"),
         bp_field("contamination_bp"),
         bp_field("moisture_bp"),
@@ -37,7 +39,7 @@ INVOICE_SPEC = EntitySpec(
     table="invoices",
     fields=(
         code_field(),
-        ref_field("party_id", "party"),
+        party_ref(),
         optional_ref_field("shipment_id", "shipment"),
         cents_field("amount_cents"),
         bp_field("tax_bp"),
