@@ -17,6 +17,14 @@ from sortmark.errors import IntegrityError
 
 Migration = tuple[int, Sequence[str]]
 
+# Shared column fragments for CREATE TABLE statements, spelled once
+# so every schema module declares the same keys the same way.
+ID_COLUMN = "id INTEGER PRIMARY KEY, "
+CODE_COLUMN = "code TEXT NOT NULL UNIQUE, "
+FACILITY_ID_COLUMN = "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+MATERIAL_ID_COLUMN = "material_id INTEGER NOT NULL REFERENCES materials(id), "
+PARTY_ID_COLUMN = "party_id INTEGER NOT NULL REFERENCES parties(id), "
+
 
 def filter_params(value: object | None) -> tuple[object, ...]:
     """Bound parameters for an optional single-value report filter.
