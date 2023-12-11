@@ -11,7 +11,7 @@ invoice) are nullable rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -19,9 +19,7 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
         [
             "CREATE TABLE price_indexes ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "index_name TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + MATERIAL_ID_COLUMN + "index_name TEXT NOT NULL, "
             "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
             "index_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
@@ -31,9 +29,9 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE settlements ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "shipment_id INTEGER REFERENCES shipments(id), "
+            + PARTY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "shipment_id INTEGER REFERENCES shipments(id), "
             "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
             "total_kg INTEGER NOT NULL DEFAULT 0, "
@@ -45,8 +43,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE payments ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "invoice_id INTEGER REFERENCES invoices(id), "
+            + PARTY_ID_COLUMN
+            + "invoice_id INTEGER REFERENCES invoices(id), "
             "settlement_id INTEGER REFERENCES settlements(id), "
             "amount_cents INTEGER NOT NULL DEFAULT 0, "
             "allocated_cents INTEGER NOT NULL DEFAULT 0, "
@@ -67,8 +65,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE credit_notes ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "invoice_id INTEGER REFERENCES invoices(id), "
+            + PARTY_ID_COLUMN
+            + "invoice_id INTEGER REFERENCES invoices(id), "
             "amount_cents INTEGER NOT NULL DEFAULT 0, "
             "applied_cents INTEGER NOT NULL DEFAULT 0, "
             "reason TEXT NOT NULL DEFAULT 'other', "
@@ -78,9 +76,9 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE rebates ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "settlement_id INTEGER REFERENCES settlements(id), "
+            + PARTY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "settlement_id INTEGER REFERENCES settlements(id), "
             "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
             "threshold_kg INTEGER NOT NULL DEFAULT 0, "
@@ -91,8 +89,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE deductions ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "settlement_id INTEGER REFERENCES settlements(id), "
+            + PARTY_ID_COLUMN
+            + "settlement_id INTEGER REFERENCES settlements(id), "
             "shipment_id INTEGER REFERENCES shipments(id), "
             "kind TEXT NOT NULL DEFAULT 'other', "
             "amount_cents INTEGER NOT NULL DEFAULT 0, "
