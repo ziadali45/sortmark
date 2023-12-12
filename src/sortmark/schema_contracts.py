@@ -16,7 +16,7 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -25,9 +25,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE tenders ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "title TEXT NOT NULL, "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "title TEXT NOT NULL, "
             "kind TEXT NOT NULL DEFAULT 'offtake', "
             "estimated_kg INTEGER NOT NULL DEFAULT 0, "
             "opens_on TEXT NOT NULL, "
@@ -41,8 +41,8 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "tender_id INTEGER NOT NULL REFERENCES tenders(id), "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            + PARTY_ID_COLUMN
+            + "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "offered_kg INTEGER NOT NULL DEFAULT 0, "
             "quality_score_bp INTEGER NOT NULL DEFAULT 0, "
             "service_score_bp INTEGER NOT NULL DEFAULT 0, "
@@ -64,8 +64,8 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "facility_id INTEGER REFERENCES facilities(id), "
+            + MATERIAL_ID_COLUMN
+            + "facility_id INTEGER REFERENCES facilities(id), "
             "committed_kg INTEGER NOT NULL DEFAULT 0, "
             "delivered_kg INTEGER NOT NULL DEFAULT 0, "
             "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
