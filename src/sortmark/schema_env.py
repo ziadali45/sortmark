@@ -11,7 +11,7 @@ ever reaches the database.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 ENV_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -21,9 +21,7 @@ ENV_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "name TEXT NOT NULL, "
-            "kind TEXT NOT NULL, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "city TEXT NOT NULL DEFAULT '', "
+            "kind TEXT NOT NULL, " + PARTY_ID_COLUMN + "city TEXT NOT NULL DEFAULT '', "
             "rate_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "gate_fee_cents INTEGER NOT NULL DEFAULT 0, "
             "tax_bp INTEGER NOT NULL DEFAULT 0, "
@@ -33,8 +31,8 @@ ENV_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE residue_loads ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "disposal_site_id INTEGER NOT NULL REFERENCES disposal_sites(id), "
+            + FACILITY_ID_COLUMN
+            + "disposal_site_id INTEGER NOT NULL REFERENCES disposal_sites(id), "
             "material_id INTEGER REFERENCES materials(id), "
             "party_id INTEGER REFERENCES parties(id), "
             "gross_kg INTEGER NOT NULL, "
@@ -49,9 +47,7 @@ ENV_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_residue_loads_facility ON residue_loads (facility_id, status)",
             "CREATE TABLE emission_readings ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "parameter TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "parameter TEXT NOT NULL, "
             "value_milli INTEGER NOT NULL, "
             "limit_milli INTEGER NOT NULL, "
             "source TEXT NOT NULL DEFAULT '', "
@@ -67,9 +63,7 @@ ENV_MIGRATIONS: tuple[Migration, ...] = (
         [
             "CREATE TABLE effluent_samples ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "parameter TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "parameter TEXT NOT NULL, "
             "value_milli INTEGER NOT NULL, "
             "limit_milli INTEGER NOT NULL, "
             "sample_point TEXT NOT NULL DEFAULT '', "
@@ -80,9 +74,7 @@ ENV_MIGRATIONS: tuple[Migration, ...] = (
             "ON effluent_samples (facility_id, parameter, sampled_on)",
             "CREATE TABLE noise_readings ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "location TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "location TEXT NOT NULL, "
             "decibel_tenths INTEGER NOT NULL, "
             "limit_tenths INTEGER NOT NULL DEFAULT 700, "
             "period TEXT NOT NULL DEFAULT 'day', "
@@ -91,9 +83,7 @@ ENV_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_noise_readings_facility ON noise_readings (facility_id, measured_on)",
             "CREATE TABLE permit_conditions ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "title TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "title TEXT NOT NULL, "
             "category TEXT NOT NULL, "
             "due_on TEXT NOT NULL, "
             "frequency_days INTEGER NOT NULL DEFAULT 0, "
