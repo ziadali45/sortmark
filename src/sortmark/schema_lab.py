@@ -20,7 +20,7 @@ contractual limit) are nullable rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 LAB_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -29,8 +29,8 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE spec_limits ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "party_id INTEGER REFERENCES parties(id), "
+            + MATERIAL_ID_COLUMN
+            + "party_id INTEGER REFERENCES parties(id), "
             "parameter TEXT NOT NULL, "
             "unit TEXT NOT NULL DEFAULT 'bp', "
             "direction TEXT NOT NULL DEFAULT 'max', "
@@ -42,9 +42,9 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE lab_samples ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "bale_id INTEGER REFERENCES bales(id), "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "bale_id INTEGER REFERENCES bales(id), "
             "shipment_id INTEGER REFERENCES shipments(id), "
             "sample_kind TEXT NOT NULL DEFAULT 'grab', "
             "taken_on TEXT NOT NULL, "
@@ -95,9 +95,9 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "party_id INTEGER REFERENCES parties(id), "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "party_id INTEGER REFERENCES parties(id), "
             "sample_id INTEGER REFERENCES lab_samples(id), "
             "issued_on TEXT NOT NULL DEFAULT '', "
             "expires_on TEXT NOT NULL DEFAULT '', "
@@ -110,8 +110,8 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE calibration_checks ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "equipment_id INTEGER REFERENCES equipment(id), "
+            + FACILITY_ID_COLUMN
+            + "equipment_id INTEGER REFERENCES equipment(id), "
             "instrument_name TEXT NOT NULL, "
             "parameter TEXT NOT NULL, "
             "unit TEXT NOT NULL DEFAULT 'bp', "
@@ -141,9 +141,9 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "certificate_id INTEGER REFERENCES quality_certificates(id), "
+            + PARTY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "certificate_id INTEGER REFERENCES quality_certificates(id), "
             "claim_kind TEXT NOT NULL DEFAULT 'contamination', "
             "claimed_on TEXT NOT NULL, "
             "claimed_kg INTEGER NOT NULL DEFAULT 0, "
