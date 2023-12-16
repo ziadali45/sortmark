@@ -13,7 +13,7 @@ quality samples rather than copying them.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 INBOUND_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -22,9 +22,9 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE supplier_scorecards ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER REFERENCES materials(id), "
+            + PARTY_ID_COLUMN
+            + FACILITY_ID_COLUMN
+            + "material_id INTEGER REFERENCES materials(id), "
             "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
             "load_count INTEGER NOT NULL DEFAULT 0, "
@@ -43,8 +43,8 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE contamination_audits ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "party_id INTEGER REFERENCES parties(id), "
+            + FACILITY_ID_COLUMN
+            + "party_id INTEGER REFERENCES parties(id), "
             "material_id INTEGER REFERENCES materials(id), "
             "auditor TEXT NOT NULL, "
             "scheduled_on TEXT NOT NULL, "
@@ -80,8 +80,8 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "load_id INTEGER NOT NULL REFERENCES inbound_loads(id), "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "grounds TEXT NOT NULL, "
+            + PARTY_ID_COLUMN
+            + "grounds TEXT NOT NULL, "
             "fee_cents INTEGER NOT NULL DEFAULT 0, "
             "reversal_cents INTEGER NOT NULL DEFAULT 0, "
             "reversal_bp INTEGER NOT NULL DEFAULT 0, "
@@ -100,9 +100,9 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE sampling_plans ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "party_id INTEGER REFERENCES parties(id), "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "party_id INTEGER REFERENCES parties(id), "
             "expected_period_kg INTEGER NOT NULL DEFAULT 0, "
             "period_days INTEGER NOT NULL DEFAULT 30, "
             "sample_kg INTEGER NOT NULL DEFAULT 0, "
