@@ -24,7 +24,7 @@ layer cannot reproduce from its children in exact cents.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, Migration
 
 FINANCE_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -32,9 +32,7 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
         [
             "CREATE TABLE cost_centres ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "name TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "name TEXT NOT NULL, "
             "kind TEXT NOT NULL DEFAULT 'operations', "
             "manager_name TEXT NOT NULL DEFAULT '', "
             "allocation_weight_bp INTEGER NOT NULL DEFAULT 0, "
