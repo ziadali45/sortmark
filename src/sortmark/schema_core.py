@@ -6,7 +6,7 @@ audit log; domain migrations start at 2.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, Migration
 
 CORE_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -43,9 +43,7 @@ CORE_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'active')",
             "CREATE TABLE sorting_lines ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "name TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "name TEXT NOT NULL, "
             "capacity_kg_per_hour INTEGER NOT NULL, "
             "status TEXT NOT NULL DEFAULT 'running')",
         ],
