@@ -10,7 +10,7 @@ matching the rest of the schema.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, Migration
 
 MAINTENANCE_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -56,9 +56,7 @@ MAINTENANCE_MIGRATIONS: tuple[Migration, ...] = (
         [
             "CREATE TABLE spare_parts ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "name TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "name TEXT NOT NULL, "
             "category TEXT NOT NULL DEFAULT 'other', "
             "unit TEXT NOT NULL DEFAULT 'each', "
             "stock_qty INTEGER NOT NULL DEFAULT 0, "
