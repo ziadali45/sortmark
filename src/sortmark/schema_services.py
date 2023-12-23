@@ -16,7 +16,7 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, Migration
 
 SERVICE_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -25,8 +25,8 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE service_schedules ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "party_id INTEGER REFERENCES parties(id), "
+            + FACILITY_ID_COLUMN
+            + "party_id INTEGER REFERENCES parties(id), "
             "kind TEXT NOT NULL DEFAULT 'cleaning', "
             "area TEXT NOT NULL, "
             "frequency_days INTEGER NOT NULL DEFAULT 7, "
@@ -66,8 +66,8 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE security_patrols ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "party_id INTEGER REFERENCES parties(id), "
+            + FACILITY_ID_COLUMN
+            + "party_id INTEGER REFERENCES parties(id), "
             "route TEXT NOT NULL, "
             "patrolled_on TEXT NOT NULL, "
             "checkpoints_total INTEGER NOT NULL DEFAULT 0, "
@@ -76,9 +76,7 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'planned')",
             "CREATE TABLE site_keys ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "label TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "label TEXT NOT NULL, "
             "copies_total INTEGER NOT NULL DEFAULT 1, "
             "copies_out INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'active')",
@@ -106,9 +104,7 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
         [
             "CREATE TABLE uniform_items ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "garment TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "garment TEXT NOT NULL, "
             "size TEXT NOT NULL, "
             "stock_on_hand INTEGER NOT NULL DEFAULT 0, "
             "reorder_level INTEGER NOT NULL DEFAULT 0, "
@@ -127,8 +123,8 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE facility_inspections ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "schedule_id INTEGER REFERENCES service_schedules(id), "
+            + FACILITY_ID_COLUMN
+            + "schedule_id INTEGER REFERENCES service_schedules(id), "
             "party_id INTEGER REFERENCES parties(id), "
             "area TEXT NOT NULL, "
             "inspected_on TEXT NOT NULL, "
