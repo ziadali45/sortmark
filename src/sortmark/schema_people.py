@@ -9,7 +9,7 @@ role row) so access rules change without code changes.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, Migration
 
 PEOPLE_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -26,9 +26,7 @@ PEOPLE_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "name TEXT NOT NULL, "
-            "email TEXT NOT NULL, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "job_title TEXT NOT NULL DEFAULT '', "
+            "email TEXT NOT NULL, " + FACILITY_ID_COLUMN + "job_title TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'invited')",
             "CREATE TABLE user_roles ("
             "id INTEGER PRIMARY KEY, "
@@ -42,8 +40,8 @@ PEOPLE_MIGRATIONS: tuple[Migration, ...] = (
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
             "user_id INTEGER NOT NULL REFERENCES users(id), "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "line_id INTEGER REFERENCES sorting_lines(id), "
+            + FACILITY_ID_COLUMN
+            + "line_id INTEGER REFERENCES sorting_lines(id), "
             "shift_date TEXT NOT NULL, "
             "start_minute INTEGER NOT NULL, "
             "end_minute INTEGER NOT NULL, "
@@ -60,8 +58,8 @@ PEOPLE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE gate_passes ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "party_id INTEGER REFERENCES parties(id), "
+            + FACILITY_ID_COLUMN
+            + "party_id INTEGER REFERENCES parties(id), "
             "user_id INTEGER REFERENCES users(id), "
             "holder_name TEXT NOT NULL, "
             "purpose TEXT NOT NULL, "
@@ -85,8 +83,8 @@ PEOPLE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE visitors ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "host_user_id INTEGER NOT NULL REFERENCES users(id), "
+            + FACILITY_ID_COLUMN
+            + "host_user_id INTEGER NOT NULL REFERENCES users(id), "
             "name TEXT NOT NULL, "
             "company TEXT NOT NULL DEFAULT '', "
             "purpose TEXT NOT NULL DEFAULT '', "
@@ -96,8 +94,8 @@ PEOPLE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX visitors_status_idx ON visitors (status, signed_in_at)",
             "CREATE TABLE gate_movements ("
             "id INTEGER PRIMARY KEY, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "vehicle_id INTEGER NOT NULL REFERENCES vehicles(id), "
+            + FACILITY_ID_COLUMN
+            + "vehicle_id INTEGER NOT NULL REFERENCES vehicles(id), "
             "pass_id INTEGER REFERENCES gate_passes(id), "
             "direction TEXT NOT NULL, "
             "gross_kg INTEGER NOT NULL, "
