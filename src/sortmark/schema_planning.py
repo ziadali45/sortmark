@@ -19,7 +19,7 @@ optional links are nullable rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, Migration
 
 PLANNING_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -27,9 +27,7 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
         [
             "CREATE TABLE production_plans ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "title TEXT NOT NULL, "
+            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "title TEXT NOT NULL, "
             "horizon TEXT NOT NULL DEFAULT 'weekly', "
             "starts_on TEXT NOT NULL, "
             "ends_on TEXT NOT NULL, "
@@ -44,8 +42,8 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "code TEXT NOT NULL UNIQUE, "
             "plan_id INTEGER NOT NULL REFERENCES production_plans(id), "
             "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "planned_kg INTEGER NOT NULL DEFAULT 0, "
+            + MATERIAL_ID_COLUMN
+            + "planned_kg INTEGER NOT NULL DEFAULT 0, "
             "actual_kg INTEGER NOT NULL DEFAULT 0, "
             "planned_minutes INTEGER NOT NULL DEFAULT 0, "
             "sequence_no INTEGER NOT NULL DEFAULT 1, "
@@ -82,9 +80,9 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE material_forecasts ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "starts_on TEXT NOT NULL, "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "starts_on TEXT NOT NULL, "
             "ends_on TEXT NOT NULL, "
             "method TEXT NOT NULL DEFAULT 'rolling_average', "
             "forecast_kg INTEGER NOT NULL DEFAULT 0, "
@@ -96,9 +94,9 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE material_availabilities ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "forecast_id INTEGER REFERENCES material_forecasts(id), "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "forecast_id INTEGER REFERENCES material_forecasts(id), "
             "starts_on TEXT NOT NULL, "
             "ends_on TEXT NOT NULL, "
             "available_kg INTEGER NOT NULL DEFAULT 0, "
