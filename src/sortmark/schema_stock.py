@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 STOCK_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -11,9 +11,9 @@ STOCK_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE stock_movements ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "kind TEXT NOT NULL, "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "kind TEXT NOT NULL, "
             "kg INTEGER NOT NULL, "
             "moved_on TEXT NOT NULL, "
             "note TEXT NOT NULL DEFAULT '')",
@@ -30,9 +30,9 @@ STOCK_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE contracts ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            + PARTY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "min_kg_per_month INTEGER NOT NULL DEFAULT 0, "
             "starts_on TEXT NOT NULL, "
             "ends_on TEXT NOT NULL, "
