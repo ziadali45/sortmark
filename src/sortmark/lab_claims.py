@@ -110,9 +110,7 @@ def claim_evidence_rows(
 ) -> list[dict[str, object]]:
     """Every evidence row on one claim, in id order."""
     get_record(store, registry, "buyer-claim", claim_id)
-    return list_all_records(
-        store, registry, "claim-evidence", filters={"claim_id": claim_id}
-    )
+    return list_all_records(store, registry, "claim-evidence", filters={"claim_id": claim_id})
 
 
 DECISIONS = ("accepted", "partially_accepted", "rejected")
@@ -304,9 +302,7 @@ def issue_certificate(
     blockers = certificate_blockers(results)
     if blockers:
         raise ConflictError("; ".join(blockers))
-    samples = list_all_records(
-        store, registry, "lab-sample", filters={"shipment_id": shipment_id}
-    )
+    samples = list_all_records(store, registry, "lab-sample", filters={"shipment_id": shipment_id})
     with store.transaction():
         certificate = create_record(
             store,
