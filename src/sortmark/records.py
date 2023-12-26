@@ -27,6 +27,17 @@ def row_int(row: dict[str, object], field: str) -> int:
     return int(str(row[field]))
 
 
+def drop_none(values: dict[str, object]) -> dict[str, object]:
+    """Copy of ``values`` without ``None`` entries.
+
+    Domain operations accept optional overrides where ``None``
+    means "keep the stored value"; the update payload is the
+    mapping with those entries removed, spelled once here
+    instead of as an inline comprehension in every operation.
+    """
+    return {key: value for key, value in values.items() if value is not None}
+
+
 def _clean_values(
     spec: EntitySpec, values: dict[str, object], *, partial: bool
 ) -> dict[str, object]:
@@ -141,6 +152,32 @@ def list_records(
         f"SELECT * FROM {spec.table}{where} ORDER BY {spec.order_by} LIMIT ? OFFSET ?",
         (*params, limit, offset),
     )
+
+
+def list_all_records(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    *,
+    filters: dict[str, object] | None = None,
+    page_size: int = 1000,
+) -> list[dict[str, object]]:
+    """Every matching record, paged so no table size truncates silently.
+
+    Domain code that filters or aggregates in Python must use this
+    instead of ``list_records(..., limit=1000)``, which would drop
+    rows past the cap without any signal.
+    """
+    rows: list[dict[str, object]] = []
+    offset = 0
+    while True:
+        page = list_records(
+            store, registry, entity, filters=filters, limit=page_size, offset=offset
+        )
+        rows.extend(page)
+        if len(page) < page_size:
+            return rows
+        offset += page_size
 
 
 def count_records(store: Store, registry: SpecRegistry, entity: str) -> int:

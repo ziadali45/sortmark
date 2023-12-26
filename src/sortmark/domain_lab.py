@@ -23,10 +23,14 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     kg_field,
+    material_ref,
+    optional_party_ref,
     optional_ref_field,
     optional_text_field,
+    party_ref,
     recorded_status_field,
     ref_field,
     status_field,
@@ -53,8 +57,8 @@ SPEC_LIMIT_SPEC = EntitySpec(
     table="spec_limits",
     fields=(
         code_field(),
-        ref_field("material_id", "material"),
-        optional_ref_field("party_id", "party"),
+        material_ref(),
+        optional_party_ref(),
         choice_field("parameter", LAB_PARAMETERS),
         choice_field("unit", LAB_UNITS, default="bp"),
         choice_field("direction", ("max", "min"), default="max"),
@@ -64,7 +68,6 @@ SPEC_LIMIT_SPEC = EntitySpec(
         optional_text_field("effective_to"),
         status_field(("draft", "active", "superseded", "expired"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "superseded"),
         "active": ("superseded", "expired"),
@@ -94,8 +97,8 @@ LAB_SAMPLE_SPEC = EntitySpec(
     table="lab_samples",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
-        ref_field("material_id", "material"),
+        facility_ref(),
+        material_ref(),
         optional_ref_field("bale_id", "bale"),
         optional_ref_field("shipment_id", "shipment"),
         choice_field("sample_kind", SAMPLE_KINDS, default="grab"),
@@ -107,7 +110,6 @@ LAB_SAMPLE_SPEC = EntitySpec(
         optional_text_field("reported_on"),
         status_field(SAMPLE_STATUSES, "collected"),
     ),
-    status_field="status",
     transitions={
         "collected": ("sealed", "rejected", "lost"),
         "sealed": ("in_transit", "received", "lost"),
@@ -147,7 +149,6 @@ LAB_TEST_SPEC = EntitySpec(
         optional_text_field("completed_on"),
         status_field(("queued", "running", "completed", "failed", "cancelled"), "queued"),
     ),
-    status_field="status",
     transitions={
         "queued": ("running", "cancelled"),
         "running": ("completed", "failed", "cancelled"),
@@ -176,7 +177,6 @@ TEST_RESULT_SPEC = EntitySpec(
         date_field("recorded_on"),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions={
         "recorded": ("verified", "void"),
         "verified": ("void",),
@@ -191,9 +191,9 @@ QUALITY_CERTIFICATE_SPEC = EntitySpec(
     fields=(
         code_field(),
         ref_field("shipment_id", "shipment"),
-        ref_field("facility_id", "facility"),
-        ref_field("material_id", "material"),
-        optional_ref_field("party_id", "party"),
+        facility_ref(),
+        material_ref(),
+        optional_party_ref(),
         optional_ref_field("sample_id", "lab-sample"),
         optional_text_field("issued_on"),
         optional_text_field("expires_on"),
@@ -204,7 +204,6 @@ QUALITY_CERTIFICATE_SPEC = EntitySpec(
         int_field("worst_deviation_bp", default=0),
         status_field(("draft", "issued", "revoked", "expired"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("issued", "revoked"),
         "issued": ("revoked", "expired"),
@@ -219,7 +218,7 @@ CALIBRATION_CHECK_SPEC = EntitySpec(
     table="calibration_checks",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         text_field("instrument_name"),
         choice_field("parameter", LAB_PARAMETERS),
@@ -233,7 +232,6 @@ CALIBRATION_CHECK_SPEC = EntitySpec(
         optional_text_field("next_due_on"),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions={
         "recorded": ("verified", "void"),
         "verified": ("void",),
@@ -267,8 +265,8 @@ BUYER_CLAIM_SPEC = EntitySpec(
     fields=(
         code_field(),
         ref_field("shipment_id", "shipment"),
-        ref_field("party_id", "party"),
-        ref_field("material_id", "material"),
+        party_ref(),
+        material_ref(),
         optional_ref_field("certificate_id", "quality-certificate"),
         choice_field("claim_kind", CLAIM_KINDS, default="contamination"),
         date_field("claimed_on"),
@@ -283,7 +281,6 @@ BUYER_CLAIM_SPEC = EntitySpec(
         optional_text_field("decided_on"),
         status_field(CLAIM_STATUSES, "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("under_review", "withdrawn"),
         "under_review": (
@@ -325,7 +322,6 @@ CLAIM_EVIDENCE_SPEC = EntitySpec(
         optional_text_field("received_on"),
         status_field(("pending", "received", "verified", "rejected"), "pending"),
     ),
-    status_field="status",
     transitions={
         "pending": ("received", "rejected"),
         "received": ("verified", "rejected"),

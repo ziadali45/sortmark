@@ -9,13 +9,14 @@ SQL with the same floored division as :mod:`sortmark.downtime`.
 
 from __future__ import annotations
 
+from sortmark.records import row_int
 from sortmark.spare_reports import (
     low_stock_report,
     spare_consumption_by_part,
     spare_movements_by_kind,
     spare_value_by_category,
 )
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 from sortmark.validation import require_date
 from sortmark.validation import require_month as _check_month
 
@@ -87,7 +88,7 @@ def work_order_cost_by_month(store: Store, month: str | None = None) -> list[dic
     """Completed cost per closing month, split by work kind."""
     _check_month(month)
     clause = "AND substr(w.closed_on, 1, 7) = ?" if month is not None else ""
-    params: tuple[object, ...] = (month,) if month is not None else ()
+    params = filter_params(month)
     return store.query(
         "SELECT substr(w.closed_on, 1, 7) AS month, w.kind AS kind, "
         "COUNT(*) AS completed, SUM(w.labour_cost_cents) AS labour_cents, "
@@ -109,9 +110,9 @@ def labour_parts_split(store: Store) -> dict[str, object]:
         "FROM work_orders WHERE status = 'done'"
     )
     result: dict[str, object] = dict(row) if row is not None else {}
-    total = int(str(result.get("total_cents", 0)))
-    labour = int(str(result.get("labour_cents", 0)))
-    parts = int(str(result.get("parts_cents", 0)))
+    total = row_int(result, "total_cents") if result else 0
+    labour = row_int(result, "labour_cents") if result else 0
+    parts = row_int(result, "parts_cents") if result else 0
     result["labour_bp"] = labour * 10_000 // total if total > 0 else 0
     result["parts_bp"] = parts * 10_000 // total if total > 0 else 0
     return result
@@ -139,7 +140,7 @@ def availability_by_equipment(
     cannot push availability below zero in the aggregate.
     """
     clause = "AND e.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT e.code AS equipment_code, COUNT(*) AS events, "
         "SUM(d.planned_minutes) AS planned_minutes, "
@@ -159,7 +160,7 @@ def downtime_by_kind(store: Store, month: str | None = None) -> list[dict[str, o
     """Downtime events and minutes per kind, optionally one month."""
     _check_month(month)
     clause = "AND substr(occurred_on, 1, 7) = ?" if month is not None else ""
-    params: tuple[object, ...] = (month,) if month is not None else ()
+    params = filter_params(month)
     return store.query(
         "SELECT kind, COUNT(*) AS events, SUM(duration_minutes) AS downtime_minutes, "
         "SUM(lost_kg) AS lost_kg, MAX(duration_minutes) AS longest_minutes, "
@@ -198,9 +199,9 @@ def schedule_compliance(store: Store, on_date: str) -> dict[str, object]:
     )
     result: dict[str, object] = dict(row) if row is not None else {}
     for key in ("active", "overdue", "due_today", "due_soon"):
-        result[key] = int(str(result.get(key) or 0))
-    active = int(str(result["active"]))
-    overdue = int(str(result["overdue"]))
+        result[key] = row_int(result, key) if result.get(key) else 0
+    active = row_int(result, "active")
+    overdue = row_int(result, "overdue")
     result["compliance_bp"] = (active - overdue) * 10_000 // active if active else 10_000
     return result
 

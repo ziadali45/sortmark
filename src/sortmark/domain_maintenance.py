@@ -14,6 +14,7 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     kg_field,
     minute_of_day_field,
@@ -77,7 +78,6 @@ SCHEDULE_SPEC = EntitySpec(
         optional_ref_field("assigned_user_id", "user"),
         status_field(("active", "paused", "retired"), "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("paused", "retired"),
         "paused": ("active", "retired"),
@@ -108,7 +108,6 @@ WORK_ORDER_SPEC = EntitySpec(
         int_field("downtime_minutes", minimum=0, default=0),
         status_field(("open", "in_progress", "on_hold", "done", "cancelled"), "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("in_progress", "on_hold", "cancelled"),
         "in_progress": ("on_hold", "done", "cancelled"),
@@ -123,7 +122,7 @@ SPARE_PART_SPEC = EntitySpec(
     table="spare_parts",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("name"),
         choice_field("category", SPARE_CATEGORIES, default="other"),
         choice_field("unit", SPARE_UNITS, default="each"),
@@ -136,7 +135,6 @@ SPARE_PART_SPEC = EntitySpec(
         int_field("lead_time_days", minimum=0, default=0),
         status_field(("active", "quarantined", "obsolete"), "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("quarantined", "obsolete"),
         "quarantined": ("active", "obsolete"),
@@ -162,7 +160,6 @@ WORK_ORDER_PART_SPEC = EntitySpec(
             "issued",
         ),
     ),
-    status_field="status",
     transitions={
         "reserved": ("issued", "returned"),
         "issued": ("partially_returned", "returned"),
@@ -187,7 +184,6 @@ SPARE_MOVEMENT_SPEC = EntitySpec(
         date_field("occurred_on"),
         status_field(("recorded", "void"), "recorded"),
     ),
-    status_field="status",
     transitions={"recorded": ("void",), "void": ()},
 )
 
@@ -207,7 +203,6 @@ DOWNTIME_SPEC = EntitySpec(
         kg_field("lost_kg", default=0),
         status_field(("recorded", "verified", "void"), "recorded"),
     ),
-    status_field="status",
     transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
 )
 

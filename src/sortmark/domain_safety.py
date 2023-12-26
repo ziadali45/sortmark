@@ -22,7 +22,10 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
+    optional_facility_ref,
+    optional_party_ref,
     optional_ref_field,
     optional_text_field,
     ref_field,
@@ -48,10 +51,10 @@ SAFETY_PERMIT_SPEC = EntitySpec(
     table="safety_permits",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         optional_ref_field("holder_user_id", "user"),
-        optional_ref_field("party_id", "party"),
+        optional_party_ref(),
         choice_field("permit_type", PERMIT_TYPES, default="general"),
         text_field("title"),
         date_field("valid_from"),
@@ -63,7 +66,6 @@ SAFETY_PERMIT_SPEC = EntitySpec(
             "draft",
         ),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "cancelled"),
         "active": ("suspended", "closed", "expired"),
@@ -93,7 +95,6 @@ INCIDENT_ACTION_SPEC = EntitySpec(
             "open",
         ),
     ),
-    status_field="status",
     transitions={
         "open": ("in_progress", "overdue", "done", "cancelled"),
         "in_progress": ("overdue", "done", "cancelled"),
@@ -123,7 +124,7 @@ RISK_ASSESSMENT_SPEC = EntitySpec(
     table="risk_assessments",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         ref_field("assessor_user_id", "user"),
         text_field("title"),
@@ -135,7 +136,6 @@ RISK_ASSESSMENT_SPEC = EntitySpec(
         date_field("review_on"),
         status_field(("draft", "approved", "superseded", "expired"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("approved", "superseded"),
         "approved": ("superseded", "expired"),
@@ -162,7 +162,7 @@ HAZARD_SPEC = EntitySpec(
     table="hazards",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         optional_ref_field("risk_assessment_id", "risk-assessment"),
         text_field("title"),
@@ -171,7 +171,6 @@ HAZARD_SPEC = EntitySpec(
         date_field("identified_on"),
         status_field(("identified", "controlled", "monitoring", "closed"), "identified"),
     ),
-    status_field="status",
     transitions={
         "identified": ("controlled", "closed"),
         "controlled": ("monitoring", "closed"),
@@ -198,7 +197,7 @@ PPE_ISSUE_SPEC = EntitySpec(
     fields=(
         code_field(),
         ref_field("user_id", "user"),
-        optional_ref_field("facility_id", "facility"),
+        optional_facility_ref(),
         choice_field("item", PPE_ITEMS),
         int_field("quantity", minimum=1, default=1),
         cents_field("unit_cost_cents"),
@@ -208,7 +207,6 @@ PPE_ISSUE_SPEC = EntitySpec(
         optional_text_field("returned_on"),
         status_field(("issued", "returned", "lost", "expired"), "issued"),
     ),
-    status_field="status",
     transitions={
         "issued": ("returned", "lost", "expired"),
         "returned": (),
@@ -231,7 +229,6 @@ LOCKOUT_TAGOUT_SPEC = EntitySpec(
         optional_text_field("released_by"),
         status_field(("applied", "released"), "applied"),
     ),
-    status_field="status",
     transitions={
         "applied": ("released",),
         "released": (),
@@ -247,7 +244,7 @@ SAFETY_INSPECTION_SPEC = EntitySpec(
     table="safety_inspections",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("equipment_id", "equipment"),
         ref_field("inspector_user_id", "user"),
         choice_field("inspection_type", INSPECTION_TYPES, default="routine"),
@@ -258,7 +255,6 @@ SAFETY_INSPECTION_SPEC = EntitySpec(
         bp_field("score_bp"),
         status_field(("scheduled", "in_progress", "completed", "cancelled"), "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("in_progress", "cancelled"),
         "in_progress": ("completed", "cancelled"),
@@ -275,7 +271,7 @@ SAFETY_DRILL_SPEC = EntitySpec(
     table="safety_drills",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("drill_type", DRILL_TYPES, default="fire"),
         date_field("scheduled_on"),
         optional_text_field("conducted_on"),
@@ -284,7 +280,6 @@ SAFETY_DRILL_SPEC = EntitySpec(
         bp_field("compliance_bp"),
         status_field(("scheduled", "conducted", "cancelled", "overdue"), "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("conducted", "cancelled", "overdue"),
         "overdue": ("conducted", "cancelled"),
@@ -316,7 +311,6 @@ SAFETY_TRAINING_SPEC = EntitySpec(
         bp_field("score_bp"),
         status_field(("scheduled", "completed", "expired", "failed"), "scheduled"),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("completed", "failed"),
         "completed": ("expired",),

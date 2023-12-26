@@ -18,7 +18,7 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.loads import net_weight_kg
 from sortmark.money import bp_share_cents, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -137,15 +137,17 @@ def plan_residue_load(
     The estimate uses the destination site's current rate, gate fee
     and tax, so a plan can be priced before the truck leaves.
     """
-    site = get_record(store, registry, "disposal-site", int(str(values["disposal_site_id"])))
-    net = residue_net_kg(int(str(values.get("gross_kg", 0))), int(str(values.get("tare_kg", 0))))
-    prepared = {key: value for key, value in values.items() if value is not None}
+    site = get_record(store, registry, "disposal-site", row_int(values, "disposal_site_id"))
+    gross_kg = row_int(values, "gross_kg") if values.get("gross_kg") is not None else 0
+    tare_kg = row_int(values, "tare_kg") if values.get("tare_kg") is not None else 0
+    net = residue_net_kg(gross_kg, tare_kg)
+    prepared = drop_none(values)
     prepared["net_kg"] = net
     prepared["cost_cents"] = disposal_cost_cents(
         net,
-        rate_cents_per_tonne=int(str(site["rate_cents_per_tonne"])),
-        gate_fee_cents=int(str(site["gate_fee_cents"])),
-        tax_bp=int(str(site["tax_bp"])),
+        rate_cents_per_tonne=row_int(site, "rate_cents_per_tonne"),
+        gate_fee_cents=row_int(site, "gate_fee_cents"),
+        tax_bp=row_int(site, "tax_bp"),
     )
     return create_record(store, registry, "residue-load", prepared, actor=actor)
 
@@ -164,15 +166,15 @@ def dispatch_residue_load(
     this load must fit inside it; zero capacity means undeclared.
     """
     load = get_record(store, registry, "residue-load", load_id)
-    site = get_record(store, registry, "disposal-site", int(str(load["disposal_site_id"])))
+    site = get_record(store, registry, "disposal-site", row_int(load, "disposal_site_id"))
     if site["status"] != "active":
         raise ConflictError(
             f"disposal site {site['code']} is {site['status']}, cannot accept dispatch"
         )
-    capacity = int(str(site["capacity_kg_per_day"]))
+    capacity = row_int(site, "capacity_kg_per_day")
     if capacity > 0:
-        used = site_day_kg(store, int(str(site["id"])), str(load["dispatched_on"]))
-        if used + int(str(load["net_kg"])) > capacity:
+        used = site_day_kg(store, row_int(site, "id"), str(load["dispatched_on"]))
+        if used + row_int(load, "net_kg") > capacity:
             raise ConflictError(
                 f"disposal site {site['code']} daily capacity {capacity} kg "
                 f"would be exceeded ({used} kg already dispatched)"

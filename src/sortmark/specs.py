@@ -30,7 +30,10 @@ class EntitySpec:
     table: str
     fields: tuple[FieldSpec, ...]
     code_field: str | None = "code"
-    status_field: str | None = None
+    # Nearly every entity carries a status column driven by the
+    # transition machine, so "status" is the default; a spec with
+    # no lifecycle opts out explicitly with status_field=None.
+    status_field: str | None = "status"
     transitions: dict[str, tuple[str, ...]] = field(default_factory=dict)
     order_by: str = "id"
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 QUALITY_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -11,9 +11,9 @@ QUALITY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE quality_samples ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "sample_kg INTEGER NOT NULL, "
+            + FACILITY_ID_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "sample_kg INTEGER NOT NULL, "
             "contamination_bp INTEGER NOT NULL DEFAULT 0, "
             "moisture_bp INTEGER NOT NULL DEFAULT 0, "
             "sampled_on TEXT NOT NULL, "
@@ -30,8 +30,8 @@ QUALITY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE invoices ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "shipment_id INTEGER REFERENCES shipments(id), "
+            + PARTY_ID_COLUMN
+            + "shipment_id INTEGER REFERENCES shipments(id), "
             "amount_cents INTEGER NOT NULL DEFAULT 0, "
             "tax_bp INTEGER NOT NULL DEFAULT 0, "
             "total_cents INTEGER NOT NULL DEFAULT 0, "

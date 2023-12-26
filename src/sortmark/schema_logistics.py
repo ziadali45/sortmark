@@ -15,7 +15,7 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, PARTY_ID_COLUMN, Migration
 
 LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -23,9 +23,7 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
         [
             "CREATE TABLE carriers ("
             "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "mode TEXT NOT NULL DEFAULT 'road', "
+            "code TEXT NOT NULL UNIQUE, " + PARTY_ID_COLUMN + "mode TEXT NOT NULL DEFAULT 'road', "
             "licence_ref TEXT NOT NULL DEFAULT '', "
             "licence_expires_on TEXT NOT NULL DEFAULT '', "
             "insurance_expires_on TEXT NOT NULL DEFAULT '', "
@@ -70,8 +68,8 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
             "carrier_id INTEGER NOT NULL REFERENCES carriers(id), "
             "rate_id INTEGER REFERENCES haulage_rates(id), "
             "unit_id INTEGER REFERENCES transport_units(id), "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "destination TEXT NOT NULL, "
+            + FACILITY_ID_COLUMN
+            + "destination TEXT NOT NULL, "
             "destination_country TEXT NOT NULL DEFAULT '', "
             "export_flag TEXT NOT NULL DEFAULT 'domestic', "
             "planned_on TEXT NOT NULL, "

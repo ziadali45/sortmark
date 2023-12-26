@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -116,7 +116,7 @@ def rate_blockers(rate: dict[str, object], *, carrier_id: int, on_date: str) -> 
     """Reasons a haulage rate cannot price a booking on ``on_date``."""
     require_date("on_date", on_date)
     blockers: list[str] = []
-    if int(str(rate["carrier_id"])) != carrier_id:
+    if row_int(rate, "carrier_id") != carrier_id:
         blockers.append(f"rate {rate['code']} belongs to another carrier")
     if rate["status"] != "active":
         blockers.append(f"rate {rate['code']} is {rate['status']}, not active")
@@ -134,13 +134,13 @@ def _booking_capacity(
     shipment_kg: int,
 ) -> int:
     """Declared capacity, else unit, else carrier payload, else load."""
-    declared = int(str(values.get("capacity_kg") or 0))
+    declared = row_int(values, "capacity_kg") if values.get("capacity_kg") else 0
     if declared > 0:
         return declared
-    if unit is not None and int(str(unit["capacity_kg"])) > 0:
-        return int(str(unit["capacity_kg"]))
-    if int(str(carrier["max_payload_kg"])) > 0:
-        return int(str(carrier["max_payload_kg"]))
+    if unit is not None and row_int(unit, "capacity_kg") > 0:
+        return row_int(unit, "capacity_kg")
+    if row_int(carrier, "max_payload_kg") > 0:
+        return row_int(carrier, "max_payload_kg")
     return shipment_kg
 
 
@@ -161,12 +161,12 @@ def book_dispatch(
     so an under-sized trailer is refused at booking, not loading.
     The booking is created and moved to ``booked`` atomically.
     """
-    shipment = get_record(store, registry, "shipment", int(str(values["shipment_id"])))
+    shipment = get_record(store, registry, "shipment", row_int(values, "shipment_id"))
     if shipment["status"] != "confirmed":
         raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}, not confirmed")
-    if int(str(shipment["facility_id"])) != int(str(values["facility_id"])):
+    if row_int(shipment, "facility_id") != row_int(values, "facility_id"):
         raise ConflictError(f"shipment {shipment['code']} is not at the booking facility")
-    carrier = get_record(store, registry, "carrier", int(str(values["carrier_id"])))
+    carrier = get_record(store, registry, "carrier", row_int(values, "carrier_id"))
     planned_on = require_date("planned_on", values["planned_on"])
     blockers = carrier_blockers(carrier, planned_on)
     if blockers:
@@ -176,39 +176,39 @@ def book_dispatch(
         raise ValidationError("export bookings need a destination_country")
     unit = None
     if values.get("unit_id") is not None:
-        unit = get_record(store, registry, "transport-unit", int(str(values["unit_id"])))
+        unit = get_record(store, registry, "transport-unit", row_int(values, "unit_id"))
         if unit["status"] != "available":
             raise ConflictError(f"transport unit {unit['code']} is {unit['status']}")
         owner = unit["carrier_id"]
-        if owner is not None and int(str(owner)) != int(str(carrier["id"])):
+        if owner is not None and row_int(unit, "carrier_id") != row_int(carrier, "id"):
             raise ConflictError(f"transport unit {unit['code']} belongs to another carrier")
-    shipment_kg = int(str(shipment["total_kg"]))
+    shipment_kg = row_int(shipment, "total_kg")
     capacity = _booking_capacity(values, carrier, unit, shipment_kg)
     if capacity < shipment_kg:
         raise ConflictError(
             f"capacity {capacity} kg cannot hold shipment {shipment['code']} at {shipment_kg} kg"
         )
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared["planned_on"] = planned_on
     prepared["capacity_kg"] = capacity
     if values.get("rate_id") is not None:
-        rate = get_record(store, registry, "haulage-rate", int(str(values["rate_id"])))
-        rate_issues = rate_blockers(rate, carrier_id=int(str(carrier["id"])), on_date=planned_on)
+        rate = get_record(store, registry, "haulage-rate", row_int(values, "rate_id"))
+        rate_issues = rate_blockers(rate, carrier_id=row_int(carrier, "id"), on_date=planned_on)
         if rate_issues:
             raise ConflictError("; ".join(rate_issues))
         quote = quote_haulage(
             shipment_kg,
-            int(str(rate["distance_km"])),
-            rate_cents_per_tonne_km=int(str(rate["rate_cents_per_tonne_km"])),
-            min_charge_cents=int(str(rate["min_charge_cents"])),
-            fuel_surcharge_bp=int(str(rate["fuel_surcharge_bp"])),
+            row_int(rate, "distance_km"),
+            rate_cents_per_tonne_km=row_int(rate, "rate_cents_per_tonne_km"),
+            min_charge_cents=row_int(rate, "min_charge_cents"),
+            fuel_surcharge_bp=row_int(rate, "fuel_surcharge_bp"),
         )
-        prepared["distance_km"] = int(str(rate["distance_km"]))
+        prepared["distance_km"] = row_int(rate, "distance_km")
         prepared["quoted_cents"] = quote.base_cents
         prepared["surcharge_cents"] = quote.surcharge_cents
         prepared["total_cents"] = quote.total_cents
     with store.transaction():
         booking = create_record(store, registry, "dispatch-booking", prepared, actor=actor)
         return transition_record(
-            store, registry, "dispatch-booking", int(str(booking["id"])), "booked", actor=actor
+            store, registry, "dispatch-booking", row_int(booking, "id"), "booked", actor=actor
         )
