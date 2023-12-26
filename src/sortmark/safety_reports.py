@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, drop_none, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -172,7 +172,7 @@ def issue_ppe(
     alongside its inputs so spend reports reproduce exactly. An
     expiry before the issue date is refused.
     """
-    user = get_record(store, registry, "user", int(str(values["user_id"])))
+    user = get_record(store, registry, "user", row_int(values, "user_id"))
     if user["status"] != "active":
         raise ConflictError(f"user {user['code']} is {user['status']}, not active")
     issued_on = require_date("issued_on", values["issued_on"])
@@ -188,7 +188,7 @@ def issue_ppe(
         raise ValidationError("quantity must be at least 1")
     unit_cost = int(str(values.get("unit_cost_cents") or 0))
     require_non_negative("unit_cost_cents", unit_cost)
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     prepared.update(
         issued_on=issued_on,
         quantity=quantity,

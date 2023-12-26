@@ -12,7 +12,7 @@ from __future__ import annotations
 from sortmark.inbound_quality import acceptance_bp, supplier_grade_for
 from sortmark.money import div_half_up, share_bp
 from sortmark.records import row_int as _int
-from sortmark.store import Store
+from sortmark.store import Store, filter_params
 from sortmark.validation import require_date
 
 
@@ -71,7 +71,7 @@ def supplier_quality(
 def contamination_trend(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
     """Monthly weighted contamination per material, decided loads."""
     clause = "AND l.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     rows = store.query(
         "SELECT substr(l.arrived_on, 1, 7) AS month, m.code AS material_code, "
         "COUNT(*) AS load_count, SUM(l.net_kg) AS net_kg, "
@@ -100,7 +100,7 @@ def contamination_trend(store: Store, facility_id: int | None = None) -> list[di
 def published_scorecards(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
     """Currently published scorecards, best grade first."""
     clause = "AND s.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     return store.query(
         "SELECT s.code, p.code AS party_code, s.period_start, s.period_end, "
         "s.load_count, s.net_kg, s.contamination_bp, s.acceptance_bp, s.grade "
@@ -168,7 +168,7 @@ def sampling_compliance(store: Store, facility_id: int | None = None) -> list[di
     the denominator, so a waived duty neither helps nor hurts.
     """
     clause = "WHERE p.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    params = filter_params(facility_id)
     rows = store.query(
         "SELECT p.code AS plan_code, p.status AS plan_status, "
         "COUNT(e.id) AS events, "

@@ -14,7 +14,7 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import Migration
+from sortmark.store import FACILITY_ID_COLUMN, Migration
 
 SAFETY_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -23,8 +23,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE safety_permits ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "equipment_id INTEGER REFERENCES equipment(id), "
+            + FACILITY_ID_COLUMN
+            + "equipment_id INTEGER REFERENCES equipment(id), "
             "holder_user_id INTEGER REFERENCES users(id), "
             "party_id INTEGER REFERENCES parties(id), "
             "permit_type TEXT NOT NULL, "
@@ -47,8 +47,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE risk_assessments ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "equipment_id INTEGER REFERENCES equipment(id), "
+            + FACILITY_ID_COLUMN
+            + "equipment_id INTEGER REFERENCES equipment(id), "
             "assessor_user_id INTEGER NOT NULL REFERENCES users(id), "
             "title TEXT NOT NULL, "
             "likelihood INTEGER NOT NULL DEFAULT 1, "
@@ -73,8 +73,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE hazards ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "equipment_id INTEGER REFERENCES equipment(id), "
+            + FACILITY_ID_COLUMN
+            + "equipment_id INTEGER REFERENCES equipment(id), "
             "risk_assessment_id INTEGER REFERENCES risk_assessments(id), "
             "title TEXT NOT NULL, "
             "category TEXT NOT NULL DEFAULT 'other', "
@@ -117,8 +117,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE safety_inspections ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "equipment_id INTEGER REFERENCES equipment(id), "
+            + FACILITY_ID_COLUMN
+            + "equipment_id INTEGER REFERENCES equipment(id), "
             "inspector_user_id INTEGER NOT NULL REFERENCES users(id), "
             "inspection_type TEXT NOT NULL DEFAULT 'routine', "
             "scheduled_on TEXT NOT NULL, "
@@ -130,8 +130,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE TABLE safety_drills ("
             "id INTEGER PRIMARY KEY, "
             "code TEXT NOT NULL UNIQUE, "
-            "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
-            "drill_type TEXT NOT NULL DEFAULT 'fire', "
+            + FACILITY_ID_COLUMN
+            + "drill_type TEXT NOT NULL DEFAULT 'fire', "
             "scheduled_on TEXT NOT NULL, "
             "conducted_on TEXT NOT NULL DEFAULT '', "
             "expected_participants INTEGER NOT NULL DEFAULT 0, "

@@ -7,9 +7,9 @@ from sortmark.spec_helpers import (
     cents_field,
     choice_field,
     code_field,
+    facility_ref,
     int_field,
     optional_text_field,
-    ref_field,
     status_field,
     text_field,
 )
@@ -37,7 +37,6 @@ FACILITY_SPEC = EntitySpec(
         optional_text_field("permit_ref"),
         status_field(("active", "suspended", "closed"), "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("suspended", "closed"),
         "suspended": ("active", "closed"),
@@ -57,7 +56,6 @@ MATERIAL_SPEC = EntitySpec(
         cents_field("price_cents_per_tonne"),
         status_field(("active", "retired"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("retired",), "retired": ("active",)},
 )
 
@@ -71,7 +69,6 @@ PARTY_SPEC = EntitySpec(
         optional_text_field("contact_email"),
         status_field(("active", "suspended"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("suspended",), "suspended": ("active",)},
 )
 
@@ -80,12 +77,11 @@ LINE_SPEC = EntitySpec(
     table="sorting_lines",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("name"),
         int_field("capacity_kg_per_hour", minimum=1),
         status_field(("running", "maintenance", "stopped"), "running"),
     ),
-    status_field="status",
     transitions={
         "running": ("maintenance", "stopped"),
         "maintenance": ("running", "stopped"),

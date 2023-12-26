@@ -27,7 +27,7 @@ from sortmark.maintenance_rules import (
 )
 from sortmark.maintenance_rules import require_priority as _require_priority
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, drop_none, get_record
 from sortmark.records import row_int as _row_int
 from sortmark.spares import work_order_parts_cents
 from sortmark.specs import SpecRegistry
@@ -74,7 +74,7 @@ def open_work_order(
     and inspection work cannot be opened on out-of-service kit;
     breakdown and corrective work can, since that is the repair.
     """
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     priority = str(prepared.get("priority", "normal"))
     _require_priority(priority)
     if not prepared.get("due_on"):

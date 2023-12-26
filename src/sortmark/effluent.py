@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from sortmark.emission_rules import utilisation_bp
 from sortmark.errors import ValidationError
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -82,8 +82,8 @@ def assess_sample(
     sample = get_record(store, registry, "effluent-sample", sample_id)
     classification = classify_effluent(
         str(sample["parameter"]),
-        int(str(sample["value_milli"])),
-        int(str(sample["limit_milli"])),
+        row_int(sample, "value_milli"),
+        row_int(sample, "limit_milli"),
     )
     target = "noncompliant" if classification == "noncompliant" else "compliant"
     due = retest_due_on(str(sample["sampled_on"]), classification)
@@ -110,7 +110,7 @@ def record_sample(
     )
     with store.transaction():
         sample = create_record(store, registry, "effluent-sample", dict(values), actor=actor)
-        return assess_sample(store, registry, int(str(sample["id"])), actor=actor)
+        return assess_sample(store, registry, row_int(sample, "id"), actor=actor)
 
 
 def schedule_retest(

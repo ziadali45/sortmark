@@ -14,6 +14,7 @@ from __future__ import annotations
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.records import row_int
 from sortmark.store import Store
 from sortmark.validation import add_days, require_date
 
@@ -44,8 +45,8 @@ def _turnaround(store: Store, group_column: str) -> list[dict[str, object]]:
     )
     enriched: list[dict[str, object]] = []
     for row in rows:
-        samples = int(str(row["samples"]))
-        total_days = int(str(row["total_days"]))
+        samples = row_int(row, "samples")
+        total_days = row_int(row, "total_days")
         enriched.append(
             {
                 **row,
@@ -82,7 +83,7 @@ def overdue_samples(store: Store, *, on_date: str, sla_days: int = 7) -> list[di
         "ORDER BY taken_on, id",
         (on_date, deadline),
     )
-    return [{**row, "days_overdue": int(str(row["age_days"])) - sla_days} for row in rows]
+    return [{**row, "days_overdue": row_int(row, "age_days") - sla_days} for row in rows]
 
 
 def pass_rate_by_parameter(store: Store) -> list[dict[str, object]]:
@@ -102,8 +103,8 @@ def pass_rate_by_parameter(store: Store) -> list[dict[str, object]]:
     )
     enriched: list[dict[str, object]] = []
     for row in rows:
-        results = int(str(row["results"]))
-        passes = int(str(row["passes"]))
+        results = row_int(row, "results")
+        passes = row_int(row, "passes")
         enriched.append({**row, "pass_bp": ratio_bp(passes, results)})
     return enriched
 
@@ -167,8 +168,8 @@ def claims_by_buyer(store: Store) -> list[dict[str, object]]:
     )
     enriched: list[dict[str, object]] = []
     for row in rows:
-        assessed = int(str(row["assessed_cents"]))
-        approved = int(str(row["approved_cents"]))
+        assessed = row_int(row, "assessed_cents")
+        approved = row_int(row, "approved_cents")
         enriched.append({**row, "approved_bp": ratio_bp(approved, assessed)})
     return enriched
 
@@ -221,7 +222,7 @@ def lab_compliance(store: Store, *, on_date: str, sla_days: int = 7) -> dict[str
         "SELECT verdict, COUNT(*) AS results FROM test_results "
         "WHERE status = 'verified' GROUP BY verdict"
     )
-    verdict_counts = {str(row["verdict"]): int(str(row["results"])) for row in verified}
+    verdict_counts = {str(row["verdict"]): row_int(row, "results") for row in verified}
     total_verified = sum(verdict_counts.values())
     return {
         "on_date": on_date,

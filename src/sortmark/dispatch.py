@@ -15,7 +15,7 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.export_docs import document_blockers, shipment_documents
 from sortmark.logistics import carrier_blockers
-from sortmark.records import create_record, get_record, list_records
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -45,6 +45,20 @@ def allocate_bale(
     code: str,
     actor: str = "cli",
 ) -> dict[str, object]:
+    """Allocate a bale; checks and writes share one transaction."""
+    with store.transaction():
+        return _allocate_bale(store, registry, booking_id, bale_id, code=code, actor=actor)
+
+
+def _allocate_bale(
+    store: Store,
+    registry: SpecRegistry,
+    booking_id: int,
+    bale_id: int,
+    *,
+    code: str,
+    actor: str = "cli",
+) -> dict[str, object]:
     """Allocate a stored bale to a booking, reserving it atomically.
 
     The bale must match the shipment's facility and material, must
@@ -59,30 +73,28 @@ def allocate_bale(
     bale = get_record(store, registry, "bale", bale_id)
     if bale["status"] != "stored":
         raise ConflictError(f"bale {bale['code']} is {bale['status']}, not stored")
-    shipment = get_record(store, registry, "shipment", int(str(booking["shipment_id"])))
-    if int(str(bale["facility_id"])) != int(str(shipment["facility_id"])):
+    shipment = get_record(store, registry, "shipment", row_int(booking, "shipment_id"))
+    if row_int(bale, "facility_id") != row_int(shipment, "facility_id"):
         raise ConflictError(f"bale {bale['code']} is not at the shipment facility")
-    if int(str(bale["material_id"])) != int(str(shipment["material_id"])):
+    if row_int(bale, "material_id") != row_int(shipment, "material_id"):
         raise ConflictError(f"bale {bale['code']} is not the shipment material")
-    existing = list_records(
-        store, registry, "booking-bale", filters={"bale_id": bale_id}, limit=10000
-    )
+    existing = list_all_records(store, registry, "booking-bale", filters={"bale_id": bale_id})
     if any(row["status"] in ("allocated", "loaded") for row in existing):
         raise ConflictError(f"bale {bale['code']} is already allocated to a booking")
-    weight = int(str(bale["weight_kg"]))
-    booked_kg = int(str(booking["booked_kg"])) + weight
-    if booked_kg > int(str(booking["capacity_kg"])):
+    weight = row_int(bale, "weight_kg")
+    booked_kg = row_int(booking, "booked_kg") + weight
+    if booked_kg > row_int(booking, "capacity_kg"):
         raise ConflictError(
             f"booking {booking['code']} capacity {booking['capacity_kg']} kg "
             f"would be exceeded at {booked_kg} kg"
         )
-    if int(str(shipment["total_kg"])) > 0 and booked_kg > int(str(shipment["total_kg"])):
+    if row_int(shipment, "total_kg") > 0 and booked_kg > row_int(shipment, "total_kg"):
         raise ConflictError(
             f"shipment {shipment['code']} total {shipment['total_kg']} kg "
             f"would be exceeded at {booked_kg} kg"
         )
-    bale_count = int(str(booking["bale_count"])) + 1
-    if int(str(shipment["bale_count"])) > 0 and bale_count > int(str(shipment["bale_count"])):
+    bale_count = row_int(booking, "bale_count") + 1
+    if row_int(shipment, "bale_count") > 0 and bale_count > row_int(shipment, "bale_count"):
         raise ConflictError(f"shipment {shipment['code']} declares {shipment['bale_count']} bales")
     with store.transaction():
         allocation = create_record(
@@ -115,7 +127,7 @@ def remove_bale(
     allocation = get_record(store, registry, "booking-bale", allocation_id)
     if allocation["status"] not in ("allocated", "loaded"):
         raise ConflictError(f"allocation {allocation['code']} is {allocation['status']}")
-    booking = get_record(store, registry, "dispatch-booking", int(str(allocation["booking_id"])))
+    booking = get_record(store, registry, "dispatch-booking", row_int(allocation, "booking_id"))
     if booking["status"] not in ("booked", "loading"):
         raise ConflictError(f"booking {booking['code']} is {booking['status']}")
     with store.transaction():
@@ -123,16 +135,16 @@ def remove_bale(
             store, registry, "booking-bale", allocation_id, "removed", actor=actor
         )
         transition_record(
-            store, registry, "bale", int(str(allocation["bale_id"])), "stored", actor=actor
+            store, registry, "bale", row_int(allocation, "bale_id"), "stored", actor=actor
         )
         update_record(
             store,
             registry,
             "dispatch-booking",
-            int(str(booking["id"])),
+            row_int(booking, "id"),
             {
-                "booked_kg": int(str(booking["booked_kg"])) - int(str(allocation["weight_kg"])),
-                "bale_count": int(str(booking["bale_count"])) - 1,
+                "booked_kg": row_int(booking, "booked_kg") - row_int(allocation, "weight_kg"),
+                "bale_count": row_int(booking, "bale_count") - 1,
             },
             actor=actor,
         )
@@ -156,7 +168,7 @@ def start_loading(
                 store,
                 registry,
                 "transport-unit",
-                int(str(booking["unit_id"])),
+                row_int(booking, "unit_id"),
                 "loading",
                 actor=actor,
             )
@@ -166,7 +178,7 @@ def start_loading(
                     store,
                     registry,
                     "booking-bale",
-                    int(str(allocation["id"])),
+                    row_int(allocation, "id"),
                     "loaded",
                     actor=actor,
                 )
@@ -196,17 +208,17 @@ def dispatch_booking(
         raise ConflictError(f"booking {booking['code']} is {booking['status']}, not loading")
     if dispatched_on < str(booking["planned_on"]):
         raise ValidationError("dispatched_on is before planned_on")
-    carrier = get_record(store, registry, "carrier", int(str(booking["carrier_id"])))
+    carrier = get_record(store, registry, "carrier", row_int(booking, "carrier_id"))
     blockers = carrier_blockers(carrier, dispatched_on)
     if blockers:
         raise ConflictError("; ".join(blockers))
-    shipment = get_record(store, registry, "shipment", int(str(booking["shipment_id"])))
-    if int(str(booking["booked_kg"])) != int(str(shipment["total_kg"])):
+    shipment = get_record(store, registry, "shipment", row_int(booking, "shipment_id"))
+    if row_int(booking, "booked_kg") != row_int(shipment, "total_kg"):
         raise ConflictError(
             f"booking {booking['code']} holds {booking['booked_kg']} kg of "
             f"shipment {shipment['code']} at {shipment['total_kg']} kg"
         )
-    documents = shipment_documents(store, registry, int(str(shipment["id"])))
+    documents = shipment_documents(store, registry, row_int(shipment, "id"))
     doc_blockers = document_blockers(
         documents, export_flag=str(booking["export_flag"]), on_date=dispatched_on
     )
@@ -215,7 +227,7 @@ def dispatch_booking(
     allocations = active_allocations(store, registry, booking_id)
     if any(row["status"] != "loaded" for row in allocations):
         raise ConflictError(f"booking {booking['code']} has bales not yet loaded")
-    facility = get_record(store, registry, "facility", int(str(booking["facility_id"])))
+    facility = get_record(store, registry, "facility", row_int(booking, "facility_id"))
     with store.transaction():
         transition_record(
             store, registry, "dispatch-booking", booking_id, "dispatched", actor=actor
@@ -229,25 +241,25 @@ def dispatch_booking(
             actor=actor,
         )
         transition_record(
-            store, registry, "shipment", int(str(shipment["id"])), "dispatched", actor=actor
+            store, registry, "shipment", row_int(shipment, "id"), "dispatched", actor=actor
         )
         update_record(
             store,
             registry,
             "shipment",
-            int(str(shipment["id"])),
+            row_int(shipment, "id"),
             {"shipped_on": dispatched_on},
             actor=actor,
         )
         for allocation in allocations:
             transition_record(
-                store, registry, "booking-bale", int(str(allocation["id"])), "shipped", actor=actor
+                store, registry, "booking-bale", row_int(allocation, "id"), "shipped", actor=actor
             )
             transition_record(
-                store, registry, "bale", int(str(allocation["bale_id"])), "shipped", actor=actor
+                store, registry, "bale", row_int(allocation, "bale_id"), "shipped", actor=actor
             )
         if booking["unit_id"] is not None:
-            unit_id = int(str(booking["unit_id"]))
+            unit_id = row_int(booking, "unit_id")
             transition_record(store, registry, "transport-unit", unit_id, "in_transit", actor=actor)
             if movement_code is not None:
                 movement = create_record(
@@ -261,7 +273,7 @@ def dispatch_booking(
                         "from_location": str(facility["code"]),
                         "to_location": str(booking["destination"]),
                         "moved_on": dispatched_on,
-                        "distance_km": int(str(booking["distance_km"])),
+                        "distance_km": row_int(booking, "distance_km"),
                     },
                     actor=actor,
                 )
@@ -269,7 +281,7 @@ def dispatch_booking(
                     store,
                     registry,
                     "unit-movement",
-                    int(str(movement["id"])),
+                    row_int(movement, "id"),
                     "in_transit",
                     actor=actor,
                 )
@@ -291,8 +303,8 @@ def deliver_booking(
         raise ConflictError(f"booking {booking['code']} is {booking['status']}, not dispatched")
     if delivered_on < str(booking["dispatched_on"]):
         raise ValidationError("delivered_on is before dispatched_on")
-    movements = list_records(
-        store, registry, "unit-movement", filters={"booking_id": booking_id}, limit=10000
+    movements = list_all_records(
+        store, registry, "unit-movement", filters={"booking_id": booking_id}
     )
     with store.transaction():
         transition_record(store, registry, "dispatch-booking", booking_id, "delivered", actor=actor)
@@ -308,7 +320,7 @@ def deliver_booking(
             store,
             registry,
             "shipment",
-            int(str(booking["shipment_id"])),
+            row_int(booking, "shipment_id"),
             "delivered",
             actor=actor,
         )
@@ -317,7 +329,7 @@ def deliver_booking(
                 store,
                 registry,
                 "transport-unit",
-                int(str(booking["unit_id"])),
+                row_int(booking, "unit_id"),
                 "available",
                 actor=actor,
             )
@@ -327,7 +339,7 @@ def deliver_booking(
                     store,
                     registry,
                     "unit-movement",
-                    int(str(movement["id"])),
+                    row_int(movement, "id"),
                     "arrived",
                     actor=actor,
                 )
@@ -335,7 +347,7 @@ def deliver_booking(
                     store,
                     registry,
                     "unit-movement",
-                    int(str(movement["id"])),
+                    row_int(movement, "id"),
                     {"arrived_on": delivered_on},
                     actor=actor,
                 )
@@ -356,17 +368,17 @@ def cancel_booking(
         )
         for allocation in allocations:
             transition_record(
-                store, registry, "booking-bale", int(str(allocation["id"])), "removed", actor=actor
+                store, registry, "booking-bale", row_int(allocation, "id"), "removed", actor=actor
             )
             transition_record(
-                store, registry, "bale", int(str(allocation["bale_id"])), "stored", actor=actor
+                store, registry, "bale", row_int(allocation, "bale_id"), "stored", actor=actor
             )
         if booking["unit_id"] is not None and booking["status"] == "loading":
             transition_record(
                 store,
                 registry,
                 "transport-unit",
-                int(str(booking["unit_id"])),
+                row_int(booking, "unit_id"),
                 "available",
                 actor=actor,
             )

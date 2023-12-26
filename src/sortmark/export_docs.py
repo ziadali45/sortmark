@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, list_records
+from sortmark.records import create_record, get_record, list_all_records
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -95,8 +95,8 @@ def shipment_documents(
     store: Store, registry: SpecRegistry, shipment_id: int
 ) -> list[dict[str, object]]:
     """Every checklist document recorded against a shipment."""
-    return list_records(
-        store, registry, "export-document", filters={"shipment_id": shipment_id}, limit=10000
+    return list_all_records(
+        store, registry, "export-document", filters={"shipment_id": shipment_id}
     )
 
 

@@ -10,6 +10,7 @@ tracks the number of groups returned, not the ledger size.
 from __future__ import annotations
 
 from sortmark.allocations import AGEING_BUCKETS
+from sortmark.records import row_int
 from sortmark.store import Store
 from sortmark.validation import require_date
 
@@ -134,10 +135,10 @@ def receivables_ageing(
     if row is None:
         return dict.fromkeys((*AGEING_BUCKETS, "total"), 0)
     return {
-        "current": int(str(row["current"])),
-        "1_30": int(str(row["b1_30"])),
-        "31_60": int(str(row["b31_60"])),
-        "61_90": int(str(row["b61_90"])),
-        "over_90": int(str(row["over_90"])),
-        "total": int(str(row["total"])),
+        "current": row_int(row, "current"),
+        "1_30": row_int(row, "b1_30"),
+        "31_60": row_int(row, "b31_60"),
+        "61_90": row_int(row, "b61_90"),
+        "over_90": row_int(row, "over_90"),
+        "total": row_int(row, "total"),
     }

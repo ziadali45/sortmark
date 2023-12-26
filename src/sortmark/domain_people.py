@@ -13,9 +13,12 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     kg_field,
     minute_of_day_field,
+    optional_facility_ref,
+    optional_party_ref,
     optional_ref_field,
     optional_text_field,
     ref_field,
@@ -45,6 +48,10 @@ PERMISSIONS = (
     "safety.write",
     "lab.write",
     "contract.write",
+    "energy.write",
+    "finance.write",
+    "services.write",
+    "planning.write",
     "record.read",
     "record.write",
     "data.admin",
@@ -88,7 +95,6 @@ ROLE_SPEC = EntitySpec(
         FieldSpec("permissions", validate_permissions, required=False, default=""),
         status_field(("active", "retired"), "active"),
     ),
-    status_field="status",
     transitions={"active": ("retired",), "retired": ("active",)},
 )
 
@@ -99,11 +105,10 @@ USER_SPEC = EntitySpec(
         code_field(),
         text_field("name"),
         FieldSpec("email", validate_email),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_text_field("job_title"),
         status_field(("invited", "active", "suspended", "deactivated"), "invited"),
     ),
-    status_field="status",
     transitions={
         "invited": ("active", "deactivated"),
         "active": ("suspended", "deactivated"),
@@ -118,7 +123,7 @@ SHIFT_SPEC = EntitySpec(
     fields=(
         code_field(),
         ref_field("user_id", "user"),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         optional_ref_field("line_id", "line"),
         date_field("shift_date"),
         minute_of_day_field("start_minute"),
@@ -130,7 +135,6 @@ SHIFT_SPEC = EntitySpec(
             "scheduled",
         ),
     ),
-    status_field="status",
     transitions={
         "scheduled": ("confirmed", "cancelled"),
         "confirmed": ("completed", "no_show", "cancelled"),
@@ -146,8 +150,8 @@ GATE_PASS_SPEC = EntitySpec(
     table="gate_passes",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
-        optional_ref_field("party_id", "party"),
+        facility_ref(),
+        optional_party_ref(),
         optional_ref_field("user_id", "user"),
         text_field("holder_name"),
         choice_field("purpose", PASS_PURPOSES),
@@ -155,7 +159,6 @@ GATE_PASS_SPEC = EntitySpec(
         date_field("valid_to"),
         status_field(("draft", "issued", "expired", "revoked"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("issued", "revoked"),
         "issued": ("expired", "revoked"),
@@ -169,8 +172,8 @@ VEHICLE_SPEC = EntitySpec(
     table="vehicles",
     fields=(
         code_field(),
-        optional_ref_field("party_id", "party"),
-        optional_ref_field("facility_id", "facility"),
+        optional_party_ref(),
+        optional_facility_ref(),
         choice_field("kind", VEHICLE_KINDS),
         kg_field("capacity_kg"),
         kg_field("tare_kg", default=0),
@@ -180,7 +183,6 @@ VEHICLE_SPEC = EntitySpec(
         optional_text_field("checked_out_at"),
         status_field(("off_site", "on_site"), "off_site"),
     ),
-    status_field="status",
     transitions={"off_site": ("on_site",), "on_site": ("off_site",)},
 )
 
@@ -189,7 +191,7 @@ VISITOR_SPEC = EntitySpec(
     table="visitors",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         ref_field("host_user_id", "user"),
         text_field("name"),
         optional_text_field("company"),
@@ -198,7 +200,6 @@ VISITOR_SPEC = EntitySpec(
         optional_text_field("signed_out_at"),
         status_field(("expected", "signed_in", "signed_out"), "expected"),
     ),
-    status_field="status",
     transitions={
         "expected": ("signed_in",),
         "signed_in": ("signed_out",),
