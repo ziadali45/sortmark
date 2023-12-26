@@ -19,10 +19,13 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     kg_field,
+    optional_facility_ref,
     optional_ref_field,
     optional_text_field,
+    party_ref,
     ref_field,
     status_field,
     text_field,
@@ -36,7 +39,7 @@ CARRIER_SPEC = EntitySpec(
     table="carriers",
     fields=(
         code_field(),
-        ref_field("party_id", "party"),
+        party_ref(),
         choice_field("mode", CARRIER_MODES, default="road"),
         optional_text_field("licence_ref"),
         optional_text_field("licence_expires_on"),
@@ -44,7 +47,6 @@ CARRIER_SPEC = EntitySpec(
         kg_field("max_payload_kg", default=0),
         status_field(("active", "suspended", "retired"), "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("suspended", "retired"),
         "suspended": ("active", "retired"),
@@ -58,7 +60,7 @@ HAULAGE_RATE_SPEC = EntitySpec(
     fields=(
         code_field(),
         ref_field("carrier_id", "carrier"),
-        optional_ref_field("facility_id", "facility"),
+        optional_facility_ref(),
         text_field("origin"),
         text_field("destination"),
         int_field("distance_km", minimum=1),
@@ -69,7 +71,6 @@ HAULAGE_RATE_SPEC = EntitySpec(
         date_field("valid_to"),
         status_field(("draft", "active", "expired", "superseded"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("active", "superseded"),
         "active": ("expired", "superseded"),
@@ -87,7 +88,7 @@ TRANSPORT_UNIT_SPEC = EntitySpec(
     fields=(
         code_field(),
         optional_ref_field("carrier_id", "carrier"),
-        optional_ref_field("facility_id", "facility"),
+        optional_facility_ref(),
         choice_field("kind", UNIT_KINDS, default="trailer"),
         kg_field("capacity_kg", default=0),
         kg_field("tare_kg", default=0),
@@ -96,7 +97,6 @@ TRANSPORT_UNIT_SPEC = EntitySpec(
             "available",
         ),
     ),
-    status_field="status",
     transitions={
         "available": ("loading", "maintenance", "retired"),
         "loading": ("in_transit", "available", "maintenance"),
@@ -125,7 +125,7 @@ DISPATCH_BOOKING_SPEC = EntitySpec(
         ref_field("carrier_id", "carrier"),
         optional_ref_field("rate_id", "haulage-rate"),
         optional_ref_field("unit_id", "transport-unit"),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("destination"),
         optional_text_field("destination_country"),
         choice_field("export_flag", ("domestic", "export"), default="domestic"),
@@ -141,7 +141,6 @@ DISPATCH_BOOKING_SPEC = EntitySpec(
         cents_field("total_cents"),
         status_field(BOOKING_STATUSES, "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("booked", "cancelled"),
         "booked": ("loading", "cancelled", "failed"),
@@ -164,7 +163,6 @@ BOOKING_BALE_SPEC = EntitySpec(
         kg_field("weight_kg", default=0),
         status_field(("allocated", "loaded", "removed", "shipped"), "allocated"),
     ),
-    status_field="status",
     transitions={
         "allocated": ("loaded", "removed"),
         "loaded": ("shipped", "removed"),
@@ -187,7 +185,6 @@ UNIT_MOVEMENT_SPEC = EntitySpec(
         int_field("distance_km", minimum=0, default=0),
         status_field(("planned", "in_transit", "arrived", "cancelled"), "planned"),
     ),
-    status_field="status",
     transitions={
         "planned": ("in_transit", "cancelled"),
         "in_transit": ("arrived",),
@@ -226,7 +223,6 @@ EXPORT_DOCUMENT_SPEC = EntitySpec(
             "pending",
         ),
     ),
-    status_field="status",
     transitions={
         "pending": ("prepared", "waived"),
         "prepared": ("verified", "rejected", "waived"),

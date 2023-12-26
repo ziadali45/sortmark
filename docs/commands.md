@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 533 leaf commands. Every command prints JSON to
+`sortmark` has 765 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -41,6 +41,19 @@ Lab: `spec-limit`, `lab-sample`, `lab-test`, `test-result`,
 Contracts: `tender`, `tender-bid`, `contract-line`,
 `contract-amendment`, `contract-milestone`, `price-review`,
 `service-credit`.
+Energy: `energy-meter`, `meter-reading`, `utility-tariff`,
+`utility-bill`, `energy-allocation`, `demand-event`,
+`renewable-certificate`, `carbon-entry`, `energy-target`.
+Finance: `cost-centre`, `budget`, `budget-line`, `accrual`,
+`capex-project`, `capex-spend`, `fixed-asset`,
+`depreciation-entry`, `forecast-revision`.
+Site services: `service-schedule`, `service-visit`,
+`security-patrol`, `site-key`, `key-loan`, `uniform-item`,
+`uniform-issue`, `facility-inspection`.
+Planning: `production-plan`, `plan-line`, `line-capacity`,
+`material-forecast`, `material-availability`,
+`capacity-reservation`, `downtime-window-plan`,
+`plan-variance-review`.
 
 Example:
 
@@ -204,6 +217,74 @@ sortmark --db plant.db bale list --limit 50
   and index-linked price reviews.
 - `sweep-contracts` / `contracts-report` — expiry sweep and the
   commitment and tender report.
+
+## Energy commands
+
+- `record-meter-reading` / `verify-meter-reading` — meter readings
+  with rollover-aware consumption; only verified readings bill.
+- `activate-tariff` — activate a utility tariff, retiring its
+  predecessor.
+- `reconcile-bill` / `approve-bill` / `pay-bill` — utility bill
+  expected-vs-actual reconciliation in exact cents, then payment.
+- `allocate-bill` / `void-allocations` — largest-remainder cost
+  allocation across cost centres, summing exactly.
+- `record-demand-event` — peak demand events for demand charges.
+- `retire-certificate` / `sweep-certificates` /
+  `certificate-remaining` — renewable certificate retirement and
+  expiry.
+- `post-carbon-entry` — carbon entries with per-tonne intensity.
+- `replace-meter` — meter replacement without losing history.
+- `evaluate-energy-target` — target outcome against verified
+  consumption.
+- `bill-variance` / `energy-report` — signed bill variance and the
+  one-screen energy position.
+
+## Finance commands
+
+- `activate-budget` / `approve-budget` / `budget-blockers` —
+  budget lifecycle and activation gates.
+- `allocate-costs` — cost-centre allocation shares summing exactly.
+- `post-accrual` / `reverse-accrual` — accrual posting and reversal.
+- `submit-capex` / `approve-capex` / `reject-capex` /
+  `start-capex` / `complete-capex` / `capitalise-capex` — capex
+  approval gates by threshold through to capitalisation.
+- `record-capex-spend` / `void-capex-spend` — spend against a
+  capex project.
+- `dispose-asset` / `run-depreciation` — fixed-asset disposal and
+  straight-line depreciation exact to the cent.
+- `apply-forecast-revision` / `forecast-rollup` — forecast
+  revisions and roll-up.
+- `finance-report` — budgets, capex, assets and accruals summary.
+
+## Site services commands
+
+- `generate-due-visits` — due service visits from a schedule,
+  idempotently.
+- `complete-visit` / `miss-visit` — scored visit completion and
+  missed-visit service credits.
+- `complete-patrol` — security patrol checkpoint coverage.
+- `complete-facility-inspection` — scored facility inspections.
+- `loan-key` / `return-key` / `report-key-lost` — site key copies
+  out, back, or written off.
+- `issue-uniform` / `return-uniform` — uniform stock movements.
+- `sweep-services` / `services-report` — missed-visit sweep and
+  the services position.
+
+## Planning commands
+
+- `freeze-plan` / `complete-plan` / `plan-blockers` — production
+  plan lifecycle and feasibility gates.
+- `plan-line-editable` — whether a plan line may still change.
+- `record-actual` / `record-plan-actual` — actuals against plan
+  lines with variance.
+- `raise-variance-review` — variance reviews for out-of-band lines.
+- `refresh-line-capacity` — line capacity from the calendar.
+- `confirm-availability` — material availability confirmation.
+- `reserve-capacity` / `sweep-reservations` — capacity
+  reservations and their expiry.
+- `approve-downtime-window` — planned downtime windows.
+- `score-forecast` — forecast accuracy in exact basis points.
+- `planning-report` — plan, capacity and variance summary.
 
 ## Reports and administration
 

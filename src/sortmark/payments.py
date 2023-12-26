@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from sortmark.allocations import OpenInvoice, allocate_oldest_first
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -35,7 +35,7 @@ def open_invoices(store: Store, party_id: int) -> list[OpenInvoice]:
         (party_id,),
     )
     return [
-        OpenInvoice(int(str(r["invoice_id"])), str(r["issued_on"]), int(str(r["outstanding"])))
+        OpenInvoice(row_int(r, "invoice_id"), str(r["issued_on"]), row_int(r, "outstanding"))
         for r in rows
     ]
 
@@ -44,7 +44,7 @@ def invoice_outstanding(store: Store, invoice_id: int) -> int:
     row = store.query_one(_OPEN_SQL + "WHERE i.id = ?", (invoice_id,))
     if row is None:
         raise NotFoundError(f"invoice {invoice_id} not found")
-    return int(str(row["outstanding"]))
+    return row_int(row, "outstanding")
 
 
 def allocate_payment(
@@ -124,9 +124,9 @@ def apply_credit_note(
         raise ConflictError(f"credit note {credit_note_id} is {note['status']}, not issued")
     if invoice["status"] != "issued":
         raise ConflictError(f"invoice {invoice_id} is {invoice['status']}, not issued")
-    if int(str(note["party_id"])) != int(str(invoice["party_id"])):
+    if row_int(note, "party_id") != row_int(invoice, "party_id"):
         raise ConflictError("credit note and invoice belong to different parties")
-    credit_left = int(str(note["amount_cents"])) - int(str(note["applied_cents"]))
+    credit_left = row_int(note, "amount_cents") - row_int(note, "applied_cents")
     owed = invoice_outstanding(store, invoice_id)
     amount = min(credit_left, owed) if amount_cents is None else amount_cents
     if amount <= 0:
@@ -135,8 +135,8 @@ def apply_credit_note(
         raise ConflictError(f"amount {amount} exceeds credit remaining {credit_left}")
     if amount > owed:
         raise ConflictError(f"amount {amount} exceeds invoice outstanding {owed}")
-    applied = int(str(note["applied_cents"])) + amount
-    target = "applied" if applied == int(str(note["amount_cents"])) else "partially_applied"
+    applied = row_int(note, "applied_cents") + amount
+    target = "applied" if applied == row_int(note, "amount_cents") else "partially_applied"
     with store.transaction():
         update_record(
             store,

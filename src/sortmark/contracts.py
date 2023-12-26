@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -151,7 +151,7 @@ def fulfilment_bp(delivered_kg: int, committed_kg: int) -> int:
 
 
 def _live_bids(store: Store, registry: SpecRegistry, tender_id: int) -> list[dict[str, object]]:
-    bids = list_records(store, registry, "tender-bid", filters={"tender_id": tender_id}, limit=1000)
+    bids = list_all_records(store, registry, "tender-bid", filters={"tender_id": tender_id})
     return [bid for bid in bids if str(bid["status"]) in LIVE_BID_STATUSES]
 
 
@@ -286,7 +286,7 @@ def award_tender(
 def _contract_rows(
     store: Store, registry: SpecRegistry, entity: str, contract_id: int
 ) -> list[dict[str, object]]:
-    return list_records(store, registry, entity, filters={"contract_id": contract_id}, limit=1000)
+    return list_all_records(store, registry, entity, filters={"contract_id": contract_id})
 
 
 def activation_blockers(

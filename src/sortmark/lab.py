@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, kg_value_cents
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, drop_none, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -200,8 +200,8 @@ def register_sample(
     shipment_id = _optional_id(values, "shipment_id")
     if bale_id is None and shipment_id is None:
         raise ValidationError("a lab sample needs a bale_id or a shipment_id")
-    material_id = int(str(values["material_id"]))
-    facility_id = int(str(values["facility_id"]))
+    material_id = row_int(values, "material_id")
+    facility_id = row_int(values, "facility_id")
     if bale_id is not None:
         bale = get_record(store, registry, "bale", bale_id)
         if bale["status"] == "rejected":
@@ -218,7 +218,7 @@ def register_sample(
             raise ConflictError(f"shipment {shipment['code']} is not the sampled material")
         if row_int(shipment, "facility_id") != facility_id:
             raise ConflictError(f"shipment {shipment['code']} is not at the sampling facility")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     return create_record(store, registry, "lab-sample", prepared, actor=actor)
 
 
@@ -280,7 +280,7 @@ def turnaround_days(sample: dict[str, object]) -> int | None:
 def sample_tests(store: Store, registry: SpecRegistry, sample_id: int) -> list[dict[str, object]]:
     """Every lab test queued against one sample, in id order."""
     get_record(store, registry, "lab-sample", sample_id)
-    return list_records(store, registry, "lab-test", filters={"sample_id": sample_id}, limit=1000)
+    return list_all_records(store, registry, "lab-test", filters={"sample_id": sample_id})
 
 
 def schedule_test(
@@ -297,7 +297,7 @@ def schedule_test(
     parameter, and belong to the sample's material, so a result is
     never compared with another material's contract.
     """
-    sample = get_record(store, registry, "lab-sample", int(str(values["sample_id"])))
+    sample = get_record(store, registry, "lab-sample", row_int(values, "sample_id"))
     if sample["status"] not in ("received", "in_analysis"):
         raise ConflictError(f"sample {sample['code']} is {sample['status']}, not in the lab")
     limit_id = _optional_id(values, "spec_limit_id")
@@ -311,7 +311,7 @@ def schedule_test(
             )
         if row_int(limit, "material_id") != row_int(sample, "material_id"):
             raise ConflictError(f"spec limit {limit['code']} is for another material")
-    prepared = {key: value for key, value in values.items() if value is not None}
+    prepared = drop_none(values)
     return create_record(store, registry, "lab-test", prepared, actor=actor)
 
 

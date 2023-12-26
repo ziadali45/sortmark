@@ -17,6 +17,25 @@ from sortmark.errors import IntegrityError
 
 Migration = tuple[int, Sequence[str]]
 
+# Shared column fragments for CREATE TABLE statements, spelled once
+# so every schema module declares the same keys the same way.
+ID_COLUMN = "id INTEGER PRIMARY KEY, "
+CODE_COLUMN = "code TEXT NOT NULL UNIQUE, "
+FACILITY_ID_COLUMN = "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
+MATERIAL_ID_COLUMN = "material_id INTEGER NOT NULL REFERENCES materials(id), "
+PARTY_ID_COLUMN = "party_id INTEGER NOT NULL REFERENCES parties(id), "
+
+
+def filter_params(value: object | None) -> tuple[object, ...]:
+    """Bound parameters for an optional single-value report filter.
+
+    Report queries append ``AND facility_id = ?`` only when the
+    filter is set; the parameter tuple is ``(value,)`` then and
+    empty otherwise, spelled once here instead of inline in
+    every report.
+    """
+    return (value,) if value is not None else ()
+
 
 class Store:
     """A thin, explicit wrapper over one SQLite database file."""
@@ -58,14 +77,18 @@ class Store:
         Reentrant: a nested transaction runs under a savepoint, so a
         multi-step operation can wrap record-engine calls (each of
         which opens its own transaction) and still commit or roll
-        back as one unit. Only the outermost exit commits.
+        back as one unit. Only the outermost exit commits. The outer
+        transaction begins IMMEDIATE so check-then-write sequences
+        inside it cannot race another CLI process between the check
+        and the write.
         """
         if self._txn_depth == 0:
             self._txn_depth = 1
             if not self._conn.in_transaction:
-                # Explicit BEGIN so a nested savepoint RELEASE can
-                # never commit the outer unit early.
-                self._conn.execute("BEGIN")
+                # Explicit BEGIN IMMEDIATE so a nested savepoint
+                # RELEASE can never commit the outer unit early and
+                # the write lock is held from the first check.
+                self._conn.execute("BEGIN IMMEDIATE")
             try:
                 yield self._conn
             except BaseException:

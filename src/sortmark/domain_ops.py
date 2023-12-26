@@ -8,11 +8,13 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     kg_field,
+    material_ref,
     optional_ref_field,
     optional_text_field,
-    ref_field,
+    party_ref,
     status_field,
     text_field,
 )
@@ -23,9 +25,9 @@ LOAD_SPEC = EntitySpec(
     table="inbound_loads",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
-        ref_field("party_id", "party"),
-        ref_field("material_id", "material"),
+        facility_ref(),
+        party_ref(),
+        material_ref(),
         kg_field("gross_kg"),
         kg_field("tare_kg"),
         kg_field("net_kg", default=0),
@@ -33,7 +35,6 @@ LOAD_SPEC = EntitySpec(
         date_field("arrived_on"),
         status_field(("received", "accepted", "rejected", "processed"), "received"),
     ),
-    status_field="status",
     transitions={
         "received": ("accepted", "rejected"),
         "accepted": ("processed",),
@@ -47,8 +48,8 @@ BALE_SPEC = EntitySpec(
     table="bales",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
-        ref_field("material_id", "material"),
+        facility_ref(),
+        material_ref(),
         optional_ref_field("line_id", "line"),
         kg_field("weight_kg"),
         bp_field("contamination_bp"),
@@ -56,7 +57,6 @@ BALE_SPEC = EntitySpec(
         choice_field("grade", ("ungraded", "a", "b", "c", "reject"), default="ungraded"),
         date_field("produced_on"),
     ),
-    status_field="status",
     transitions={
         "stored": ("reserved", "rejected"),
         "reserved": ("shipped", "stored"),
@@ -70,9 +70,9 @@ SHIPMENT_SPEC = EntitySpec(
     table="shipments",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
-        ref_field("party_id", "party"),
-        ref_field("material_id", "material"),
+        facility_ref(),
+        party_ref(),
+        material_ref(),
         int_field("bale_count", default=0),
         kg_field("total_kg", default=0),
         cents_field("price_cents_per_tonne"),
@@ -80,7 +80,6 @@ SHIPMENT_SPEC = EntitySpec(
         optional_text_field("shipped_on"),
         status_field(("draft", "confirmed", "dispatched", "delivered", "cancelled"), "draft"),
     ),
-    status_field="status",
     transitions={
         "draft": ("confirmed", "cancelled"),
         "confirmed": ("dispatched", "cancelled"),
@@ -95,7 +94,7 @@ EQUIPMENT_SPEC = EntitySpec(
     table="equipment",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("name"),
         choice_field(
             "kind",
@@ -106,7 +105,6 @@ EQUIPMENT_SPEC = EntitySpec(
         optional_text_field("last_service_on"),
         status_field(("operational", "maintenance", "out_of_service"), "operational"),
     ),
-    status_field="status",
     transitions={
         "operational": ("maintenance", "out_of_service"),
         "maintenance": ("operational", "out_of_service"),
@@ -119,13 +117,12 @@ INCIDENT_SPEC = EntitySpec(
     table="incidents",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("title"),
         choice_field("severity", ("minor", "major", "critical"), default="minor"),
         date_field("reported_on"),
         status_field(("open", "investigating", "resolved", "closed"), "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("investigating", "resolved"),
         "investigating": ("resolved",),

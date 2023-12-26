@@ -54,6 +54,25 @@ def test_require_non_negative_rejects_bool_negative_and_float() -> None:
         require_non_negative("kg", 1.5)  # type: ignore[arg-type]
 
 
+def test_money_arithmetic_sweep_invariants() -> None:
+    # Deterministic sweep over the rounding surface: half-up division
+    # stays within half a unit, bp shares never exceed the whole and
+    # complementary shares reconstruct it to within one cent.
+    for numerator in range(-500, 501, 37):
+        for denominator in (1, 2, 3, 7, 100, 10_000):
+            quotient = div_half_up(numerator, denominator)
+            assert abs(quotient * denominator - numerator) * 2 <= denominator
+    for total in (0, 1, 3, 99, 10_001, 667_485):
+        for bp in range(0, 10_001, 733):
+            share = bp_share_cents(total, bp)
+            assert 0 <= share <= total
+            complement = bp_share_cents(total, 10_000 - bp)
+            assert abs(share + complement - total) <= 1
+    for kg in (0, 1, 999, 12_345):
+        for price in (0, 1, 499, 500, 10_000):
+            assert kg_value_cents(kg, price) == div_half_up(kg * price, 1_000)
+
+
 def test_share_bp_floors_and_guards_zero_whole() -> None:
     assert share_bp(1, 3) == 3333
     assert share_bp(2, 3) == 6666

@@ -27,20 +27,26 @@ from sortmark.bales import grade_bale, price_shipment
 from sortmark.cli_common import add_entity_group, emit
 from sortmark.cli_contracts import add_contract_commands
 from sortmark.cli_domain import add_domain_commands
+from sortmark.cli_energy import ENERGY_COMMAND_PERMISSIONS, add_energy_commands
+from sortmark.cli_finance import FINANCE_COMMAND_PERMISSIONS, add_finance_commands
 from sortmark.cli_inbound import add_inbound_commands
 from sortmark.cli_lab import add_lab_commands
 from sortmark.cli_logistics import add_logistics_commands
 from sortmark.cli_maintenance import add_maintenance_commands
 from sortmark.cli_ops import add_ops_commands
+from sortmark.cli_planning import PLANNING_COMMAND_PERMISSIONS, add_planning_commands
 from sortmark.cli_safety import add_safety_commands
+from sortmark.cli_services import SERVICES_COMMAND_PERMISSIONS, add_services_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
 from sortmark.observability import (
     COMMAND_SECONDS,
     COMMANDS,
+    capture_error,
     configure_logging,
     get_logger,
     health,
+    init_error_tracking,
     render_metrics,
 )
 from sortmark.people import require_permission
@@ -207,6 +213,10 @@ COMMAND_PERMISSIONS = {
     "apply-price-review": "contract.write",
     "sweep-contracts": "contract.write",
     "contracts-report": "report.view",
+    **ENERGY_COMMAND_PERMISSIONS,
+    **FINANCE_COMMAND_PERMISSIONS,
+    **SERVICES_COMMAND_PERMISSIONS,
+    **PLANNING_COMMAND_PERMISSIONS,
 }
 
 
@@ -348,6 +358,10 @@ def build_parser() -> argparse.ArgumentParser:
     add_safety_commands(subparsers)
     add_lab_commands(subparsers)
     add_contract_commands(subparsers)
+    add_energy_commands(subparsers)
+    add_finance_commands(subparsers)
+    add_services_commands(subparsers)
+    add_planning_commands(subparsers)
     return parser
 
 
@@ -355,6 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     configure_logging()
+    init_error_tracking()
     logger = get_logger()
     registry = build_registry()
     store = open_store(args.db)
@@ -372,12 +387,21 @@ def main(argv: list[str] | None = None) -> int:
         logger.warning("command_failed", command=args.command, actor=args.actor, error=exc.code)
         print(json.dumps(exc.to_dict(), sort_keys=True), file=sys.stderr)
         return 1
+    except Exception as exc:
+        # Unhandled: report to error tracking (when configured),
+        # then let the traceback surface unchanged.
+        capture_error(exc)
+        raise
     finally:
         COMMAND_SECONDS.labels(command=args.command).observe(time.monotonic() - started)
         store.close()
     COMMANDS.labels(command=args.command, outcome="ok").inc()
     logger.info("command_completed", command=args.command, actor=args.actor)
     emit(result)
+    if args.command == "health" and result.get("status") != "ok":
+        # The health command is the container healthcheck: a
+        # degraded database must fail it, not just print JSON.
+        return 1
     return 0
 
 

@@ -17,10 +17,13 @@ from sortmark.spec_helpers import (
     choice_field,
     code_field,
     date_field,
+    facility_ref,
     int_field,
     kg_field,
-    optional_ref_field,
+    optional_material_ref,
+    optional_party_ref,
     optional_text_field,
+    party_ref,
     recorded_status_field,
     ref_field,
     status_field,
@@ -67,7 +70,7 @@ DISPOSAL_SITE_SPEC = EntitySpec(
         code_field(),
         text_field("name"),
         choice_field("kind", SITE_KINDS),
-        ref_field("party_id", "party"),
+        party_ref(),
         optional_text_field("city"),
         cents_field("rate_cents_per_tonne"),
         cents_field("gate_fee_cents"),
@@ -76,7 +79,6 @@ DISPOSAL_SITE_SPEC = EntitySpec(
         optional_text_field("permit_ref"),
         status_field(("active", "suspended", "closed"), "active"),
     ),
-    status_field="status",
     transitions={
         "active": ("suspended", "closed"),
         "suspended": ("active", "closed"),
@@ -89,10 +91,10 @@ RESIDUE_LOAD_SPEC = EntitySpec(
     table="residue_loads",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         ref_field("disposal_site_id", "disposal-site"),
-        optional_ref_field("material_id", "material"),
-        optional_ref_field("party_id", "party"),
+        optional_material_ref(),
+        optional_party_ref(),
         kg_field("gross_kg"),
         kg_field("tare_kg"),
         kg_field("net_kg", default=0),
@@ -104,7 +106,6 @@ RESIDUE_LOAD_SPEC = EntitySpec(
             "planned",
         ),
     ),
-    status_field="status",
     transitions={
         "planned": ("dispatched", "cancelled"),
         "dispatched": ("accepted", "rejected"),
@@ -119,7 +120,7 @@ EMISSION_READING_SPEC = EntitySpec(
     table="emission_readings",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("parameter", EMISSION_PARAMETERS),
         int_field("value_milli", minimum=0),
         int_field("limit_milli", minimum=1),
@@ -132,7 +133,6 @@ EMISSION_READING_SPEC = EntitySpec(
         ),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions=dict(RECORDED_TRANSITIONS),
 )
 
@@ -142,7 +142,7 @@ EFFLUENT_SAMPLE_SPEC = EntitySpec(
     table="effluent_samples",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         choice_field("parameter", EFFLUENT_PARAMETERS),
         int_field("value_milli", minimum=0),
         int_field("limit_milli", minimum=1),
@@ -154,7 +154,6 @@ EFFLUENT_SAMPLE_SPEC = EntitySpec(
             "recorded",
         ),
     ),
-    status_field="status",
     transitions={
         "recorded": ("compliant", "noncompliant", "void"),
         "compliant": ("void",),
@@ -169,7 +168,7 @@ NOISE_READING_SPEC = EntitySpec(
     table="noise_readings",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("location"),
         int_field("decibel_tenths", minimum=0),
         int_field("limit_tenths", minimum=1, default=700),
@@ -177,7 +176,6 @@ NOISE_READING_SPEC = EntitySpec(
         date_field("measured_on"),
         recorded_status_field(),
     ),
-    status_field="status",
     transitions=dict(RECORDED_TRANSITIONS),
 )
 
@@ -186,7 +184,7 @@ PERMIT_CONDITION_SPEC = EntitySpec(
     table="permit_conditions",
     fields=(
         code_field(),
-        ref_field("facility_id", "facility"),
+        facility_ref(),
         text_field("title"),
         choice_field("category", PERMIT_CATEGORIES),
         date_field("due_on"),
@@ -194,7 +192,6 @@ PERMIT_CONDITION_SPEC = EntitySpec(
         optional_text_field("last_done_on"),
         status_field(("open", "due", "overdue", "met", "waived"), "open"),
     ),
-    status_field="status",
     transitions={
         "open": ("due", "met", "waived"),
         "due": ("overdue", "met", "waived"),

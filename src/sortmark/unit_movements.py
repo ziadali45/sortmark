@@ -9,7 +9,7 @@ record engine, and unit status only ever changes by transition.
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -29,7 +29,7 @@ def record_unit_movement(
     movement without a booking. The unit must be available; it
     moves to in_transit with the movement in one transaction.
     """
-    unit = get_record(store, registry, "transport-unit", int(str(values["unit_id"])))
+    unit = get_record(store, registry, "transport-unit", row_int(values, "unit_id"))
     if unit["status"] != "available":
         raise ConflictError(f"transport unit {unit['code']} is {unit['status']}")
     if str(values["from_location"]) == str(values["to_location"]):
@@ -37,13 +37,13 @@ def record_unit_movement(
     with store.transaction():
         movement = create_record(store, registry, "unit-movement", values, actor=actor)
         transition_record(
-            store, registry, "transport-unit", int(str(unit["id"])), "loading", actor=actor
+            store, registry, "transport-unit", row_int(unit, "id"), "loading", actor=actor
         )
         transition_record(
-            store, registry, "transport-unit", int(str(unit["id"])), "in_transit", actor=actor
+            store, registry, "transport-unit", row_int(unit, "id"), "in_transit", actor=actor
         )
         return transition_record(
-            store, registry, "unit-movement", int(str(movement["id"])), "in_transit", actor=actor
+            store, registry, "unit-movement", row_int(movement, "id"), "in_transit", actor=actor
         )
 
 
@@ -72,9 +72,9 @@ def arrive_unit_movement(
             {"arrived_on": arrived_on},
             actor=actor,
         )
-        unit = get_record(store, registry, "transport-unit", int(str(movement["unit_id"])))
+        unit = get_record(store, registry, "transport-unit", row_int(movement, "unit_id"))
         if unit["status"] == "in_transit":
             transition_record(
-                store, registry, "transport-unit", int(str(unit["id"])), "available", actor=actor
+                store, registry, "transport-unit", row_int(unit, "id"), "available", actor=actor
             )
     return arrived
