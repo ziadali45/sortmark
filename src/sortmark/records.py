@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from sortmark.audit import record_audit
-from sortmark.errors import ConflictError, NotFoundError, ValidationError
+from sortmark.errors import ConflictError, NotFoundError, TransitionError, ValidationError
 from sortmark.observability import RECORDS_CREATED
 from sortmark.specs import EntitySpec, SpecRegistry
 from sortmark.store import Store
@@ -85,11 +85,19 @@ def create_record(
 ) -> dict[str, object]:
     spec = registry.get(entity)
     cleaned = _clean_values(spec, values, partial=False)
-    _check_references(store, registry, spec, cleaned)
+    if spec.status_field is not None and spec.status_field in values:
+        initial = spec.field(spec.status_field).default
+        if cleaned[spec.status_field] != initial:
+            raise TransitionError(
+                f"{entity} starts as {initial}; status moves via transition, not create"
+            )
     columns = ", ".join(cleaned)
     marks = ", ".join("?" for _ in cleaned)
     try:
         with store.transaction() as conn:
+            # Reference checks run under the write lock, so a target
+            # cannot vanish between the check and the insert.
+            _check_references(store, registry, spec, cleaned)
             cursor = conn.execute(
                 f"INSERT INTO {spec.table} ({columns}) VALUES ({marks})",
                 tuple(cleaned.values()),
