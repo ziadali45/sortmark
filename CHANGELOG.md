@@ -3,6 +3,31 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.5.0] - 2023-12-26
+
+### Added
+
+- Energy and utilities: meters and readings with rollover,
+  banded tariffs, bill reconciliation and allocation, demand
+  events, renewable certificates, carbon ledger and targets.
+- Finance planning: cost centres, budgets, accruals, capex
+  projects and spend, fixed assets with depreciation, and
+  forecast revisions.
+- Site services: cleaning/pest/security schedules and visits,
+  patrols, key loans, uniform issue and facility inspections.
+- Production planning: plans and lines, line capacity,
+  material forecasts and availability, capacity reservations,
+  downtime windows and variance reviews (765 leaf commands).
+- Opt-in Sentry error tracking, container healthcheck, and a
+  tag-triggered release workflow.
+
+### Fixed
+
+- Domain reads that filtered in Python no longer truncate at a
+  hard row cap; they page through every matching record.
+- Check-then-write operations run inside an immediate
+  transaction, so concurrent CLI processes cannot race them.
+
 ## [0.4.0] - 2023-12-25
 
 ### Added
