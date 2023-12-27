@@ -28,6 +28,8 @@ def emit(payload: object) -> None:
 
 def _add_field_flags(parser: argparse.ArgumentParser, spec: EntitySpec) -> None:
     for field_spec in spec.fields:
+        if field_spec.name == spec.status_field:
+            continue  # records start at the default status; see transitions
         parser.add_argument(
             f"--{field_spec.name.replace('_', '-')}",
             dest=field_spec.name,
