@@ -3,11 +3,11 @@
 import pytest
 
 from sortmark.cli import build_parser
-from sortmark.errors import TransitionError
-from sortmark.records import create_record, list_records, row_int
+from sortmark.errors import NotFoundError, TransitionError
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 
 
 def seed_facility(store: Store, registry: SpecRegistry) -> int:
@@ -82,3 +82,23 @@ def test_entity_add_has_no_status_flag() -> None:
     args = parser.parse_args(["facility", "add", "--code", "X1", "--name", "X", "--city", "Y"])
     assert args.command == "facility"
     assert args.action == "add"
+
+
+def test_transition_rolls_back_with_outer_transaction(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(RuntimeError, match="abort"), store.transaction():
+        transition_record(store, registry, "facility", facility_id, "closed")
+        raise RuntimeError("abort")
+    assert get_record(store, registry, "facility", facility_id)["status"] == "active"
+    closed = transition_record(store, registry, "facility", facility_id, "closed")
+    assert closed["status"] == "closed"
+    with pytest.raises(TransitionError, match="closed -> closed"):
+        transition_record(store, registry, "facility", facility_id, "closed")
+
+
+def test_update_missing_record_is_typed_not_found(store: Store, registry: SpecRegistry) -> None:
+    seed_facility(store, registry)
+    with pytest.raises(NotFoundError, match="facility 9999 not found"):
+        update_record(store, registry, "facility", 9999, {"city": "Hull"})
+    with pytest.raises(NotFoundError, match="facility 9999 not found"):
+        transition_record(store, registry, "facility", 9999, "closed")
