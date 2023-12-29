@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from sortmark.errors import ValidationError
+
 Validator = Callable[[str, object], object]
 
 
@@ -41,7 +43,7 @@ class EntitySpec:
         for spec in self.fields:
             if spec.name == name:
                 return spec
-        raise KeyError(f"{self.name} has no field {name}")
+        raise ValidationError(f"{self.name} has no field {name}")
 
     def field_names(self) -> tuple[str, ...]:
         return tuple(spec.name for spec in self.fields)
@@ -58,7 +60,7 @@ class SpecRegistry:
 
     def register(self, spec: EntitySpec) -> EntitySpec:
         if spec.name in self._specs:
-            raise ValueError(f"duplicate entity spec {spec.name}")
+            raise ValidationError(f"duplicate entity spec {spec.name}")
         self._specs[spec.name] = spec
         return spec
 
@@ -66,7 +68,7 @@ class SpecRegistry:
         try:
             return self._specs[name]
         except KeyError:
-            raise KeyError(f"unknown entity {name}") from None
+            raise ValidationError(f"unknown entity {name}") from None
 
     def names(self) -> tuple[str, ...]:
         return tuple(self._specs)
