@@ -149,10 +149,14 @@ def list_records(
     offset: int = 0,
 ) -> list[dict[str, object]]:
     spec = registry.get(entity)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+        raise ValidationError("limit must be a non-negative integer")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValidationError("offset must be a non-negative integer")
     clauses: list[str] = []
     params: list[object] = []
     for name, value in (filters or {}).items():
-        spec.field(name)  # raises KeyError for unknown filter fields
+        spec.field(name)  # raises ValidationError for unknown filter fields
         clauses.append(f"{name} = ?")
         params.append(value)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
