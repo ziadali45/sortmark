@@ -3,9 +3,9 @@
 import pytest
 
 from sortmark.cli import build_parser
-from sortmark.errors import NotFoundError, TransitionError
+from sortmark.errors import NotFoundError, SortmarkError, TransitionError, ValidationError
 from sortmark.records import create_record, get_record, list_records, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import EntitySpec, SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 
@@ -102,3 +102,27 @@ def test_update_missing_record_is_typed_not_found(store: Store, registry: SpecRe
         update_record(store, registry, "facility", 9999, {"city": "Hull"})
     with pytest.raises(NotFoundError, match="facility 9999 not found"):
         transition_record(store, registry, "facility", 9999, "closed")
+
+
+def test_unknown_entity_and_field_are_typed_errors(registry: SpecRegistry) -> None:
+    with pytest.raises(ValidationError, match="unknown entity widget"):
+        registry.get("widget")
+    with pytest.raises(ValidationError, match="facility has no field altitude"):
+        registry.get("facility").field("altitude")
+    duplicate = EntitySpec(name="facility", table="facilities", fields=())
+    with pytest.raises(ValidationError, match="duplicate entity spec facility"):
+        registry.register(duplicate)
+    assert issubclass(ValidationError, SortmarkError)
+    assert issubclass(SortmarkError, ValueError)
+    assert ValidationError("bad").to_dict() == {"error": "validation_error", "message": "bad"}
+
+
+def test_list_records_rejects_negative_paging(store: Store, registry: SpecRegistry) -> None:
+    seed_facility(store, registry)
+    with pytest.raises(ValidationError, match="limit must be a non-negative integer"):
+        list_records(store, registry, "facility", limit=-1)
+    with pytest.raises(ValidationError, match="offset must be a non-negative integer"):
+        list_records(store, registry, "facility", offset=-5)
+    with pytest.raises(ValidationError, match="facility has no field altitude"):
+        list_records(store, registry, "facility", filters={"altitude": 3})
+    assert list_records(store, registry, "facility", limit=0) == []
