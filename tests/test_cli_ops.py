@@ -52,9 +52,10 @@ def seed_trade(capsys: pytest.CaptureFixture[str], db: Path) -> None:
         "12000",
         "--shipped-on",
         "2026-12-10",
-        "--status",
-        "delivered",
     )
+    invoke(capsys, db, "shipment", "transition", "1", "confirmed")
+    invoke(capsys, db, "shipment", "transition", "1", "dispatched")
+    invoke(capsys, db, "shipment", "transition", "1", "delivered")
 
 
 def test_commercial_ops_via_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -135,9 +136,8 @@ def test_commercial_ops_via_cli(tmp_path: Path, capsys: pytest.CaptureFixture[st
         "44000",
         "--issued-on",
         "2026-12-21",
-        "--status",
-        "issued",
     )
+    invoke(capsys, db, "credit-note", "transition", "1", "issued")
     applied = invoke(capsys, db, "apply-credit-note", "--credit-note-id", "1", "--invoice-id", "1")
     assert applied["applied_now_cents"] == 44_000
     assert applied["invoice_outstanding_cents"] == 0
@@ -162,9 +162,8 @@ def test_plant_and_env_ops_via_cli(tmp_path: Path, capsys: pytest.CaptureFixture
         "ada@example.com",
         "--facility-id",
         "1",
-        "--status",
-        "active",
     )
+    invoke(capsys, db, "user", "transition", "1", "active")
     shift = invoke(
         capsys,
         db,
