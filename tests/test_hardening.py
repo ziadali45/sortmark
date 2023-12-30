@@ -1,12 +1,21 @@
 """Atomicity, status-bypass and import-validation hardening."""
 
+from pathlib import Path
+
 import pytest
 
 from sortmark.cli import build_parser
-from sortmark.errors import NotFoundError, SortmarkError, TransitionError, ValidationError
+from sortmark.errors import (
+    IntegrityError,
+    NotFoundError,
+    SortmarkError,
+    TransitionError,
+    ValidationError,
+)
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import EntitySpec, SpecRegistry
 from sortmark.store import Store
+from sortmark.transfer import import_data, read_import
 from sortmark.transitions import transition_record, update_record
 
 
@@ -126,3 +135,50 @@ def test_list_records_rejects_negative_paging(store: Store, registry: SpecRegist
     with pytest.raises(ValidationError, match="facility has no field altitude"):
         list_records(store, registry, "facility", filters={"altitude": 3})
     assert list_records(store, registry, "facility", limit=0) == []
+
+
+def facility_payload(rows: list[dict[str, object]]) -> dict[str, object]:
+    return {"format": "sortmark-export-1", "tables": {"facilities": rows}}
+
+
+def test_import_rejects_missing_and_null_required_columns(
+    store: Store, registry: SpecRegistry
+) -> None:
+    seed_facility(store, registry)
+    with pytest.raises(ValidationError, match="missing required column"):
+        import_data(store, registry, facility_payload([{"id": 7, "code": "MRF7", "name": "East"}]))
+    with pytest.raises(ValidationError, match=r"facilities\.city must not be null"):
+        import_data(
+            store,
+            registry,
+            facility_payload([{"id": 7, "code": "MRF7", "name": "East", "city": None}]),
+        )
+    rows = list_records(store, registry, "facility")
+    assert [(row["code"], row["city"]) for row in rows] == [("MRF1", "Leeds")]
+
+
+def test_import_duplicate_code_is_typed_and_atomic(store: Store, registry: SpecRegistry) -> None:
+    seed_facility(store, registry)
+    duplicate = [
+        {"id": 7, "code": "MRF7", "name": "East", "city": "York"},
+        {"id": 8, "code": "MRF7", "name": "West", "city": "Hull"},
+    ]
+    with pytest.raises(IntegrityError, match="import into facilities failed"):
+        import_data(store, registry, facility_payload(duplicate))
+    rows = list_records(store, registry, "facility")
+    assert [(row["code"], row["city"]) for row in rows] == [("MRF1", "Leeds")]
+
+
+def test_read_import_bad_file_is_typed(
+    store: Store, registry: SpecRegistry, tmp_path: Path
+) -> None:
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    with pytest.raises(ValidationError, match="is not valid JSON"):
+        read_import(store, registry, broken)
+    with pytest.raises(ValidationError, match="cannot read import file"):
+        read_import(store, registry, tmp_path / "absent.json")
+    listed = tmp_path / "listed.json"
+    listed.write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(ValidationError, match="must contain a JSON object"):
+        read_import(store, registry, listed)
