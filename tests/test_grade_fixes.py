@@ -226,12 +226,11 @@ def test_as_user_enforces_role_permissions(
                 "ada@example.com",
                 "--facility-id",
                 "1",
-                "--status",
-                "active",
             ]
         )
         == 0
     )
+    assert main([*base, "user", "transition", "1", "active"]) == 0
     assert (
         main([*base, "assign-role", "--user-id", "1", "--role-id", "1", "--on", "2026-12-25"]) == 0
     )

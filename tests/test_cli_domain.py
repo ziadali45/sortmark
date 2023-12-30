@@ -61,10 +61,10 @@ def test_assign_role_and_authorize_via_cli(
         "ada@example.com",
         "--facility-id",
         "1",
-        "--status",
-        "active",
     )
     assert isinstance(user, dict)
+    assert user["status"] == "invited"
+    invoke(capsys, db, "user", "transition", "1", "active")
     denied = invoke(capsys, db, "authorize", "--user-id", "1", "--permission", "gate.issue")
     assert denied == {"user_id": 1, "permission": "gate.issue", "allowed": False}
     assigned = invoke(
