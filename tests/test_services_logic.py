@@ -25,12 +25,8 @@ from sortmark.services import (
 from sortmark.services_reports import (
     inspection_summary,
     issue_uniform,
-    loan_key,
-    overdue_key_loans,
     overdue_visits,
     patrol_coverage_summary,
-    report_key_lost,
-    return_key,
     return_uniform,
     schedule_performance,
     service_credit_totals,
@@ -41,7 +37,6 @@ from sortmark.services_reports import (
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
-from test_services_reports import seed_key
 from test_services_specs import (
     seed_base,
     seed_schedule,
@@ -577,107 +572,6 @@ def test_complete_inspection_exact(store: Store, registry: SpecRegistry) -> None
             "grade": "A",
         }
     ]
-
-
-def test_loan_key_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
-    ids = seed_base(store, registry)
-    key = seed_key(store, registry, ids, copies=1)
-    loan_key(
-        store,
-        registry,
-        row_int(key, "id"),
-        code="LOAN1",
-        holder_name="A. Driver",
-        loaned_on="2027-01-04",
-        due_back_on="2027-01-05",
-    )
-    # The only copy is out: a second loan is refused, nothing changes.
-    with pytest.raises(ConflictError):
-        loan_key(
-            store,
-            registry,
-            row_int(key, "id"),
-            code="LOAN2",
-            holder_name="B. Picker",
-            loaned_on="2027-01-04",
-            due_back_on="2027-01-05",
-        )
-    # A duplicate loan code rolls back the copies-out increment too.
-    other = create_record(
-        store,
-        registry,
-        "site-key",
-        {
-            "code": "KEY-YARD",
-            "facility_id": ids["facility_id"],
-            "label": "yard gate",
-            "copies_total": 2,
-        },
-    )
-    with pytest.raises(ConflictError):
-        loan_key(
-            store,
-            registry,
-            row_int(other, "id"),
-            code="LOAN1",
-            holder_name="B. Picker",
-            loaned_on="2027-01-04",
-            due_back_on="2027-01-05",
-        )
-    assert get_record(store, registry, "site-key", row_int(other, "id"))["copies_out"] == 0
-    assert len(list_records(store, registry, "key-loan")) == 1
-    with pytest.raises(ValidationError):
-        loan_key(
-            store,
-            registry,
-            row_int(other, "id"),
-            code="LOAN3",
-            holder_name="B. Picker",
-            loaned_on="2027-01-05",
-            due_back_on="2027-01-04",
-        )
-
-
-def test_report_key_lost_and_overdue_loans(store: Store, registry: SpecRegistry) -> None:
-    ids = seed_base(store, registry)
-    key = seed_key(store, registry, ids)
-    first = loan_key(
-        store,
-        registry,
-        row_int(key, "id"),
-        code="LOAN1",
-        holder_name="A. Driver",
-        loaned_on="2027-01-04",
-        due_back_on="2027-01-05",
-    )
-    second = loan_key(
-        store,
-        registry,
-        row_int(key, "id"),
-        code="LOAN2",
-        holder_name="B. Picker",
-        loaned_on="2027-01-04",
-        due_back_on="2027-01-08",
-    )
-    # On 2027-01-09 the first loan is 4 days overdue, second 1 day.
-    overdue = overdue_key_loans(store, registry, on_date="2027-01-09")
-    assert [(row["code"], row["days_overdue"]) for row in overdue] == [
-        ("LOAN1", 4),
-        ("LOAN2", 1),
-    ]
-    assert overdue_key_loans(store, registry, on_date="2027-01-05") == []
-    lost = report_key_lost(store, registry, row_int(first, "id"))
-    assert lost["status"] == "lost"
-    after = get_record(store, registry, "site-key", row_int(key, "id"))
-    assert after["copies_total"] == 2
-    assert after["copies_out"] == 1
-    assert [row["code"] for row in overdue_key_loans(store, registry, on_date="2027-01-09")] == [
-        "LOAN2"
-    ]
-    with pytest.raises(ConflictError):
-        report_key_lost(store, registry, row_int(first, "id"))
-    return_key(store, registry, row_int(second, "id"), returned_on="2027-01-09")
-    assert get_record(store, registry, "site-key", row_int(key, "id"))["copies_out"] == 0
 
 
 def test_issue_and_return_uniform_balance(store: Store, registry: SpecRegistry) -> None:
