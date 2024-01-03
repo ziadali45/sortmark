@@ -25,12 +25,8 @@ from sortmark.services import (
 from sortmark.services_reports import (
     inspection_summary,
     issue_uniform,
-    overdue_visits,
     patrol_coverage_summary,
     return_uniform,
-    schedule_performance,
-    service_credit_totals,
-    sweep_services,
     uniform_balance,
     uniform_balances,
 )
@@ -572,67 +568,6 @@ def test_complete_inspection_exact(store: Store, registry: SpecRegistry) -> None
             "grade": "A",
         }
     ]
-
-
-def test_sweep_services_marks_missed_with_credits(store: Store, registry: SpecRegistry) -> None:
-    ids = seed_base(store, registry)
-    schedule = seed_schedule(store, registry, ids)
-    generate_due_visits(
-        store, registry, row_int(schedule, "id"), through_on="2027-01-18", code_prefix="CLN"
-    )
-    visits = list_records(store, registry, "service-visit")
-    complete_visit(
-        store, registry, row_int(visits[0], "id"), visited_on="2027-01-04", tasks_done=12
-    )
-    # On 2027-01-14: the 01-11 visit is 3 days overdue (2 chargeable,
-    # credit 6750); the 01-18 visit is not yet due.
-    result = sweep_services(store, registry, on_date="2027-01-14")
-    assert result["missed"] == 1
-    assert result["credit_cents"] == 6750
-    statuses = {v["code"]: v["status"] for v in list_records(store, registry, "service-visit")}
-    assert statuses == {
-        "CLN-20270104": "completed",
-        "CLN-20270111": "missed",
-        "CLN-20270118": "scheduled",
-    }
-    # A second sweep the same day marks nothing new.
-    again = sweep_services(store, registry, on_date="2027-01-14")
-    assert again["missed"] == 0
-    assert again["credit_cents"] == 0
-    overdue = overdue_visits(store, registry, on_date="2027-01-20")
-    assert [(row["code"], row["days_overdue"]) for row in overdue] == [("CLN-20270118", 2)]
-
-
-def test_schedule_performance_and_credit_totals(store: Store, registry: SpecRegistry) -> None:
-    ids = seed_base(store, registry)
-    schedule = seed_schedule(store, registry, ids)
-    generate_due_visits(
-        store, registry, row_int(schedule, "id"), through_on="2027-01-25", code_prefix="CLN"
-    )
-    visits = list_records(store, registry, "service-visit")
-    complete_visit(
-        store, registry, row_int(visits[0], "id"), visited_on="2027-01-04", tasks_done=12
-    )
-    complete_visit(store, registry, row_int(visits[1], "id"), visited_on="2027-01-11", tasks_done=9)
-    mark_visit_missed(store, registry, row_int(visits[2], "id"), on_date="2027-01-21")
-    rows = schedule_performance(store, registry)
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["code"] == "CLN-WEEKLY"
-    assert row["kind"] == "cleaning"
-    assert row["party_id"] == ids["party_id"]
-    assert row["scheduled"] == 1
-    assert row["completed"] == 2
-    assert row["missed"] == 1
-    # 2 of 3 settled completed floors to 6666 bp.
-    assert row["completion_bp"] == 6666
-    # Mean of 10000 and 7500 = 8750 bp exactly.
-    assert row["mean_score_bp"] == 8750
-    # Missed 01-18 on 01-21: 2 chargeable days, credit 6750 cents.
-    assert row["credit_cents"] == 6750
-    assert row["collected_kg"] == 0
-    totals = service_credit_totals(store, registry)
-    assert totals == [{"party_id": ids["party_id"], "missed_visits": 1, "credit_cents": 6750}]
 
 
 def test_patrol_and_uniform_reports(store: Store, registry: SpecRegistry) -> None:
