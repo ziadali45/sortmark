@@ -13,18 +13,25 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, list_records, row_int
-from sortmark.services import complete_visit, generate_due_visits, mark_visit_missed
+from sortmark.services import (
+    complete_patrol,
+    complete_visit,
+    generate_due_visits,
+    mark_visit_missed,
+)
 from sortmark.services_reports import (
     issue_uniform,
     loan_key,
     overdue_key_loans,
     overdue_visits,
+    patrol_coverage_summary,
     report_key_lost,
     return_key,
     return_uniform,
     schedule_performance,
     service_credit_totals,
     sweep_services,
+    uniform_balances,
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -344,3 +351,66 @@ def test_schedule_performance_and_credit_totals(store: Store, registry: SpecRegi
     assert row["collected_kg"] == 0
     totals = service_credit_totals(store, registry)
     assert totals == [{"party_id": ids["party_id"], "missed_visits": 1, "credit_cents": 6750}]
+
+
+def seed_patrol(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "PAT1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "security-patrol",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "party_id": ids["party_id"],
+            "route": "perimeter",
+            "patrolled_on": "2027-01-04",
+            "checkpoints_total": 14,
+        },
+    )
+
+
+def test_patrol_and_uniform_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    first = seed_patrol(store, registry, ids)
+    complete_patrol(store, registry, row_int(first, "id"), checkpoints_hit=11)
+    second = seed_patrol(store, registry, ids, code="PAT2")
+    complete_patrol(store, registry, row_int(second, "id"), checkpoints_hit=14)
+    seed_patrol(store, registry, ids, code="PAT3")
+    # Checkpoint-weighted: (11+14)/(14+14) = 25/28 floors to 8928 bp.
+    assert patrol_coverage_summary(store, registry) == [
+        {
+            "facility_id": ids["facility_id"],
+            "patrols": 2,
+            "checkpoints_hit": 25,
+            "checkpoints_total": 28,
+            "coverage_bp": 8928,
+        }
+    ]
+    item = seed_uniform_item(store, registry, ids)
+    issue = issue_uniform(
+        store,
+        registry,
+        row_int(item, "id"),
+        code="ISS1",
+        holder_name="J. Picker",
+        quantity=16,
+        issued_on="2027-01-04",
+    )
+    return_uniform(store, registry, row_int(issue, "id"), quantity=1, returned_on="2027-01-20")
+    # Stock 20-16+1 = 5 (at reorder level), outstanding 15, shelf
+    # value 5 x 1250 = 6250 cents.
+    assert uniform_balances(store, registry) == [
+        {
+            "item_id": row_int(item, "id"),
+            "code": "UNI-HIVIS-M",
+            "garment": "hi-vis vest",
+            "size": "M",
+            "stock_on_hand": 5,
+            "outstanding": 15,
+            "accounted": 20,
+            "low_stock": True,
+            "shelf_value_cents": 6250,
+        }
+    ]
