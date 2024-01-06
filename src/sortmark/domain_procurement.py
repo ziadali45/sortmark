@@ -30,7 +30,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 REQUISITION_PRIORITIES = ("low", "normal", "high", "urgent")
 REQUISITION_STATUSES = ("draft", "submitted", "approved", "rejected", "converted", "cancelled")
@@ -131,3 +131,115 @@ PURCHASE_ORDER_LINE_SPEC = EntitySpec(
     status_field=None,
     order_by="order_id, id",
 )
+
+
+RECEIPT_STATUSES = ("draft", "posted", "rejected")
+
+GOODS_RECEIPT_SPEC = EntitySpec(
+    name="goods-receipt",
+    table="goods_receipts",
+    fields=(
+        code_field(),
+        ref_field("order_id", "purchase-order"),
+        date_field("received_on"),
+        text_field("receiver"),
+        optional_text_field("delivery_ref"),
+        int_field("quantity_received", minimum=0, default=0),
+        int_field("quantity_rejected", minimum=0, default=0),
+        cents_field("received_value_cents"),
+        status_field(RECEIPT_STATUSES, "draft"),
+    ),
+    transitions={
+        "draft": ("posted", "rejected"),
+        "posted": (),
+        "rejected": (),
+    },
+    order_by="received_on, id",
+)
+
+RECEIPT_LINE_SPEC = EntitySpec(
+    name="receipt-line",
+    table="receipt_lines",
+    fields=(
+        code_field(),
+        ref_field("receipt_id", "goods-receipt"),
+        ref_field("order_line_id", "purchase-order-line"),
+        int_field("quantity_received", minimum=0, default=0),
+        int_field("quantity_rejected", minimum=0, default=0),
+        cents_field("unit_cost_cents"),
+        optional_text_field("rejection_reason"),
+    ),
+    status_field=None,
+    order_by="receipt_id, id",
+)
+
+SUPPLIER_INVOICE_STATUSES = ("received", "matched", "disputed", "approved", "paid", "void")
+
+SUPPLIER_INVOICE_SPEC = EntitySpec(
+    name="supplier-invoice",
+    table="supplier_invoices",
+    fields=(
+        code_field(),
+        party_ref(),
+        optional_ref_field("order_id", "purchase-order"),
+        text_field("invoice_ref"),
+        date_field("issued_on"),
+        date_field("due_on"),
+        cents_field("amount_cents"),
+        cents_field("tax_cents"),
+        cents_field("matched_cents"),
+        status_field(SUPPLIER_INVOICE_STATUSES, "received"),
+    ),
+    transitions={
+        "received": ("matched", "disputed", "void"),
+        "matched": ("approved", "disputed", "void"),
+        "disputed": ("matched", "void"),
+        "approved": ("paid", "void"),
+        "paid": (),
+        "void": (),
+    },
+    order_by="due_on, id",
+)
+
+MATCH_STATUSES = ("proposed", "matched", "exception", "approved", "rejected")
+
+INVOICE_MATCH_SPEC = EntitySpec(
+    name="invoice-match",
+    table="invoice_matches",
+    fields=(
+        code_field(),
+        ref_field("invoice_id", "supplier-invoice"),
+        ref_field("order_id", "purchase-order"),
+        optional_ref_field("receipt_id", "goods-receipt"),
+        cents_field("invoiced_cents"),
+        cents_field("received_value_cents"),
+        int_field("variance_cents", default=0),
+        bp_field("tolerance_bp"),
+        date_field("matched_on"),
+        status_field(MATCH_STATUSES, "proposed"),
+    ),
+    transitions={
+        "proposed": ("matched", "exception"),
+        "matched": ("approved", "rejected"),
+        "exception": ("approved", "rejected"),
+        "approved": (),
+        "rejected": (),
+    },
+    order_by="matched_on, id",
+)
+
+PROCUREMENT_SPECS = (
+    PURCHASE_REQUISITION_SPEC,
+    REQUISITION_LINE_SPEC,
+    PURCHASE_ORDER_SPEC,
+    PURCHASE_ORDER_LINE_SPEC,
+    GOODS_RECEIPT_SPEC,
+    RECEIPT_LINE_SPEC,
+    SUPPLIER_INVOICE_SPEC,
+    INVOICE_MATCH_SPEC,
+)
+
+
+def register_procurement(registry: SpecRegistry) -> None:
+    for spec in PROCUREMENT_SPECS:
+        registry.register(spec)
