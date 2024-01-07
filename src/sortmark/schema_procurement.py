@@ -75,4 +75,58 @@ PROCUREMENT_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_order_lines_parent ON purchase_order_lines (order_id)",
         ],
     ),
+    (
+        47,
+        [
+            "CREATE TABLE goods_receipts ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "order_id INTEGER NOT NULL REFERENCES purchase_orders(id), "
+            "received_on TEXT NOT NULL, "
+            "receiver TEXT NOT NULL, "
+            "delivery_ref TEXT NOT NULL DEFAULT '', "
+            "quantity_received INTEGER NOT NULL DEFAULT 0, "
+            "quantity_rejected INTEGER NOT NULL DEFAULT 0, "
+            "received_value_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'draft')",
+            "CREATE TABLE receipt_lines ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "receipt_id INTEGER NOT NULL REFERENCES goods_receipts(id), "
+            "order_line_id INTEGER NOT NULL REFERENCES purchase_order_lines(id), "
+            "quantity_received INTEGER NOT NULL DEFAULT 0, "
+            "quantity_rejected INTEGER NOT NULL DEFAULT 0, "
+            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "rejection_reason TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE supplier_invoices ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "order_id INTEGER REFERENCES purchase_orders(id), "
+            "invoice_ref TEXT NOT NULL, "
+            "issued_on TEXT NOT NULL, "
+            "due_on TEXT NOT NULL, "
+            "amount_cents INTEGER NOT NULL DEFAULT 0, "
+            "tax_cents INTEGER NOT NULL DEFAULT 0, "
+            "matched_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'received')",
+            "CREATE TABLE invoice_matches ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "invoice_id INTEGER NOT NULL REFERENCES supplier_invoices(id), "
+            "order_id INTEGER NOT NULL REFERENCES purchase_orders(id), "
+            "receipt_id INTEGER REFERENCES goods_receipts(id), "
+            "invoiced_cents INTEGER NOT NULL DEFAULT 0, "
+            "received_value_cents INTEGER NOT NULL DEFAULT 0, "
+            "variance_cents INTEGER NOT NULL DEFAULT 0, "
+            "tolerance_bp INTEGER NOT NULL DEFAULT 0, "
+            "matched_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'proposed')",
+            "CREATE INDEX idx_receipts_order ON goods_receipts (order_id, status)",
+            "CREATE INDEX idx_receipt_lines_parent ON receipt_lines (receipt_id)",
+            "CREATE INDEX idx_supplier_invoices_party ON supplier_invoices (party_id, status)",
+            "CREATE INDEX idx_supplier_invoices_due ON supplier_invoices (status, due_on)",
+            "CREATE INDEX idx_invoice_matches_invoice ON invoice_matches (invoice_id, status)",
+        ],
+    ),
 )
