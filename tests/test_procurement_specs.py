@@ -242,3 +242,115 @@ def test_order_and_line_specs(store: Store, registry: SpecRegistry) -> None:
         )
     with pytest.raises(ConflictError):
         seed_order(store, registry, ids)
+
+
+def test_receipt_and_line_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = seed_order(store, registry, ids)
+    order_line = create_record(
+        store,
+        registry,
+        "purchase-order-line",
+        {
+            "code": "PO-501-1",
+            "order_id": row_int(order, "id"),
+            "description": "Belt section 10m",
+            "quantity_ordered": 4,
+            "unit_cost_cents": 31250,
+        },
+    )
+    receipt = create_record(
+        store,
+        registry,
+        "goods-receipt",
+        {
+            "code": "GRN-1",
+            "order_id": row_int(order, "id"),
+            "received_on": "2027-01-24",
+            "receiver": "Gate keeper",
+        },
+    )
+    assert receipt["status"] == "draft"
+    assert receipt["delivery_ref"] == ""
+    assert receipt["quantity_received"] == 0
+    assert receipt["received_value_cents"] == 0
+    line = create_record(
+        store,
+        registry,
+        "receipt-line",
+        {
+            "code": "GRN-1-1",
+            "receipt_id": row_int(receipt, "id"),
+            "order_line_id": row_int(order_line, "id"),
+            "quantity_received": 3,
+            "quantity_rejected": 1,
+            "unit_cost_cents": 31250,
+            "rejection_reason": "torn edge",
+        },
+    )
+    assert line["quantity_received"] == 3
+    assert line["rejection_reason"] == "torn edge"
+    posted = transition_record(store, registry, "goods-receipt", row_int(receipt, "id"), "posted")
+    assert posted["status"] == "posted"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "goods-receipt", row_int(receipt, "id"), "rejected")
+
+
+def seed_supplier_invoice(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], order_id: int | None = None
+) -> dict[str, object]:
+    """Invoice BW-778 for 150000 cents including 25000 tax."""
+    values: dict[str, object] = {
+        "code": "SINV-1",
+        "party_id": ids["party_id"],
+        "invoice_ref": "BW-778",
+        "issued_on": "2027-01-26",
+        "due_on": "2027-02-25",
+        "amount_cents": 150000,
+        "tax_cents": 25000,
+    }
+    if order_id is not None:
+        values["order_id"] = order_id
+    return create_record(store, registry, "supplier-invoice", values)
+
+
+def test_supplier_invoice_and_match_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = seed_order(store, registry, ids)
+    invoice = seed_supplier_invoice(store, registry, ids, row_int(order, "id"))
+    assert invoice["status"] == "received"
+    assert invoice["matched_cents"] == 0
+    assert invoice["order_id"] == row_int(order, "id")
+    match = create_record(
+        store,
+        registry,
+        "invoice-match",
+        {
+            "code": "MATCH-1",
+            "invoice_id": row_int(invoice, "id"),
+            "order_id": row_int(order, "id"),
+            "invoiced_cents": 125000,
+            "received_value_cents": 125000,
+            "variance_cents": 0,
+            "tolerance_bp": 100,
+            "matched_on": "2027-01-27",
+        },
+    )
+    assert match["status"] == "proposed"
+    assert match["receipt_id"] is None
+    matched = transition_record(store, registry, "invoice-match", row_int(match, "id"), "matched")
+    assert matched["status"] == "matched"
+    approved = transition_record(store, registry, "invoice-match", row_int(match, "id"), "approved")
+    assert approved["status"] == "approved"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "invoice-match",
+            {
+                "code": "MATCH-2",
+                "invoice_id": 9999,
+                "order_id": row_int(order, "id"),
+                "matched_on": "2027-01-27",
+            },
+        )
