@@ -14,9 +14,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.records import get_record, list_all_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_percent_bp
 
 
@@ -115,3 +119,86 @@ def match_decision(
         tolerance_cents=tolerance,
         within_tolerance=abs(variance) <= tolerance,
     )
+
+
+def _lines(
+    store: Store, registry: SpecRegistry, entity: str, field: str, parent_id: int
+) -> list[dict[str, object]]:
+    return list_all_records(store, registry, entity, filters={field: parent_id})
+
+
+def requisition_lines(
+    store: Store, registry: SpecRegistry, requisition_id: int
+) -> list[dict[str, object]]:
+    return _lines(store, registry, "requisition-line", "requisition_id", requisition_id)
+
+
+def order_lines(store: Store, registry: SpecRegistry, order_id: int) -> list[dict[str, object]]:
+    return _lines(store, registry, "purchase-order-line", "order_id", order_id)
+
+
+def _priced(lines: list[dict[str, object]], quantity_field: str) -> list[tuple[int, int]]:
+    return [(row_int(line, quantity_field), row_int(line, "unit_cost_cents")) for line in lines]
+
+
+def requisition_value_cents(store: Store, registry: SpecRegistry, requisition_id: int) -> int:
+    """Exact priced value of a requisition's lines, in cents."""
+    lines = requisition_lines(store, registry, requisition_id)
+    return sum(line_value_cents(qty, unit) for qty, unit in _priced(lines, "quantity"))
+
+
+def submit_requisition(
+    store: Store, registry: SpecRegistry, requisition_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Submit a draft requisition that has at least one priced line.
+
+    The stored estimate is replaced by the exact line value, so
+    approval is judged on priced lines, not a guessed estimate.
+    """
+    with store.transaction():
+        requisition = get_record(store, registry, "purchase-requisition", requisition_id)
+        if str(requisition["status"]) != "draft":
+            raise ConflictError(
+                f"requisition {requisition['code']} is {requisition['status']}, not draft"
+            )
+        value = requisition_value_cents(store, registry, requisition_id)
+        if value <= 0:
+            raise ConflictError(f"requisition {requisition['code']} has no priced lines")
+        update_record(
+            store,
+            registry,
+            "purchase-requisition",
+            requisition_id,
+            {"estimated_cents": value},
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "purchase-requisition", requisition_id, "submitted", actor=actor
+        )
+
+
+def approve_requisition(
+    store: Store, registry: SpecRegistry, requisition_id: int, *, tier: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Approve a submitted requisition at a sufficient tier.
+
+    The approving tier must reach the tier the priced value
+    requires; a supervisor cannot approve a director-value buy.
+    """
+    tiers = [name for _, name in APPROVAL_TIERS] + ["board"]
+    if tier not in tiers:
+        raise ValidationError(f"tier must be one of {', '.join(tiers)}")
+    with store.transaction():
+        requisition = get_record(store, registry, "purchase-requisition", requisition_id)
+        if str(requisition["status"]) != "submitted":
+            raise ConflictError(
+                f"requisition {requisition['code']} is {requisition['status']}, not submitted"
+            )
+        required = approval_tier(row_int(requisition, "estimated_cents"))
+        if tiers.index(tier) < tiers.index(required):
+            raise ConflictError(
+                f"requisition {requisition['code']} needs {required} approval, not {tier}"
+            )
+        return transition_record(
+            store, registry, "purchase-requisition", requisition_id, "approved", actor=actor
+        )
