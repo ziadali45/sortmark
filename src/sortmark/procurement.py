@@ -311,3 +311,119 @@ def send_order(
         if row_int(order, "total_cents") <= 0 or not order_lines(store, registry, order_id):
             raise ConflictError(f"order {order['code']} has no priced lines to send")
         return transition_record(store, registry, "purchase-order", order_id, "sent", actor=actor)
+
+
+def receive_goods(
+    store: Store,
+    registry: SpecRegistry,
+    order_id: int,
+    *,
+    code: str,
+    received_on: str,
+    receiver: str,
+    deliveries: list[tuple[int, int, int]],
+    delivery_ref: str = "",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Post a goods receipt against a sent order, atomically.
+
+    ``deliveries`` holds (order line id, quantity received,
+    quantity rejected) per line. Cumulative received can never
+    exceed ordered; rejected units are recorded but do not fill
+    the order. The order moves to partially_received or received
+    by its exact fill, and any refusal rolls the receipt back.
+    """
+    require_date("received_on", received_on)
+    if not deliveries:
+        raise ValidationError("deliveries must name at least one order line")
+    seen: set[int] = set()
+    for line_id, received, rejected in deliveries:
+        if line_id in seen:
+            raise ValidationError(f"order line {line_id} appears twice in one receipt")
+        seen.add(line_id)
+        _require_non_negative("quantity_received", received)
+        _require_non_negative("quantity_rejected", rejected)
+        if received == 0 and rejected == 0:
+            raise ValidationError(f"order line {line_id} delivers nothing")
+    with store.transaction():
+        order = get_record(store, registry, "purchase-order", order_id)
+        if str(order["status"]) not in ("sent", "acknowledged", "partially_received"):
+            raise ConflictError(f"order {order['code']} is {order['status']}, not receivable")
+        lines = {row_int(line, "id"): line for line in order_lines(store, registry, order_id)}
+        for line_id, received, _rejected in deliveries:
+            if line_id not in lines:
+                raise ValidationError(f"order line {line_id} is not on order {order['code']}")
+            line = lines[line_id]
+            if row_int(line, "quantity_received") + received > row_int(line, "quantity_ordered"):
+                raise ConflictError(
+                    f"receipt over-delivers line {line['code']}: "
+                    f"{row_int(line, 'quantity_received')} already received of "
+                    f"{row_int(line, 'quantity_ordered')} ordered"
+                )
+        receipt = create_record(
+            store,
+            registry,
+            "goods-receipt",
+            {
+                "code": code,
+                "order_id": order_id,
+                "received_on": received_on,
+                "receiver": receiver,
+                "delivery_ref": delivery_ref,
+            },
+            actor=actor,
+        )
+        total_received = 0
+        total_rejected = 0
+        received_value = 0
+        for index, (line_id, received, rejected) in enumerate(deliveries, start=1):
+            line = lines[line_id]
+            create_record(
+                store,
+                registry,
+                "receipt-line",
+                {
+                    "code": f"{code}-{index}",
+                    "receipt_id": row_int(receipt, "id"),
+                    "order_line_id": line_id,
+                    "quantity_received": received,
+                    "quantity_rejected": rejected,
+                    "unit_cost_cents": row_int(line, "unit_cost_cents"),
+                },
+                actor=actor,
+            )
+            update_record(
+                store,
+                registry,
+                "purchase-order-line",
+                line_id,
+                {"quantity_received": row_int(line, "quantity_received") + received},
+                actor=actor,
+            )
+            total_received += received
+            total_rejected += rejected
+            received_value += received * row_int(line, "unit_cost_cents")
+        update_record(
+            store,
+            registry,
+            "goods-receipt",
+            row_int(receipt, "id"),
+            {
+                "quantity_received": total_received,
+                "quantity_rejected": total_rejected,
+                "received_value_cents": received_value,
+            },
+            actor=actor,
+        )
+        posted = transition_record(
+            store, registry, "goods-receipt", row_int(receipt, "id"), "posted", actor=actor
+        )
+        refreshed = order_lines(store, registry, order_id)
+        ordered_total = sum(row_int(line, "quantity_ordered") for line in refreshed)
+        received_total = sum(row_int(line, "quantity_received") for line in refreshed)
+        target = "received" if received_total == ordered_total else "partially_received"
+        if target != str(order["status"]):
+            order = transition_record(
+                store, registry, "purchase-order", order_id, target, actor=actor
+            )
+    return {"receipt": posted, "order": order, "fill_bp": fill_bp(received_total, ordered_total)}
