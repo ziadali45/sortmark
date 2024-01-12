@@ -17,11 +17,11 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import get_record, list_all_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.validation import require_percent_bp
+from sortmark.validation import require_date, require_percent_bp
 
 
 def _require_positive(name: str, value: int) -> int:
@@ -202,3 +202,112 @@ def approve_requisition(
         return transition_record(
             store, registry, "purchase-requisition", requisition_id, "approved", actor=actor
         )
+
+
+def convert_requisition(
+    store: Store,
+    registry: SpecRegistry,
+    requisition_id: int,
+    *,
+    code: str,
+    party_id: int,
+    ordered_on: str,
+    promised_on: str,
+    tax_bp: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Convert an approved requisition into a priced draft order.
+
+    Lines are copied with their quantities and unit costs, the
+    order totals are priced from the copies, and the requisition
+    moves to converted in the same transaction. A code clash on
+    the order or any line rolls the whole conversion back.
+    """
+    require_date("ordered_on", ordered_on)
+    require_date("promised_on", promised_on)
+    if promised_on < ordered_on:
+        raise ValidationError("promised_on must not be before ordered_on")
+    require_percent_bp("tax_bp", tax_bp)
+    with store.transaction():
+        requisition = get_record(store, registry, "purchase-requisition", requisition_id)
+        if str(requisition["status"]) != "approved":
+            raise ConflictError(
+                f"requisition {requisition['code']} is {requisition['status']}, not approved"
+            )
+        lines = requisition_lines(store, registry, requisition_id)
+        if not lines:
+            raise ConflictError(f"requisition {requisition['code']} has no lines to convert")
+        totals = order_totals(_priced(lines, "quantity"), tax_bp)
+        order = create_record(
+            store,
+            registry,
+            "purchase-order",
+            {
+                "code": code,
+                "facility_id": row_int(requisition, "facility_id"),
+                "party_id": party_id,
+                "requisition_id": requisition_id,
+                "ordered_on": ordered_on,
+                "promised_on": promised_on,
+                "subtotal_cents": totals.subtotal_cents,
+                "tax_bp": tax_bp,
+                "tax_cents": totals.tax_cents,
+                "total_cents": totals.total_cents,
+            },
+            actor=actor,
+        )
+        created_lines = []
+        for index, line in enumerate(lines, start=1):
+            values: dict[str, object] = {
+                "code": f"{code}-{index}",
+                "order_id": row_int(order, "id"),
+                "description": str(line["description"]),
+                "quantity_ordered": row_int(line, "quantity"),
+                "unit_cost_cents": row_int(line, "unit_cost_cents"),
+            }
+            if line["material_id"] is not None:
+                values["material_id"] = row_int(line, "material_id")
+            created_lines.append(
+                create_record(store, registry, "purchase-order-line", values, actor=actor)
+            )
+        transition_record(
+            store, registry, "purchase-requisition", requisition_id, "converted", actor=actor
+        )
+    return {"order": order, "lines": created_lines, "totals": totals}
+
+
+def price_order(
+    store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Reprice a draft order from its lines at its stored tax rate."""
+    with store.transaction():
+        order = get_record(store, registry, "purchase-order", order_id)
+        if str(order["status"]) != "draft":
+            raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
+        lines = order_lines(store, registry, order_id)
+        totals = order_totals(_priced(lines, "quantity_ordered"), row_int(order, "tax_bp"))
+        return update_record(
+            store,
+            registry,
+            "purchase-order",
+            order_id,
+            {
+                "subtotal_cents": totals.subtotal_cents,
+                "tax_cents": totals.tax_cents,
+                "total_cents": totals.total_cents,
+            },
+            actor=actor,
+        )
+
+
+def send_order(
+    store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Send a priced draft order; an unpriced order cannot go out."""
+    with store.transaction():
+        order = get_record(store, registry, "purchase-order", order_id)
+        if str(order["status"]) != "draft":
+            raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
+        if row_int(order, "total_cents") <= 0 or not order_lines(store, registry, order_id):
+            raise ConflictError(f"order {order['code']} has no priced lines to send")
+        return transition_record(store, registry, "purchase-order", order_id, "sent", actor=actor)
