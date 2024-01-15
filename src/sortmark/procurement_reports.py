@@ -12,7 +12,7 @@ from sortmark.procurement import fill_bp, order_lines
 from sortmark.records import list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.validation import require_date
+from sortmark.validation import parse_date, require_date
 
 OPEN_ORDER_STATUSES = ("sent", "acknowledged", "partially_received")
 
@@ -113,4 +113,89 @@ def supplier_spend(store: Store, registry: SpecRegistry) -> list[dict[str, objec
     for row in rows:
         row["invoiced_bp"] = ratio_bp(row_int(row, "invoiced_cents"), row_int(row, "ordered_cents"))
     rows.sort(key=lambda row: (-row_int(row, "ordered_cents"), row_int(row, "party_id")))
+    return rows
+
+
+def invoice_exceptions(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Matches in exception, largest absolute variance first."""
+    rows: list[dict[str, object]] = []
+    matches = list_all_records(store, registry, "invoice-match", filters={"status": "exception"})
+    for match in matches:
+        rows.append(
+            {
+                "match_id": row_int(match, "id"),
+                "code": str(match["code"]),
+                "invoice_id": row_int(match, "invoice_id"),
+                "order_id": row_int(match, "order_id"),
+                "invoiced_cents": row_int(match, "invoiced_cents"),
+                "received_value_cents": row_int(match, "received_value_cents"),
+                "variance_cents": row_int(match, "variance_cents"),
+                "matched_on": str(match["matched_on"]),
+            }
+        )
+    rows.sort(key=lambda row: (-abs(row_int(row, "variance_cents")), row_int(row, "match_id")))
+    return rows
+
+
+def invoice_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> list[dict[str, object]]:
+    """Unpaid supplier invoices bucketed by days past due.
+
+    Buckets are current (not yet due), 1-30, 31-60, 61-90 and
+    over 90 days past the due date; paid and void invoices are
+    settled and stay out. Amounts are exact gross cents.
+    """
+    require_date("as_of", as_of)
+    as_of_date = parse_date("as_of", as_of)
+    buckets = ("current", "1_30", "31_60", "61_90", "over_90")
+    grouped = {name: {"bucket": name, "invoices": 0, "amount_cents": 0} for name in buckets}
+    unpaid = ("received", "matched", "disputed", "approved")
+    for invoice in _by_status(store, registry, "supplier-invoice", unpaid):
+        days = (as_of_date - parse_date("due_on", str(invoice["due_on"]))).days
+        if days <= 0:
+            name = "current"
+        elif days <= 30:
+            name = "1_30"
+        elif days <= 60:
+            name = "31_60"
+        elif days <= 90:
+            name = "61_90"
+        else:
+            name = "over_90"
+        entry = grouped[name]
+        entry["invoices"] = row_int(entry, "invoices") + 1
+        entry["amount_cents"] = row_int(entry, "amount_cents") + row_int(invoice, "amount_cents")
+    return [grouped[name] for name in buckets]
+
+
+def receipt_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Posted receipts grouped by order: quantities, rejects, value."""
+    grouped: dict[int, dict[str, object]] = {}
+    receipts = list_all_records(store, registry, "goods-receipt", filters={"status": "posted"})
+    for receipt in receipts:
+        order_id = row_int(receipt, "order_id")
+        entry = grouped.setdefault(
+            order_id,
+            {
+                "order_id": order_id,
+                "receipts": 0,
+                "quantity_received": 0,
+                "quantity_rejected": 0,
+                "received_value_cents": 0,
+            },
+        )
+        entry["receipts"] = row_int(entry, "receipts") + 1
+        entry["quantity_received"] = row_int(entry, "quantity_received") + row_int(
+            receipt, "quantity_received"
+        )
+        entry["quantity_rejected"] = row_int(entry, "quantity_rejected") + row_int(
+            receipt, "quantity_rejected"
+        )
+        entry["received_value_cents"] = row_int(entry, "received_value_cents") + row_int(
+            receipt, "received_value_cents"
+        )
+    rows = list(grouped.values())
+    for row in rows:
+        delivered = row_int(row, "quantity_received") + row_int(row, "quantity_rejected")
+        row["rejection_bp"] = ratio_bp(row_int(row, "quantity_rejected"), delivered)
+    rows.sort(key=lambda row: row_int(row, "order_id"))
     return rows
