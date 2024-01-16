@@ -16,10 +16,25 @@ from dataclasses import asdict
 from sortmark.cli_common import SubParsers
 from sortmark.errors import ValidationError
 from sortmark.procurement import (
+    MatchDecision,
     OrderTotals,
     approve_requisition,
+    approve_supplier_invoice,
     convert_requisition,
+    match_supplier_invoice,
+    price_order,
+    receive_goods,
+    send_order,
     submit_requisition,
+)
+from sortmark.procurement_reports import (
+    invoice_ageing,
+    invoice_exceptions,
+    open_orders,
+    overdue_deliveries,
+    receipt_summary,
+    requisition_pipeline,
+    supplier_spend,
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -98,3 +113,98 @@ def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dic
         "lines": result["lines"],
         "totals": asdict(totals) if isinstance(totals, OrderTotals) else totals,
     }
+
+
+def _add_order_ops(subparsers: SubParsers) -> None:
+    price = subparsers.add_parser("price-order", help="reprice a draft order from its lines")
+    price.add_argument("--order-id", type=int, required=True)
+    price.set_defaults(
+        handler=lambda store, reg, args: price_order(store, reg, args.order_id, actor=args.actor)
+    )
+    send = subparsers.add_parser("send-order", help="send a priced draft order")
+    send.add_argument("--order-id", type=int, required=True)
+    send.set_defaults(
+        handler=lambda store, reg, args: send_order(store, reg, args.order_id, actor=args.actor)
+    )
+    receive = subparsers.add_parser("receive-goods", help="post a goods receipt")
+    receive.add_argument("--order-id", type=int, required=True)
+    receive.add_argument("--code", required=True)
+    receive.add_argument("--received-on", required=True, help="ISO date")
+    receive.add_argument("--receiver", required=True)
+    receive.add_argument("--deliveries", required=True, help="line-id:received:rejected,...")
+    receive.add_argument("--delivery-ref", default="")
+    receive.set_defaults(handler=lambda store, reg, args: _received(store, reg, args))
+
+
+def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    return receive_goods(
+        store,
+        reg,
+        args.order_id,
+        code=args.code,
+        received_on=args.received_on,
+        receiver=args.receiver,
+        deliveries=parse_deliveries(args.deliveries),
+        delivery_ref=args.delivery_ref,
+        actor=args.actor,
+    )
+
+
+def _add_invoice_ops(subparsers: SubParsers) -> None:
+    match = subparsers.add_parser("match-supplier-invoice", help="three-way match an invoice")
+    match.add_argument("--invoice-id", type=int, required=True)
+    match.add_argument("--code", required=True)
+    match.add_argument("--matched-on", required=True, help="ISO date")
+    match.add_argument("--tolerance-bp", type=int, default=100)
+    match.set_defaults(handler=lambda store, reg, args: _matched(store, reg, args))
+    approve = subparsers.add_parser(
+        "approve-supplier-invoice", help="approve a matched invoice for payment"
+    )
+    approve.add_argument("--invoice-id", type=int, required=True)
+    approve.set_defaults(
+        handler=lambda store, reg, args: approve_supplier_invoice(
+            store, reg, args.invoice_id, actor=args.actor
+        )
+    )
+
+
+def _matched(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    result = match_supplier_invoice(
+        store,
+        reg,
+        args.invoice_id,
+        code=args.code,
+        matched_on=args.matched_on,
+        tolerance_bp=args.tolerance_bp,
+        actor=args.actor,
+    )
+    decision = result["decision"]
+    return {
+        "match": result["match"],
+        "invoice": result["invoice"],
+        "decision": asdict(decision) if isinstance(decision, MatchDecision) else decision,
+    }
+
+
+def _add_report(subparsers: SubParsers) -> None:
+    report = subparsers.add_parser("procurement-report", help="procurement report")
+    report.add_argument("--on", required=True, help="ISO date for overdue and ageing rows")
+    report.set_defaults(
+        handler=lambda store, reg, args: {
+            "open_orders": open_orders(store, reg),
+            "overdue_deliveries": overdue_deliveries(store, reg, on_date=args.on),
+            "requisition_pipeline": requisition_pipeline(store, reg),
+            "supplier_spend": supplier_spend(store, reg),
+            "invoice_exceptions": invoice_exceptions(store, reg),
+            "invoice_ageing": invoice_ageing(store, reg, as_of=args.on),
+            "receipt_summary": receipt_summary(store, reg),
+        }
+    )
+
+
+def add_procurement_commands(subparsers: SubParsers) -> None:
+    """Register procurement domain commands on the parser."""
+    _add_requisition_ops(subparsers)
+    _add_order_ops(subparsers)
+    _add_invoice_ops(subparsers)
+    _add_report(subparsers)
