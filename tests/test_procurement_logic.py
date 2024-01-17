@@ -5,20 +5,26 @@ from pathlib import Path
 
 import pytest
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.procurement import (
     approval_tier,
+    approve_requisition,
+    convert_requisition,
     fill_bp,
     line_value_cents,
     match_decision,
     order_totals,
+    requisition_value_cents,
+    send_order,
+    submit_requisition,
 )
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from test_procurement_specs import (
     procurement_registry,
     procurement_store,
+    seed_base,
     seed_requisition,
 )
 
@@ -126,3 +132,90 @@ def seed_priced_requisition(
         },
     )
     return requisition
+
+
+def test_submit_requisition_prices_from_lines(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    requisition = seed_priced_requisition(store, registry, ids)
+    assert requisition_value_cents(store, registry, row_int(requisition, "id")) == 137500
+    submitted = submit_requisition(store, registry, row_int(requisition, "id"))
+    assert submitted["status"] == "submitted"
+    # The guessed 125000 estimate is replaced by the priced value.
+    assert submitted["estimated_cents"] == 137500
+    with pytest.raises(ConflictError):
+        submit_requisition(store, registry, row_int(requisition, "id"))
+
+
+def test_submit_empty_requisition_refused(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    requisition = seed_requisition(store, registry, ids)
+    with pytest.raises(ConflictError, match="no priced lines"):
+        submit_requisition(store, registry, row_int(requisition, "id"))
+    unchanged = get_record(store, registry, "purchase-requisition", row_int(requisition, "id"))
+    assert unchanged["status"] == "draft"
+    assert unchanged["estimated_cents"] == 125000
+
+
+def test_approve_requisition_tier_gate(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    requisition = seed_priced_requisition(store, registry, ids)
+    requisition_id = row_int(requisition, "id")
+    with pytest.raises(ConflictError, match="not submitted"):
+        approve_requisition(store, registry, requisition_id, tier="manager")
+    submit_requisition(store, registry, requisition_id)
+    # 137500 cents needs manager tier; supervisor is refused.
+    with pytest.raises(ConflictError, match="needs manager approval"):
+        approve_requisition(store, registry, requisition_id, tier="supervisor")
+    with pytest.raises(ValidationError, match="tier must be one of"):
+        approve_requisition(store, registry, requisition_id, tier="chief")
+    approved = approve_requisition(store, registry, requisition_id, tier="director")
+    assert approved["status"] == "approved"
+
+
+def approved_requisition(
+    store: Store, registry: SpecRegistry, ids: dict[str, int]
+) -> dict[str, object]:
+    requisition = seed_priced_requisition(store, registry, ids)
+    submit_requisition(store, registry, row_int(requisition, "id"))
+    return approve_requisition(store, registry, row_int(requisition, "id"), tier="manager")
+
+
+def test_convert_requisition_copies_lines_and_prices(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    requisition = approved_requisition(store, registry, ids)
+    result = convert_requisition(
+        store,
+        registry,
+        row_int(requisition, "id"),
+        code="PO-501",
+        party_id=ids["party_id"],
+        ordered_on="2027-01-12",
+        promised_on="2027-01-25",
+        tax_bp=2000,
+    )
+    order = result["order"]
+    assert isinstance(order, dict)
+    assert order["status"] == "draft"
+    assert order["subtotal_cents"] == 137500
+    assert order["tax_cents"] == 27500
+    assert order["total_cents"] == 165000
+    assert order["requisition_id"] == row_int(requisition, "id")
+    lines = result["lines"]
+    assert isinstance(lines, list)
+    assert [line["code"] for line in lines] == ["PO-501-1", "PO-501-2"]
+    assert [line["quantity_ordered"] for line in lines] == [4, 10]
+    converted = get_record(store, registry, "purchase-requisition", row_int(requisition, "id"))
+    assert converted["status"] == "converted"
+    sent = send_order(store, registry, row_int(order, "id"))
+    assert sent["status"] == "sent"
+    with pytest.raises(ConflictError, match="not approved"):
+        convert_requisition(
+            store,
+            registry,
+            row_int(requisition, "id"),
+            code="PO-502",
+            party_id=ids["party_id"],
+            ordered_on="2027-01-12",
+            promised_on="2027-01-25",
+        )
+    assert len(list_records(store, registry, "purchase-order")) == 1
