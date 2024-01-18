@@ -13,7 +13,11 @@ from sortmark.procurement import (
     fill_bp,
     line_value_cents,
     match_decision,
+    order_lines,
     order_totals,
+    price_order,
+    receive_goods,
+    received_value_cents,
     requisition_value_cents,
     send_order,
     submit_requisition,
@@ -219,3 +223,143 @@ def test_convert_requisition_copies_lines_and_prices(store: Store, registry: Spe
             promised_on="2027-01-25",
         )
     assert len(list_records(store, registry, "purchase-order")) == 1
+
+
+def sent_order(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+    """Converted, sent PO-501: 4 belts and 10 fastener kits."""
+    requisition = approved_requisition(store, registry, ids)
+    result = convert_requisition(
+        store,
+        registry,
+        row_int(requisition, "id"),
+        code="PO-501",
+        party_id=ids["party_id"],
+        ordered_on="2027-01-12",
+        promised_on="2027-01-25",
+        tax_bp=2000,
+    )
+    order = result["order"]
+    assert isinstance(order, dict)
+    return send_order(store, registry, row_int(order, "id"))
+
+
+def test_receive_goods_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = sent_order(store, registry, ids)
+    lines = order_lines(store, registry, row_int(order, "id"))
+    belt_line, kit_line = row_int(lines[0], "id"), row_int(lines[1], "id")
+    first = receive_goods(
+        store,
+        registry,
+        row_int(order, "id"),
+        code="GRN-1",
+        received_on="2027-01-24",
+        receiver="Gate keeper",
+        deliveries=[(belt_line, 3, 1), (kit_line, 10, 0)],
+    )
+    receipt = first["receipt"]
+    assert isinstance(receipt, dict)
+    assert receipt["status"] == "posted"
+    assert receipt["quantity_received"] == 13
+    assert receipt["quantity_rejected"] == 1
+    # 3 x 31250 + 10 x 1250 = 106250 cents received.
+    assert receipt["received_value_cents"] == 106250
+    assert first["fill_bp"] == 9285  # 13 of 14 units floors to 9285 bp
+    partial = first["order"]
+    assert isinstance(partial, dict)
+    assert partial["status"] == "partially_received"
+    assert received_value_cents(store, registry, row_int(order, "id")) == 106250
+    second = receive_goods(
+        store,
+        registry,
+        row_int(order, "id"),
+        code="GRN-2",
+        received_on="2027-01-27",
+        receiver="Gate keeper",
+        deliveries=[(belt_line, 1, 0)],
+    )
+    assert second["fill_bp"] == 10000
+    full = second["order"]
+    assert isinstance(full, dict)
+    assert full["status"] == "received"
+    assert received_value_cents(store, registry, row_int(order, "id")) == 137500
+
+
+def test_receive_goods_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = sent_order(store, registry, ids)
+    lines = order_lines(store, registry, row_int(order, "id"))
+    belt_line = row_int(lines[0], "id")
+    with pytest.raises(ConflictError, match="over-delivers"):
+        receive_goods(
+            store,
+            registry,
+            row_int(order, "id"),
+            code="GRN-X",
+            received_on="2027-01-24",
+            receiver="Gate keeper",
+            deliveries=[(belt_line, 5, 0)],
+        )
+    with pytest.raises(ValidationError, match="appears twice"):
+        receive_goods(
+            store,
+            registry,
+            row_int(order, "id"),
+            code="GRN-X",
+            received_on="2027-01-24",
+            receiver="Gate keeper",
+            deliveries=[(belt_line, 1, 0), (belt_line, 1, 0)],
+        )
+    with pytest.raises(ValidationError, match="not on order"):
+        receive_goods(
+            store,
+            registry,
+            row_int(order, "id"),
+            code="GRN-X",
+            received_on="2027-01-24",
+            receiver="Gate keeper",
+            deliveries=[(9999, 1, 0)],
+        )
+    assert list_records(store, registry, "goods-receipt") == []
+    unchanged = get_record(store, registry, "purchase-order", row_int(order, "id"))
+    assert unchanged["status"] == "sent"
+    assert order_lines(store, registry, row_int(order, "id"))[0]["quantity_received"] == 0
+
+
+def test_price_and_send_order_gates(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = create_record(
+        store,
+        registry,
+        "purchase-order",
+        {
+            "code": "PO-900",
+            "facility_id": ids["facility_id"],
+            "party_id": ids["party_id"],
+            "ordered_on": "2027-01-12",
+            "promised_on": "2027-01-25",
+            "tax_bp": 2000,
+        },
+    )
+    with pytest.raises(ConflictError, match="no priced lines"):
+        send_order(store, registry, row_int(order, "id"))
+    create_record(
+        store,
+        registry,
+        "purchase-order-line",
+        {
+            "code": "PO-900-1",
+            "order_id": row_int(order, "id"),
+            "description": "Motor",
+            "quantity_ordered": 2,
+            "unit_cost_cents": 50000,
+        },
+    )
+    priced = price_order(store, registry, row_int(order, "id"))
+    assert priced["subtotal_cents"] == 100000
+    assert priced["tax_cents"] == 20000
+    assert priced["total_cents"] == 120000
+    sent = send_order(store, registry, row_int(order, "id"))
+    assert sent["status"] == "sent"
+    with pytest.raises(ConflictError, match="not draft"):
+        price_order(store, registry, row_int(order, "id"))
