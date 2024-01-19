@@ -5,14 +5,17 @@ from pathlib import Path
 
 import pytest
 
+from sortmark.cli_procurement import PROCUREMENT_COMMAND_PERMISSIONS, parse_deliveries
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.procurement import (
     approval_tier,
     approve_requisition,
+    approve_supplier_invoice,
     convert_requisition,
     fill_bp,
     line_value_cents,
     match_decision,
+    match_supplier_invoice,
     order_lines,
     order_totals,
     price_order,
@@ -22,6 +25,7 @@ from sortmark.procurement import (
     send_order,
     submit_requisition,
 )
+from sortmark.procurement_reports import invoice_exceptions
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -30,6 +34,7 @@ from test_procurement_specs import (
     procurement_store,
     seed_base,
     seed_requisition,
+    seed_supplier_invoice,
 )
 
 
@@ -363,3 +368,102 @@ def test_price_and_send_order_gates(store: Store, registry: SpecRegistry) -> Non
     assert sent["status"] == "sent"
     with pytest.raises(ConflictError, match="not draft"):
         price_order(store, registry, row_int(order, "id"))
+
+
+def fully_received_order(
+    store: Store, registry: SpecRegistry, ids: dict[str, int]
+) -> dict[str, object]:
+    order = sent_order(store, registry, ids)
+    lines = order_lines(store, registry, row_int(order, "id"))
+    receive_goods(
+        store,
+        registry,
+        row_int(order, "id"),
+        code="GRN-1",
+        received_on="2027-01-24",
+        receiver="Gate keeper",
+        deliveries=[(row_int(lines[0], "id"), 4, 0), (row_int(lines[1], "id"), 10, 0)],
+    )
+    return get_record(store, registry, "purchase-order", row_int(order, "id"))
+
+
+def test_match_supplier_invoice_within_tolerance(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = fully_received_order(store, registry, ids)
+    # Invoice gross 165000 incl 27500 tax: net 137500 = received.
+    invoice = create_record(
+        store,
+        registry,
+        "supplier-invoice",
+        {
+            "code": "SINV-1",
+            "party_id": ids["party_id"],
+            "order_id": row_int(order, "id"),
+            "invoice_ref": "BW-778",
+            "issued_on": "2027-01-26",
+            "due_on": "2027-02-25",
+            "amount_cents": 165000,
+            "tax_cents": 27500,
+        },
+    )
+    result = match_supplier_invoice(
+        store, registry, row_int(invoice, "id"), code="MATCH-1", matched_on="2027-01-27"
+    )
+    match = result["match"]
+    assert isinstance(match, dict)
+    assert match["status"] == "matched"
+    assert match["invoiced_cents"] == 137500
+    assert match["received_value_cents"] == 137500
+    assert match["variance_cents"] == 0
+    matched_invoice = result["invoice"]
+    assert isinstance(matched_invoice, dict)
+    assert matched_invoice["status"] == "matched"
+    assert matched_invoice["matched_cents"] == 137500
+    approved = approve_supplier_invoice(store, registry, row_int(invoice, "id"))
+    assert approved["status"] == "approved"
+    with pytest.raises(ConflictError, match="not matchable"):
+        match_supplier_invoice(
+            store, registry, row_int(invoice, "id"), code="MATCH-2", matched_on="2027-01-28"
+        )
+
+
+def test_match_supplier_invoice_exception_disputes(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = fully_received_order(store, registry, ids)
+    # Seeded invoice net is 125000 against 137500 received: the
+    # -12500 variance is far outside 100 bp tolerance (1375).
+    invoice = seed_supplier_invoice(store, registry, ids, row_int(order, "id"))
+    result = match_supplier_invoice(
+        store, registry, row_int(invoice, "id"), code="MATCH-1", matched_on="2027-01-27"
+    )
+    match = result["match"]
+    assert isinstance(match, dict)
+    assert match["status"] == "exception"
+    assert match["variance_cents"] == -12500
+    disputed = result["invoice"]
+    assert isinstance(disputed, dict)
+    assert disputed["status"] == "disputed"
+    assert disputed["matched_cents"] == 0
+    with pytest.raises(ConflictError, match="not matched"):
+        approve_supplier_invoice(store, registry, row_int(invoice, "id"))
+    exceptions = invoice_exceptions(store, registry)
+    assert [(row["code"], row["variance_cents"]) for row in exceptions] == [("MATCH-1", -12500)]
+
+
+def test_procurement_command_permissions() -> None:
+    assert PROCUREMENT_COMMAND_PERMISSIONS == {
+        "submit-requisition": "procurement.write",
+        "approve-requisition": "procurement.write",
+        "convert-requisition": "procurement.write",
+        "price-order": "procurement.write",
+        "send-order": "procurement.write",
+        "receive-goods": "procurement.write",
+        "match-supplier-invoice": "procurement.write",
+        "approve-supplier-invoice": "procurement.write",
+        "procurement-report": "report.view",
+    }
+    assert parse_deliveries("3:4:1, 5:10:0") == [(3, 4, 1), (5, 10, 0)]
+    with pytest.raises(ValidationError, match="line-id:received:rejected"):
+        parse_deliveries("3:4")
+    with pytest.raises(ValidationError, match="whole numbers"):
+        parse_deliveries("3:many:0")
