@@ -1,11 +1,16 @@
 """Procurement pricing, conversion, receipts, matching and reports."""
 
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from sortmark.cli_procurement import PROCUREMENT_COMMAND_PERMISSIONS, parse_deliveries
+from sortmark.cli_procurement import (
+    PROCUREMENT_COMMAND_PERMISSIONS,
+    add_procurement_commands,
+    parse_deliveries,
+)
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.procurement import (
     approval_tier,
@@ -25,7 +30,15 @@ from sortmark.procurement import (
     send_order,
     submit_requisition,
 )
-from sortmark.procurement_reports import invoice_exceptions
+from sortmark.procurement_reports import (
+    invoice_ageing,
+    invoice_exceptions,
+    open_orders,
+    overdue_deliveries,
+    receipt_summary,
+    requisition_pipeline,
+    supplier_spend,
+)
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -467,3 +480,99 @@ def test_procurement_command_permissions() -> None:
         parse_deliveries("3:4")
     with pytest.raises(ValidationError, match="whole numbers"):
         parse_deliveries("3:many:0")
+
+
+def test_procurement_reports_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    order = sent_order(store, registry, ids)
+    lines = order_lines(store, registry, row_int(order, "id"))
+    receive_goods(
+        store,
+        registry,
+        row_int(order, "id"),
+        code="GRN-1",
+        received_on="2027-01-24",
+        receiver="Gate keeper",
+        deliveries=[(row_int(lines[0], "id"), 3, 1)],
+    )
+    invoice = seed_supplier_invoice(store, registry, ids, row_int(order, "id"))
+    assert open_orders(store, registry) == [
+        {
+            "order_id": row_int(order, "id"),
+            "code": "PO-501",
+            "party_id": ids["party_id"],
+            "promised_on": "2027-01-25",
+            "status": "partially_received",
+            "quantity_ordered": 14,
+            "quantity_received": 3,
+            "fill_bp": 2142,
+            "total_cents": 165000,
+        }
+    ]
+    assert [row["code"] for row in overdue_deliveries(store, registry, on_date="2027-01-26")] == [
+        "PO-501"
+    ]
+    assert overdue_deliveries(store, registry, on_date="2027-01-25") == []
+    assert requisition_pipeline(store, registry) == [
+        {"status": "converted", "requisitions": 1, "estimated_cents": 137500}
+    ]
+    spend = supplier_spend(store, registry)
+    assert spend == [
+        {
+            "party_id": ids["party_id"],
+            "orders": 1,
+            "ordered_cents": 165000,
+            "invoices": 1,
+            "invoiced_cents": 150000,
+            "invoiced_bp": 9090,
+        }
+    ]
+    assert receipt_summary(store, registry) == [
+        {
+            "order_id": row_int(order, "id"),
+            "receipts": 1,
+            "quantity_received": 3,
+            "quantity_rejected": 1,
+            "received_value_cents": 93750,
+            "rejection_bp": 2500,
+        }
+    ]
+    # Invoice due 2027-02-25 is 35 days past due on 2027-04-01.
+    ageing = invoice_ageing(store, registry, as_of="2027-04-01")
+    assert ageing == [
+        {"bucket": "current", "invoices": 0, "amount_cents": 0},
+        {"bucket": "1_30", "invoices": 0, "amount_cents": 0},
+        {"bucket": "31_60", "invoices": 1, "amount_cents": 150000},
+        {"bucket": "61_90", "invoices": 0, "amount_cents": 0},
+        {"bucket": "over_90", "invoices": 0, "amount_cents": 0},
+    ]
+    assert row_int(invoice, "id") > 0
+
+
+def test_procurement_cli_handlers(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    requisition = seed_priced_requisition(store, registry, ids)
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_procurement_commands(subparsers)
+    submit_args = parser.parse_args(
+        ["submit-requisition", "--requisition-id", str(requisition["id"])]
+    )
+    submit_args.actor = "cli"
+    submitted = submit_args.handler(store, registry, submit_args)
+    assert submitted["status"] == "submitted"
+    report_args = parser.parse_args(["procurement-report", "--on", "2027-01-20"])
+    report_args.actor = "cli"
+    report = report_args.handler(store, registry, report_args)
+    assert sorted(report) == [
+        "invoice_ageing",
+        "invoice_exceptions",
+        "open_orders",
+        "overdue_deliveries",
+        "receipt_summary",
+        "requisition_pipeline",
+        "supplier_spend",
+    ]
+    assert report["requisition_pipeline"] == [
+        {"status": "submitted", "requisitions": 1, "estimated_cents": 137500}
+    ]
