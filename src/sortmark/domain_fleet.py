@@ -13,6 +13,7 @@ tenths of a millimetre, money integer cents.
 from __future__ import annotations
 
 from sortmark.spec_helpers import (
+    bp_field,
     cents_field,
     choice_field,
     code_field,
@@ -26,7 +27,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 FUEL_KINDS = ("diesel", "petrol", "adblue", "kerosene")
 TANK_STATUSES = ("active", "maintenance", "retired")
@@ -118,3 +119,121 @@ ODOMETER_READING_SPEC = EntitySpec(
     },
     order_by="read_on, id",
 )
+
+
+INSPECTION_STATUSES = ("planned", "completed", "failed", "cancelled")
+
+VEHICLE_INSPECTION_SPEC = EntitySpec(
+    name="vehicle-inspection",
+    table="vehicle_inspections",
+    fields=(
+        code_field(),
+        ref_field("vehicle_id", "vehicle"),
+        facility_ref(),
+        date_field("inspected_on"),
+        text_field("inspector"),
+        int_field("checks_total", minimum=0, default=0),
+        int_field("checks_passed", minimum=0, default=0),
+        int_field("defects", minimum=0, default=0),
+        bp_field("score_bp"),
+        status_field(INSPECTION_STATUSES, "planned"),
+    ),
+    transitions={
+        "planned": ("completed", "failed", "cancelled"),
+        "completed": (),
+        "failed": ("planned",),
+        "cancelled": (),
+    },
+    order_by="inspected_on, id",
+)
+
+TYRE_POSITIONS = ("front_left", "front_right", "rear_left", "rear_right", "spare")
+TYRE_STATUSES = ("fitted", "rotated", "removed", "scrapped")
+
+TYRE_RECORD_SPEC = EntitySpec(
+    name="tyre-record",
+    table="tyre_records",
+    fields=(
+        code_field(),
+        ref_field("vehicle_id", "vehicle"),
+        choice_field("position", TYRE_POSITIONS, default="front_left"),
+        date_field("fitted_on"),
+        int_field("fitted_odometer_km", minimum=0, default=0),
+        int_field("tread_mm_x10", minimum=0, default=80),
+        int_field("new_tread_mm_x10", minimum=1, default=80),
+        cents_field("cost_cents"),
+        status_field(TYRE_STATUSES, "fitted"),
+    ),
+    transitions={
+        "fitted": ("rotated", "removed", "scrapped"),
+        "rotated": ("fitted", "removed", "scrapped"),
+        "removed": ("fitted", "scrapped"),
+        "scrapped": (),
+    },
+    order_by="vehicle_id, position, id",
+)
+
+SERVICE_KINDS = ("minor", "major", "brakes", "hydraulics", "electrical", "other")
+SERVICE_STATUSES = ("scheduled", "completed", "cancelled")
+
+FLEET_SERVICE_SPEC = EntitySpec(
+    name="fleet-service",
+    table="fleet_services",
+    fields=(
+        code_field(),
+        ref_field("vehicle_id", "vehicle"),
+        choice_field("kind", SERVICE_KINDS, default="minor"),
+        date_field("due_on"),
+        int_field("due_odometer_km", minimum=0, default=0),
+        optional_text_field("completed_on"),
+        int_field("completed_odometer_km", minimum=0, default=0),
+        cents_field("cost_cents"),
+        status_field(SERVICE_STATUSES, "scheduled"),
+    ),
+    transitions={
+        "scheduled": ("completed", "cancelled"),
+        "completed": (),
+        "cancelled": (),
+    },
+    order_by="due_on, id",
+)
+
+DRIVER_CHECK_STATUSES = ("valid", "expiring", "expired", "suspended")
+
+DRIVER_CHECK_SPEC = EntitySpec(
+    name="driver-check",
+    table="driver_checks",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("driver_name"),
+        text_field("licence_ref"),
+        date_field("checked_on"),
+        date_field("licence_expires_on"),
+        int_field("penalty_points", minimum=0, default=0),
+        status_field(DRIVER_CHECK_STATUSES, "valid"),
+    ),
+    transitions={
+        "valid": ("expiring", "expired", "suspended"),
+        "expiring": ("valid", "expired", "suspended"),
+        "expired": ("valid", "suspended"),
+        "suspended": ("valid",),
+    },
+    order_by="licence_expires_on, id",
+)
+
+FLEET_SPECS = (
+    FUEL_TANK_SPEC,
+    FUEL_DELIVERY_SPEC,
+    FUEL_ISSUE_SPEC,
+    ODOMETER_READING_SPEC,
+    VEHICLE_INSPECTION_SPEC,
+    TYRE_RECORD_SPEC,
+    FLEET_SERVICE_SPEC,
+    DRIVER_CHECK_SPEC,
+)
+
+
+def register_fleet(registry: SpecRegistry) -> None:
+    for spec in FLEET_SPECS:
+        registry.register(spec)
