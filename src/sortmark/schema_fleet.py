@@ -93,4 +93,33 @@ FLEET_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_tyre_records_vehicle ON tyre_records (vehicle_id, status)",
         ],
     ),
+    (
+        50,
+        [
+            "CREATE TABLE fleet_services ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "vehicle_id INTEGER NOT NULL REFERENCES vehicles(id), "
+            "kind TEXT NOT NULL DEFAULT 'minor', "
+            "due_on TEXT NOT NULL, "
+            "due_odometer_km INTEGER NOT NULL DEFAULT 0, "
+            "completed_on TEXT NOT NULL DEFAULT '', "
+            "completed_odometer_km INTEGER NOT NULL DEFAULT 0, "
+            "cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "CREATE TABLE driver_checks ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "driver_name TEXT NOT NULL, "
+            "licence_ref TEXT NOT NULL, "
+            "checked_on TEXT NOT NULL, "
+            "licence_expires_on TEXT NOT NULL, "
+            "penalty_points INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'valid')",
+            "CREATE INDEX idx_fleet_services_vehicle ON fleet_services (vehicle_id, status)",
+            "CREATE INDEX idx_fleet_services_due ON fleet_services (status, due_on)",
+            "CREATE INDEX idx_driver_checks_expiry ON driver_checks (status, licence_expires_on)",
+        ],
+    ),
 )
