@@ -9,11 +9,17 @@ inventing a distance.
 
 from __future__ import annotations
 
-from sortmark.fleet import consumption_ml_per_100km, tank_level_bp
+from sortmark.fleet import (
+    LEGAL_TREAD_MM_X10,
+    consumption_ml_per_100km,
+    licence_status,
+    tank_level_bp,
+    tyre_life_bp,
+)
 from sortmark.records import list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.validation import require_date
+from sortmark.validation import parse_date, require_date
 
 
 def tank_levels(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -101,4 +107,98 @@ def services_due(
                 }
             )
     rows.sort(key=lambda row: (str(row["due_on"]), row_int(row, "service_id")))
+    return rows
+
+
+def tyre_alerts(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Fitted tyres at or below 3.0mm tread, thinnest first."""
+    rows: list[dict[str, object]] = []
+    fitted = list_all_records(store, registry, "tyre-record", filters={"status": "fitted"})
+    for tyre in fitted:
+        tread = row_int(tyre, "tread_mm_x10")
+        if tread > 30:
+            continue
+        rows.append(
+            {
+                "tyre_id": row_int(tyre, "id"),
+                "code": str(tyre["code"]),
+                "vehicle_id": row_int(tyre, "vehicle_id"),
+                "position": str(tyre["position"]),
+                "tread_mm_x10": tread,
+                "legal": tread > LEGAL_TREAD_MM_X10,
+                "life_bp": tyre_life_bp(tread, row_int(tyre, "new_tread_mm_x10")),
+            }
+        )
+    rows.sort(key=lambda row: (row_int(row, "tread_mm_x10"), row_int(row, "tyre_id")))
+    return rows
+
+
+def licence_expiry(
+    store: Store, registry: SpecRegistry, *, on_date: str
+) -> list[dict[str, object]]:
+    """Driver checks expiring within 90 days or already expired."""
+    require_date("on_date", on_date)
+    on = parse_date("on_date", on_date)
+    rows: list[dict[str, object]] = []
+    for check in list_all_records(store, registry, "driver-check"):
+        expires = parse_date("licence_expires_on", str(check["licence_expires_on"]))
+        days = (expires - on).days
+        if days > 90:
+            continue
+        rows.append(
+            {
+                "check_id": row_int(check, "id"),
+                "code": str(check["code"]),
+                "driver_name": str(check["driver_name"]),
+                "licence_expires_on": str(check["licence_expires_on"]),
+                "days_remaining": days,
+                "standing": licence_status(str(check["licence_expires_on"]), on_date),
+                "penalty_points": row_int(check, "penalty_points"),
+            }
+        )
+    rows.sort(key=lambda row: (row_int(row, "days_remaining"), row_int(row, "check_id")))
+    return rows
+
+
+def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Completed and failed vehicle inspections, worst score first."""
+    rows: list[dict[str, object]] = []
+    for status in ("completed", "failed"):
+        inspections = list_all_records(
+            store, registry, "vehicle-inspection", filters={"status": status}
+        )
+        for inspection in inspections:
+            rows.append(
+                {
+                    "inspection_id": row_int(inspection, "id"),
+                    "code": str(inspection["code"]),
+                    "vehicle_id": row_int(inspection, "vehicle_id"),
+                    "inspected_on": str(inspection["inspected_on"]),
+                    "score_bp": row_int(inspection, "score_bp"),
+                    "defects": row_int(inspection, "defects"),
+                    "outcome": status,
+                }
+            )
+    rows.sort(key=lambda row: (row_int(row, "score_bp"), row_int(row, "inspection_id")))
+    return rows
+
+
+def delivery_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Received fuel deliveries grouped by tank: litres and cents."""
+    grouped: dict[int, dict[str, object]] = {}
+    received = list_all_records(store, registry, "fuel-delivery", filters={"status": "received"})
+    for delivery in received:
+        tank_id = row_int(delivery, "tank_id")
+        entry = grouped.setdefault(
+            tank_id,
+            {"tank_id": tank_id, "deliveries": 0, "litres": 0, "total_cents": 0},
+        )
+        entry["deliveries"] = row_int(entry, "deliveries") + 1
+        entry["litres"] = row_int(entry, "litres") + row_int(delivery, "litres")
+        entry["total_cents"] = row_int(entry, "total_cents") + row_int(delivery, "total_cents")
+    rows = list(grouped.values())
+    for row in rows:
+        litres = row_int(row, "litres")
+        row["average_cents_per_litre"] = row_int(row, "total_cents") // litres if litres else 0
+    rows.sort(key=lambda row: row_int(row, "tank_id"))
     return rows
