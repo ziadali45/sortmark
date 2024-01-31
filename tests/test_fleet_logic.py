@@ -5,21 +5,25 @@ from pathlib import Path
 
 import pytest
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.fleet import (
     consumption_ml_per_100km,
     days_of_cover,
     fuel_value_cents,
     inspection_outcome,
+    issue_fuel,
+    last_odometer_km,
     licence_status,
     next_service_due,
+    receive_fuel_delivery,
     tank_level_bp,
     tank_ullage_litres,
     tyre_life_bp,
 )
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from test_fleet_specs import fleet_registry, fleet_store
+from test_fleet_specs import fleet_registry, fleet_store, seed_base, seed_tank
 
 
 @pytest.fixture()
@@ -94,3 +98,113 @@ def test_next_service_due_and_inspection_outcome() -> None:
         inspection_outcome(26, 25, 0)
     with pytest.raises(ValidationError):
         next_service_due(completed_on="2027-01-15", odometer_km=1, interval_days=0, interval_km=5)
+
+
+def seed_delivery(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], tank_id: int, litres: int = 2000
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "fuel-delivery",
+        {
+            "code": "DEL-1",
+            "tank_id": tank_id,
+            "party_id": ids["party_id"],
+            "delivered_on": "2027-01-08",
+            "litres": litres,
+            "unit_cost_cents": 150,
+        },
+    )
+
+
+def test_receive_fuel_delivery_fills_tank(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tank = seed_tank(store, registry, ids)
+    delivery = seed_delivery(store, registry, ids, row_int(tank, "id"))
+    received = receive_fuel_delivery(store, registry, row_int(delivery, "id"))
+    assert received["status"] == "received"
+    assert received["total_cents"] == 300000
+    after = get_record(store, registry, "fuel-tank", row_int(tank, "id"))
+    assert after["level_litres"] == 4000
+    assert after["last_cost_cents_per_litre"] == 150
+    with pytest.raises(ConflictError, match="not scheduled"):
+        receive_fuel_delivery(store, registry, row_int(delivery, "id"))
+
+
+def test_receive_delivery_over_ullage_refused(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tank = seed_tank(store, registry, ids)
+    # Ullage is 3000 litres; a 3001-litre delivery cannot land.
+    delivery = seed_delivery(store, registry, ids, row_int(tank, "id"), litres=3001)
+    with pytest.raises(ConflictError, match="exceeds ullage 3000"):
+        receive_fuel_delivery(store, registry, row_int(delivery, "id"))
+    after = get_record(store, registry, "fuel-tank", row_int(tank, "id"))
+    assert after["level_litres"] == 2000
+    unchanged = get_record(store, registry, "fuel-delivery", row_int(delivery, "id"))
+    assert unchanged["status"] == "scheduled"
+    assert unchanged["total_cents"] == 0
+
+
+def test_issue_fuel_draws_down_and_prices(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tank = seed_tank(store, registry, ids)
+    issue = issue_fuel(
+        store,
+        registry,
+        row_int(tank, "id"),
+        code="ISSUE-1",
+        vehicle_id=ids["vehicle_id"],
+        issued_on="2027-01-10",
+        litres=120,
+        odometer_km=84500,
+        driver_name="A. Driver",
+    )
+    assert issue["status"] == "recorded"
+    assert issue["cost_cents"] == 17400
+    after = get_record(store, registry, "fuel-tank", row_int(tank, "id"))
+    assert after["level_litres"] == 1880
+    assert last_odometer_km(store, registry, ids["vehicle_id"]) == 84500
+
+
+def test_issue_fuel_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tank = seed_tank(store, registry, ids)
+    issue_fuel(
+        store,
+        registry,
+        row_int(tank, "id"),
+        code="ISSUE-1",
+        vehicle_id=ids["vehicle_id"],
+        issued_on="2027-01-10",
+        litres=120,
+        odometer_km=84500,
+        driver_name="A. Driver",
+    )
+    with pytest.raises(ConflictError, match="cannot issue 2000"):
+        issue_fuel(
+            store,
+            registry,
+            row_int(tank, "id"),
+            code="ISSUE-2",
+            vehicle_id=ids["vehicle_id"],
+            issued_on="2027-01-11",
+            litres=2000,
+            odometer_km=84600,
+            driver_name="A. Driver",
+        )
+    with pytest.raises(ValidationError, match="below last recorded 84500"):
+        issue_fuel(
+            store,
+            registry,
+            row_int(tank, "id"),
+            code="ISSUE-2",
+            vehicle_id=ids["vehicle_id"],
+            issued_on="2027-01-11",
+            litres=50,
+            odometer_km=84000,
+            driver_name="A. Driver",
+        )
+    assert len(list_records(store, registry, "fuel-issue")) == 1
+    after = get_record(store, registry, "fuel-tank", row_int(tank, "id"))
+    assert after["level_litres"] == 1880
