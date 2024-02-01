@@ -7,6 +7,8 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fleet import (
+    complete_fleet_service,
+    complete_vehicle_inspection,
     consumption_ml_per_100km,
     days_of_cover,
     fuel_value_cents,
@@ -16,6 +18,8 @@ from sortmark.fleet import (
     licence_status,
     next_service_due,
     receive_fuel_delivery,
+    record_odometer,
+    sweep_driver_checks,
     tank_level_bp,
     tank_ullage_litres,
     tyre_life_bp,
@@ -208,3 +212,148 @@ def test_issue_fuel_refusals_roll_back(store: Store, registry: SpecRegistry) -> 
     assert len(list_records(store, registry, "fuel-issue")) == 1
     after = get_record(store, registry, "fuel-tank", row_int(tank, "id"))
     assert after["level_litres"] == 1880
+
+
+def test_record_odometer_distance_and_monotonic(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    first = record_odometer(
+        store,
+        registry,
+        ids["vehicle_id"],
+        code="ODO-1",
+        read_on="2027-01-10",
+        odometer_km=84500,
+    )
+    assert first["distance_km"] == 84500
+    second = record_odometer(
+        store,
+        registry,
+        ids["vehicle_id"],
+        code="ODO-2",
+        read_on="2027-01-17",
+        odometer_km=85300,
+        source="inspection",
+    )
+    assert second["distance_km"] == 800
+    with pytest.raises(ValidationError, match="below last recorded 85300"):
+        record_odometer(
+            store,
+            registry,
+            ids["vehicle_id"],
+            code="ODO-3",
+            read_on="2027-01-18",
+            odometer_km=85000,
+        )
+    assert len(list_records(store, registry, "odometer-reading")) == 2
+
+
+def seed_inspection(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "VINSP-1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "vehicle-inspection",
+        {
+            "code": code,
+            "vehicle_id": ids["vehicle_id"],
+            "facility_id": ids["facility_id"],
+            "inspected_on": "2027-01-10",
+            "inspector": "M. Fitter",
+            "checks_total": 25,
+        },
+    )
+
+
+def test_complete_vehicle_inspection_outcomes(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    passed = seed_inspection(store, registry, ids)
+    done = complete_vehicle_inspection(store, registry, row_int(passed, "id"), checks_passed=23)
+    assert done["status"] == "completed"
+    assert done["score_bp"] == 9200
+    failed = seed_inspection(store, registry, ids, code="VINSP-2")
+    outcome = complete_vehicle_inspection(
+        store, registry, row_int(failed, "id"), checks_passed=25, defects=2
+    )
+    assert outcome["status"] == "failed"
+    assert outcome["score_bp"] == 10000
+    assert outcome["defects"] == 2
+    with pytest.raises(ConflictError, match="not planned"):
+        complete_vehicle_inspection(store, registry, row_int(passed, "id"), checks_passed=25)
+
+
+def test_complete_fleet_service_books_next(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    service = create_record(
+        store,
+        registry,
+        "fleet-service",
+        {
+            "code": "SVC-1",
+            "vehicle_id": ids["vehicle_id"],
+            "kind": "major",
+            "due_on": "2027-01-15",
+            "due_odometer_km": 85000,
+        },
+    )
+    result = complete_fleet_service(
+        store,
+        registry,
+        row_int(service, "id"),
+        completed_on="2027-01-15",
+        odometer_km=84500,
+        cost_cents=95000,
+        next_code="SVC-2",
+    )
+    completed = result["service"]
+    assert isinstance(completed, dict)
+    assert completed["status"] == "completed"
+    assert completed["cost_cents"] == 95000
+    following = result["next_service"]
+    assert isinstance(following, dict)
+    assert following["code"] == "SVC-2"
+    assert following["status"] == "scheduled"
+    assert following["due_on"] == "2027-07-14"
+    assert following["due_odometer_km"] == 104500
+    with pytest.raises(ConflictError, match="not scheduled"):
+        complete_fleet_service(
+            store, registry, row_int(service, "id"), completed_on="2027-01-16", odometer_km=84600
+        )
+
+
+def test_sweep_driver_checks_moves_by_date(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    create_record(
+        store,
+        registry,
+        "driver-check",
+        {
+            "code": "DRV-1",
+            "facility_id": ids["facility_id"],
+            "driver_name": "A. Driver",
+            "licence_ref": "LIC-1",
+            "checked_on": "2027-01-05",
+            "licence_expires_on": "2027-01-20",
+        },
+    )
+    create_record(
+        store,
+        registry,
+        "driver-check",
+        {
+            "code": "DRV-2",
+            "facility_id": ids["facility_id"],
+            "driver_name": "B. Picker",
+            "licence_ref": "LIC-2",
+            "checked_on": "2027-01-05",
+            "licence_expires_on": "2028-03-31",
+        },
+    )
+    result = sweep_driver_checks(store, registry, on_date="2027-01-05")
+    assert result["moved"] == 1
+    checks = {row["code"]: row["status"] for row in list_records(store, registry, "driver-check")}
+    assert checks == {"DRV-1": "expiring", "DRV-2": "valid"}
+    expired = sweep_driver_checks(store, registry, on_date="2027-01-21")
+    assert expired["moved"] == 1
+    checks = {row["code"]: row["status"] for row in list_records(store, registry, "driver-check")}
+    assert checks == {"DRV-1": "expired", "DRV-2": "valid"}
