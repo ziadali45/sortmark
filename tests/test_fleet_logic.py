@@ -24,6 +24,15 @@ from sortmark.fleet import (
     tank_ullage_litres,
     tyre_life_bp,
 )
+from sortmark.fleet_reports import (
+    delivery_summary,
+    fuel_consumption,
+    inspection_summary,
+    licence_expiry,
+    services_due,
+    tank_levels,
+    tyre_alerts,
+)
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -357,3 +366,127 @@ def test_sweep_driver_checks_moves_by_date(store: Store, registry: SpecRegistry)
     assert expired["moved"] == 1
     checks = {row["code"]: row["status"] for row in list_records(store, registry, "driver-check")}
     assert checks == {"DRV-1": "expired", "DRV-2": "valid"}
+
+
+def test_fleet_reports_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    tank = seed_tank(store, registry, ids)
+    delivery = seed_delivery(store, registry, ids, row_int(tank, "id"))
+    receive_fuel_delivery(store, registry, row_int(delivery, "id"))
+    issue_fuel(
+        store,
+        registry,
+        row_int(tank, "id"),
+        code="ISSUE-1",
+        vehicle_id=ids["vehicle_id"],
+        issued_on="2027-01-10",
+        litres=120,
+        odometer_km=84500,
+        driver_name="A. Driver",
+    )
+    issue_fuel(
+        store,
+        registry,
+        row_int(tank, "id"),
+        code="ISSUE-2",
+        vehicle_id=ids["vehicle_id"],
+        issued_on="2027-01-17",
+        litres=120,
+        odometer_km=85300,
+        driver_name="A. Driver",
+    )
+    assert tank_levels(store, registry) == [
+        {
+            "tank_id": row_int(tank, "id"),
+            "code": "TANK-D1",
+            "fuel_kind": "diesel",
+            "status": "active",
+            "capacity_litres": 5000,
+            "level_litres": 3760,
+            "ullage_litres": 1240,
+            "level_bp": 7520,
+            "low": False,
+            "value_cents": 564000,
+        }
+    ]
+    # 120 litres after the first issue over 800 km = 15000 ml/100km.
+    assert fuel_consumption(store, registry) == [
+        {
+            "vehicle_id": ids["vehicle_id"],
+            "issues": 2,
+            "litres": 240,
+            "cost_cents": 36000,
+            "distance_km": 800,
+            "consumption_ml_per_100km": 15000,
+        }
+    ]
+    assert delivery_summary(store, registry) == [
+        {
+            "tank_id": row_int(tank, "id"),
+            "deliveries": 1,
+            "litres": 2000,
+            "total_cents": 300000,
+            "average_cents_per_litre": 150,
+        }
+    ]
+
+
+def test_fleet_due_alerts_and_expiry_reports(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    create_record(
+        store,
+        registry,
+        "fleet-service",
+        {
+            "code": "SVC-1",
+            "vehicle_id": ids["vehicle_id"],
+            "kind": "brakes",
+            "due_on": "2027-01-20",
+            "due_odometer_km": 90000,
+        },
+    )
+    create_record(
+        store,
+        registry,
+        "tyre-record",
+        {
+            "code": "TYRE-1",
+            "vehicle_id": ids["vehicle_id"],
+            "position": "rear_left",
+            "fitted_on": "2026-09-01",
+            "tread_mm_x10": 25,
+        },
+    )
+    create_record(
+        store,
+        registry,
+        "driver-check",
+        {
+            "code": "DRV-1",
+            "facility_id": ids["facility_id"],
+            "driver_name": "A. Driver",
+            "licence_ref": "LIC-1",
+            "checked_on": "2027-01-05",
+            "licence_expires_on": "2027-02-01",
+            "penalty_points": 3,
+        },
+    )
+    inspection = seed_inspection(store, registry, ids)
+    complete_vehicle_inspection(store, registry, row_int(inspection, "id"), checks_passed=23)
+    due = services_due(store, registry, on_date="2027-01-20")
+    assert [(row["code"], row["due_by"]) for row in due] == [("SVC-1", "date")]
+    assert services_due(store, registry, on_date="2027-01-19", odometer_km=90000)[0]["due_by"] == (
+        "distance"
+    )
+    alerts = tyre_alerts(store, registry)
+    assert [(row["code"], row["tread_mm_x10"], row["legal"]) for row in alerts] == [
+        ("TYRE-1", 25, True)
+    ]
+    expiry = licence_expiry(store, registry, on_date="2027-01-05")
+    assert [(row["code"], row["days_remaining"], row["standing"]) for row in expiry] == [
+        ("DRV-1", 27, "expiring")
+    ]
+    summary = inspection_summary(store, registry)
+    assert [(row["code"], row["score_bp"], row["outcome"]) for row in summary] == [
+        ("VINSP-1", 9200, "completed")
+    ]
