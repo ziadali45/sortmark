@@ -1,10 +1,12 @@
 """Fleet fuel balance, consumption, inspections, services, reports."""
 
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from sortmark.cli_fleet import FLEET_COMMAND_PERMISSIONS, add_fleet_commands
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fleet import (
     complete_fleet_service,
@@ -490,3 +492,33 @@ def test_fleet_due_alerts_and_expiry_reports(store: Store, registry: SpecRegistr
     assert [(row["code"], row["score_bp"], row["outcome"]) for row in summary] == [
         ("VINSP-1", 9200, "completed")
     ]
+
+
+def test_fleet_cli_permissions_and_handlers(store: Store, registry: SpecRegistry) -> None:
+    assert FLEET_COMMAND_PERMISSIONS == {
+        "receive-fuel-delivery": "fleet.write",
+        "issue-fuel": "fleet.write",
+        "record-odometer": "fleet.write",
+        "complete-vehicle-inspection": "fleet.write",
+        "complete-fleet-service": "fleet.write",
+        "sweep-driver-checks": "fleet.write",
+        "fleet-report": "report.view",
+    }
+    ids = seed_base(store, registry)
+    seed_tank(store, registry, ids)
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_fleet_commands(subparsers)
+    report_args = parser.parse_args(["fleet-report", "--on", "2027-01-20"])
+    report_args.actor = "cli"
+    report = report_args.handler(store, registry, report_args)
+    assert sorted(report) == [
+        "delivery_summary",
+        "fuel_consumption",
+        "inspections",
+        "licence_expiry",
+        "services_due",
+        "tank_levels",
+        "tyre_alerts",
+    ]
+    assert report["tank_levels"][0]["level_litres"] == 2000
