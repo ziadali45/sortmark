@@ -118,7 +118,7 @@ INVENTORY_COUNT_SPEC = EntitySpec(
         kg_field("book_kg", default=0),
         kg_field("counted_kg", default=0),
         int_field("variance_kg", default=0),
-        cents_field("variance_cents"),
+        int_field("variance_cents", default=0),
         status_field(COUNT_STATUSES, "planned"),
     ),
     transitions={
