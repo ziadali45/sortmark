@@ -91,4 +91,33 @@ WAREHOUSE_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_quarantine_holds_status ON quarantine_holds (status, held_on)",
         ],
     ),
+    (
+        53,
+        [
+            "CREATE TABLE bay_movements ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "from_bay_id INTEGER REFERENCES storage_bays(id), "
+            "to_bay_id INTEGER REFERENCES storage_bays(id), "
+            "material_id INTEGER NOT NULL REFERENCES materials(id), "
+            "moved_on TEXT NOT NULL, "
+            "quantity_kg INTEGER NOT NULL DEFAULT 0, "
+            "moved_by TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "CREATE TABLE loading_slots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "bay_id INTEGER NOT NULL REFERENCES storage_bays(id), "
+            "party_id INTEGER NOT NULL REFERENCES parties(id), "
+            "slot_on TEXT NOT NULL, "
+            "start_minute INTEGER NOT NULL, "
+            "duration_minutes INTEGER NOT NULL DEFAULT 60, "
+            "capacity_kg INTEGER NOT NULL DEFAULT 0, "
+            "booked_kg INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'open')",
+            "CREATE INDEX idx_bay_movements_from ON bay_movements (from_bay_id, moved_on)",
+            "CREATE INDEX idx_bay_movements_to ON bay_movements (to_bay_id, moved_on)",
+            "CREATE INDEX idx_loading_slots_day ON loading_slots (slot_on, status)",
+        ],
+    ),
 )
