@@ -7,10 +7,12 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_warehouse import WAREHOUSE_SPECS, register_warehouse
-from sortmark.records import create_record, row_int
+from sortmark.errors import TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code, list_records, row_int
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 def warehouse_registry() -> SpecRegistry:
@@ -121,3 +123,83 @@ def test_tables_created(store: Store) -> None:
         assert spec.table in tables
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
+
+
+def test_bay_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = create_record(
+        store,
+        registry,
+        "storage-bay",
+        {
+            "code": "bay-9",
+            "facility_id": ids["facility_id"],
+            "label": "Overflow bay",
+            "capacity_kg": 50000,
+        },
+    )
+    assert bay["code"] == "BAY-9"
+    assert bay["material_id"] is None
+    assert bay["current_kg"] == 0
+    assert bay["status"] == "active"
+    assert get_by_code(store, registry, "storage-bay", "BAY-9")["id"] == bay["id"]
+
+
+def test_bay_rejects_negative_weights(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    base = {"code": "BAY-X", "facility_id": ids["facility_id"], "label": "Bad bay"}
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "storage-bay", {**base, "capacity_kg": -1})
+    with pytest.raises(ValidationError):
+        create_record(
+            store, registry, "storage-bay", {**base, "capacity_kg": 1000, "current_kg": -5}
+        )
+    assert list_records(store, registry, "storage-bay") == []
+
+
+def seed_stockpile(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], bay_id: int
+) -> dict[str, object]:
+    """PET pile surveyed at 80.0 m3 and 500 kg/m3: 40000 kg."""
+    return create_record(
+        store,
+        registry,
+        "stockpile",
+        {
+            "code": "PILE-1",
+            "bay_id": bay_id,
+            "material_id": ids["material_id"],
+            "formed_on": "2027-01-02",
+            "volume_m3_x10": 800,
+            "density_kg_per_m3": 500,
+            "estimated_kg": 40000,
+        },
+    )
+
+
+def test_stockpile_and_survey_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
+    assert pile["status"] == "building"
+    ready = transition_record(store, registry, "stockpile", row_int(pile, "id"), "ready")
+    assert ready["status"] == "ready"
+    survey = create_record(
+        store,
+        registry,
+        "stockpile-survey",
+        {
+            "code": "SURV-1",
+            "stockpile_id": row_int(pile, "id"),
+            "surveyed_on": "2027-01-09",
+            "surveyor": "Yard lead",
+            "volume_m3_x10": 760,
+            "density_kg_per_m3": 500,
+            "estimated_kg": 38000,
+            "variance_kg": -2000,
+        },
+    )
+    assert survey["status"] == "recorded"
+    assert survey["variance_kg"] == -2000
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "stockpile", row_int(pile, "id"), {"status": "depleted"})
