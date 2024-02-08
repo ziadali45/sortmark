@@ -7,7 +7,7 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_warehouse import WAREHOUSE_SPECS, register_warehouse
-from sortmark.errors import TransitionError, ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, list_records, row_int
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
 from sortmark.specs import SpecRegistry
@@ -203,3 +203,85 @@ def test_stockpile_and_survey_specs(store: Store, registry: SpecRegistry) -> Non
     assert survey["variance_kg"] == -2000
     with pytest.raises(TransitionError):
         update_record(store, registry, "stockpile", row_int(pile, "id"), {"status": "depleted"})
+
+
+def test_count_hold_movement_slot_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    count = create_record(
+        store,
+        registry,
+        "inventory-count",
+        {
+            "code": "COUNT-1",
+            "facility_id": ids["facility_id"],
+            "counted_on": "2027-01-31",
+            "counter": "Stock team",
+        },
+    )
+    assert count["status"] == "planned"
+    line = create_record(
+        store,
+        registry,
+        "count-line",
+        {
+            "code": "COUNT-1-1",
+            "count_id": row_int(count, "id"),
+            "bay_id": row_int(bay, "id"),
+            "book_kg": 40000,
+            "counted_kg": 38500,
+            "variance_kg": -1500,
+            "unit_value_cents_per_tonne": 12000,
+            "variance_cents": -18000,
+        },
+    )
+    assert line["variance_cents"] == -18000
+    hold = create_record(
+        store,
+        registry,
+        "quarantine-hold",
+        {
+            "code": "HOLD-1",
+            "facility_id": ids["facility_id"],
+            "bay_id": row_int(bay, "id"),
+            "material_id": ids["material_id"],
+            "reason": "moisture",
+            "held_on": "2027-01-12",
+            "quantity_kg": 2500,
+            "held_by": "QA lead",
+        },
+    )
+    assert hold["status"] == "held"
+    assert hold["released_on"] == ""
+    movement = create_record(
+        store,
+        registry,
+        "bay-movement",
+        {
+            "code": "MOVE-1",
+            "to_bay_id": row_int(bay, "id"),
+            "material_id": ids["material_id"],
+            "moved_on": "2027-01-12",
+            "quantity_kg": 5000,
+            "moved_by": "Forklift 2",
+        },
+    )
+    assert movement["from_bay_id"] is None
+    assert movement["status"] == "recorded"
+    slot = create_record(
+        store,
+        registry,
+        "loading-slot",
+        {
+            "code": "SLOT-1",
+            "bay_id": row_int(bay, "id"),
+            "party_id": ids["party_id"],
+            "slot_on": "2027-01-15",
+            "start_minute": 540,
+            "capacity_kg": 24000,
+        },
+    )
+    assert slot["status"] == "open"
+    assert slot["duration_minutes"] == 60
+    with pytest.raises(ConflictError):
+        seed_bay(store, registry, ids)
