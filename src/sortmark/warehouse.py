@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -236,3 +236,144 @@ def survey_stockpile(
             actor=actor,
         )
     return {"survey": survey, "stockpile": updated, "variance_kg": variance}
+
+
+def reconcile_count(
+    store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Reconcile a counting inventory count against its lines.
+
+    Each line's variance is recomputed from book and counted
+    kilograms, the bay balance is restated to the counted figure,
+    and the count totals land with the reconciled status in one
+    transaction. A bay counted above capacity refuses the whole
+    reconciliation rather than clamping the truth.
+    """
+    with store.transaction():
+        count = get_record(store, registry, "inventory-count", count_id)
+        if str(count["status"]) != "counting":
+            raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
+        lines = list_all_records(store, registry, "count-line", filters={"count_id": count_id})
+        if not lines:
+            raise ConflictError(f"count {count['code']} has no lines to reconcile")
+        book_total = 0
+        counted_total = 0
+        variance_cents_total = 0
+        for line in lines:
+            variance = count_variance(
+                book_kg=row_int(line, "book_kg"),
+                counted_kg=row_int(line, "counted_kg"),
+                unit_value_cents_per_tonne=row_int(line, "unit_value_cents_per_tonne"),
+            )
+            bay = get_record(store, registry, "storage-bay", row_int(line, "bay_id"))
+            if variance.counted_kg > row_int(bay, "capacity_kg"):
+                raise ConflictError(
+                    f"counted {variance.counted_kg} kg exceeds bay {bay['code']} "
+                    f"capacity {bay['capacity_kg']} kg"
+                )
+            update_record(
+                store,
+                registry,
+                "count-line",
+                row_int(line, "id"),
+                {"variance_kg": variance.variance_kg, "variance_cents": variance.variance_cents},
+                actor=actor,
+            )
+            _apply_bay_delta(
+                store, registry, bay, variance.counted_kg - row_int(bay, "current_kg"), actor
+            )
+            book_total += variance.book_kg
+            counted_total += variance.counted_kg
+            variance_cents_total += variance.variance_cents
+        update_record(
+            store,
+            registry,
+            "inventory-count",
+            count_id,
+            {
+                "book_kg": book_total,
+                "counted_kg": counted_total,
+                "variance_kg": counted_total - book_total,
+                "variance_cents": variance_cents_total,
+            },
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "inventory-count", count_id, "reconciled", actor=actor
+        )
+
+
+def release_quarantine_hold(
+    store: Store,
+    registry: SpecRegistry,
+    hold_id: int,
+    *,
+    released_on: str,
+    dispose: bool = False,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Release a quarantine hold, or dispose of the held material.
+
+    Disposal draws the held kilograms out of its bay when one is
+    named; release leaves the balance untouched.
+    """
+    require_date("released_on", released_on)
+    with store.transaction():
+        hold = get_record(store, registry, "quarantine-hold", hold_id)
+        if str(hold["status"]) != "held":
+            raise ConflictError(f"quarantine hold {hold['code']} is {hold['status']}, not held")
+        if released_on < str(hold["held_on"]):
+            raise ValidationError("released_on must not be before held_on")
+        if dispose and hold["bay_id"] is not None:
+            bay = get_record(store, registry, "storage-bay", row_int(hold, "bay_id"))
+            _apply_bay_delta(store, registry, bay, -row_int(hold, "quantity_kg"), actor)
+        update_record(
+            store, registry, "quarantine-hold", hold_id, {"released_on": released_on}, actor=actor
+        )
+        target = "disposed" if dispose else "released"
+        return transition_record(store, registry, "quarantine-hold", hold_id, target, actor=actor)
+
+
+def book_loading_slot(
+    store: Store, registry: SpecRegistry, slot_id: int, *, quantity_kg: int, actor: str = "cli"
+) -> dict[str, object]:
+    """Book kilograms against an open loading slot.
+
+    Bookings accumulate up to slot capacity and the slot moves to
+    booked on the first booking; overlapping booked slots on the
+    same bay and day refuse a new booking at booking time.
+    """
+    _require_positive("quantity_kg", quantity_kg)
+    with store.transaction():
+        slot = get_record(store, registry, "loading-slot", slot_id)
+        if str(slot["status"]) not in ("open", "booked"):
+            raise ConflictError(f"loading slot {slot['code']} is {slot['status']}, not bookable")
+        booked = row_int(slot, "booked_kg") + quantity_kg
+        if booked > row_int(slot, "capacity_kg"):
+            raise ConflictError(
+                f"slot {slot['code']} capacity {slot['capacity_kg']} kg cannot take "
+                f"{quantity_kg} kg more"
+            )
+        same_day = list_all_records(
+            store, registry, "loading-slot", filters={"bay_id": row_int(slot, "bay_id")}
+        )
+        for other in same_day:
+            if row_int(other, "id") == slot_id or str(other["status"]) not in ("booked", "loading"):
+                continue
+            if str(other["slot_on"]) != str(slot["slot_on"]):
+                continue
+            if slots_overlap(
+                row_int(slot, "start_minute"),
+                row_int(slot, "duration_minutes"),
+                row_int(other, "start_minute"),
+                row_int(other, "duration_minutes"),
+            ):
+                raise ConflictError(f"slot {slot['code']} overlaps booked slot {other['code']}")
+        updated = update_record(
+            store, registry, "loading-slot", slot_id, {"booked_kg": booked}, actor=actor
+        )
+        if str(updated["status"]) == "open":
+            updated = transition_record(
+                store, registry, "loading-slot", slot_id, "booked", actor=actor
+            )
+    return updated
