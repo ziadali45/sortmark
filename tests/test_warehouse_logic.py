@@ -4,18 +4,28 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tests.test_warehouse_specs import warehouse_registry, warehouse_store
+from tests.test_warehouse_specs import (
+    seed_base,
+    seed_bay,
+    seed_stockpile,
+    warehouse_registry,
+    warehouse_store,
+)
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 from sortmark.warehouse import (
     bay_free_kg,
     bay_utilisation_bp,
     count_variance,
+    move_stock,
     pile_kg,
     slot_end_minute,
     slots_overlap,
+    survey_stockpile,
 )
 
 
@@ -80,3 +90,138 @@ def test_slot_minutes_and_overlap() -> None:
         slot_end_minute(1440, 60)
     with pytest.raises(ValidationError):
         slot_end_minute(540, 0)
+
+
+def test_move_stock_between_bays_and_status(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    source = seed_bay(store, registry, ids)
+    target = seed_bay(store, registry, ids, code="BAY-2")
+    movement = move_stock(
+        store,
+        registry,
+        code="MOVE-1",
+        material_id=ids["material_id"],
+        moved_on="2027-01-12",
+        quantity_kg=15000,
+        moved_by="Forklift 2",
+        from_bay_id=row_int(source, "id"),
+        to_bay_id=row_int(target, "id"),
+    )
+    assert movement["status"] == "recorded"
+    assert get_record(store, registry, "storage-bay", row_int(source, "id"))["current_kg"] == 25000
+    assert get_record(store, registry, "storage-bay", row_int(target, "id"))["current_kg"] == 55000
+    move_stock(
+        store,
+        registry,
+        code="MOVE-2",
+        material_id=ids["material_id"],
+        moved_on="2027-01-13",
+        quantity_kg=45000,
+        moved_by="Forklift 2",
+        to_bay_id=row_int(target, "id"),
+    )
+    full = get_record(store, registry, "storage-bay", row_int(target, "id"))
+    assert full["current_kg"] == 100000
+    assert full["status"] == "full"
+    move_stock(
+        store,
+        registry,
+        code="MOVE-3",
+        material_id=ids["material_id"],
+        moved_on="2027-01-14",
+        quantity_kg=10000,
+        moved_by="Forklift 2",
+        from_bay_id=row_int(target, "id"),
+    )
+    freed = get_record(store, registry, "storage-bay", row_int(target, "id"))
+    assert freed["current_kg"] == 90000
+    assert freed["status"] == "active"
+
+
+def test_move_stock_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    source = seed_bay(store, registry, ids)
+    target = seed_bay(store, registry, ids, code="BAY-2")
+    base = {
+        "material_id": ids["material_id"],
+        "moved_on": "2027-01-12",
+        "moved_by": "Forklift 2",
+    }
+    with pytest.raises(ConflictError):
+        move_stock(
+            store,
+            registry,
+            code="MOVE-X",
+            quantity_kg=40001,
+            from_bay_id=row_int(source, "id"),
+            **base,
+        )
+    with pytest.raises(ConflictError):
+        move_stock(
+            store,
+            registry,
+            code="MOVE-Y",
+            quantity_kg=60001,
+            to_bay_id=row_int(target, "id"),
+            **base,
+        )
+    with pytest.raises(ValidationError):
+        move_stock(store, registry, code="MOVE-Z", quantity_kg=1000, **base)
+    with pytest.raises(ValidationError):
+        move_stock(
+            store,
+            registry,
+            code="MOVE-W",
+            quantity_kg=1000,
+            from_bay_id=row_int(source, "id"),
+            to_bay_id=row_int(source, "id"),
+            **base,
+        )
+    closed = transition_record(store, registry, "storage-bay", row_int(target, "id"), "closed")
+    assert closed["status"] == "closed"
+    with pytest.raises(ConflictError):
+        move_stock(
+            store,
+            registry,
+            code="MOVE-V",
+            quantity_kg=1000,
+            to_bay_id=row_int(target, "id"),
+            **base,
+        )
+    assert list_records(store, registry, "bay-movement") == []
+    assert get_record(store, registry, "storage-bay", row_int(source, "id"))["current_kg"] == 40000
+
+
+def test_survey_stockpile_restates_estimate(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
+    result = survey_stockpile(
+        store,
+        registry,
+        row_int(pile, "id"),
+        code="SURV-1",
+        surveyed_on="2027-01-19",
+        surveyor="Yard lead",
+        volume_m3_x10=760,
+        density_kg_per_m3=500,
+    )
+    assert result["variance_kg"] == -2000
+    survey = result["survey"]
+    assert isinstance(survey, dict)
+    assert survey["estimated_kg"] == 38000
+    updated = get_record(store, registry, "stockpile", row_int(pile, "id"))
+    assert updated["volume_m3_x10"] == 760
+    assert updated["estimated_kg"] == 38000
+    transition_record(store, registry, "stockpile", row_int(pile, "id"), "closed")
+    with pytest.raises(ConflictError):
+        survey_stockpile(
+            store,
+            registry,
+            row_int(pile, "id"),
+            code="SURV-2",
+            surveyed_on="2027-01-20",
+            surveyor="Yard lead",
+            volume_m3_x10=700,
+            density_kg_per_m3=500,
+        )
