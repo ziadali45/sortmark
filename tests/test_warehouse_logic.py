@@ -13,7 +13,7 @@ from tests.test_warehouse_specs import (
 )
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -23,6 +23,7 @@ from sortmark.warehouse import (
     count_variance,
     move_stock,
     pile_kg,
+    reconcile_count,
     slot_end_minute,
     slots_overlap,
     survey_stockpile,
@@ -225,3 +226,90 @@ def test_survey_stockpile_restates_estimate(store: Store, registry: SpecRegistry
             volume_m3_x10=700,
             density_kg_per_m3=500,
         )
+
+
+def seed_count(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], bay: dict[str, object]
+) -> dict[str, object]:
+    """Counting count over one bay: book 40000, counted 38500."""
+    count = create_record(
+        store,
+        registry,
+        "inventory-count",
+        {
+            "code": "COUNT-1",
+            "facility_id": ids["facility_id"],
+            "counted_on": "2027-01-31",
+            "counter": "Stock team",
+        },
+    )
+    transition_record(store, registry, "inventory-count", row_int(count, "id"), "counting")
+    create_record(
+        store,
+        registry,
+        "count-line",
+        {
+            "code": "COUNT-1-1",
+            "count_id": row_int(count, "id"),
+            "bay_id": row_int(bay, "id"),
+            "book_kg": 40000,
+            "counted_kg": 38500,
+            "unit_value_cents_per_tonne": 12000,
+        },
+    )
+    return count
+
+
+def test_reconcile_count_restates_bay_and_totals(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    count = seed_count(store, registry, ids, bay)
+    reconciled = reconcile_count(store, registry, row_int(count, "id"))
+    assert reconciled["status"] == "reconciled"
+    assert reconciled["book_kg"] == 40000
+    assert reconciled["counted_kg"] == 38500
+    assert reconciled["variance_kg"] == -1500
+    assert reconciled["variance_cents"] == -18000
+    assert get_record(store, registry, "storage-bay", row_int(bay, "id"))["current_kg"] == 38500
+    lines = list_records(store, registry, "count-line")
+    assert lines[0]["variance_kg"] == -1500
+    assert lines[0]["variance_cents"] == -18000
+    with pytest.raises(ConflictError):
+        reconcile_count(store, registry, row_int(count, "id"))
+
+
+def test_reconcile_count_refuses_over_capacity(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    count = create_record(
+        store,
+        registry,
+        "inventory-count",
+        {
+            "code": "COUNT-9",
+            "facility_id": ids["facility_id"],
+            "counted_on": "2027-01-31",
+            "counter": "Stock team",
+        },
+    )
+    transition_record(store, registry, "inventory-count", row_int(count, "id"), "counting")
+    with pytest.raises(ConflictError):
+        reconcile_count(store, registry, row_int(count, "id"))
+    create_record(
+        store,
+        registry,
+        "count-line",
+        {
+            "code": "COUNT-9-1",
+            "count_id": row_int(count, "id"),
+            "bay_id": row_int(bay, "id"),
+            "book_kg": 40000,
+            "counted_kg": 100001,
+            "unit_value_cents_per_tonne": 12000,
+        },
+    )
+    with pytest.raises(ConflictError):
+        reconcile_count(store, registry, row_int(count, "id"))
+    assert get_record(store, registry, "storage-bay", row_int(bay, "id"))["current_kg"] == 40000
+    still = get_record(store, registry, "inventory-count", row_int(count, "id"))
+    assert still["status"] == "counting"
