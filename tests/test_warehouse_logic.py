@@ -20,10 +20,12 @@ from sortmark.transitions import transition_record
 from sortmark.warehouse import (
     bay_free_kg,
     bay_utilisation_bp,
+    book_loading_slot,
     count_variance,
     move_stock,
     pile_kg,
     reconcile_count,
+    release_quarantine_hold,
     slot_end_minute,
     slots_overlap,
     survey_stockpile,
@@ -313,3 +315,108 @@ def test_reconcile_count_refuses_over_capacity(store: Store, registry: SpecRegis
     assert get_record(store, registry, "storage-bay", row_int(bay, "id"))["current_kg"] == 40000
     still = get_record(store, registry, "inventory-count", row_int(count, "id"))
     assert still["status"] == "counting"
+
+
+def seed_hold(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], bay: dict[str, object]
+) -> dict[str, object]:
+    """Moisture hold over 2500 kg in the seeded bay."""
+    return create_record(
+        store,
+        registry,
+        "quarantine-hold",
+        {
+            "code": "HOLD-1",
+            "facility_id": ids["facility_id"],
+            "bay_id": row_int(bay, "id"),
+            "material_id": ids["material_id"],
+            "reason": "moisture",
+            "held_on": "2027-01-12",
+            "quantity_kg": 2500,
+            "held_by": "QA lead",
+        },
+    )
+
+
+def test_quarantine_release_and_dispose(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    hold = seed_hold(store, registry, ids, bay)
+    with pytest.raises(ValidationError):
+        release_quarantine_hold(store, registry, row_int(hold, "id"), released_on="2027-01-11")
+    released = release_quarantine_hold(
+        store, registry, row_int(hold, "id"), released_on="2027-01-20"
+    )
+    assert released["status"] == "released"
+    assert released["released_on"] == "2027-01-20"
+    assert get_record(store, registry, "storage-bay", row_int(bay, "id"))["current_kg"] == 40000
+    with pytest.raises(ConflictError):
+        release_quarantine_hold(store, registry, row_int(hold, "id"), released_on="2027-01-21")
+    second = create_record(
+        store,
+        registry,
+        "quarantine-hold",
+        {
+            "code": "HOLD-2",
+            "facility_id": ids["facility_id"],
+            "bay_id": row_int(bay, "id"),
+            "reason": "contamination",
+            "held_on": "2027-01-15",
+            "quantity_kg": 2500,
+            "held_by": "QA lead",
+        },
+    )
+    disposed = release_quarantine_hold(
+        store, registry, row_int(second, "id"), released_on="2027-01-22", dispose=True
+    )
+    assert disposed["status"] == "disposed"
+    assert get_record(store, registry, "storage-bay", row_int(bay, "id"))["current_kg"] == 37500
+
+
+def seed_slot(
+    store: Store,
+    registry: SpecRegistry,
+    ids: dict[str, int],
+    bay: dict[str, object],
+    code: str = "SLOT-1",
+    start_minute: int = 540,
+) -> dict[str, object]:
+    """Open 24-tonne loading slot at 09:00 for one hour."""
+    return create_record(
+        store,
+        registry,
+        "loading-slot",
+        {
+            "code": code,
+            "bay_id": row_int(bay, "id"),
+            "party_id": ids["party_id"],
+            "slot_on": "2027-01-15",
+            "start_minute": start_minute,
+            "duration_minutes": 60,
+            "capacity_kg": 24000,
+        },
+    )
+
+
+def test_book_loading_slot_capacity_and_overlap(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    slot = seed_slot(store, registry, ids, bay)
+    booked = book_loading_slot(store, registry, row_int(slot, "id"), quantity_kg=10000)
+    assert booked["status"] == "booked"
+    assert booked["booked_kg"] == 10000
+    with pytest.raises(ConflictError):
+        book_loading_slot(store, registry, row_int(slot, "id"), quantity_kg=14001)
+    full = book_loading_slot(store, registry, row_int(slot, "id"), quantity_kg=14000)
+    assert full["booked_kg"] == 24000
+    overlapping = seed_slot(store, registry, ids, bay, code="SLOT-2", start_minute=570)
+    with pytest.raises(ConflictError):
+        book_loading_slot(store, registry, row_int(overlapping, "id"), quantity_kg=1000)
+    later = seed_slot(store, registry, ids, bay, code="SLOT-3", start_minute=600)
+    assert (
+        book_loading_slot(store, registry, row_int(later, "id"), quantity_kg=5000)["booked_kg"]
+        == 5000
+    )
+    transition_record(store, registry, "loading-slot", row_int(later, "id"), "cancelled")
+    with pytest.raises(ConflictError):
+        book_loading_slot(store, registry, row_int(later, "id"), quantity_kg=1000)
