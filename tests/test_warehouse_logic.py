@@ -30,6 +30,16 @@ from sortmark.warehouse import (
     slots_overlap,
     survey_stockpile,
 )
+from sortmark.warehouse_reports import (
+    bay_utilisation,
+    count_variance_summary,
+    movement_totals,
+    quarantine_ageing,
+    slot_schedule,
+    stockpile_inventory,
+    warehouse_report,
+    yard_totals,
+)
 
 
 @pytest.fixture()
@@ -420,3 +430,115 @@ def test_book_loading_slot_capacity_and_overlap(store: Store, registry: SpecRegi
     transition_record(store, registry, "loading-slot", row_int(later, "id"), "cancelled")
     with pytest.raises(ConflictError):
         book_loading_slot(store, registry, row_int(later, "id"), quantity_kg=1000)
+
+
+def test_bay_utilisation_and_yard_totals(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    seed_bay(store, registry, ids)
+    seed_bay(store, registry, ids, code="BAY-2")
+    rows = bay_utilisation(store, registry)
+    assert [row["code"] for row in rows] == ["BAY-1", "BAY-2"]
+    assert rows[0]["capacity_kg"] == 100000
+    assert rows[0]["current_kg"] == 40000
+    assert rows[0]["free_kg"] == 60000
+    assert rows[0]["utilisation_bp"] == 4000
+    totals = yard_totals(store, registry)
+    assert totals == {
+        "bays": 2,
+        "capacity_kg": 200000,
+        "current_kg": 80000,
+        "free_kg": 120000,
+        "utilisation_bp": 4000,
+    }
+
+
+def test_stockpile_inventory_and_count_summary(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
+    inventory = stockpile_inventory(store, registry)
+    assert inventory == [
+        {
+            "material_id": ids["material_id"],
+            "stockpiles": 1,
+            "estimated_kg": 40000,
+            "volume_m3_x10": 800,
+        }
+    ]
+    transition_record(store, registry, "stockpile", row_int(pile, "id"), "closed")
+    assert stockpile_inventory(store, registry) == []
+    count = seed_count(store, registry, ids, bay)
+    reconcile_count(store, registry, row_int(count, "id"))
+    summary = count_variance_summary(store, registry)
+    assert len(summary) == 1
+    assert summary[0]["code"] == "COUNT-1"
+    assert summary[0]["variance_kg"] == -1500
+    assert summary[0]["variance_bp"] == -375
+    assert summary[0]["variance_cents"] == -18000
+
+
+def test_quarantine_ageing_and_slot_schedule(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    seed_hold(store, registry, ids, bay)
+    ageing = quarantine_ageing(store, registry, as_of="2027-01-20")
+    assert len(ageing) == 1
+    assert ageing[0]["code"] == "HOLD-1"
+    assert ageing[0]["held_days"] == 8
+    assert ageing[0]["quantity_kg"] == 2500
+    slot = seed_slot(store, registry, ids, bay)
+    book_loading_slot(store, registry, row_int(slot, "id"), quantity_kg=10000)
+    schedule = slot_schedule(store, registry, slot_on="2027-01-15")
+    assert len(schedule) == 1
+    assert schedule[0]["start_minute"] == 540
+    assert schedule[0]["end_minute"] == 600
+    assert schedule[0]["booked_kg"] == 10000
+    assert schedule[0]["free_kg"] == 14000
+    assert slot_schedule(store, registry, slot_on="2027-01-16") == []
+
+
+def test_movement_totals_and_bundled_report(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    source = seed_bay(store, registry, ids)
+    target = seed_bay(store, registry, ids, code="BAY-2")
+    move_stock(
+        store,
+        registry,
+        code="MOVE-1",
+        material_id=ids["material_id"],
+        moved_on="2027-01-12",
+        quantity_kg=5000,
+        moved_by="Forklift 2",
+        to_bay_id=row_int(target, "id"),
+    )
+    move_stock(
+        store,
+        registry,
+        code="MOVE-2",
+        material_id=ids["material_id"],
+        moved_on="2027-01-13",
+        quantity_kg=3000,
+        moved_by="Forklift 2",
+        from_bay_id=row_int(source, "id"),
+    )
+    move_stock(
+        store,
+        registry,
+        code="MOVE-3",
+        material_id=ids["material_id"],
+        moved_on="2027-01-14",
+        quantity_kg=2000,
+        moved_by="Forklift 2",
+        from_bay_id=row_int(source, "id"),
+        to_bay_id=row_int(target, "id"),
+    )
+    totals = movement_totals(store, registry, since="2027-01-12", until="2027-01-14")
+    assert totals["movements"] == 3
+    assert totals["in_kg"] == 5000
+    assert totals["out_kg"] == 3000
+    assert totals["between_kg"] == 2000
+    report = warehouse_report(store, registry, as_of="2027-01-15")
+    assert report["as_of"] == "2027-01-15"
+    yard = report["yard"]
+    assert isinstance(yard, dict)
+    assert yard["current_kg"] == 82000
