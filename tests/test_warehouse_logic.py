@@ -1,5 +1,6 @@
 """Warehouse arithmetic, operations, reports and CLI wiring."""
 
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from tests.test_warehouse_specs import (
     warehouse_store,
 )
 
+from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
@@ -542,3 +544,57 @@ def test_movement_totals_and_bundled_report(store: Store, registry: SpecRegistry
     yard = report["yard"]
     assert isinstance(yard, dict)
     assert yard["current_kg"] == 82000
+
+
+def test_warehouse_cli_permissions_and_handlers(store: Store, registry: SpecRegistry) -> None:
+    assert WAREHOUSE_COMMAND_PERMISSIONS == {
+        "move-stock": "warehouse.write",
+        "survey-stockpile": "warehouse.write",
+        "reconcile-count": "warehouse.write",
+        "release-quarantine-hold": "warehouse.write",
+        "book-loading-slot": "warehouse.write",
+        "warehouse-report": "report.view",
+    }
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_warehouse_commands(subparsers)
+    move_args = parser.parse_args(
+        [
+            "move-stock",
+            "--code",
+            "MOVE-CLI",
+            "--material-id",
+            str(ids["material_id"]),
+            "--moved-on",
+            "2027-01-12",
+            "--quantity-kg",
+            "5000",
+            "--moved-by",
+            "Forklift 2",
+            "--to-bay-id",
+            str(row_int(bay, "id")),
+        ]
+    )
+    move_args.actor = "cli"
+    movement = move_args.handler(store, registry, move_args)
+    assert movement["code"] == "MOVE-CLI"
+    assert get_record(store, registry, "storage-bay", row_int(bay, "id"))["current_kg"] == 45000
+    report_args = parser.parse_args(
+        ["warehouse-report", "--on", "2027-01-15", "--since", "2027-01-12"]
+    )
+    report_args.actor = "cli"
+    report = report_args.handler(store, registry, report_args)
+    assert sorted(report) == [
+        "as_of",
+        "bays",
+        "counts",
+        "movements",
+        "quarantine",
+        "slots",
+        "stockpiles",
+        "yard",
+    ]
+    assert report["movements"]["in_kg"] == 5000
+    assert report["yard"]["current_kg"] == 45000
