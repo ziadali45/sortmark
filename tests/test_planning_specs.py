@@ -125,7 +125,7 @@ def test_planning_specs_register_without_duplicates(registry: SpecRegistry) -> N
 def test_planning_migrations_apply_once(store: Store) -> None:
     assert [version for version, _ in PLANNING_MIGRATIONS] == [42, 43, 44]
     applied = store.applied_migrations()
-    assert applied[-3:] == [42, 43, 44]
+    assert applied[41:44] == [42, 43, 44]
     assert store.migrate(PLANNING_MIGRATIONS) == []
     tables = store.table_names()
     for table in (
