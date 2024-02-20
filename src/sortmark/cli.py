@@ -29,14 +29,20 @@ from sortmark.cli_contracts import add_contract_commands
 from sortmark.cli_domain import add_domain_commands
 from sortmark.cli_energy import ENERGY_COMMAND_PERMISSIONS, add_energy_commands
 from sortmark.cli_finance import FINANCE_COMMAND_PERMISSIONS, add_finance_commands
+from sortmark.cli_fleet import FLEET_COMMAND_PERMISSIONS, add_fleet_commands
 from sortmark.cli_inbound import add_inbound_commands
 from sortmark.cli_lab import add_lab_commands
 from sortmark.cli_logistics import add_logistics_commands
 from sortmark.cli_maintenance import add_maintenance_commands
 from sortmark.cli_ops import add_ops_commands
 from sortmark.cli_planning import PLANNING_COMMAND_PERMISSIONS, add_planning_commands
+from sortmark.cli_procurement import (
+    PROCUREMENT_COMMAND_PERMISSIONS,
+    add_procurement_commands,
+)
 from sortmark.cli_safety import add_safety_commands
 from sortmark.cli_services import SERVICES_COMMAND_PERMISSIONS, add_services_commands
+from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
 from sortmark.observability import (
@@ -217,6 +223,9 @@ COMMAND_PERMISSIONS = {
     **FINANCE_COMMAND_PERMISSIONS,
     **SERVICES_COMMAND_PERMISSIONS,
     **PLANNING_COMMAND_PERMISSIONS,
+    **PROCUREMENT_COMMAND_PERMISSIONS,
+    **FLEET_COMMAND_PERMISSIONS,
+    **WAREHOUSE_COMMAND_PERMISSIONS,
 }
 
 
@@ -362,6 +371,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_finance_commands(subparsers)
     add_services_commands(subparsers)
     add_planning_commands(subparsers)
+    add_procurement_commands(subparsers)
+    add_fleet_commands(subparsers)
+    add_warehouse_commands(subparsers)
     return parser
 
 

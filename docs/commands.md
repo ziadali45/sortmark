@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 765 leaf commands. Every command prints JSON to
+`sortmark` has 903 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -54,6 +54,15 @@ Planning: `production-plan`, `plan-line`, `line-capacity`,
 `material-forecast`, `material-availability`,
 `capacity-reservation`, `downtime-window-plan`,
 `plan-variance-review`.
+Procurement: `purchase-requisition`, `requisition-line`,
+`purchase-order`, `purchase-order-line`, `goods-receipt`,
+`receipt-line`, `supplier-invoice`, `invoice-match`.
+Fleet: `fuel-tank`, `fuel-delivery`, `fuel-issue`,
+`odometer-reading`, `vehicle-inspection`, `tyre-record`,
+`fleet-service`, `driver-check`.
+Warehouse: `storage-bay`, `stockpile`, `stockpile-survey`,
+`inventory-count`, `count-line`, `quarantine-hold`, `bay-movement`,
+`loading-slot`.
 
 Example:
 
@@ -285,6 +294,46 @@ sortmark --db plant.db bale list --limit 50
 - `approve-downtime-window` — planned downtime windows.
 - `score-forecast` — forecast accuracy in exact basis points.
 - `planning-report` — plan, capacity and variance summary.
+
+## Procurement commands
+
+- `submit-requisition` / `approve-requisition` /
+  `convert-requisition` — requisition estimate, tier-gated approval
+  and conversion to a priced draft order with its lines, atomically.
+- `price-order` / `send-order` — order totals with tax rounded once
+  on the subtotal, then dispatch to the supplier.
+- `receive-goods` — goods receipt against order lines with
+  over-receipt refusal and partial-fill status.
+- `match-supplier-invoice` / `approve-supplier-invoice` — three-way
+  match against received value within tolerance, then approval.
+- `procurement-report` — open orders, overdue deliveries, pipeline,
+  supplier spend, exceptions and invoice ageing.
+
+## Fleet commands
+
+- `receive-fuel-delivery` / `issue-fuel` — tank ullage and level
+  checks, odometer monotonicity, fuel costed at last delivery price.
+- `record-odometer` — odometer readings with distance since last.
+- `complete-vehicle-inspection` / `complete-fleet-service` —
+  scored inspections and services booking the next due service.
+- `sweep-driver-checks` — licence checks expired by date.
+- `fleet-report` — tank levels, consumption, services due, tyre and
+  licence alerts.
+
+## Warehouse commands
+
+- `move-stock` — bay-to-bay, inbound or outbound stock movements
+  with balance and capacity checks in one transaction.
+- `survey-stockpile` — volume and density survey restating the
+  estimated kilograms with signed variance.
+- `reconcile-count` — count lines restate bay balances and signed
+  variance in kilograms and cents.
+- `release-quarantine-hold` — release held stock, or dispose of it
+  out of its bay.
+- `book-loading-slot` — slot bookings to capacity with overlap
+  refusal on the same bay and day.
+- `warehouse-report` — yard totals, bay utilisation, stockpile
+  inventory, count variance, quarantine ageing and slot schedule.
 
 ## Reports and administration
 
