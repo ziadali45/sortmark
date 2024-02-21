@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sortmark.money import div_half_up
+from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -114,3 +114,126 @@ def stockpile_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> lis
         )
     aged.sort(key=lambda item: (-item.age_days, item.code))
     return aged
+
+
+@dataclass(frozen=True)
+class SurveyDrift:
+    stockpile_id: int
+    surveys: int
+    latest_on: str
+    latest_estimated_kg: int
+    total_variance_kg: int
+    drift_bp: int
+
+
+def survey_drift(store: Store, registry: SpecRegistry) -> list[SurveyDrift]:
+    """Per-pile survey drift: how far estimates move between surveys.
+
+    Drift is total signed variance against the latest estimate,
+    in basis points, so a pile repeatedly surveyed down shows a
+    negative drift that stock accounting should investigate.
+    Void surveys are excluded; they never restated the pile.
+    """
+    grouped: dict[int, list[dict[str, object]]] = {}
+    for survey in list_all_records(store, registry, "stockpile-survey"):
+        if str(survey["status"]) == "void":
+            continue
+        grouped.setdefault(row_int(survey, "stockpile_id"), []).append(survey)
+    drifts: list[SurveyDrift] = []
+    for stockpile_id, surveys in grouped.items():
+        ordered = sorted(surveys, key=lambda row: (str(row["surveyed_on"]), row_int(row, "id")))
+        latest = ordered[-1]
+        latest_kg = row_int(latest, "estimated_kg")
+        total_variance = sum(row_int(row, "variance_kg") for row in ordered)
+        drifts.append(
+            SurveyDrift(
+                stockpile_id=stockpile_id,
+                surveys=len(ordered),
+                latest_on=str(latest["surveyed_on"]),
+                latest_estimated_kg=latest_kg,
+                total_variance_kg=total_variance,
+                drift_bp=total_variance * 10_000 // latest_kg if latest_kg else 0,
+            )
+        )
+    drifts.sort(key=lambda item: (item.drift_bp, item.stockpile_id))
+    return drifts
+
+
+@dataclass(frozen=True)
+class HoldReasonTotal:
+    reason: str
+    holds: int
+    quantity_kg: int
+    oldest_held_on: str
+
+
+def quarantine_by_reason(store: Store, registry: SpecRegistry) -> list[HoldReasonTotal]:
+    """Held quarantine kilograms grouped by reason, largest first."""
+    grouped: dict[str, HoldReasonTotal] = {}
+    holds = list_all_records(store, registry, "quarantine-hold", filters={"status": "held"})
+    for hold in holds:
+        reason = str(hold["reason"])
+        existing = grouped.get(reason)
+        if existing is None:
+            grouped[reason] = HoldReasonTotal(
+                reason=reason,
+                holds=1,
+                quantity_kg=row_int(hold, "quantity_kg"),
+                oldest_held_on=str(hold["held_on"]),
+            )
+        else:
+            grouped[reason] = HoldReasonTotal(
+                reason=reason,
+                holds=existing.holds + 1,
+                quantity_kg=existing.quantity_kg + row_int(hold, "quantity_kg"),
+                oldest_held_on=min(existing.oldest_held_on, str(hold["held_on"])),
+            )
+    totals = list(grouped.values())
+    totals.sort(key=lambda item: (-item.quantity_kg, item.reason))
+    return totals
+
+
+@dataclass(frozen=True)
+class SlotUse:
+    slot_on: str
+    slots: int
+    capacity_kg: int
+    booked_kg: int
+    free_kg: int
+    booked_bp: int
+
+
+def slot_utilisation(store: Store, registry: SpecRegistry) -> list[SlotUse]:
+    """Booked share of loading capacity by day, cancelled excluded."""
+    grouped: dict[str, SlotUse] = {}
+    for slot in list_all_records(store, registry, "loading-slot"):
+        if str(slot["status"]) == "cancelled":
+            continue
+        day = str(slot["slot_on"])
+        existing = grouped.get(day)
+        capacity = row_int(slot, "capacity_kg")
+        booked = row_int(slot, "booked_kg")
+        if existing is None:
+            grouped[day] = SlotUse(day, 1, capacity, booked, capacity - booked, 0)
+        else:
+            grouped[day] = SlotUse(
+                slot_on=day,
+                slots=existing.slots + 1,
+                capacity_kg=existing.capacity_kg + capacity,
+                booked_kg=existing.booked_kg + booked,
+                free_kg=existing.free_kg + capacity - booked,
+                booked_bp=0,
+            )
+    uses = [
+        SlotUse(
+            slot_on=use.slot_on,
+            slots=use.slots,
+            capacity_kg=use.capacity_kg,
+            booked_kg=use.booked_kg,
+            free_kg=use.free_kg,
+            booked_bp=ratio_bp(use.booked_kg, use.capacity_kg) if use.capacity_kg else 0,
+        )
+        for use in grouped.values()
+    ]
+    uses.sort(key=lambda item: item.slot_on)
+    return uses
