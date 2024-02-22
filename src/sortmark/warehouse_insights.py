@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import list_all_records, row_int
 from sortmark.specs import SpecRegistry
@@ -237,3 +238,121 @@ def slot_utilisation(store: Store, registry: SpecRegistry) -> list[SlotUse]:
     ]
     uses.sort(key=lambda item: item.slot_on)
     return uses
+
+
+@dataclass(frozen=True)
+class BayOutlook:
+    bay_id: int
+    code: str
+    free_kg: int
+    net_in_kg: int
+    movement_days: int
+    days_to_full: int | None
+
+
+def bay_outlook(
+    store: Store, registry: SpecRegistry, *, since: str, until: str
+) -> list[BayOutlook]:
+    """Days until each bay fills at its recent net inbound rate.
+
+    Net movement inside the window is inbound minus outbound
+    kilograms for that bay. A bay with no net inbound movement
+    reports ``None`` rather than a fabricated horizon; a full
+    bay reports zero days. The rate uses whole window days, so
+    a short window with one large load reads as fast filling.
+    """
+    require_date("since", since)
+    require_date("until", until)
+    window_days = (date.fromisoformat(until) - date.fromisoformat(since)).days + 1
+    if window_days <= 0:
+        raise ValidationError("until must not be before since")
+    net: dict[int, int] = {}
+    for movement in list_all_records(store, registry, "bay-movement"):
+        if str(movement["status"]) == "void":
+            continue
+        if not since <= str(movement["moved_on"]) <= until:
+            continue
+        quantity = row_int(movement, "quantity_kg")
+        if movement["to_bay_id"] is not None:
+            bay_id = row_int(movement, "to_bay_id")
+            net[bay_id] = net.get(bay_id, 0) + quantity
+        if movement["from_bay_id"] is not None:
+            bay_id = row_int(movement, "from_bay_id")
+            net[bay_id] = net.get(bay_id, 0) - quantity
+    outlooks: list[BayOutlook] = []
+    for bay in list_all_records(store, registry, "storage-bay"):
+        free = row_int(bay, "capacity_kg") - row_int(bay, "current_kg")
+        net_in = net.get(row_int(bay, "id"), 0)
+        if free <= 0:
+            days: int | None = 0
+        elif net_in <= 0:
+            days = None
+        else:
+            days = free * window_days // net_in
+        outlooks.append(
+            BayOutlook(
+                bay_id=row_int(bay, "id"),
+                code=str(bay["code"]),
+                free_kg=free,
+                net_in_kg=net_in,
+                movement_days=window_days,
+                days_to_full=days,
+            )
+        )
+    outlooks.sort(
+        key=lambda item: (
+            item.days_to_full is None,
+            item.days_to_full if item.days_to_full is not None else 0,
+            item.code,
+        )
+    )
+    return outlooks
+
+
+@dataclass(frozen=True)
+class WarehouseAlert:
+    kind: str
+    code: str
+    detail: str
+    quantity_kg: int
+
+
+def warehouse_alerts(
+    store: Store, registry: SpecRegistry, *, as_of: str, hold_days: int = 14
+) -> list[WarehouseAlert]:
+    """Bays and holds needing action: full, near-full, stale holds.
+
+    Near-full means at least 9000 bp utilised but not yet full.
+    A stale hold has been held strictly longer than ``hold_days``.
+    """
+    require_date("as_of", as_of)
+    as_of_date = date.fromisoformat(as_of)
+    alerts: list[WarehouseAlert] = []
+    for bay in list_all_records(store, registry, "storage-bay"):
+        capacity = row_int(bay, "capacity_kg")
+        current = row_int(bay, "current_kg")
+        if capacity and current >= capacity:
+            alerts.append(WarehouseAlert("bay_full", str(bay["code"]), "bay at capacity", current))
+        elif capacity and ratio_bp(current, capacity) >= 9000:
+            alerts.append(
+                WarehouseAlert(
+                    "bay_near_full",
+                    str(bay["code"]),
+                    f"bay at {ratio_bp(current, capacity)} bp of capacity",
+                    current,
+                )
+            )
+    held = list_all_records(store, registry, "quarantine-hold", filters={"status": "held"})
+    for hold in held:
+        age = (as_of_date - date.fromisoformat(str(hold["held_on"]))).days
+        if age > hold_days:
+            alerts.append(
+                WarehouseAlert(
+                    "hold_stale",
+                    str(hold["code"]),
+                    f"held {age} days for {hold['reason']}",
+                    row_int(hold, "quantity_kg"),
+                )
+            )
+    alerts.sort(key=lambda item: (item.kind, item.code))
+    return alerts
