@@ -8,13 +8,28 @@ combined report is a read.
 
 from __future__ import annotations
 
+import argparse
+from dataclasses import asdict
+
 from sortmark.cli_common import SubParsers
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 from sortmark.warehouse import (
     book_loading_slot,
     move_stock,
     reconcile_count,
     release_quarantine_hold,
     survey_stockpile,
+)
+from sortmark.warehouse_insights import (
+    bay_outlook,
+    bay_valuations,
+    quarantine_by_reason,
+    slot_utilisation,
+    stockpile_ageing,
+    survey_drift,
+    warehouse_alerts,
+    yard_valuation,
 )
 from sortmark.warehouse_reports import movement_totals, warehouse_report
 
@@ -107,16 +122,31 @@ def _add_count_ops(subparsers: SubParsers) -> None:
     )
 
 
+def _warehouse_report(
+    store: Store, reg: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    since = args.since or args.on
+    return {
+        **warehouse_report(store, reg, as_of=args.on),
+        "movements": movement_totals(store, reg, since=since, until=args.on),
+        "valuation": yard_valuation(store, reg),
+        "bay_valuations": [asdict(item) for item in bay_valuations(store, reg)],
+        "stockpile_ageing": [asdict(item) for item in stockpile_ageing(store, reg, as_of=args.on)],
+        "survey_drift": [asdict(item) for item in survey_drift(store, reg)],
+        "quarantine_by_reason": [asdict(item) for item in quarantine_by_reason(store, reg)],
+        "slot_utilisation": [asdict(item) for item in slot_utilisation(store, reg)],
+        "bay_outlook": [
+            asdict(item) for item in bay_outlook(store, reg, since=since, until=args.on)
+        ],
+        "alerts": [asdict(item) for item in warehouse_alerts(store, reg, as_of=args.on)],
+    }
+
+
 def _add_report(subparsers: SubParsers) -> None:
     report = subparsers.add_parser("warehouse-report", help="warehouse and stock report")
     report.add_argument("--on", required=True, help="ISO date for ageing and slots")
     report.add_argument("--since", default="", help="ISO date, movement range start")
-    report.set_defaults(
-        handler=lambda store, reg, args: {
-            **warehouse_report(store, reg, as_of=args.on),
-            "movements": movement_totals(store, reg, since=args.since or args.on, until=args.on),
-        }
-    )
+    report.set_defaults(handler=_warehouse_report)
 
 
 def add_warehouse_commands(subparsers: SubParsers) -> None:
