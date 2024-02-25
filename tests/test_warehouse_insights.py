@@ -18,13 +18,15 @@ from sortmark.records import create_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.warehouse import book_loading_slot, survey_stockpile
+from sortmark.warehouse import book_loading_slot, move_stock, survey_stockpile
 from sortmark.warehouse_insights import (
+    bay_outlook,
     bay_valuations,
     quarantine_by_reason,
     slot_utilisation,
     stockpile_ageing,
     survey_drift,
+    warehouse_alerts,
     yard_valuation,
 )
 
@@ -182,3 +184,81 @@ def test_slot_utilisation_by_day(store: Store, registry: SpecRegistry) -> None:
     assert uses[0].booked_kg == 18000
     assert uses[0].free_kg == 30000
     assert uses[0].booked_bp == 3750
+
+
+def test_bay_outlook_days_to_full(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    quiet = seed_bay(store, registry, ids, code="BAY-2")
+    move_stock(
+        store,
+        registry,
+        code="MOVE-IN",
+        material_id=ids["material_id"],
+        moved_on="2027-01-12",
+        quantity_kg=10000,
+        moved_by="Forklift 2",
+        to_bay_id=row_int(bay, "id"),
+    )
+    move_stock(
+        store,
+        registry,
+        code="MOVE-OUT",
+        material_id=ids["material_id"],
+        moved_on="2027-01-13",
+        quantity_kg=5000,
+        moved_by="Forklift 2",
+        from_bay_id=row_int(bay, "id"),
+    )
+    outlooks = bay_outlook(store, registry, since="2027-01-10", until="2027-01-19")
+    assert [item.code for item in outlooks] == ["BAY-1", "BAY-2"]
+    assert outlooks[0].free_kg == 55000
+    assert outlooks[0].net_in_kg == 5000
+    assert outlooks[0].movement_days == 10
+    assert outlooks[0].days_to_full == 110
+    assert outlooks[1].bay_id == row_int(quiet, "id")
+    assert outlooks[1].net_in_kg == 0
+    assert outlooks[1].days_to_full is None
+    with pytest.raises(ValidationError):
+        bay_outlook(store, registry, since="2027-01-19", until="2027-01-10")
+
+
+def test_warehouse_alerts_full_near_full_and_stale(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    bay = seed_bay(store, registry, ids)
+    seed_hold(store, registry, ids, bay)
+    create_record(
+        store,
+        registry,
+        "storage-bay",
+        {
+            "code": "BAY-FULL",
+            "facility_id": ids["facility_id"],
+            "label": "Full bay",
+            "capacity_kg": 10000,
+            "current_kg": 10000,
+        },
+    )
+    create_record(
+        store,
+        registry,
+        "storage-bay",
+        {
+            "code": "BAY-NEAR",
+            "facility_id": ids["facility_id"],
+            "label": "Nearly full bay",
+            "capacity_kg": 10000,
+            "current_kg": 9500,
+        },
+    )
+    alerts = warehouse_alerts(store, registry, as_of="2027-01-27")
+    assert [(item.kind, item.code) for item in alerts] == [
+        ("bay_full", "BAY-FULL"),
+        ("bay_near_full", "BAY-NEAR"),
+        ("hold_stale", "HOLD-1"),
+    ]
+    assert alerts[1].detail == "bay at 9500 bp of capacity"
+    assert alerts[2].detail == "held 15 days for moisture"
+    assert alerts[2].quantity_kg == 2500
+    fresh = warehouse_alerts(store, registry, as_of="2027-01-26")
+    assert [item.kind for item in fresh] == ["bay_full", "bay_near_full"]
