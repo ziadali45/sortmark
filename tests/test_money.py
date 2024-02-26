@@ -8,6 +8,7 @@ from sortmark.money import (
     div_half_up,
     kg_value_cents,
     require_non_negative,
+    require_positive,
     share_bp,
 )
 
@@ -52,6 +53,16 @@ def test_require_non_negative_rejects_bool_negative_and_float() -> None:
             require_non_negative("kg", bad)
     with pytest.raises(ValidationError, match="kg must be a non-negative integer"):
         require_non_negative("kg", 1.5)  # type: ignore[arg-type]
+
+
+def test_require_positive_rejects_zero_bool_and_float() -> None:
+    assert require_positive("quantity", 1) == 1
+    assert require_positive("quantity", 250) == 250
+    for bad in (0, -3, True):
+        with pytest.raises(ValidationError, match="quantity must be a positive integer"):
+            require_positive("quantity", bad)
+    with pytest.raises(ValidationError, match="quantity must be a positive integer"):
+        require_positive("quantity", 2.5)  # type: ignore[arg-type]
 
 
 def test_money_arithmetic_sweep_invariants() -> None:
