@@ -587,13 +587,21 @@ def test_warehouse_cli_permissions_and_handlers(store: Store, registry: SpecRegi
     report_args.actor = "cli"
     report = report_args.handler(store, registry, report_args)
     assert sorted(report) == [
+        "alerts",
         "as_of",
+        "bay_outlook",
+        "bay_valuations",
         "bays",
         "counts",
         "movements",
         "quarantine",
+        "quarantine_by_reason",
+        "slot_utilisation",
         "slots",
+        "stockpile_ageing",
         "stockpiles",
+        "survey_drift",
+        "valuation",
         "yard",
     ]
     assert report["movements"]["in_kg"] == 5000
