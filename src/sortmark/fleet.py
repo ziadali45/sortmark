@@ -17,6 +17,7 @@ from datetime import timedelta
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.money import require_positive as _require_positive
 from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -26,12 +27,6 @@ from sortmark.validation import parse_date, require_date
 LEGAL_TREAD_MM_X10 = 16
 EXPIRING_WITHIN_DAYS = 30
 INSPECTION_PASS_BP = 8000
-
-
-def _require_positive(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValidationError(f"{name} must be a positive integer")
-    return value
 
 
 def consumption_ml_per_100km(litres: int, distance_km: int) -> int:
