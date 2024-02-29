@@ -411,10 +411,10 @@ def freeze_plan(
     blocker refuses the whole freeze before anything moves.
     """
     _require_date("frozen_on", frozen_on)
-    blockers = plan_blockers(store, registry, plan_id)
-    if blockers:
-        raise ConflictError("; ".join(blockers))
     with store.transaction():
+        blockers = plan_blockers(store, registry, plan_id)
+        if blockers:
+            raise ConflictError("; ".join(blockers))
         refresh_plan_totals(store, registry, plan_id, actor=actor)
         for row in _plan_lines(store, registry, plan_id):
             if str(row["status"]) == "planned":
