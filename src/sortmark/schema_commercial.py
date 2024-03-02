@@ -11,15 +11,23 @@ invoice) are nullable rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
+from sortmark.store import (
+    CODE_COLUMN,
+    ID_COLUMN,
+    MATERIAL_ID_COLUMN,
+    PARTY_ID_COLUMN,
+    Migration,
+)
 
 COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
     (
         12,
         [
             "CREATE TABLE price_indexes ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, " + MATERIAL_ID_COLUMN + "index_name TEXT NOT NULL, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "index_name TEXT NOT NULL, "
             "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
             "index_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
@@ -27,8 +35,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "source TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE settlements ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + PARTY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "shipment_id INTEGER REFERENCES shipments(id), "
@@ -41,8 +49,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "net_cents INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE payments ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + PARTY_ID_COLUMN
             + "invoice_id INTEGER REFERENCES invoices(id), "
             "settlement_id INTEGER REFERENCES settlements(id), "
@@ -63,8 +71,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
         13,
         [
             "CREATE TABLE credit_notes ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + PARTY_ID_COLUMN
             + "invoice_id INTEGER REFERENCES invoices(id), "
             "amount_cents INTEGER NOT NULL DEFAULT 0, "
@@ -74,8 +82,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "note TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE rebates ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + PARTY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "settlement_id INTEGER REFERENCES settlements(id), "
@@ -87,8 +95,8 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             "accrued_cents INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'accruing')",
             "CREATE TABLE deductions ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + PARTY_ID_COLUMN
             + "settlement_id INTEGER REFERENCES settlements(id), "
             "shipment_id INTEGER REFERENCES shipments(id), "
