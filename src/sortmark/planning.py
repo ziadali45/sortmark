@@ -300,18 +300,21 @@ def _capacity_blockers(
     for row in lines:
         line_id = row_int(row, "line_id")
         by_line[line_id] = by_line.get(line_id, 0) + row_int(row, "planned_kg")
+    capacities_by_line: dict[int, list[dict[str, object]]] = {}
+    for capacity in list_all_records(store, registry, "line-capacity"):
+        capacities_by_line.setdefault(row_int(capacity, "line_id"), []).append(capacity)
+    line_codes = {
+        row_int(line, "id"): str(line["code"]) for line in list_all_records(store, registry, "line")
+    }
     for line_id in sorted(by_line):
-        capacities = list_all_records(
-            store, registry, "line-capacity", filters={"line_id": line_id}
-        )
+        capacities = capacities_by_line.get(line_id, [])
         usable = [
             row
             for row in _overlapping(capacities, str(plan["starts_on"]), str(plan["ends_on"]))
             if str(row["status"]) in ("draft", "confirmed")
         ]
-        sorting_line = get_record(store, registry, "line", line_id)
         if not usable:
-            blockers.append(f"line {sorting_line['code']} has no capacity for the plan period")
+            blockers.append(f"line {line_codes[line_id]} has no capacity for the plan period")
             continue
         effective = sum(
             effective_capacity_kg(
@@ -323,7 +326,7 @@ def _capacity_blockers(
         )
         if by_line[line_id] > effective:
             blockers.append(
-                f"line {sorting_line['code']} planned {by_line[line_id]} kg "
+                f"line {line_codes[line_id]} planned {by_line[line_id]} kg "
                 f"exceeds effective capacity {effective} kg"
             )
     return blockers
@@ -340,26 +343,33 @@ def _material_blockers(
     for row in lines:
         material_id = row_int(row, "material_id")
         by_material[material_id] = by_material.get(material_id, 0) + row_int(row, "planned_kg")
+    availability_by_material: dict[int, list[dict[str, object]]] = {}
+    for availability in list_all_records(store, registry, "material-availability"):
+        key = row_int(availability, "material_id")
+        availability_by_material.setdefault(key, []).append(availability)
+    material_codes = {
+        row_int(material, "id"): str(material["code"])
+        for material in list_all_records(store, registry, "material")
+    }
     for material_id in sorted(by_material):
-        rows = list_all_records(
-            store, registry, "material-availability", filters={"material_id": material_id}
-        )
+        rows = availability_by_material.get(material_id, [])
         usable = [
             row
             for row in _overlapping(rows, str(plan["starts_on"]), str(plan["ends_on"]))
             if str(row["status"]) in ("draft", "confirmed")
             and row_int(row, "facility_id") == row_int(plan, "facility_id")
         ]
-        material = get_record(store, registry, "material", material_id)
         if not usable:
-            blockers.append(f"material {material['code']} has no availability for the plan period")
+            blockers.append(
+                f"material {material_codes[material_id]} has no availability for the plan period"
+            )
             continue
         free = sum(
             max(0, row_int(row, "available_kg") - row_int(row, "committed_kg")) for row in usable
         )
         if by_material[material_id] > free:
             blockers.append(
-                f"material {material['code']} planned {by_material[material_id]} kg "
+                f"material {material_codes[material_id]} planned {by_material[material_id]} kg "
                 f"exceeds available {free} kg"
             )
     return blockers
