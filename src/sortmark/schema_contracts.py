@@ -16,15 +16,22 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
+from sortmark.store import (
+    CODE_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    MATERIAL_ID_COLUMN,
+    PARTY_ID_COLUMN,
+    Migration,
+)
 
 CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
     (
         30,
         [
             "CREATE TABLE tenders ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "title TEXT NOT NULL, "
@@ -38,9 +45,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "awarded_contract_id INTEGER REFERENCES contracts(id), "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE tender_bids ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "tender_id INTEGER NOT NULL REFERENCES tenders(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "tender_id INTEGER NOT NULL REFERENCES tenders(id), "
             + PARTY_ID_COLUMN
             + "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "offered_kg INTEGER NOT NULL DEFAULT 0, "
@@ -61,9 +68,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
         31,
         [
             "CREATE TABLE contract_lines ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
             + MATERIAL_ID_COLUMN
             + "facility_id INTEGER REFERENCES facilities(id), "
             "committed_kg INTEGER NOT NULL DEFAULT 0, "
@@ -73,9 +80,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "ends_on TEXT NOT NULL, "
             "status TEXT NOT NULL DEFAULT 'pending')",
             "CREATE TABLE contract_amendments ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
             "line_id INTEGER REFERENCES contract_lines(id), "
             "kind TEXT NOT NULL DEFAULT 'other', "
             "summary TEXT NOT NULL, "
@@ -97,9 +104,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
         32,
         [
             "CREATE TABLE contract_milestones ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
             "line_id INTEGER REFERENCES contract_lines(id), "
             "title TEXT NOT NULL, "
             "due_on TEXT NOT NULL, "
@@ -110,9 +117,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "late_rate_bp_per_day INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'pending')",
             "CREATE TABLE price_reviews ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
             "price_index_id INTEGER REFERENCES price_indexes(id), "
             "reviewed_on TEXT NOT NULL, "
             "effective_on TEXT NOT NULL, "
@@ -124,9 +131,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "new_price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE service_credits ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
             "milestone_id INTEGER REFERENCES contract_milestones(id), "
             "kind TEXT NOT NULL DEFAULT 'shortfall', "
             "basis_cents INTEGER NOT NULL DEFAULT 0, "
