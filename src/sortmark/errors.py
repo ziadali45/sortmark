@@ -8,8 +8,13 @@ control flow in this package.
 from __future__ import annotations
 
 
-class SortmarkError(Exception):
-    """Base class for all expected, caller-visible failures."""
+class SortmarkError(ValueError):
+    """Base class for all expected, caller-visible failures.
+
+    A ``ValueError`` subclass so library callers that guard against
+    bad values catch typed Sortmark failures too, while the CLI
+    catches this class first and prints the stable ``code``.
+    """
 
     code = "sortmark_error"
 

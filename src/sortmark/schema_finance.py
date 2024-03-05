@@ -24,23 +24,25 @@ layer cannot reproduce from its children in exact cents.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, Migration
+from sortmark.store import CODE_COLUMN, FACILITY_ID_COLUMN, ID_COLUMN, Migration
 
 FINANCE_MIGRATIONS: tuple[Migration, ...] = (
     (
         36,
         [
             "CREATE TABLE cost_centres ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "name TEXT NOT NULL, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "name TEXT NOT NULL, "
             "kind TEXT NOT NULL DEFAULT 'operations', "
             "manager_name TEXT NOT NULL DEFAULT '', "
             "allocation_weight_bp INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'active')",
             "CREATE TABLE budgets ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
             "title TEXT NOT NULL, "
             "fiscal_year INTEGER NOT NULL DEFAULT 2027, "
             "period_start TEXT NOT NULL, "
@@ -48,9 +50,9 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
             "total_cents INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE budget_lines ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "budget_id INTEGER NOT NULL REFERENCES budgets(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "budget_id INTEGER NOT NULL REFERENCES budgets(id), "
             "category TEXT NOT NULL DEFAULT 'other', "
             "description TEXT NOT NULL, "
             "planned_cents INTEGER NOT NULL DEFAULT 0, "
@@ -68,9 +70,9 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
         37,
         [
             "CREATE TABLE accruals ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
             "budget_line_id INTEGER REFERENCES budget_lines(id), "
             "kind TEXT NOT NULL DEFAULT 'expense', "
             "description TEXT NOT NULL, "
@@ -81,9 +83,9 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
             "reversal_of_id INTEGER REFERENCES accruals(id), "
             "status TEXT NOT NULL DEFAULT 'posted')",
             "CREATE TABLE capex_projects ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
             "title TEXT NOT NULL, "
             "category TEXT NOT NULL DEFAULT 'equipment', "
             "requested_cents INTEGER NOT NULL DEFAULT 0, "
@@ -95,9 +97,9 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
             "approval_level TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'proposed')",
             "CREATE TABLE capex_spends ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "project_id INTEGER NOT NULL REFERENCES capex_projects(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "project_id INTEGER NOT NULL REFERENCES capex_projects(id), "
             "description TEXT NOT NULL, "
             "amount_cents INTEGER NOT NULL DEFAULT 0, "
             "spent_on TEXT NOT NULL, "
@@ -114,9 +116,9 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
         38,
         [
             "CREATE TABLE fixed_assets ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id), "
             "capex_project_id INTEGER REFERENCES capex_projects(id), "
             "name TEXT NOT NULL, "
             "category TEXT NOT NULL DEFAULT 'plant', "
@@ -130,9 +132,9 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
             "disposed_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'in_service')",
             "CREATE TABLE depreciation_entries ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "asset_id INTEGER NOT NULL REFERENCES fixed_assets(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "asset_id INTEGER NOT NULL REFERENCES fixed_assets(id), "
             "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
             "months INTEGER NOT NULL DEFAULT 1, "
@@ -141,9 +143,9 @@ FINANCE_MIGRATIONS: tuple[Migration, ...] = (
             "book_value_after_cents INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'posted')",
             "CREATE TABLE forecast_revisions ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "budget_id INTEGER NOT NULL REFERENCES budgets(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "budget_id INTEGER NOT NULL REFERENCES budgets(id), "
             "budget_line_id INTEGER REFERENCES budget_lines(id), "
             "revised_on TEXT NOT NULL, "
             "reason TEXT NOT NULL, "

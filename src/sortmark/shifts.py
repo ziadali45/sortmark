@@ -58,7 +58,19 @@ def find_overlaps(
 def schedule_shift(
     store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Roster a shift after user, facility, line and overlap checks."""
+    """Roster a shift after user, facility, line and overlap checks.
+
+    Every check runs inside the write transaction, so two
+    concurrent rosters for one user cannot both pass the
+    overlap check and land clashing shifts.
+    """
+    with store.transaction():
+        return _schedule_shift_locked(store, registry, values, actor=actor)
+
+
+def _schedule_shift_locked(
+    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str
+) -> dict[str, object]:
     user_id = require_int("user_id", values.get("user_id"), minimum=1)
     facility_id = require_int("facility_id", values.get("facility_id"), minimum=1)
     user = get_record(store, registry, "user", user_id)

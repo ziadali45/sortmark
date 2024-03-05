@@ -33,9 +33,9 @@ def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
         "name": "Ada Fitter",
         "email": "ada@example.com",
         "facility_id": facility["id"],
-        "status": "active",
     }
     user = create_record(store, registry, "user", user_values)
+    user = transition_record(store, registry, "user", int(str(user["id"])), "active")
     supplier = create_record(
         store, registry, "party", {"code": "PARTSCO", "name": "Parts Co", "kind": "supplier"}
     )

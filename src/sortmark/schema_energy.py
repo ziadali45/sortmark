@@ -16,15 +16,15 @@ foreign keys; optional links are nullable rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, Migration
+from sortmark.store import CODE_COLUMN, FACILITY_ID_COLUMN, ID_COLUMN, Migration
 
 ENERGY_MIGRATIONS: tuple[Migration, ...] = (
     (
         33,
         [
             "CREATE TABLE energy_meters ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "utility TEXT NOT NULL DEFAULT 'electricity', "
             "name TEXT NOT NULL, "
@@ -35,9 +35,9 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "installed_on TEXT NOT NULL, "
             "status TEXT NOT NULL DEFAULT 'active')",
             "CREATE TABLE meter_readings ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
             "read_on TEXT NOT NULL, "
             "register_kwh INTEGER NOT NULL DEFAULT 0, "
             "previous_register_kwh INTEGER NOT NULL DEFAULT 0, "
@@ -54,8 +54,8 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
         34,
         [
             "CREATE TABLE utility_tariffs ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "utility TEXT NOT NULL DEFAULT 'electricity', "
             "name TEXT NOT NULL, "
@@ -70,9 +70,9 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "tax_bp INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE utility_bills ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
             "tariff_id INTEGER NOT NULL REFERENCES utility_tariffs(id), "
             "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
@@ -96,9 +96,9 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
         35,
         [
             "CREATE TABLE energy_allocations ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "bill_id INTEGER NOT NULL REFERENCES utility_bills(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "bill_id INTEGER NOT NULL REFERENCES utility_bills(id), "
             "line_id INTEGER REFERENCES sorting_lines(id), "
             "cost_centre TEXT NOT NULL, "
             "weight INTEGER NOT NULL DEFAULT 0, "
@@ -107,9 +107,9 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "allocated_cents INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'draft')",
             "CREATE TABLE demand_events ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
             "occurred_on TEXT NOT NULL, "
             "peak_kw INTEGER NOT NULL DEFAULT 0, "
             "contracted_kw INTEGER NOT NULL DEFAULT 0, "
@@ -118,8 +118,8 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "charge_cents INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'recorded')",
             "CREATE TABLE renewable_certificates ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "scheme TEXT NOT NULL DEFAULT 'guarantee_of_origin', "
             "vintage_year INTEGER NOT NULL DEFAULT 0, "
@@ -130,8 +130,10 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "retired_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'held')",
             "CREATE TABLE carbon_entries ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "period_start TEXT NOT NULL, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "period_start TEXT NOT NULL, "
             "period_end TEXT NOT NULL, "
             "energy_kwh INTEGER NOT NULL DEFAULT 0, "
             "processed_kg INTEGER NOT NULL DEFAULT 0, "
@@ -146,8 +148,8 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_renewable_certificates_facility "
             "ON renewable_certificates (facility_id, status, expires_on)",
             "CREATE TABLE energy_targets ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "utility TEXT NOT NULL DEFAULT 'electricity', "
             "period_start TEXT NOT NULL, "

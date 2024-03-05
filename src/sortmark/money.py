@@ -30,6 +30,13 @@ def require_non_negative(name: str, value: int) -> int:
     return value
 
 
+def require_positive(name: str, value: int) -> int:
+    """Return ``value`` when it is a strictly positive integer."""
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValidationError(f"{name} must be a positive integer")
+    return value
+
+
 def kg_value_cents(kg: int, cents_per_tonne: int) -> int:
     """Value of ``kg`` at a per-tonne price, rounded half-up."""
     require_non_negative("kg", kg)
