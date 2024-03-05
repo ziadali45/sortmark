@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-765 leaf commands in total. Entity groups (each with `add`, `list`,
+903 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -63,7 +63,14 @@ named volume.
 `production-plan`, `plan-line`, `line-capacity`,
 `material-forecast`, `material-availability`,
 `capacity-reservation`, `downtime-window-plan`,
-`plan-variance-review`.
+`plan-variance-review`, `purchase-requisition`, `requisition-line`,
+`purchase-order`, `purchase-order-line`, `goods-receipt`,
+`receipt-line`, `supplier-invoice`, `invoice-match`, `fuel-tank`,
+`fuel-delivery`, `fuel-issue`, `odometer-reading`,
+`vehicle-inspection`, `tyre-record`, `fleet-service`,
+`driver-check`, `storage-bay`, `stockpile`, `stockpile-survey`,
+`inventory-count`, `count-line`, `quarantine-hold`, `bay-movement`,
+`loading-slot`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -135,7 +142,15 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `confirm-availability`, `freeze-plan`, `plan-blockers`,
 `plan-line-editable`, `raise-variance-review`, `record-actual`,
 `record-plan-actual`, `refresh-line-capacity`, `reserve-capacity`,
-`score-forecast`, `sweep-reservations`, `planning-report`.
+`score-forecast`, `sweep-reservations`, `planning-report`,
+`submit-requisition`, `approve-requisition`, `convert-requisition`,
+`price-order`, `send-order`, `receive-goods`,
+`match-supplier-invoice`, `approve-supplier-invoice`,
+`procurement-report`, `receive-fuel-delivery`, `issue-fuel`,
+`record-odometer`, `complete-vehicle-inspection`,
+`complete-fleet-service`, `sweep-driver-checks`, `fleet-report`,
+`move-stock`, `survey-stockpile`, `reconcile-count`,
+`release-quarantine-hold`, `book-loading-slot`, `warehouse-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout

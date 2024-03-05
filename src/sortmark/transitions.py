@@ -21,16 +21,18 @@ def update_record(
     actor: str = "cli",
 ) -> dict[str, object]:
     spec = registry.get(entity)
-    get_record(store, registry, entity, record_id)
     if spec.status_field is not None and spec.status_field in values:
         raise TransitionError(f"{entity} status changes via transition, not update")
     cleaned = _clean_values(spec, values, partial=True)
     if not cleaned:
         raise ConflictError(f"no fields to update on {entity} {record_id}")
-    _check_references(store, registry, spec, cleaned)
     assignments = ", ".join(f"{name} = ?" for name in cleaned)
     try:
         with store.transaction() as conn:
+            # Existence and reference checks run under the write
+            # lock, so neither can change before the update lands.
+            get_record(store, registry, entity, record_id)
+            _check_references(store, registry, spec, cleaned)
             conn.execute(
                 f"UPDATE {spec.table} SET {assignments} WHERE id = ?",
                 (*cleaned.values(), record_id),
@@ -60,12 +62,16 @@ def transition_record(
     spec = registry.get(entity)
     if spec.status_field is None:
         raise TransitionError(f"{entity} has no status field")
-    current_row = get_record(store, registry, entity, record_id)
-    current = str(current_row[spec.status_field])
-    if target not in spec.allowed_transitions(current):
-        allowed = ", ".join(spec.allowed_transitions(current)) or "none"
-        raise TransitionError(f"{entity} cannot move {current} -> {target} (allowed: {allowed})")
     with store.transaction() as conn:
+        # The current status is read under the write lock: two
+        # concurrent transitions cannot both pass the same check.
+        current_row = get_record(store, registry, entity, record_id)
+        current = str(current_row[spec.status_field])
+        if target not in spec.allowed_transitions(current):
+            allowed = ", ".join(spec.allowed_transitions(current)) or "none"
+            raise TransitionError(
+                f"{entity} cannot move {current} -> {target} (allowed: {allowed})"
+            )
         conn.execute(
             f"UPDATE {spec.table} SET {spec.status_field} = ? WHERE id = ?",
             (target, record_id),

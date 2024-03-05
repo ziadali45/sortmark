@@ -67,10 +67,12 @@ def allocate_payment(
     """
     if len(code_prefix) > 24:
         raise ValidationError("code_prefix must be at most 24 characters")
-    result = allocate_oldest_first(amount_cents, open_invoices(store, party_id))
     records: list[dict[str, object]] = []
     unallocated: dict[str, object] | None = None
     with store.transaction():
+        # Open balances are read under the write lock so two
+        # allocations cannot both spend the same outstanding cents.
+        result = allocate_oldest_first(amount_cents, open_invoices(store, party_id))
         for item in result.allocations:
             values: dict[str, object] = {
                 "code": f"{code_prefix}-{item.invoice_id}",
@@ -81,9 +83,13 @@ def allocate_payment(
                 "method": method,
                 "received_on": received_on,
                 "reference": reference,
-                "status": "allocated",
             }
-            records.append(create_record(store, registry, "payment", values, actor=actor))
+            payment = create_record(store, registry, "payment", values, actor=actor)
+            records.append(
+                transition_record(
+                    store, registry, "payment", row_int(payment, "id"), "allocated", actor=actor
+                )
+            )
             if item.remaining_cents == 0:
                 transition_record(store, registry, "invoice", item.invoice_id, "paid", actor=actor)
         if result.unallocated_cents > 0:
@@ -118,6 +124,22 @@ def apply_credit_note(
     No amount means the smaller of credit remaining and invoice
     outstanding; a fully covered invoice moves to paid.
     """
+    with store.transaction():
+        return _apply_credit_note_locked(
+            store, registry, credit_note_id, invoice_id, amount_cents, actor=actor
+        )
+
+
+def _apply_credit_note_locked(
+    store: Store,
+    registry: SpecRegistry,
+    credit_note_id: int,
+    invoice_id: int,
+    amount_cents: int | None,
+    *,
+    actor: str,
+) -> dict[str, object]:
+    """Credit-note application with balances read under the write lock."""
     note = get_record(store, registry, "credit-note", credit_note_id)
     invoice = get_record(store, registry, "invoice", invoice_id)
     if note["status"] not in ("issued", "partially_applied"):

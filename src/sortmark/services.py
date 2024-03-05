@@ -21,17 +21,12 @@ from datetime import timedelta
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.money import require_positive as _require_positive
 from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import parse_date, require_date, require_percent_bp
-
-
-def _require_positive(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValidationError(f"{name} must be a positive integer")
-    return value
 
 
 def due_dates(

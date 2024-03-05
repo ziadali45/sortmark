@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from sortmark.audit import record_audit
-from sortmark.errors import ConflictError, NotFoundError, ValidationError
+from sortmark.errors import ConflictError, NotFoundError, TransitionError, ValidationError
 from sortmark.observability import RECORDS_CREATED
 from sortmark.specs import EntitySpec, SpecRegistry
 from sortmark.store import Store
@@ -85,11 +85,19 @@ def create_record(
 ) -> dict[str, object]:
     spec = registry.get(entity)
     cleaned = _clean_values(spec, values, partial=False)
-    _check_references(store, registry, spec, cleaned)
+    if spec.status_field is not None and spec.status_field in values:
+        initial = spec.field(spec.status_field).default
+        if cleaned[spec.status_field] != initial:
+            raise TransitionError(
+                f"{entity} starts as {initial}; status moves via transition, not create"
+            )
     columns = ", ".join(cleaned)
     marks = ", ".join("?" for _ in cleaned)
     try:
         with store.transaction() as conn:
+            # Reference checks run under the write lock, so a target
+            # cannot vanish between the check and the insert.
+            _check_references(store, registry, spec, cleaned)
             cursor = conn.execute(
                 f"INSERT INTO {spec.table} ({columns}) VALUES ({marks})",
                 tuple(cleaned.values()),
@@ -141,10 +149,14 @@ def list_records(
     offset: int = 0,
 ) -> list[dict[str, object]]:
     spec = registry.get(entity)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+        raise ValidationError("limit must be a non-negative integer")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValidationError("offset must be a non-negative integer")
     clauses: list[str] = []
     params: list[object] = []
     for name, value in (filters or {}).items():
-        spec.field(name)  # raises KeyError for unknown filter fields
+        spec.field(name)  # raises ValidationError for unknown filter fields
         clauses.append(f"{name} = ?")
         params.append(value)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""

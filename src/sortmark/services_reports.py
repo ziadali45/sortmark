@@ -15,18 +15,13 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.money import require_positive as _require_positive
 from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.services import days_overdue, inspection_grade, mark_visit_missed
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
-
-
-def _require_positive(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValidationError(f"{name} must be a positive integer")
-    return value
 
 
 def loan_key(
@@ -52,6 +47,33 @@ def loan_key(
     require_date("due_back_on", due_back_on)
     if due_back_on < loaned_on:
         raise ValidationError("due_back_on must not be before loaned_on")
+    with store.transaction():
+        return _loan_key_locked(
+            store,
+            registry,
+            key_id,
+            code=code,
+            holder_name=holder_name,
+            loaned_on=loaned_on,
+            due_back_on=due_back_on,
+            party_id=party_id,
+            actor=actor,
+        )
+
+
+def _loan_key_locked(
+    store: Store,
+    registry: SpecRegistry,
+    key_id: int,
+    *,
+    code: str,
+    holder_name: str,
+    loaned_on: str,
+    due_back_on: str,
+    party_id: int | None,
+    actor: str,
+) -> dict[str, object]:
+    """Key loan with the copies-out check under the write lock."""
     key = get_record(store, registry, "site-key", key_id)
     if str(key["status"]) != "active":
         raise ConflictError(f"site key {key['code']} is {key['status']}, not active")
@@ -159,6 +181,31 @@ def issue_uniform(
     """
     require_date("issued_on", issued_on)
     _require_positive("quantity", quantity)
+    with store.transaction():
+        return _issue_uniform_locked(
+            store,
+            registry,
+            item_id,
+            code=code,
+            holder_name=holder_name,
+            quantity=quantity,
+            issued_on=issued_on,
+            actor=actor,
+        )
+
+
+def _issue_uniform_locked(
+    store: Store,
+    registry: SpecRegistry,
+    item_id: int,
+    *,
+    code: str,
+    holder_name: str,
+    quantity: int,
+    issued_on: str,
+    actor: str,
+) -> dict[str, object]:
+    """Uniform issue with the stock check under the write lock."""
     item = get_record(store, registry, "uniform-item", item_id)
     if str(item["status"]) != "active":
         raise ConflictError(f"uniform item {item['code']} is {item['status']}, not active")
@@ -245,8 +292,13 @@ def return_uniform(
         return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
 
 
-def _all(store: Store, registry: SpecRegistry, entity: str) -> list[dict[str, object]]:
-    return list_all_records(store, registry, entity)
+def _all(
+    store: Store, registry: SpecRegistry, entity: str, status: str | None = None
+) -> list[dict[str, object]]:
+    # Status filtering happens in SQL, not by scanning the whole
+    # table in Python and discarding most of it.
+    filters: dict[str, object] | None = {"status": status} if status is not None else None
+    return list_all_records(store, registry, entity, filters=filters)
 
 
 def sweep_services(
@@ -263,9 +315,7 @@ def sweep_services(
     schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
     marked: list[dict[str, object]] = []
     with store.transaction():
-        for visit in _all(store, registry, "service-visit"):
-            if str(visit["status"]) != "scheduled":
-                continue
+        for visit in _all(store, registry, "service-visit", "scheduled"):
             schedule = schedules[row_int(visit, "schedule_id")]
             overdue = days_overdue(str(visit["due_on"]), on_date)
             if overdue <= row_int(schedule, "grace_days"):
@@ -289,9 +339,7 @@ def overdue_visits(
     """Scheduled visits past due on a date, with exact days overdue."""
     require_date("on_date", on_date)
     rows: list[dict[str, object]] = []
-    for visit in _all(store, registry, "service-visit"):
-        if str(visit["status"]) != "scheduled":
-            continue
+    for visit in _all(store, registry, "service-visit", "scheduled"):
         overdue = days_overdue(str(visit["due_on"]), on_date)
         if overdue > 0:
             rows.append({**visit, "days_overdue": overdue})
@@ -305,9 +353,7 @@ def overdue_key_loans(
     """Key copies still out past their due-back date, most overdue first."""
     require_date("on_date", on_date)
     rows: list[dict[str, object]] = []
-    for loan in _all(store, registry, "key-loan"):
-        if str(loan["status"]) != "out":
-            continue
+    for loan in _all(store, registry, "key-loan", "out"):
         overdue = days_overdue(str(loan["due_back_on"]), on_date)
         if overdue > 0:
             rows.append({**loan, "days_overdue": overdue})
@@ -323,10 +369,12 @@ def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str,
     completed visits rounds half-up once. Waived and cancelled
     visits settle nothing and count in neither rate.
     """
-    visits = _all(store, registry, "service-visit")
+    by_schedule: dict[int, list[dict[str, object]]] = {}
+    for visit in _all(store, registry, "service-visit"):
+        by_schedule.setdefault(row_int(visit, "schedule_id"), []).append(visit)
     rows: list[dict[str, object]] = []
     for schedule in _all(store, registry, "service-schedule"):
-        own = [v for v in visits if row_int(v, "schedule_id") == row_int(schedule, "id")]
+        own = by_schedule.get(row_int(schedule, "id"), [])
         completed = [v for v in own if str(v["status"]) == "completed"]
         missed = [v for v in own if str(v["status"]) == "missed"]
         settled = len(completed) + len(missed)
@@ -360,9 +408,7 @@ def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str
     """
     schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
     grouped: dict[object, dict[str, object]] = {}
-    for visit in _all(store, registry, "service-visit"):
-        if str(visit["status"]) != "missed":
-            continue
+    for visit in _all(store, registry, "service-visit", "missed"):
         party_id = schedules[row_int(visit, "schedule_id")]["party_id"]
         entry = grouped.setdefault(
             party_id, {"party_id": party_id, "missed_visits": 0, "credit_cents": 0}
@@ -382,9 +428,7 @@ def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[s
     for more than a short one, unlike a mean of patrol scores.
     """
     grouped: dict[int, dict[str, object]] = {}
-    for patrol in _all(store, registry, "security-patrol"):
-        if str(patrol["status"]) != "completed":
-            continue
+    for patrol in _all(store, registry, "security-patrol", "completed"):
         facility_id = row_int(patrol, "facility_id")
         entry = grouped.setdefault(
             facility_id,
@@ -416,15 +460,16 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     active items at or below their reorder level, and the shelf
     value is stock on hand at unit cost in exact cents.
     """
-    issues = _all(store, registry, "uniform-issue")
+    outstanding_by_item: dict[int, int] = {}
+    for status in ("issued", "partially_returned"):
+        for issue in _all(store, registry, "uniform-issue", status):
+            item_id = row_int(issue, "item_id")
+            outstanding_by_item[item_id] = outstanding_by_item.get(item_id, 0) + (
+                row_int(issue, "quantity") - row_int(issue, "returned_quantity")
+            )
     rows: list[dict[str, object]] = []
     for item in _all(store, registry, "uniform-item"):
-        outstanding = sum(
-            row_int(issue, "quantity") - row_int(issue, "returned_quantity")
-            for issue in issues
-            if row_int(issue, "item_id") == row_int(item, "id")
-            and str(issue["status"]) in ("issued", "partially_returned")
-        )
+        outstanding = outstanding_by_item.get(row_int(item, "id"), 0)
         stock = row_int(item, "stock_on_hand")
         rows.append(
             {
@@ -446,9 +491,7 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
 def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Completed inspections with their letter grades, worst first."""
     rows: list[dict[str, object]] = []
-    for inspection in _all(store, registry, "facility-inspection"):
-        if str(inspection["status"]) != "completed":
-            continue
+    for inspection in _all(store, registry, "facility-inspection", "completed"):
         rows.append(
             {
                 "inspection_id": row_int(inspection, "id"),

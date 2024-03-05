@@ -260,8 +260,18 @@ def test_allocate_payment_unallocated_remainder(store: Store, cregistry: SpecReg
     assert unallocated["method"] == "card"
     assert get_record(store, cregistry, "invoice", ids["inv_b"])["status"] == "paid"
     assert open_invoices(store, ids["party_id"]) == []
-    audits = store.query("SELECT action FROM audit_log WHERE entity = 'payment'")
-    assert len(audits) == 4
+    audits = store.query("SELECT action FROM audit_log WHERE entity = 'payment' ORDER BY id")
+    # Three allocated payments (create + transition each) and the
+    # unallocated remainder (create only): the lifecycle is audited.
+    assert [row["action"] for row in audits] == [
+        "create",
+        "transition",
+        "create",
+        "transition",
+        "create",
+        "transition",
+        "create",
+    ]
     with pytest.raises(ValidationError):
         allocate_payment(
             store,

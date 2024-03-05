@@ -9,6 +9,7 @@ Backup uses the SQLite online backup API via ``VACUUM INTO``.
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import jsonschema
@@ -70,6 +71,17 @@ def import_data(store: Store, registry: SpecRegistry, payload: dict[str, object]
                     raise ValidationError(
                         f"{table} has unknown column(s): {', '.join(sorted(unknown_columns))}"
                     )
+                missing = [
+                    field_spec.name
+                    for field_spec in spec.fields
+                    if field_spec.required
+                    and field_spec.default is None
+                    and field_spec.name not in row
+                ]
+                if missing:
+                    raise ValidationError(
+                        f"{table} row is missing required column(s): {', '.join(missing)}"
+                    )
                 cleaned: dict[str, object] = {}
                 for name, value in row.items():
                     if name == "id":
@@ -81,15 +93,21 @@ def import_data(store: Store, registry: SpecRegistry, payload: dict[str, object]
                             raise ValidationError(f"{table}.created_at must be text")
                         cleaned[name] = value
                     elif value is None:
+                        field_spec = spec.field(name)
+                        if field_spec.required or field_spec.default is not None:
+                            raise ValidationError(f"{table}.{name} must not be null")
                         cleaned[name] = None
                     else:
                         cleaned[name] = spec.field(name).validator(name, value)
                 columns = ", ".join(cleaned)
                 marks = ", ".join("?" for _ in cleaned)
-                conn.execute(
-                    f"INSERT INTO {table} ({columns}) VALUES ({marks})",
-                    tuple(cleaned.values()),
-                )
+                try:
+                    conn.execute(
+                        f"INSERT INTO {table} ({columns}) VALUES ({marks})",
+                        tuple(cleaned.values()),
+                    )
+                except sqlite3.IntegrityError as exc:
+                    raise IntegrityError(f"import into {table} failed: {exc}") from exc
             counts[table] = len(rows)
         # Check inside the transaction: raising here rolls the whole
         # import back instead of leaving violating rows committed.
@@ -107,7 +125,14 @@ def write_export(store: Store, registry: SpecRegistry, path: str | Path) -> int:
 
 
 def read_import(store: Store, registry: SpecRegistry, path: str | Path) -> dict[str, int]:
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValidationError(f"cannot read import file {path}: {exc.strerror or exc}") from exc
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValidationError(f"import file {path} is not valid JSON: {exc.msg}") from exc
     if not isinstance(payload, dict):
         raise ValidationError("export file must contain a JSON object")
     return import_data(store, registry, payload)
