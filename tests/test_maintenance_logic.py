@@ -91,9 +91,9 @@ def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
         "name": "Ada Fitter",
         "email": "ada@example.com",
         "facility_id": facility["id"],
-        "status": "active",
     }
     user = create_record(store, registry, "user", user_values)
+    user = transition_record(store, registry, "user", int(str(user["id"])), "active")
     supplier = create_record(
         store, registry, "party", {"code": "PARTSCO", "name": "Parts Co", "kind": "supplier"}
     )
@@ -822,7 +822,7 @@ def invoke_cli(capsys: pytest.CaptureFixture[str], db: Path, *argv: str) -> dict
 def test_maintenance_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "plant.db"
     init = invoke_cli(capsys, db, "init")
-    assert init == {"migrations": list(range(1, 45))}
+    assert init == {"migrations": list(range(1, 54))}
     invoke_cli(
         capsys, db, "facility", "add", "--code", "MRF1", "--name", "North", "--city", "Leeds"
     )

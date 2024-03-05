@@ -77,8 +77,24 @@ def assign_role(
     on_date: str,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Assign an active role to a user; duplicates are a conflict."""
+    """Assign an active role to a user; duplicates are a conflict.
+
+    Status and duplicate checks run inside the write transaction
+    so concurrent assignments cannot both pass.
+    """
     assigned_on = require_date("on_date", on_date)
+    with store.transaction():
+        return _assign_role_locked(store, registry, user_id, role_id, assigned_on, actor)
+
+
+def _assign_role_locked(
+    store: Store,
+    registry: SpecRegistry,
+    user_id: int,
+    role_id: int,
+    assigned_on: str,
+    actor: str,
+) -> dict[str, object]:
     user = get_record(store, registry, "user", user_id)
     role = get_record(store, registry, "role", role_id)
     if user["status"] == "deactivated":
@@ -121,8 +137,25 @@ def revoke_role(
     on_date: str,
     actor: str = "cli",
 ) -> dict[str, object]:
-    """Revoke an active assignment, keeping the history row."""
+    """Revoke an active assignment, keeping the history row.
+
+    Assignment and last-admin checks run inside the write
+    transaction so concurrent revokes cannot strand the plant
+    without an active admin.
+    """
     revoked_on = require_date("on_date", on_date)
+    with store.transaction():
+        return _revoke_role_locked(store, registry, user_id, role_id, revoked_on, actor)
+
+
+def _revoke_role_locked(
+    store: Store,
+    registry: SpecRegistry,
+    user_id: int,
+    role_id: int,
+    revoked_on: str,
+    actor: str,
+) -> dict[str, object]:
     user = get_record(store, registry, "user", user_id)
     role = get_record(store, registry, "role", role_id)
     assignment = store.query_one(
