@@ -3,6 +3,31 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- Procurement: purchase requisitions with tier-gated approval,
+  purchase orders, goods receipts and three-way supplier invoice
+  matching with exact cent totals.
+- Fleet and fuel: fuel tanks, deliveries and issues with tank
+  balance checks, odometer readings, vehicle inspections, tyre
+  records, fleet services and driver licence checks.
+- Warehouse: storage bays, stockpiles and surveys, inventory
+  counts with signed variance, quarantine holds, bay movements,
+  loading slots, stock valuation, ageing, outlook and alerts
+  (903 leaf commands).
+
+### Fixed
+
+- Records can no longer be created directly in a non-default
+  status; status moves only through declared transitions.
+- Import validates required columns and values before writing,
+  and failed imports leave existing data unchanged.
+- Check-then-write operations, including plan freezing, shift
+  rostering and role assignment, run inside the write
+  transaction.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
