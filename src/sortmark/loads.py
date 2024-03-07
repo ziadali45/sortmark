@@ -9,7 +9,7 @@ gross minus tare and must be positive.
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -40,11 +40,16 @@ def receive_load(
         int(str(material["reject_contamination_bp"])),
     )
     prepared = dict(values)
+    prepared.pop("status", None)
     prepared["net_kg"] = net_weight_kg(gross, tare)
-    prepared["status"] = decision
-    # One insert in one transaction with its audit row: the decision
-    # is made before the write, so no orphan received load can remain.
-    return create_record(store, registry, "load", prepared, actor=actor)
+    # Create as received and move through the declared transition
+    # in one transaction, so the acceptance decision is audited
+    # and no orphan received load can remain on failure.
+    with store.transaction():
+        load = create_record(store, registry, "load", prepared, actor=actor)
+        return transition_record(
+            store, registry, "load", row_int(load, "id"), decision, actor=actor
+        )
 
 
 def process_load(
