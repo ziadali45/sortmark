@@ -42,11 +42,11 @@ from sortmark.env_reports import (
     residue_status_counts,
 )
 from sortmark.errors import NotFoundError, ValidationError
-from sortmark.records import create_record
+from sortmark.records import create_record, row_int
 from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()
@@ -390,7 +390,7 @@ def seed_report_data(store: Store, registry: SpecRegistry) -> dict[str, int]:
             "party_id": int(str(party["id"])),
         },
     )
-    create_record(
+    load = create_record(
         store,
         registry,
         "load",
@@ -403,14 +403,14 @@ def seed_report_data(store: Store, registry: SpecRegistry) -> dict[str, int]:
             "tare_kg": 14000,
             "net_kg": 40000,
             "arrived_on": "2026-12-10",
-            "status": "accepted",
         },
     )
+    transition_record(store, registry, "load", row_int(load, "id"), "accepted")
     for code, net_kg, cost_cents, day in (
         ("RES1", 6000, 63000, "2026-12-11"),
         ("RES2", 4000, 42000, "2026-12-20"),
     ):
-        create_record(
+        residue = create_record(
             store,
             registry,
             "residue-load",
@@ -423,9 +423,10 @@ def seed_report_data(store: Store, registry: SpecRegistry) -> dict[str, int]:
                 "net_kg": net_kg,
                 "cost_cents": cost_cents,
                 "dispatched_on": day,
-                "status": "accepted",
             },
         )
+        transition_record(store, registry, "residue-load", row_int(residue, "id"), "dispatched")
+        transition_record(store, registry, "residue-load", row_int(residue, "id"), "accepted")
     return {"facility_id": facility_id, "site_id": int(str(site["id"]))}
 
 
@@ -562,7 +563,7 @@ def test_permit_conditions_due_report(store: Store, env_registry: SpecRegistry) 
         ("PC3", "2027-03-01", "open"),
         ("PC4", "2026-12-22", "met"),
     ):
-        create_record(
+        condition = create_record(
             store,
             env_registry,
             "permit-condition",
@@ -572,9 +573,19 @@ def test_permit_conditions_due_report(store: Store, env_registry: SpecRegistry) 
                 "title": f"Condition {code}",
                 "category": "emissions",
                 "due_on": due_on,
-                "status": status,
             },
         )
+        if status == "overdue":
+            transition_record(
+                store, env_registry, "permit-condition", row_int(condition, "id"), "due"
+            )
+            transition_record(
+                store, env_registry, "permit-condition", row_int(condition, "id"), "overdue"
+            )
+        elif status != "open":
+            transition_record(
+                store, env_registry, "permit-condition", row_int(condition, "id"), status
+            )
     due = permit_conditions_due(store, "2026-12-25", within_days=30)
     assert [row["code"] for row in due] == ["PC1", "PC2"]
     assert due[0]["days_until_due"] == -5
