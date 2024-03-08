@@ -5,7 +5,7 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_inbound import register_inbound
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import create_record, list_records
+from sortmark.records import create_record, list_records, row_int
 from sortmark.schema_inbound import INBOUND_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -227,7 +227,7 @@ def make_load(
     status: str = "accepted",
     arrived_on: str = "2026-12-01",
 ) -> dict[str, object]:
-    return create_record(
+    load = create_record(
         store,
         registry,
         "load",
@@ -241,9 +241,11 @@ def make_load(
             "net_kg": net_kg,
             "contamination_bp": contamination_bp,
             "arrived_on": arrived_on,
-            "status": status,
         },
     )
+    if status == "received":
+        return load
+    return transition_record(store, registry, "load", row_int(load, "id"), status)
 
 
 def make_audit(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
