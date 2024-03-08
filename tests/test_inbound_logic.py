@@ -436,8 +436,10 @@ def test_raise_finding_rejects_other_facility_load(store: Store, registry: SpecR
             "tare_kg": 10_000,
             "net_kg": 10_000,
             "arrived_on": "2026-12-01",
-            "status": "rejected",
         },
+    )
+    foreign_load = transition_record(
+        store, registry, "load", int(str(foreign_load["id"])), "rejected"
     )
     audit = make_audit(store, registry, ids)
     audit_id = int(str(audit["id"]))
@@ -1121,9 +1123,9 @@ def test_sampling_scope_guards(store: Store, registry: SpecRegistry) -> None:
             "tare_kg": 12_000,
             "net_kg": 10_000,
             "arrived_on": "2026-12-01",
-            "status": "accepted",
         },
     )
+    glass_load = transition_record(store, registry, "load", int(str(glass_load["id"])), "accepted")
     with pytest.raises(ValidationError, match="facility/material"):
         assign_sampling_event(
             store,
