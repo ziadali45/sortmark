@@ -192,6 +192,21 @@ def list_all_records(
         offset += page_size
 
 
+def rows_by_status(
+    store: Store, registry: SpecRegistry, entity: str, statuses: tuple[str, ...]
+) -> list[dict[str, object]]:
+    """Every record of an entity in any of ``statuses``, status by status.
+
+    The status filter is pushed into SQL per status, so a report
+    over open states never reads closed rows into Python. Order
+    is grouped by the given status order, then the spec order.
+    """
+    rows: list[dict[str, object]] = []
+    for status in statuses:
+        rows.extend(list_all_records(store, registry, entity, filters={"status": status}))
+    return rows
+
+
 def count_records(store: Store, registry: SpecRegistry, entity: str) -> int:
     spec = registry.get(entity)
     return int(str(store.scalar(f"SELECT COUNT(*) FROM {spec.table}")))
