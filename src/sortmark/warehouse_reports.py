@@ -10,17 +10,11 @@ from __future__ import annotations
 from datetime import date
 
 from sortmark.money import ratio_bp
-from sortmark.records import list_all_records, row_int
+from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
 from sortmark.warehouse import bay_free_kg, bay_utilisation_bp, slot_end_minute
-
-
-def _by_status(
-    store: Store, registry: SpecRegistry, entity: str, status: str
-) -> list[dict[str, object]]:
-    return list_all_records(store, registry, entity, filters={"status": status})
 
 
 def bay_utilisation(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -83,7 +77,7 @@ def stockpile_inventory(store: Store, registry: SpecRegistry) -> list[dict[str, 
 def count_variance_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Reconciled counts with signed variance in kg and cents."""
     rows: list[dict[str, object]] = []
-    for count in _by_status(store, registry, "inventory-count", "reconciled"):
+    for count in rows_by_status(store, registry, "inventory-count", ("reconciled",)):
         book = row_int(count, "book_kg")
         variance = row_int(count, "variance_kg")
         rows.append(
@@ -110,7 +104,7 @@ def quarantine_ageing(
     require_date("as_of", as_of)
     as_of_date = date.fromisoformat(as_of)
     rows: list[dict[str, object]] = []
-    for hold in _by_status(store, registry, "quarantine-hold", "held"):
+    for hold in rows_by_status(store, registry, "quarantine-hold", ("held",)):
         held_days = (as_of_date - date.fromisoformat(str(hold["held_on"]))).days
         rows.append(
             {
