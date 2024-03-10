@@ -8,7 +8,7 @@ basis points so a report never overstates what has arrived.
 from __future__ import annotations
 
 from sortmark.money import ratio_bp
-from sortmark.procurement import fill_bp, order_lines
+from sortmark.procurement import fill_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -18,10 +18,17 @@ OPEN_ORDER_STATUSES = ("sent", "acknowledged", "partially_received")
 
 
 def open_orders(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
-    """Sent orders not yet fully received, soonest promised first."""
+    """Sent orders not yet fully received, soonest promised first.
+
+    Order lines are read once and grouped by order, so the report
+    issues two reads however many orders are open.
+    """
+    lines_by_order: dict[int, list[dict[str, object]]] = {}
+    for line in list_all_records(store, registry, "purchase-order-line"):
+        lines_by_order.setdefault(row_int(line, "order_id"), []).append(line)
     rows: list[dict[str, object]] = []
     for order in rows_by_status(store, registry, "purchase-order", OPEN_ORDER_STATUSES):
-        lines = order_lines(store, registry, row_int(order, "id"))
+        lines = lines_by_order.get(row_int(order, "id"), [])
         ordered = sum(row_int(line, "quantity_ordered") for line in lines)
         received = sum(row_int(line, "quantity_received") for line in lines)
         rows.append(
