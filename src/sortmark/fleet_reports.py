@@ -16,7 +16,7 @@ from sortmark.fleet import (
     tank_level_bp,
     tyre_life_bp,
 )
-from sortmark.records import list_all_records, row_int
+from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import parse_date, require_date
@@ -56,10 +56,8 @@ def fuel_consumption(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     litres after the first issue where the span is known.
     """
     grouped: dict[int, list[dict[str, object]]] = {}
-    for status in ("recorded", "verified"):
-        issues = list_all_records(store, registry, "fuel-issue", filters={"status": status})
-        for issue in issues:
-            grouped.setdefault(row_int(issue, "vehicle_id"), []).append(issue)
+    for issue in rows_by_status(store, registry, "fuel-issue", ("recorded", "verified")):
+        grouped.setdefault(row_int(issue, "vehicle_id"), []).append(issue)
     rows: list[dict[str, object]] = []
     for vehicle_id in sorted(grouped):
         issues = sorted(
@@ -163,22 +161,19 @@ def licence_expiry(
 def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Completed and failed vehicle inspections, worst score first."""
     rows: list[dict[str, object]] = []
-    for status in ("completed", "failed"):
-        inspections = list_all_records(
-            store, registry, "vehicle-inspection", filters={"status": status}
+    inspections = rows_by_status(store, registry, "vehicle-inspection", ("completed", "failed"))
+    for inspection in inspections:
+        rows.append(
+            {
+                "inspection_id": row_int(inspection, "id"),
+                "code": str(inspection["code"]),
+                "vehicle_id": row_int(inspection, "vehicle_id"),
+                "inspected_on": str(inspection["inspected_on"]),
+                "score_bp": row_int(inspection, "score_bp"),
+                "defects": row_int(inspection, "defects"),
+                "outcome": str(inspection["status"]),
+            }
         )
-        for inspection in inspections:
-            rows.append(
-                {
-                    "inspection_id": row_int(inspection, "id"),
-                    "code": str(inspection["code"]),
-                    "vehicle_id": row_int(inspection, "vehicle_id"),
-                    "inspected_on": str(inspection["inspected_on"]),
-                    "score_bp": row_int(inspection, "score_bp"),
-                    "defects": row_int(inspection, "defects"),
-                    "outcome": status,
-                }
-            )
     rows.sort(key=lambda row: (row_int(row, "score_bp"), row_int(row, "inspection_id")))
     return rows
 
