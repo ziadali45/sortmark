@@ -8,8 +8,8 @@ basis points so a report never overstates what has arrived.
 from __future__ import annotations
 
 from sortmark.money import ratio_bp
-from sortmark.procurement import fill_bp, order_lines
-from sortmark.records import list_all_records, row_int
+from sortmark.procurement import fill_bp
+from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import parse_date, require_date
@@ -17,20 +17,18 @@ from sortmark.validation import parse_date, require_date
 OPEN_ORDER_STATUSES = ("sent", "acknowledged", "partially_received")
 
 
-def _by_status(
-    store: Store, registry: SpecRegistry, entity: str, statuses: tuple[str, ...]
-) -> list[dict[str, object]]:
-    rows: list[dict[str, object]] = []
-    for status in statuses:
-        rows.extend(list_all_records(store, registry, entity, filters={"status": status}))
-    return rows
-
-
 def open_orders(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
-    """Sent orders not yet fully received, soonest promised first."""
+    """Sent orders not yet fully received, soonest promised first.
+
+    Order lines are read once and grouped by order, so the report
+    issues two reads however many orders are open.
+    """
+    lines_by_order: dict[int, list[dict[str, object]]] = {}
+    for line in list_all_records(store, registry, "purchase-order-line"):
+        lines_by_order.setdefault(row_int(line, "order_id"), []).append(line)
     rows: list[dict[str, object]] = []
-    for order in _by_status(store, registry, "purchase-order", OPEN_ORDER_STATUSES):
-        lines = order_lines(store, registry, row_int(order, "id"))
+    for order in rows_by_status(store, registry, "purchase-order", OPEN_ORDER_STATUSES):
+        lines = lines_by_order.get(row_int(order, "id"), [])
         ordered = sum(row_int(line, "quantity_ordered") for line in lines)
         received = sum(row_int(line, "quantity_received") for line in lines)
         rows.append(
@@ -100,12 +98,12 @@ def supplier_spend(store: Store, registry: SpecRegistry) -> list[dict[str, objec
         )
 
     committed = ("sent", "acknowledged", "partially_received", "received", "closed")
-    for order in _by_status(store, registry, "purchase-order", committed):
+    for order in rows_by_status(store, registry, "purchase-order", committed):
         row = entry(row_int(order, "party_id"))
         row["orders"] = row_int(row, "orders") + 1
         row["ordered_cents"] = row_int(row, "ordered_cents") + row_int(order, "total_cents")
     live = ("received", "matched", "disputed", "approved", "paid")
-    for invoice in _by_status(store, registry, "supplier-invoice", live):
+    for invoice in rows_by_status(store, registry, "supplier-invoice", live):
         row = entry(row_int(invoice, "party_id"))
         row["invoices"] = row_int(row, "invoices") + 1
         row["invoiced_cents"] = row_int(row, "invoiced_cents") + row_int(invoice, "amount_cents")
@@ -149,7 +147,7 @@ def invoice_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> list[
     buckets = ("current", "1_30", "31_60", "61_90", "over_90")
     grouped = {name: {"bucket": name, "invoices": 0, "amount_cents": 0} for name in buckets}
     unpaid = ("received", "matched", "disputed", "approved")
-    for invoice in _by_status(store, registry, "supplier-invoice", unpaid):
+    for invoice in rows_by_status(store, registry, "supplier-invoice", unpaid):
         days = (as_of_date - parse_date("due_on", str(invoice["due_on"]))).days
         if days <= 0:
             name = "current"
