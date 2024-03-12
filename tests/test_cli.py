@@ -28,7 +28,17 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "Leeds",
     )
     assert isinstance(facility, dict)
-    assert facility["code"] == "MRF1"
+    created_at = facility.pop("created_at")
+    assert isinstance(created_at, str)
+    assert len(created_at) == 19
+    assert facility == {
+        "id": 1,
+        "code": "MRF1",
+        "name": "North Plant",
+        "city": "Leeds",
+        "permit_ref": "",
+        "status": "active",
+    }
     material = invoke(
         capsys,
         db,
@@ -41,7 +51,16 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "--category",
         "plastic",
     )
-    assert isinstance(material, dict)
+    assert material == {
+        "id": 1,
+        "code": "PET",
+        "name": "PET bottles",
+        "category": "plastic",
+        "target_contamination_bp": 500,
+        "reject_contamination_bp": 2500,
+        "price_cents_per_tonne": 0,
+        "status": "active",
+    }
     party = invoke(
         capsys,
         db,
@@ -54,7 +73,14 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "--kind",
         "council",
     )
-    assert isinstance(party, dict)
+    assert party == {
+        "id": 1,
+        "code": "CITY",
+        "name": "City Council",
+        "kind": "council",
+        "contact_email": "",
+        "status": "active",
+    }
     load = invoke(
         capsys,
         db,
@@ -76,15 +102,31 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "--arrived-on",
         "2026-12-25",
     )
-    assert isinstance(load, dict)
-    assert load["net_kg"] == 12000
-    assert load["status"] == "accepted"
+    assert load == {
+        "id": 1,
+        "code": "LOAD1",
+        "facility_id": 1,
+        "party_id": 1,
+        "material_id": 1,
+        "gross_kg": 26000,
+        "tare_kg": 14000,
+        "net_kg": 12000,
+        "contamination_bp": 800,
+        "arrived_on": "2026-12-25",
+        "status": "accepted",
+    }
     health = invoke(capsys, db, "health")
     assert isinstance(health, dict)
     assert health["status"] == "ok"
+    assert health["integrity"] == "ok"
+    assert health["foreign_key_violations"] == 0
+    assert health["migrations_applied"] == list(range(1, 54))
     balance = invoke(capsys, db, "mass-balance")
-    assert isinstance(balance, dict)
-    assert balance["inbound"] == [{"material_id": 1, "kg": 12000, "loads": 1}]
+    assert balance == {
+        "inbound": [{"material_id": 1, "kg": 12000, "loads": 1}],
+        "baled": [],
+        "shipped": [],
+    }
 
 
 def test_cli_error_exit_code(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
