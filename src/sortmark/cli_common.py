@@ -3,7 +3,9 @@
 Each entity spec becomes a command group with add/list/show/update/
 transition subcommands whose flags come from the spec fields. Domain
 commands (receive, grade, price, reports) are added explicitly in
-``cli.py`` on top of these groups.
+``cli.py`` on top of these groups, declared through
+:func:`add_domain_command` so a command is data — name, flags and
+the operation it calls — rather than repeated parser boilerplate.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TypeAlias
 
 from sortmark.records import count_records, create_record, get_record, list_records
@@ -24,6 +27,66 @@ SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
 def emit(payload: object) -> None:
     print(json.dumps(payload, indent=2, sort_keys=True, default=str))
+
+
+@dataclass(frozen=True)
+class CommandArg:
+    """One flag on a domain command, declared as data."""
+
+    flag: str
+    kind: type = str
+    required: bool = False
+    default: object = None
+    store_true: bool = False
+    help_text: str = ""
+
+
+def add_domain_command(
+    subparsers: SubParsers,
+    name: str,
+    help_text: str,
+    args: tuple[CommandArg, ...],
+    handler: Handler,
+) -> None:
+    """Register one domain command from its declaration."""
+    parser = subparsers.add_parser(name, help=help_text)
+    for arg in args:
+        if arg.store_true:
+            parser.add_argument(arg.flag, action="store_true", help=arg.help_text or None)
+        else:
+            parser.add_argument(
+                arg.flag,
+                type=arg.kind,
+                required=arg.required,
+                default=arg.default,
+                help=arg.help_text or None,
+            )
+    parser.set_defaults(handler=handler)
+
+
+def call_handler(operation: Callable[..., object], *names: str) -> Handler:
+    """Handler calling ``operation(store, registry, **flags, actor=...)``.
+
+    Flag destinations are the operation's keyword names, so the
+    declaration lists each name once instead of spelling a lambda
+    that forwards every argument by hand.
+    """
+
+    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+        values = {name: getattr(args, name) for name in names}
+        return operation(store, registry, **values, actor=args.actor)
+
+    return handler
+
+
+def id_handler(operation: Callable[..., object], id_name: str, *names: str) -> Handler:
+    """Handler for an operation on one record named by a flag."""
+
+    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+        values = {name: getattr(args, name) for name in names}
+        return operation(store, registry, getattr(args, id_name), **values, actor=args.actor)
+
+    return handler
 
 
 def _add_field_flags(parser: argparse.ArgumentParser, spec: EntitySpec) -> None:
