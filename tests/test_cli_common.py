@@ -1,0 +1,75 @@
+"""Domain command declarations build parsers and handlers exactly."""
+
+import argparse
+
+from sortmark.app import build_registry, open_store
+from sortmark.cli_common import CommandArg, add_domain_command, call_handler, id_handler
+
+
+def build_demo_parser(calls: list[dict[str, object]]) -> argparse.ArgumentParser:
+    def record(store: object, registry: object, **values: object) -> dict[str, object]:
+        calls.append(values)
+        return {"recorded": values["code"], "quantity": values["quantity"]}
+
+    def close(store: object, registry: object, item_id: int, **values: object) -> object:
+        calls.append({"item_id": item_id, **values})
+        return {"closed": item_id, "force": values["force"]}
+
+    parser = argparse.ArgumentParser(prog="demo")
+    parser.add_argument("--actor", default="cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_domain_command(
+        subparsers,
+        "record-item",
+        "record one item",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--quantity", kind=int, required=True),
+            CommandArg("--note", default=""),
+        ),
+        call_handler(record, "code", "quantity", "note"),
+    )
+    add_domain_command(
+        subparsers,
+        "close-item",
+        "close one item",
+        (
+            CommandArg("--item-id", kind=int, required=True),
+            CommandArg("--force", store_true=True),
+        ),
+        id_handler(close, "item_id", "force"),
+    )
+    return parser
+
+
+def test_call_handler_forwards_flags_and_actor() -> None:
+    calls: list[dict[str, object]] = []
+    parser = build_demo_parser(calls)
+    args = parser.parse_args(["--actor", "sam", "record-item", "--code", "A1", "--quantity", "7"])
+    store = open_store(":memory:")
+    try:
+        result = args.handler(store, build_registry(), args)
+    finally:
+        store.close()
+    assert result == {"recorded": "A1", "quantity": 7}
+    assert calls == [{"code": "A1", "quantity": 7, "note": "", "actor": "sam"}]
+
+
+def test_id_handler_forwards_id_flag_and_switch() -> None:
+    calls: list[dict[str, object]] = []
+    parser = build_demo_parser(calls)
+    args = parser.parse_args(["close-item", "--item-id", "42", "--force"])
+    store = open_store(":memory:")
+    try:
+        result = args.handler(store, build_registry(), args)
+    finally:
+        store.close()
+    assert result == {"closed": 42, "force": True}
+    assert calls == [{"item_id": 42, "force": True, "actor": "cli"}]
+
+
+def test_domain_command_help_names_flags() -> None:
+    parser = build_demo_parser([])
+    help_text = parser.format_help()
+    assert "record-item" in help_text
+    assert "close-item" in help_text
