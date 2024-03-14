@@ -11,7 +11,13 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict
 
-from sortmark.cli_common import SubParsers
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.warehouse import (
@@ -43,85 +49,6 @@ WAREHOUSE_COMMAND_PERMISSIONS = {
 }
 
 
-def _add_stock_ops(subparsers: SubParsers) -> None:
-    move = subparsers.add_parser("move-stock", help="move stock between bays or in/out")
-    move.add_argument("--code", required=True)
-    move.add_argument("--material-id", type=int, required=True)
-    move.add_argument("--moved-on", required=True, help="ISO date")
-    move.add_argument("--quantity-kg", type=int, required=True)
-    move.add_argument("--moved-by", required=True)
-    move.add_argument("--from-bay-id", type=int, default=None)
-    move.add_argument("--to-bay-id", type=int, default=None)
-    move.set_defaults(
-        handler=lambda store, reg, args: move_stock(
-            store,
-            reg,
-            code=args.code,
-            material_id=args.material_id,
-            moved_on=args.moved_on,
-            quantity_kg=args.quantity_kg,
-            moved_by=args.moved_by,
-            from_bay_id=args.from_bay_id,
-            to_bay_id=args.to_bay_id,
-            actor=args.actor,
-        )
-    )
-    survey = subparsers.add_parser("survey-stockpile", help="survey a stockpile volume")
-    survey.add_argument("--stockpile-id", type=int, required=True)
-    survey.add_argument("--code", required=True)
-    survey.add_argument("--surveyed-on", required=True, help="ISO date")
-    survey.add_argument("--surveyor", required=True)
-    survey.add_argument("--volume-m3-x10", type=int, required=True)
-    survey.add_argument("--density-kg-per-m3", type=int, required=True)
-    survey.set_defaults(
-        handler=lambda store, reg, args: survey_stockpile(
-            store,
-            reg,
-            args.stockpile_id,
-            code=args.code,
-            surveyed_on=args.surveyed_on,
-            surveyor=args.surveyor,
-            volume_m3_x10=args.volume_m3_x10,
-            density_kg_per_m3=args.density_kg_per_m3,
-            actor=args.actor,
-        )
-    )
-
-
-def _add_count_ops(subparsers: SubParsers) -> None:
-    reconcile = subparsers.add_parser("reconcile-count", help="reconcile an inventory count")
-    reconcile.add_argument("--count-id", type=int, required=True)
-    reconcile.set_defaults(
-        handler=lambda store, reg, args: reconcile_count(
-            store, reg, args.count_id, actor=args.actor
-        )
-    )
-    release = subparsers.add_parser(
-        "release-quarantine-hold", help="release or dispose a quarantine hold"
-    )
-    release.add_argument("--hold-id", type=int, required=True)
-    release.add_argument("--released-on", required=True, help="ISO date")
-    release.add_argument("--dispose", action="store_true")
-    release.set_defaults(
-        handler=lambda store, reg, args: release_quarantine_hold(
-            store,
-            reg,
-            args.hold_id,
-            released_on=args.released_on,
-            dispose=args.dispose,
-            actor=args.actor,
-        )
-    )
-    book = subparsers.add_parser("book-loading-slot", help="book kilograms on a loading slot")
-    book.add_argument("--slot-id", type=int, required=True)
-    book.add_argument("--quantity-kg", type=int, required=True)
-    book.set_defaults(
-        handler=lambda store, reg, args: book_loading_slot(
-            store, reg, args.slot_id, quantity_kg=args.quantity_kg, actor=args.actor
-        )
-    )
-
-
 def _warehouse_report(
     store: Store, reg: SpecRegistry, args: argparse.Namespace
 ) -> dict[str, object]:
@@ -142,15 +69,89 @@ def _warehouse_report(
     }
 
 
-def _add_report(subparsers: SubParsers) -> None:
-    report = subparsers.add_parser("warehouse-report", help="warehouse and stock report")
-    report.add_argument("--on", required=True, help="ISO date for ageing and slots")
-    report.add_argument("--since", default="", help="ISO date, movement range start")
-    report.set_defaults(handler=_warehouse_report)
-
-
 def add_warehouse_commands(subparsers: SubParsers) -> None:
     """Register warehouse domain commands on the parser."""
-    _add_stock_ops(subparsers)
-    _add_count_ops(subparsers)
-    _add_report(subparsers)
+    add_domain_command(
+        subparsers,
+        "move-stock",
+        "move stock between bays or in/out",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--material-id", kind=int, required=True),
+            CommandArg("--moved-on", required=True, help_text="ISO date"),
+            CommandArg("--quantity-kg", kind=int, required=True),
+            CommandArg("--moved-by", required=True),
+            CommandArg("--from-bay-id", kind=int),
+            CommandArg("--to-bay-id", kind=int),
+        ),
+        call_handler(
+            move_stock,
+            "code",
+            "material_id",
+            "moved_on",
+            "quantity_kg",
+            "moved_by",
+            "from_bay_id",
+            "to_bay_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "survey-stockpile",
+        "survey a stockpile volume",
+        (
+            CommandArg("--stockpile-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--surveyed-on", required=True, help_text="ISO date"),
+            CommandArg("--surveyor", required=True),
+            CommandArg("--volume-m3-x10", kind=int, required=True),
+            CommandArg("--density-kg-per-m3", kind=int, required=True),
+        ),
+        id_handler(
+            survey_stockpile,
+            "stockpile_id",
+            "code",
+            "surveyed_on",
+            "surveyor",
+            "volume_m3_x10",
+            "density_kg_per_m3",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "reconcile-count",
+        "reconcile an inventory count",
+        (CommandArg("--count-id", kind=int, required=True),),
+        id_handler(reconcile_count, "count_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "release-quarantine-hold",
+        "release or dispose a quarantine hold",
+        (
+            CommandArg("--hold-id", kind=int, required=True),
+            CommandArg("--released-on", required=True, help_text="ISO date"),
+            CommandArg("--dispose", store_true=True),
+        ),
+        id_handler(release_quarantine_hold, "hold_id", "released_on", "dispose"),
+    )
+    add_domain_command(
+        subparsers,
+        "book-loading-slot",
+        "book kilograms on a loading slot",
+        (
+            CommandArg("--slot-id", kind=int, required=True),
+            CommandArg("--quantity-kg", kind=int, required=True),
+        ),
+        id_handler(book_loading_slot, "slot_id", "quantity_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "warehouse-report",
+        "warehouse and stock report",
+        (
+            CommandArg("--on", required=True, help_text="ISO date for ageing and slots"),
+            CommandArg("--since", default="", help_text="ISO date, movement range start"),
+        ),
+        _warehouse_report,
+    )
