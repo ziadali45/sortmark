@@ -18,12 +18,16 @@ from sortmark.spec_helpers import (
     facility_ref,
     int_field,
     kg_field,
+    minute_of_day_field,
+    optional_material_ref,
     optional_ref_field,
+    optional_text_field,
     recorded_status_field,
+    ref_field,
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 ZONE_RATINGS = ("low", "medium", "high")
 ZONE_STATUSES = ("active", "restricted", "closed")
@@ -117,3 +121,117 @@ HYDRANT_CHECK_SPEC = EntitySpec(
     },
     order_by="checked_on, id",
 )
+
+CAMERA_STATUSES = ("active", "fault", "offline", "retired")
+
+THERMAL_CAMERA_SPEC = EntitySpec(
+    name="thermal-camera",
+    table="thermal_cameras",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("zone_id", "fire-zone"),
+        text_field("label"),
+        date_field("installed_on"),
+        int_field("threshold_celsius_x10", minimum=0, default=700),
+        status_field(CAMERA_STATUSES, "active"),
+    ),
+    transitions={
+        "active": ("fault", "offline", "retired"),
+        "fault": ("active", "offline", "retired"),
+        "offline": ("active", "retired"),
+        "retired": (),
+    },
+    order_by="label, id",
+)
+
+THERMAL_ALARM_STATUSES = ("raised", "acknowledged", "cleared", "false_alarm")
+
+THERMAL_ALARM_SPEC = EntitySpec(
+    name="thermal-alarm",
+    table="thermal_alarms",
+    fields=(
+        code_field(),
+        ref_field("camera_id", "thermal-camera"),
+        date_field("raised_on"),
+        int_field("peak_celsius_x10", minimum=0, default=0),
+        optional_text_field("acknowledged_by"),
+        optional_text_field("cleared_on"),
+        status_field(THERMAL_ALARM_STATUSES, "raised"),
+    ),
+    transitions={
+        "raised": ("acknowledged", "cleared", "false_alarm"),
+        "acknowledged": ("cleared", "false_alarm"),
+        "cleared": (),
+        "false_alarm": (),
+    },
+    order_by="raised_on, id",
+)
+
+HOT_LOAD_ACTIONS = ("cooled", "rejected", "quarantined")
+HOT_LOAD_STATUSES = ("detected", "contained", "closed")
+
+HOT_LOAD_EVENT_SPEC = EntitySpec(
+    name="hot-load-event",
+    table="hot_load_events",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("zone_id", "fire-zone"),
+        optional_material_ref(),
+        date_field("detected_on"),
+        int_field("temperature_celsius_x10", minimum=0, default=0),
+        choice_field("action", HOT_LOAD_ACTIONS, default="cooled"),
+        kg_field("quantity_kg", default=0),
+        status_field(HOT_LOAD_STATUSES, "detected"),
+    ),
+    transitions={
+        "detected": ("contained", "closed"),
+        "contained": ("closed",),
+        "closed": (),
+    },
+    order_by="detected_on, id",
+)
+
+FIRE_WATCH_STATUSES = ("scheduled", "in_progress", "completed", "missed", "cancelled")
+
+FIRE_WATCH_SPEC = EntitySpec(
+    name="fire-watch",
+    table="fire_watches",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("zone_id", "fire-zone"),
+        date_field("watch_on"),
+        text_field("watcher"),
+        minute_of_day_field("start_minute"),
+        int_field("duration_minutes", minimum=1, default=480),
+        int_field("checks_required", minimum=0, default=0),
+        int_field("checks_completed", minimum=0, default=0),
+        status_field(FIRE_WATCH_STATUSES, "scheduled"),
+    ),
+    transitions={
+        "scheduled": ("in_progress", "missed", "cancelled"),
+        "in_progress": ("completed", "missed"),
+        "completed": (),
+        "missed": (),
+        "cancelled": (),
+    },
+    order_by="watch_on, start_minute, id",
+)
+
+FIRE_SPECS = (
+    FIRE_ZONE_SPEC,
+    EXTINGUISHER_SPEC,
+    FIRE_ALARM_TEST_SPEC,
+    HYDRANT_CHECK_SPEC,
+    THERMAL_CAMERA_SPEC,
+    THERMAL_ALARM_SPEC,
+    HOT_LOAD_EVENT_SPEC,
+    FIRE_WATCH_SPEC,
+)
+
+
+def register_fire(registry: SpecRegistry) -> None:
+    for spec in FIRE_SPECS:
+        registry.register(spec)
