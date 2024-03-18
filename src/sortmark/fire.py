@@ -250,3 +250,132 @@ def sweep_overdue_extinguishers(
                 )
                 swept.append(str(unit["code"]))
     return {"on_date": on_date, "swept": swept, "count": len(swept)}
+
+
+def raise_thermal_alarm(
+    store: Store,
+    registry: SpecRegistry,
+    camera_id: int,
+    *,
+    code: str,
+    raised_on: str,
+    peak_celsius_x10: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Raise a thermal alarm past an active camera's threshold."""
+    require_date("raised_on", raised_on)
+    require_non_negative("peak_celsius_x10", peak_celsius_x10)
+    with store.transaction():
+        camera = get_record(store, registry, "thermal-camera", camera_id)
+        if str(camera["status"]) != "active":
+            raise ConflictError(f"camera {camera['code']} is {camera['status']}")
+        threshold = row_int(camera, "threshold_celsius_x10")
+        if peak_celsius_x10 <= threshold:
+            raise ValidationError(f"peak {peak_celsius_x10} does not exceed threshold {threshold}")
+        alarm = create_record(
+            store,
+            registry,
+            "thermal-alarm",
+            {
+                "code": code,
+                "camera_id": camera_id,
+                "raised_on": raised_on,
+                "peak_celsius_x10": peak_celsius_x10,
+            },
+            actor=actor,
+        )
+    return {
+        "alarm": alarm,
+        "excess_celsius_x10": thermal_excess_x10(peak_celsius_x10, threshold),
+        "severity": thermal_severity(peak_celsius_x10, threshold),
+    }
+
+
+def clear_thermal_alarm(
+    store: Store,
+    registry: SpecRegistry,
+    alarm_id: int,
+    *,
+    cleared_on: str,
+    acknowledged_by: str = "",
+    false_alarm: bool = False,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Acknowledge then clear a thermal alarm, or mark it false."""
+    require_date("cleared_on", cleared_on)
+    with store.transaction():
+        alarm = get_record(store, registry, "thermal-alarm", alarm_id)
+        if str(alarm["status"]) not in ("raised", "acknowledged"):
+            raise ConflictError(f"thermal alarm {alarm['code']} is {alarm['status']}")
+        if cleared_on < str(alarm["raised_on"]):
+            raise ValidationError("cleared_on must not be before raised_on")
+        values: dict[str, object] = {"cleared_on": cleared_on}
+        if acknowledged_by:
+            values["acknowledged_by"] = acknowledged_by
+        update_record(store, registry, "thermal-alarm", alarm_id, values, actor=actor)
+        target = "false_alarm" if false_alarm else "cleared"
+        return transition_record(store, registry, "thermal-alarm", alarm_id, target, actor=actor)
+
+
+def contain_hot_load(
+    store: Store,
+    registry: SpecRegistry,
+    event_id: int,
+    *,
+    action: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Contain a detected hot load under its handling action.
+
+    A burning load may not simply be cooled in place: at the
+    burning band the only honest actions are rejection or
+    quarantine, checked against the stored temperature.
+    """
+    if action not in ("cooled", "rejected", "quarantined"):
+        raise ValidationError(f"unknown hot load action {action}")
+    with store.transaction():
+        event = get_record(store, registry, "hot-load-event", event_id)
+        if str(event["status"]) != "detected":
+            raise ConflictError(f"hot load {event['code']} is {event['status']}")
+        band = hot_load_band(row_int(event, "temperature_celsius_x10"))
+        if band == "burning" and action == "cooled":
+            raise ConflictError(f"hot load {event['code']} is burning and cannot be cooled")
+        update_record(store, registry, "hot-load-event", event_id, {"action": action}, actor=actor)
+        contained = transition_record(
+            store, registry, "hot-load-event", event_id, "contained", actor=actor
+        )
+    return {"event": contained, "band": band}
+
+
+def complete_fire_watch(
+    store: Store,
+    registry: SpecRegistry,
+    watch_id: int,
+    *,
+    checks_completed: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Complete a fire watch only when every required check walked."""
+    require_non_negative("checks_completed", checks_completed)
+    with store.transaction():
+        watch = get_record(store, registry, "fire-watch", watch_id)
+        if str(watch["status"]) not in ("scheduled", "in_progress"):
+            raise ConflictError(f"fire watch {watch['code']} is {watch['status']}")
+        required = row_int(watch, "checks_required")
+        if required == 0:
+            required = watch_checks_required(row_int(watch, "duration_minutes"))
+        if checks_completed < required:
+            raise ConflictError(
+                f"fire watch {watch['code']} walked {checks_completed} of {required} checks"
+            )
+        update_record(
+            store,
+            registry,
+            "fire-watch",
+            watch_id,
+            {"checks_required": required, "checks_completed": checks_completed},
+            actor=actor,
+        )
+        if str(watch["status"]) == "scheduled":
+            transition_record(store, registry, "fire-watch", watch_id, "in_progress", actor=actor)
+        return transition_record(store, registry, "fire-watch", watch_id, "completed", actor=actor)
