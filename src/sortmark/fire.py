@@ -11,9 +11,13 @@ required check was walked. Reports live in
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import ratio_bp, require_non_negative, require_positive
-from sortmark.validation import add_days, days_between
+from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import add_days, days_between, require_date
 
 RATING_WEIGHTS = {"low": 1, "medium": 2, "high": 4}
 SERVICE_INTERVAL_DAYS = {"water": 365, "foam": 365, "co2": 365, "dry_powder": 365}
@@ -131,3 +135,118 @@ def watch_coverage_bp(checks_completed: int, checks_required: int) -> int:
     if checks_required == 0:
         return 10000
     return min(10000, ratio_bp(checks_completed, checks_required))
+
+
+def record_alarm_test(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    tested_on: str,
+    tester: str,
+    devices_tested: int,
+    devices_failed: int,
+    zone_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a fire alarm test, restricting its zone on any failure.
+
+    A zone whose alarm devices failed cannot take more stock
+    until a clean test lifts the restriction, so the test and
+    the zone transition land in one transaction.
+    """
+    require_date("tested_on", tested_on)
+    alarm_pass_bp(devices_tested, devices_failed)
+    with store.transaction():
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "tested_on": tested_on,
+            "tester": tester,
+            "devices_tested": devices_tested,
+            "devices_failed": devices_failed,
+        }
+        if zone_id is not None:
+            zone = get_record(store, registry, "fire-zone", zone_id)
+            if row_int(zone, "facility_id") != facility_id:
+                raise ConflictError(f"zone {zone['code']} is at another facility")
+            values["zone_id"] = zone_id
+        test = create_record(store, registry, "fire-alarm-test", values, actor=actor)
+        zone_status = ""
+        if zone_id is not None:
+            zone = get_record(store, registry, "fire-zone", zone_id)
+            if devices_failed > 0 and str(zone["status"]) == "active":
+                zone = transition_record(
+                    store, registry, "fire-zone", zone_id, "restricted", actor=actor
+                )
+            elif devices_failed == 0 and str(zone["status"]) == "restricted":
+                zone = transition_record(
+                    store, registry, "fire-zone", zone_id, "active", actor=actor
+                )
+            zone_status = str(zone["status"])
+    return {
+        "test": test,
+        "pass_bp": alarm_pass_bp(devices_tested, devices_failed),
+        "zone_status": zone_status,
+    }
+
+
+def service_extinguisher(
+    store: Store,
+    registry: SpecRegistry,
+    extinguisher_id: int,
+    *,
+    serviced_on: str,
+    pressure_bp: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Service an extinguisher and roll its next service date.
+
+    A condemned or removed unit cannot return to service by
+    being serviced; pressure below the minimum refuses the
+    service rather than recording a unit nobody can rely on.
+    """
+    require_date("serviced_on", serviced_on)
+    if not pressure_ok(pressure_bp):
+        raise ValidationError(f"pressure_bp {pressure_bp} is below {MIN_PRESSURE_BP}")
+    with store.transaction():
+        unit = get_record(store, registry, "extinguisher", extinguisher_id)
+        if str(unit["status"]) not in ("in_service", "overdue"):
+            raise ConflictError(f"extinguisher {unit['code']} is {unit['status']}")
+        if serviced_on < str(unit["serviced_on"]):
+            raise ValidationError("serviced_on must not be before the last service")
+        updated = update_record(
+            store,
+            registry,
+            "extinguisher",
+            extinguisher_id,
+            {
+                "serviced_on": serviced_on,
+                "next_service_on": next_service_date(str(unit["kind"]), serviced_on),
+                "pressure_bp": pressure_bp,
+            },
+            actor=actor,
+        )
+        if str(updated["status"]) == "overdue":
+            updated = transition_record(
+                store, registry, "extinguisher", extinguisher_id, "in_service", actor=actor
+            )
+    return updated
+
+
+def sweep_overdue_extinguishers(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Move every in-service extinguisher past its date to overdue."""
+    require_date("on_date", on_date)
+    swept: list[str] = []
+    with store.transaction():
+        units = list_all_records(store, registry, "extinguisher", filters={"status": "in_service"})
+        for unit in units:
+            if str(unit["next_service_on"]) < on_date:
+                transition_record(
+                    store, registry, "extinguisher", row_int(unit, "id"), "overdue", actor=actor
+                )
+                swept.append(str(unit["code"]))
+    return {"on_date": on_date, "swept": swept, "count": len(swept)}
