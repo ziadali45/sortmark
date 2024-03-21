@@ -11,8 +11,11 @@ from __future__ import annotations
 from sortmark.fire import (
     alarm_pass_bp,
     extinguisher_due,
+    hot_load_band,
     hydrant_adequate,
     pressure_ok,
+    thermal_severity,
+    watch_coverage_bp,
     zone_risk_score,
     zone_stock_bp,
 )
@@ -124,3 +127,109 @@ def hydrant_adequacy(store: Store, registry: SpecRegistry) -> list[dict[str, obj
             }
         )
     return rows
+
+
+def open_thermal_alarms(
+    store: Store, registry: SpecRegistry, *, on_date: str
+) -> list[dict[str, object]]:
+    """Raised and acknowledged alarms with age and severity."""
+    require_date("on_date", on_date)
+    cameras = {
+        row_int(camera, "id"): camera
+        for camera in list_all_records(store, registry, "thermal-camera")
+    }
+    rows: list[dict[str, object]] = []
+    alarms = rows_by_status(store, registry, "thermal-alarm", ("raised", "acknowledged"))
+    for alarm in alarms:
+        camera = cameras.get(row_int(alarm, "camera_id"))
+        threshold = row_int(camera, "threshold_celsius_x10") if camera else 0
+        peak = row_int(alarm, "peak_celsius_x10")
+        rows.append(
+            {
+                "alarm_id": row_int(alarm, "id"),
+                "code": str(alarm["code"]),
+                "camera_id": row_int(alarm, "camera_id"),
+                "camera_code": str(camera["code"]) if camera else "",
+                "raised_on": str(alarm["raised_on"]),
+                "age_days": days_between("raised_on", str(alarm["raised_on"]), "on_date", on_date),
+                "peak_celsius_x10": peak,
+                "severity": thermal_severity(peak, threshold),
+                "status": str(alarm["status"]),
+            }
+        )
+    rows.sort(key=lambda row: (-row_int(row, "age_days"), str(row["code"])))
+    return rows
+
+
+def hot_load_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Hot load events grouped by handling band and action."""
+    grouped: dict[tuple[str, str], dict[str, object]] = {}
+    for event in list_all_records(store, registry, "hot-load-event"):
+        band = hot_load_band(row_int(event, "temperature_celsius_x10"))
+        key = (band, str(event["action"]))
+        entry = grouped.setdefault(
+            key, {"band": band, "action": key[1], "events": 0, "quantity_kg": 0, "open": 0}
+        )
+        entry["events"] = row_int(entry, "events") + 1
+        entry["quantity_kg"] = row_int(entry, "quantity_kg") + row_int(event, "quantity_kg")
+        if str(event["status"]) == "detected":
+            entry["open"] = row_int(entry, "open") + 1
+    rows = list(grouped.values())
+    rows.sort(key=lambda row: (str(row["band"]), str(row["action"])))
+    return rows
+
+
+def fire_watch_compliance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Watch completion and check coverage grouped by zone."""
+    grouped: dict[int, dict[str, object]] = {}
+    for watch in list_all_records(store, registry, "fire-watch"):
+        zone_id = row_int(watch, "zone_id")
+        entry = grouped.setdefault(
+            zone_id,
+            {
+                "zone_id": zone_id,
+                "watches": 0,
+                "completed": 0,
+                "missed": 0,
+                "checks_required": 0,
+                "checks_completed": 0,
+            },
+        )
+        entry["watches"] = row_int(entry, "watches") + 1
+        if str(watch["status"]) == "completed":
+            entry["completed"] = row_int(entry, "completed") + 1
+        if str(watch["status"]) == "missed":
+            entry["missed"] = row_int(entry, "missed") + 1
+        entry["checks_required"] = row_int(entry, "checks_required") + row_int(
+            watch, "checks_required"
+        )
+        entry["checks_completed"] = row_int(entry, "checks_completed") + row_int(
+            watch, "checks_completed"
+        )
+    rows = list(grouped.values())
+    for row in rows:
+        row["coverage_bp"] = watch_coverage_bp(
+            row_int(row, "checks_completed"), row_int(row, "checks_required")
+        )
+    rows.sort(key=lambda row: row_int(row, "zone_id"))
+    return rows
+
+
+def fire_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined fire prevention report for one date."""
+    require_date("on_date", on_date)
+    zones = zone_risk_register(store, registry)
+    due = extinguisher_due_list(store, registry, on_date=on_date)
+    open_alarms = open_thermal_alarms(store, registry, on_date=on_date)
+    return {
+        "on_date": on_date,
+        "zones": zones,
+        "restricted_zones": sum(1 for zone in zones if zone["status"] == "restricted"),
+        "extinguishers": due,
+        "overdue_extinguishers": sum(1 for unit in due if unit["standing"] == "overdue"),
+        "alarm_tests": alarm_test_summary(store, registry),
+        "hydrants": hydrant_adequacy(store, registry),
+        "open_thermal_alarms": open_alarms,
+        "hot_loads": hot_load_summary(store, registry),
+        "fire_watches": fire_watch_compliance(store, registry),
+    }
