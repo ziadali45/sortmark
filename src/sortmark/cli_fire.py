@@ -19,9 +19,12 @@ from sortmark.cli_common import (
 )
 from sortmark.fire import (
     clear_thermal_alarm,
+    complete_fire_watch,
+    contain_hot_load,
     raise_thermal_alarm,
     record_alarm_test,
     service_extinguisher,
+    set_zone_stock,
     sweep_overdue_extinguishers,
 )
 from sortmark.fire_reports import fire_report
@@ -112,4 +115,41 @@ def add_fire_commands(subparsers: SubParsers) -> None:
             CommandArg("--false-alarm", store_true=True),
         ),
         id_handler(clear_thermal_alarm, "alarm_id", "cleared_on", "acknowledged_by", "false_alarm"),
+    )
+    add_domain_command(
+        subparsers,
+        "contain-hot-load",
+        "contain a detected hot load",
+        (
+            CommandArg("--event-id", kind=int, required=True),
+            CommandArg("--action", required=True),
+        ),
+        id_handler(contain_hot_load, "event_id", "action"),
+    )
+    add_domain_command(
+        subparsers,
+        "complete-fire-watch",
+        "complete a fire watch",
+        (
+            CommandArg("--watch-id", kind=int, required=True),
+            CommandArg("--checks-completed", kind=int, required=True),
+        ),
+        id_handler(complete_fire_watch, "watch_id", "checks_completed"),
+    )
+    add_domain_command(
+        subparsers,
+        "set-zone-stock",
+        "restate a fire zone stock figure",
+        (
+            CommandArg("--zone-id", kind=int, required=True),
+            CommandArg("--current-stock-kg", kind=int, required=True),
+        ),
+        id_handler(set_zone_stock, "zone_id", "current_stock_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "fire-report",
+        "fire prevention report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _fire_report,
     )
