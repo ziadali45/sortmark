@@ -7,10 +7,12 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_fire import FIRE_SPECS, register_fire
-from sortmark.records import create_record, get_by_code, row_int
+from sortmark.errors import ConflictError, TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code, list_records, row_int
 from sortmark.schema_fire import FIRE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 def fire_registry() -> SpecRegistry:
@@ -136,3 +138,124 @@ def test_zone_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> 
     assert zone["current_stock_kg"] == 0
     assert zone["status"] == "active"
     assert get_by_code(store, registry, "fire-zone", "ZONE-9")["id"] == zone["id"]
+
+
+def test_zone_rejects_bad_rating_and_negative_stock(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    base = {"code": "ZONE-X", "facility_id": ids["facility_id"], "label": "Bad"}
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "fire-zone", {**base, "max_stock_kg": -1})
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "fire-zone",
+            {**base, "max_stock_kg": 1000, "risk_rating": "extreme"},
+        )
+    assert list_records(store, registry, "fire-zone") == []
+
+
+def test_extinguisher_and_alarm_test_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    unit = create_record(
+        store,
+        registry,
+        "extinguisher",
+        {
+            "code": "EXT-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": row_int(zone, "id"),
+            "kind": "foam",
+            "location": "Bale store door",
+            "serviced_on": "2026-06-01",
+            "next_service_on": "2027-06-01",
+        },
+    )
+    assert unit["status"] == "in_service"
+    assert unit["size_kg"] == 9
+    assert unit["pressure_bp"] == 10000
+    overdue = transition_record(store, registry, "extinguisher", row_int(unit, "id"), "overdue")
+    assert overdue["status"] == "overdue"
+    test = create_record(
+        store,
+        registry,
+        "fire-alarm-test",
+        {
+            "code": "FAT-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": row_int(zone, "id"),
+            "tested_on": "2027-01-05",
+            "tester": "Fire contractor",
+            "devices_tested": 40,
+            "devices_failed": 2,
+        },
+    )
+    assert test["status"] == "recorded"
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "extinguisher", row_int(unit, "id"), {"status": "removed"})
+
+
+def test_camera_alarm_hot_load_watch_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    camera = create_record(
+        store,
+        registry,
+        "thermal-camera",
+        {
+            "code": "CAM-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": row_int(zone, "id"),
+            "label": "Bale store north",
+            "installed_on": "2026-11-01",
+        },
+    )
+    assert camera["threshold_celsius_x10"] == 700
+    assert camera["status"] == "active"
+    alarm = create_record(
+        store,
+        registry,
+        "thermal-alarm",
+        {
+            "code": "TA-1",
+            "camera_id": row_int(camera, "id"),
+            "raised_on": "2027-01-06",
+            "peak_celsius_x10": 850,
+        },
+    )
+    assert alarm["status"] == "raised"
+    assert alarm["acknowledged_by"] == ""
+    event = create_record(
+        store,
+        registry,
+        "hot-load-event",
+        {
+            "code": "HOT-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": row_int(zone, "id"),
+            "material_id": ids["material_id"],
+            "detected_on": "2027-01-06",
+            "temperature_celsius_x10": 620,
+            "quantity_kg": 3000,
+        },
+    )
+    assert event["action"] == "cooled"
+    assert event["status"] == "detected"
+    watch = create_record(
+        store,
+        registry,
+        "fire-watch",
+        {
+            "code": "FW-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": row_int(zone, "id"),
+            "watch_on": "2027-01-06",
+            "watcher": "Night guard",
+            "start_minute": 1320,
+        },
+    )
+    assert watch["duration_minutes"] == 480
+    assert watch["status"] == "scheduled"
+    with pytest.raises(ConflictError):
+        seed_zone(store, registry, ids)
