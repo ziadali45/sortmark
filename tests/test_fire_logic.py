@@ -4,9 +4,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tests.test_fire_specs import fire_registry, fire_store
+from tests.test_fire_specs import fire_registry, fire_store, seed_base, seed_zone
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.fire import (
     alarm_pass_bp,
     extinguisher_due,
@@ -14,14 +14,19 @@ from sortmark.fire import (
     hydrant_adequate,
     next_service_date,
     pressure_ok,
+    record_alarm_test,
+    service_extinguisher,
+    sweep_overdue_extinguishers,
     thermal_severity,
     watch_checks_required,
     watch_coverage_bp,
     zone_risk_score,
     zone_stock_bp,
 )
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
@@ -96,3 +101,116 @@ def test_watch_checks_and_coverage() -> None:
     assert watch_coverage_bp(0, 0) == 10000
     with pytest.raises(ValidationError):
         watch_checks_required(0)
+
+
+def seed_extinguisher(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "EXT-1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "extinguisher",
+        {
+            "code": code,
+            "facility_id": ids["facility_id"],
+            "kind": "foam",
+            "location": "Bale store door",
+            "serviced_on": "2026-06-01",
+            "next_service_on": "2027-06-01",
+        },
+    )
+
+
+def test_alarm_test_failure_restricts_zone_and_clean_test_lifts(
+    store: Store, registry: SpecRegistry
+) -> None:
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    failed = record_alarm_test(
+        store,
+        registry,
+        code="FAT-1",
+        facility_id=ids["facility_id"],
+        tested_on="2027-01-05",
+        tester="Fire contractor",
+        devices_tested=40,
+        devices_failed=2,
+        zone_id=row_int(zone, "id"),
+    )
+    assert failed["pass_bp"] == 9500
+    assert failed["zone_status"] == "restricted"
+    assert get_record(store, registry, "fire-zone", row_int(zone, "id"))["status"] == "restricted"
+    clean = record_alarm_test(
+        store,
+        registry,
+        code="FAT-2",
+        facility_id=ids["facility_id"],
+        tested_on="2027-01-07",
+        tester="Fire contractor",
+        devices_tested=40,
+        devices_failed=0,
+        zone_id=row_int(zone, "id"),
+    )
+    assert clean["pass_bp"] == 10000
+    assert clean["zone_status"] == "active"
+
+
+def test_alarm_test_rejects_other_facility_zone(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    other = create_record(
+        store, registry, "facility", {"code": "MRF2", "name": "South Plant", "city": "Hull"}
+    )
+    with pytest.raises(ConflictError, match="another facility"):
+        record_alarm_test(
+            store,
+            registry,
+            code="FAT-9",
+            facility_id=row_int(other, "id"),
+            tested_on="2027-01-05",
+            tester="Fire contractor",
+            devices_tested=10,
+            devices_failed=0,
+            zone_id=row_int(zone, "id"),
+        )
+
+
+def test_service_extinguisher_rolls_date_and_restores(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    unit = seed_extinguisher(store, registry, ids)
+    transition_record(store, registry, "extinguisher", row_int(unit, "id"), "overdue")
+    serviced = service_extinguisher(
+        store, registry, row_int(unit, "id"), serviced_on="2027-06-03", pressure_bp=9800
+    )
+    assert serviced["status"] == "in_service"
+    assert serviced["serviced_on"] == "2027-06-03"
+    assert serviced["next_service_on"] == "2028-06-02"
+    assert serviced["pressure_bp"] == 9800
+    with pytest.raises(ValidationError, match="below 8000"):
+        service_extinguisher(
+            store, registry, row_int(unit, "id"), serviced_on="2027-06-04", pressure_bp=7000
+        )
+
+
+def test_sweep_overdue_extinguishers_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    seed_extinguisher(store, registry, ids, "EXT-1")
+    late = seed_extinguisher(store, registry, ids, "EXT-2")
+    create_record(
+        store,
+        registry,
+        "extinguisher",
+        {
+            "code": "EXT-3",
+            "facility_id": ids["facility_id"],
+            "kind": "co2",
+            "location": "Office",
+            "serviced_on": "2026-01-01",
+            "next_service_on": "2027-01-01",
+        },
+    )
+    result = sweep_overdue_extinguishers(store, registry, on_date="2027-02-01")
+    assert result == {"on_date": "2027-02-01", "swept": ["EXT-3"], "count": 1}
+    again = sweep_overdue_extinguishers(store, registry, on_date="2027-07-01")
+    assert again["swept"] == ["EXT-1", "EXT-2"]
+    assert get_record(store, registry, "extinguisher", row_int(late, "id"))["status"] == "overdue"
