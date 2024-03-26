@@ -9,13 +9,18 @@ from tests.test_fire_specs import fire_registry, fire_store, seed_base, seed_zon
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fire import (
     alarm_pass_bp,
+    clear_thermal_alarm,
+    complete_fire_watch,
+    contain_hot_load,
     extinguisher_due,
     hot_load_band,
     hydrant_adequate,
     next_service_date,
     pressure_ok,
+    raise_thermal_alarm,
     record_alarm_test,
     service_extinguisher,
+    set_zone_stock,
     sweep_overdue_extinguishers,
     thermal_severity,
     watch_checks_required,
@@ -214,3 +219,124 @@ def test_sweep_overdue_extinguishers_exact(store: Store, registry: SpecRegistry)
     again = sweep_overdue_extinguishers(store, registry, on_date="2027-07-01")
     assert again["swept"] == ["EXT-1", "EXT-2"]
     assert get_record(store, registry, "extinguisher", row_int(late, "id"))["status"] == "overdue"
+
+
+def seed_camera(
+    store: Store, registry: SpecRegistry, ids: dict[str, int], zone_id: int
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "thermal-camera",
+        {
+            "code": "CAM-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": zone_id,
+            "label": "Bale store north",
+            "installed_on": "2026-11-01",
+            "threshold_celsius_x10": 700,
+        },
+    )
+
+
+def test_thermal_alarm_raise_and_clear_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    camera = seed_camera(store, registry, ids, row_int(zone, "id"))
+    with pytest.raises(ValidationError, match="does not exceed"):
+        raise_thermal_alarm(
+            store,
+            registry,
+            row_int(camera, "id"),
+            code="TA-0",
+            raised_on="2027-01-06",
+            peak_celsius_x10=700,
+        )
+    raised = raise_thermal_alarm(
+        store,
+        registry,
+        row_int(camera, "id"),
+        code="TA-1",
+        raised_on="2027-01-06",
+        peak_celsius_x10=850,
+    )
+    assert raised["excess_celsius_x10"] == 150
+    assert raised["severity"] == "urgent"
+    alarm = raised["alarm"]
+    assert isinstance(alarm, dict)
+    cleared = clear_thermal_alarm(
+        store,
+        registry,
+        row_int(alarm, "id"),
+        cleared_on="2027-01-06",
+        acknowledged_by="Shift lead",
+    )
+    assert cleared["status"] == "cleared"
+    assert cleared["acknowledged_by"] == "Shift lead"
+    with pytest.raises(ConflictError, match="is cleared"):
+        clear_thermal_alarm(store, registry, row_int(alarm, "id"), cleared_on="2027-01-07")
+
+
+def test_contain_hot_load_burning_cannot_be_cooled(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    event = create_record(
+        store,
+        registry,
+        "hot-load-event",
+        {
+            "code": "HOT-1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "detected_on": "2027-01-06",
+            "temperature_celsius_x10": 850,
+            "quantity_kg": 2000,
+        },
+    )
+    with pytest.raises(ConflictError, match="burning"):
+        contain_hot_load(store, registry, row_int(event, "id"), action="cooled")
+    contained = contain_hot_load(store, registry, row_int(event, "id"), action="quarantined")
+    assert contained["band"] == "burning"
+    stored = contained["event"]
+    assert isinstance(stored, dict)
+    assert stored["status"] == "contained"
+    assert stored["action"] == "quarantined"
+
+
+def test_complete_fire_watch_requires_every_check(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    watch = create_record(
+        store,
+        registry,
+        "fire-watch",
+        {
+            "code": "FW-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": row_int(zone, "id"),
+            "watch_on": "2027-01-06",
+            "watcher": "Night guard",
+            "start_minute": 1320,
+            "duration_minutes": 480,
+        },
+    )
+    with pytest.raises(ConflictError, match="walked 7 of 8"):
+        complete_fire_watch(store, registry, row_int(watch, "id"), checks_completed=7)
+    completed = complete_fire_watch(store, registry, row_int(watch, "id"), checks_completed=8)
+    assert completed["status"] == "completed"
+    assert completed["checks_required"] == 8
+    assert completed["checks_completed"] == 8
+
+
+def test_set_zone_stock_ceiling_and_restriction(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    result = set_zone_stock(store, registry, row_int(zone, "id"), current_stock_kg=60000)
+    assert result["stock_bp"] == 7500
+    assert result["risk_score"] == 300
+    with pytest.raises(ConflictError, match="ceiling 80000"):
+        set_zone_stock(store, registry, row_int(zone, "id"), current_stock_kg=80001)
+    transition_record(store, registry, "fire-zone", row_int(zone, "id"), "restricted")
+    with pytest.raises(ConflictError, match="restricted"):
+        set_zone_stock(store, registry, row_int(zone, "id"), current_stock_kg=61000)
+    lowered = set_zone_stock(store, registry, row_int(zone, "id"), current_stock_kg=50000)
+    assert lowered["stock_bp"] == 6250
