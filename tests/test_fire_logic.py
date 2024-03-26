@@ -1,11 +1,13 @@
 """Fire prevention arithmetic, operations, reports and CLI wiring."""
 
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from tests.test_fire_specs import fire_registry, fire_store, seed_base, seed_zone
 
+from sortmark.cli_fire import FIRE_COMMAND_PERMISSIONS, add_fire_commands
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fire import (
     alarm_pass_bp,
@@ -28,6 +30,7 @@ from sortmark.fire import (
     zone_risk_score,
     zone_stock_bp,
 )
+from sortmark.fire_reports import fire_report
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -340,3 +343,135 @@ def test_set_zone_stock_ceiling_and_restriction(store: Store, registry: SpecRegi
         set_zone_stock(store, registry, row_int(zone, "id"), current_stock_kg=61000)
     lowered = set_zone_stock(store, registry, row_int(zone, "id"), current_stock_kg=50000)
     assert lowered["stock_bp"] == 6250
+
+
+def seed_report_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    """Zone, extinguisher, alarm test, hydrant, camera alarm, watch."""
+    ids = seed_base(store, registry)
+    zone = seed_zone(store, registry, ids)
+    seed_extinguisher(store, registry, ids)
+    record_alarm_test(
+        store,
+        registry,
+        code="FAT-1",
+        facility_id=ids["facility_id"],
+        tested_on="2027-01-05",
+        tester="Fire contractor",
+        devices_tested=40,
+        devices_failed=2,
+        zone_id=row_int(zone, "id"),
+    )
+    create_record(
+        store,
+        registry,
+        "hydrant-check",
+        {
+            "code": "HYD-1",
+            "facility_id": ids["facility_id"],
+            "location": "Yard hydrant",
+            "checked_on": "2027-01-04",
+            "checker": "Fire contractor",
+            "flow_litres_per_minute": 1200,
+            "pressure_bar_x10": 20,
+        },
+    )
+    camera = seed_camera(store, registry, ids, row_int(zone, "id"))
+    raise_thermal_alarm(
+        store,
+        registry,
+        row_int(camera, "id"),
+        code="TA-1",
+        raised_on="2027-01-06",
+        peak_celsius_x10=850,
+    )
+    create_record(
+        store,
+        registry,
+        "hot-load-event",
+        {
+            "code": "HOT-1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "detected_on": "2027-01-06",
+            "temperature_celsius_x10": 620,
+            "quantity_kg": 3000,
+        },
+    )
+    watch = create_record(
+        store,
+        registry,
+        "fire-watch",
+        {
+            "code": "FW-1",
+            "facility_id": ids["facility_id"],
+            "zone_id": row_int(zone, "id"),
+            "watch_on": "2027-01-06",
+            "watcher": "Night guard",
+            "start_minute": 1320,
+            "duration_minutes": 480,
+        },
+    )
+    complete_fire_watch(store, registry, row_int(watch, "id"), checks_completed=8)
+    return ids
+
+
+def test_fire_report_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+    seed_report_plant(store, registry)
+    report = fire_report(store, registry, on_date="2027-01-08")
+    assert report["on_date"] == "2027-01-08"
+    assert report["restricted_zones"] == 1
+    assert report["overdue_extinguishers"] == 0
+    zones = report["zones"]
+    assert isinstance(zones, list)
+    assert zones[0]["code"] == "ZONE-1"
+    assert zones[0]["risk_score"] == 200
+    assert zones[0]["headroom_kg"] == 40000
+    assert report["alarm_tests"] == [
+        {
+            "facility_id": 1,
+            "tests": 1,
+            "devices_tested": 40,
+            "devices_failed": 2,
+            "pass_bp": 9500,
+        }
+    ]
+    assert report["hydrants"] == [
+        {
+            "location": "Yard hydrant",
+            "facility_id": 1,
+            "checked_on": "2027-01-04",
+            "flow_litres_per_minute": 1200,
+            "pressure_bar_x10": 20,
+            "adequate": True,
+        }
+    ]
+    alarms = report["open_thermal_alarms"]
+    assert isinstance(alarms, list)
+    assert alarms[0]["code"] == "TA-1"
+    assert alarms[0]["age_days"] == 2
+    assert alarms[0]["severity"] == "urgent"
+    assert report["hot_loads"] == [
+        {"band": "hot", "action": "cooled", "events": 1, "quantity_kg": 3000, "open": 1}
+    ]
+    watches = report["fire_watches"]
+    assert isinstance(watches, list)
+    assert watches[0]["completed"] == 1
+    assert watches[0]["coverage_bp"] == 10000
+
+
+def test_fire_cli_commands_and_permissions() -> None:
+    parser = argparse.ArgumentParser(prog="sortmark")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_fire_commands(subparsers)
+    assert set(subparsers.choices) == set(FIRE_COMMAND_PERMISSIONS)
+    assert FIRE_COMMAND_PERMISSIONS == {
+        "record-alarm-test": "fire.write",
+        "service-extinguisher": "fire.write",
+        "sweep-extinguishers": "fire.write",
+        "raise-thermal-alarm": "fire.write",
+        "clear-thermal-alarm": "fire.write",
+        "contain-hot-load": "fire.write",
+        "complete-fire-watch": "fire.write",
+        "set-zone-stock": "fire.write",
+        "fire-report": "report.view",
+    }
