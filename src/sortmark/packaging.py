@@ -11,8 +11,13 @@ actually on the shelf. Reports live in
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import require_date
 
 
 def usage_per_bale_milli(quantity: int, bales_produced: int) -> int:
@@ -115,3 +120,140 @@ def count_variance(book_quantity: int, counted_quantity: int) -> int:
     require_non_negative("book_quantity", book_quantity)
     require_non_negative("counted_quantity", counted_quantity)
     return counted_quantity - book_quantity
+
+
+def receive_packaging_batch(
+    store: Store,
+    registry: SpecRegistry,
+    item_id: int,
+    *,
+    code: str,
+    received_on: str,
+    quantity: int,
+    unit_cost_cents: int,
+    party_id: int | None = None,
+    expires_on: str = "",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Receive a supplier batch onto an item's shelf balance."""
+    require_date("received_on", received_on)
+    require_positive("quantity", quantity)
+    require_non_negative("unit_cost_cents", unit_cost_cents)
+    if expires_on:
+        require_date("expires_on", expires_on)
+        if expires_on < received_on:
+            raise ValidationError("expires_on must not be before received_on")
+    with store.transaction():
+        item = get_record(store, registry, "packaging-item", item_id)
+        if str(item["status"]) != "active":
+            raise ConflictError(f"packaging item {item['code']} is {item['status']}")
+        values: dict[str, object] = {
+            "code": code,
+            "item_id": item_id,
+            "received_on": received_on,
+            "quantity": quantity,
+            "quantity_remaining": quantity,
+            "unit_cost_cents": unit_cost_cents,
+            "expires_on": expires_on,
+        }
+        if party_id is not None:
+            values["party_id"] = party_id
+        batch = create_record(store, registry, "packaging-batch", values, actor=actor)
+        blended = weighted_unit_cost_cents(
+            row_int(item, "on_hand"), row_int(item, "unit_cost_cents"), quantity, unit_cost_cents
+        )
+        updated = update_record(
+            store,
+            registry,
+            "packaging-item",
+            item_id,
+            {"on_hand": row_int(item, "on_hand") + quantity, "unit_cost_cents": blended},
+            actor=actor,
+        )
+    return {"batch": batch, "item": updated}
+
+
+def issue_packaging(
+    store: Store,
+    registry: SpecRegistry,
+    item_id: int,
+    *,
+    code: str,
+    used_on: str,
+    quantity: int,
+    bales_produced: int = 0,
+    waste_quantity: int = 0,
+    material_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue packaging oldest-batch-first and record the usage.
+
+    Batches deplete in receipt order; an issue the shelf cannot
+    cover refuses whole rather than part-issuing, and the usage
+    record, batch remainders and item balance land together.
+    """
+    require_date("used_on", used_on)
+    require_positive("quantity", quantity)
+    waste_bp(waste_quantity, quantity)
+    with store.transaction():
+        item = get_record(store, registry, "packaging-item", item_id)
+        if str(item["status"]) != "active":
+            raise ConflictError(f"packaging item {item['code']} is {item['status']}")
+        if quantity > row_int(item, "on_hand"):
+            raise ConflictError(
+                f"item {item['code']} holds {item['on_hand']}, cannot issue {quantity}"
+            )
+        batches = list_all_records(store, registry, "packaging-batch", filters={"item_id": item_id})
+        available = [batch for batch in batches if str(batch["status"]) == "available"]
+        remaining = quantity
+        allocations: list[dict[str, object]] = []
+        for batch in available:
+            if remaining == 0:
+                break
+            take = min(remaining, row_int(batch, "quantity_remaining"))
+            if take == 0:
+                continue
+            left = row_int(batch, "quantity_remaining") - take
+            update_record(
+                store,
+                registry,
+                "packaging-batch",
+                row_int(batch, "id"),
+                {"quantity_remaining": left},
+                actor=actor,
+            )
+            if left == 0:
+                transition_record(
+                    store,
+                    registry,
+                    "packaging-batch",
+                    row_int(batch, "id"),
+                    "depleted",
+                    actor=actor,
+                )
+            allocations.append({"batch_code": str(batch["code"]), "quantity": take})
+            remaining -= take
+        if remaining:
+            raise ConflictError(
+                f"item {item['code']} batches cover {quantity - remaining} of {quantity}"
+            )
+        values: dict[str, object] = {
+            "code": code,
+            "item_id": item_id,
+            "used_on": used_on,
+            "quantity": quantity,
+            "bales_produced": bales_produced,
+            "waste_quantity": waste_quantity,
+        }
+        if material_id is not None:
+            values["material_id"] = material_id
+        usage = create_record(store, registry, "packaging-usage", values, actor=actor)
+        updated = update_record(
+            store,
+            registry,
+            "packaging-item",
+            item_id,
+            {"on_hand": row_int(item, "on_hand") - quantity},
+            actor=actor,
+        )
+    return {"usage": usage, "item": updated, "allocations": allocations}
