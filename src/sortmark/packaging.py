@@ -257,3 +257,125 @@ def issue_packaging(
             actor=actor,
         )
     return {"usage": usage, "item": updated, "allocations": allocations}
+
+
+def reconcile_packaging_count(
+    store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Reconcile a counting packaging count onto the item balance."""
+    with store.transaction():
+        count = get_record(store, registry, "packaging-count", count_id)
+        if str(count["status"]) != "counting":
+            raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
+        item = get_record(store, registry, "packaging-item", row_int(count, "item_id"))
+        book = row_int(item, "on_hand")
+        counted = row_int(count, "counted_quantity")
+        variance = count_variance(book, counted)
+        update_record(
+            store,
+            registry,
+            "packaging-count",
+            count_id,
+            {"book_quantity": book, "variance": variance},
+            actor=actor,
+        )
+        update_record(
+            store,
+            registry,
+            "packaging-item",
+            row_int(item, "id"),
+            {"on_hand": counted},
+            actor=actor,
+        )
+        reconciled = transition_record(
+            store, registry, "packaging-count", count_id, "reconciled", actor=actor
+        )
+    return {"count": reconciled, "variance": variance}
+
+
+def use_labels(
+    store: Store,
+    registry: SpecRegistry,
+    batch_id: int,
+    *,
+    labels_used: int,
+    labels_void: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record labels used and voided against an open label batch.
+
+    Used plus void may never pass printed; a batch whose labels
+    are all accounted for closes in the same transaction.
+    """
+    require_non_negative("labels_used", labels_used)
+    require_non_negative("labels_void", labels_void)
+    with store.transaction():
+        batch = get_record(store, registry, "label-batch", batch_id)
+        if str(batch["status"]) != "open":
+            raise ConflictError(f"label batch {batch['code']} is {batch['status']}")
+        used = row_int(batch, "labels_used") + labels_used
+        void = row_int(batch, "labels_void") + labels_void
+        printed = row_int(batch, "labels_printed")
+        if used + void > printed:
+            raise ConflictError(
+                f"label batch {batch['code']} printed {printed}, cannot account {used + void}"
+            )
+        updated = update_record(
+            store,
+            registry,
+            "label-batch",
+            batch_id,
+            {"labels_used": used, "labels_void": void},
+            actor=actor,
+        )
+        if used + void == printed:
+            updated = transition_record(
+                store, registry, "label-batch", batch_id, "closed", actor=actor
+            )
+    return {"batch": updated, "yield_bp": label_yield_bp(used, printed)}
+
+
+def move_pallets(
+    store: Store,
+    registry: SpecRegistry,
+    pool_id: int,
+    *,
+    direction: str,
+    quantity: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Move pallets in, out, back or into the damaged pile."""
+    if direction not in ("in", "out", "returned", "damaged"):
+        raise ValidationError(f"unknown pallet direction {direction}")
+    require_positive("quantity", quantity)
+    with store.transaction():
+        pool = get_record(store, registry, "pallet-pool", pool_id)
+        if str(pool["status"]) != "active":
+            raise ConflictError(f"pallet pool {pool['code']} is {pool['status']}")
+        on_hand = row_int(pool, "on_hand")
+        damaged = row_int(pool, "damaged")
+        if direction in ("in", "returned"):
+            on_hand += quantity
+        elif direction == "out":
+            if quantity > on_hand - damaged:
+                raise ConflictError(
+                    f"pool {pool['code']} has {on_hand - damaged} sound pallets, "
+                    f"cannot send {quantity}"
+                )
+            on_hand -= quantity
+        else:
+            if damaged + quantity > on_hand:
+                raise ConflictError(f"pool {pool['code']} cannot damage {quantity} pallets")
+            damaged += quantity
+        updated = update_record(
+            store,
+            registry,
+            "pallet-pool",
+            pool_id,
+            {"on_hand": on_hand, "damaged": damaged},
+            actor=actor,
+        )
+    return {
+        "pool": updated,
+        "deposit_cents": pallet_deposit_cents(on_hand, damaged, row_int(pool, "deposit_cents")),
+    }
