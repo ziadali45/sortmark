@@ -379,3 +379,83 @@ def move_pallets(
         "pool": updated,
         "deposit_cents": pallet_deposit_cents(on_hand, damaged, row_int(pool, "deposit_cents")),
     }
+
+
+def record_wrap_check(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    checked_on: str,
+    checker: str,
+    layers: int,
+    required_layers: int,
+    tension_bp: int,
+    bale_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a wrap check with its computed verdict stored."""
+    require_date("checked_on", checked_on)
+    verdict = wrap_verdict(layers, required_layers, tension_bp)
+    values: dict[str, object] = {
+        "code": code,
+        "facility_id": facility_id,
+        "checked_on": checked_on,
+        "checker": checker,
+        "layers": layers,
+        "required_layers": required_layers,
+        "tension_bp": tension_bp,
+        "result": verdict,
+    }
+    if bale_id is not None:
+        values["bale_id"] = bale_id
+    with store.transaction():
+        check = create_record(store, registry, "wrap-check", values, actor=actor)
+    return {"check": check, "result": verdict}
+
+
+def credit_supplier_return(
+    store: Store,
+    registry: SpecRegistry,
+    return_id: int,
+    *,
+    credit_cents: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Credit a collected supplier return and draw down the item.
+
+    The returned quantity leaves the shelf balance only when the
+    credit lands, so a raised-but-uncollected return still shows
+    in stock.
+    """
+    require_non_negative("credit_cents", credit_cents)
+    with store.transaction():
+        ret = get_record(store, registry, "supplier-return", return_id)
+        if str(ret["status"]) != "collected":
+            raise ConflictError(f"supplier return {ret['code']} is {ret['status']}")
+        item = get_record(store, registry, "packaging-item", row_int(ret, "item_id"))
+        quantity = row_int(ret, "quantity")
+        if quantity > row_int(item, "on_hand"):
+            raise ConflictError(
+                f"item {item['code']} holds {item['on_hand']}, cannot return {quantity}"
+            )
+        update_record(
+            store,
+            registry,
+            "packaging-item",
+            row_int(item, "id"),
+            {"on_hand": row_int(item, "on_hand") - quantity},
+            actor=actor,
+        )
+        update_record(
+            store,
+            registry,
+            "supplier-return",
+            return_id,
+            {"credit_cents": credit_cents},
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "supplier-return", return_id, "credited", actor=actor
+        )
