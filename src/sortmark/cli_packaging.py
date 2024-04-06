@@ -10,12 +10,20 @@ from __future__ import annotations
 
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.packaging import (
+    credit_supplier_return,
     issue_packaging,
     move_pallets,
     receive_packaging_batch,
     reconcile_packaging_count,
+    record_wrap_check,
     use_labels,
 )
 from sortmark.packaging_reports import packaging_report
@@ -118,4 +126,50 @@ def add_packaging_commands(subparsers: SubParsers) -> None:
             CommandArg("--quantity", kind=int, required=True),
         ),
         id_handler(move_pallets, "pool_id", "direction", "quantity"),
+    )
+    add_domain_command(
+        subparsers,
+        "record-wrap-check",
+        "record a bale wrap check",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--checked-on", required=True, help_text="ISO date"),
+            CommandArg("--checker", required=True),
+            CommandArg("--layers", kind=int, required=True),
+            CommandArg("--required-layers", kind=int, required=True),
+            CommandArg("--tension-bp", kind=int, required=True),
+            CommandArg("--bale-id", kind=int),
+        ),
+        call_handler(
+            record_wrap_check,
+            "code",
+            "facility_id",
+            "checked_on",
+            "checker",
+            "layers",
+            "required_layers",
+            "tension_bp",
+            "bale_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "credit-supplier-return",
+        "credit a collected supplier return",
+        (
+            CommandArg("--return-id", kind=int, required=True),
+            CommandArg("--credit-cents", kind=int, required=True),
+        ),
+        id_handler(credit_supplier_return, "return_id", "credit_cents"),
+    )
+    add_domain_command(
+        subparsers,
+        "packaging-report",
+        "packaging stock and usage report",
+        (
+            CommandArg("--since", required=True, help_text="ISO date, usage period start"),
+            CommandArg("--on", required=True, help_text="ISO date"),
+        ),
+        _packaging_report,
     )
