@@ -7,10 +7,12 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_packaging import PACKAGING_SPECS, register_packaging
-from sortmark.records import create_record, get_by_code, row_int
+from sortmark.errors import ConflictError, TransitionError, ValidationError
+from sortmark.records import create_record, get_by_code, list_records, row_int
 from sortmark.schema_packaging import PACKAGING_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 def packaging_registry() -> SpecRegistry:
@@ -137,3 +139,135 @@ def test_item_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> 
     assert item["on_hand"] == 0
     assert item["status"] == "active"
     assert get_by_code(store, registry, "packaging-item", "WIRE-9")["id"] == item["id"]
+
+
+def test_item_rejects_bad_kind_and_negative_stock(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    base = {"code": "ITEM-X", "facility_id": ids["facility_id"], "label": "Bad"}
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "packaging-item", {**base, "on_hand": -1})
+    with pytest.raises(ValidationError):
+        create_record(store, registry, "packaging-item", {**base, "kind": "tape"})
+    assert list_records(store, registry, "packaging-item") == []
+
+
+def test_batch_usage_and_pool_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_item(store, registry, ids)
+    batch = create_record(
+        store,
+        registry,
+        "packaging-batch",
+        {
+            "code": "BATCH-1",
+            "item_id": row_int(item, "id"),
+            "party_id": ids["party_id"],
+            "received_on": "2027-01-02",
+            "quantity": 50,
+            "quantity_remaining": 50,
+            "unit_cost_cents": 1200,
+        },
+    )
+    assert batch["status"] == "available"
+    assert batch["expires_on"] == ""
+    usage = create_record(
+        store,
+        registry,
+        "packaging-usage",
+        {
+            "code": "USE-1",
+            "item_id": row_int(item, "id"),
+            "material_id": ids["material_id"],
+            "used_on": "2027-01-03",
+            "quantity": 5,
+            "bales_produced": 40,
+        },
+    )
+    assert usage["status"] == "recorded"
+    assert usage["waste_quantity"] == 0
+    pool = create_record(
+        store,
+        registry,
+        "pallet-pool",
+        {
+            "code": "POOL-1",
+            "facility_id": ids["facility_id"],
+            "label": "Euro pallets",
+            "on_hand": 100,
+            "deposit_cents": 1500,
+        },
+    )
+    assert pool["damaged"] == 0
+    assert pool["party_id"] is None
+    with pytest.raises(TransitionError):
+        update_record(
+            store, registry, "packaging-batch", row_int(batch, "id"), {"status": "expired"}
+        )
+
+
+def test_label_wrap_count_return_specs(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_item(store, registry, ids)
+    labels = create_record(
+        store,
+        registry,
+        "label-batch",
+        {
+            "code": "LBL-1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "printed_on": "2027-01-02",
+            "labels_printed": 500,
+        },
+    )
+    assert labels["status"] == "open"
+    assert labels["labels_used"] == 0
+    check = create_record(
+        store,
+        registry,
+        "wrap-check",
+        {
+            "code": "WRAP-1",
+            "facility_id": ids["facility_id"],
+            "checked_on": "2027-01-03",
+            "checker": "QA lead",
+            "layers": 4,
+            "required_layers": 4,
+            "tension_bp": 8000,
+        },
+    )
+    assert check["result"] == "pass"
+    assert check["bale_id"] is None
+    count = create_record(
+        store,
+        registry,
+        "packaging-count",
+        {
+            "code": "PCNT-1",
+            "item_id": row_int(item, "id"),
+            "counted_on": "2027-01-31",
+            "counter": "Stock team",
+        },
+    )
+    assert count["status"] == "planned"
+    ret = create_record(
+        store,
+        registry,
+        "supplier-return",
+        {
+            "code": "RET-1",
+            "item_id": row_int(item, "id"),
+            "party_id": ids["party_id"],
+            "returned_on": "2027-01-10",
+            "quantity": 3,
+            "reason": "torn rolls",
+        },
+    )
+    assert ret["status"] == "raised"
+    assert ret["credit_cents"] == 0
+    collected = transition_record(
+        store, registry, "supplier-return", row_int(ret, "id"), "collected"
+    )
+    assert collected["status"] == "collected"
+    with pytest.raises(ConflictError):
+        seed_item(store, registry, ids)
