@@ -4,14 +4,21 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tests.test_packaging_specs import packaging_registry, packaging_store
+from tests.test_packaging_specs import (
+    packaging_registry,
+    packaging_store,
+    seed_base,
+    seed_item,
+)
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.packaging import (
     count_variance,
     days_of_stock,
+    issue_packaging,
     label_yield_bp,
     pallet_deposit_cents,
+    receive_packaging_batch,
     reorder_needed,
     stock_value_cents,
     usage_per_bale_milli,
@@ -19,6 +26,7 @@ from sortmark.packaging import (
     weighted_unit_cost_cents,
     wrap_verdict,
 )
+from sortmark.records import get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -78,3 +86,97 @@ def test_wrap_verdict_and_pallet_deposit() -> None:
         pallet_deposit_cents(10, 11, 1500)
     with pytest.raises(ValidationError):
         wrap_verdict(4, 4, 10001)
+
+
+def seed_stocked_item(
+    store: Store, registry: SpecRegistry, ids: dict[str, int]
+) -> dict[str, object]:
+    """Film item with two batches: 50 at 1200, then 50 at 1400."""
+    item = seed_item(store, registry, ids)
+    receive_packaging_batch(
+        store,
+        registry,
+        row_int(item, "id"),
+        code="BATCH-1",
+        received_on="2027-01-02",
+        quantity=50,
+        unit_cost_cents=1200,
+        party_id=ids["party_id"],
+        expires_on="2027-07-02",
+    )
+    received = receive_packaging_batch(
+        store,
+        registry,
+        row_int(item, "id"),
+        code="BATCH-2",
+        received_on="2027-01-09",
+        quantity=50,
+        unit_cost_cents=1400,
+        party_id=ids["party_id"],
+    )
+    stored = received["item"]
+    assert isinstance(stored, dict)
+    return stored
+
+
+def test_receive_batch_blends_cost_and_balance(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_stocked_item(store, registry, ids)
+    assert item["on_hand"] == 100
+    assert item["unit_cost_cents"] == 1300
+    with pytest.raises(ValidationError, match="expires_on"):
+        receive_packaging_batch(
+            store,
+            registry,
+            row_int(item, "id"),
+            code="BATCH-3",
+            received_on="2027-02-01",
+            quantity=10,
+            unit_cost_cents=1000,
+            expires_on="2027-01-01",
+        )
+
+
+def test_issue_packaging_fifo_allocations_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_stocked_item(store, registry, ids)
+    issued = issue_packaging(
+        store,
+        registry,
+        row_int(item, "id"),
+        code="USE-1",
+        used_on="2027-01-10",
+        quantity=60,
+        bales_produced=480,
+        waste_quantity=3,
+        material_id=ids["material_id"],
+    )
+    assert issued["allocations"] == [
+        {"batch_code": "BATCH-1", "quantity": 50},
+        {"batch_code": "BATCH-2", "quantity": 10},
+    ]
+    stored = issued["item"]
+    assert isinstance(stored, dict)
+    assert stored["on_hand"] == 40
+    batches = store.query(
+        "SELECT code, quantity_remaining, status FROM packaging_batches ORDER BY id"
+    )
+    assert batches == [
+        {"code": "BATCH-1", "quantity_remaining": 0, "status": "depleted"},
+        {"code": "BATCH-2", "quantity_remaining": 40, "status": "available"},
+    ]
+
+
+def test_issue_packaging_refuses_beyond_shelf(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_stocked_item(store, registry, ids)
+    with pytest.raises(ConflictError, match="holds 100, cannot issue 101"):
+        issue_packaging(
+            store,
+            registry,
+            row_int(item, "id"),
+            code="USE-9",
+            used_on="2027-01-10",
+            quantity=101,
+        )
+    assert get_record(store, registry, "packaging-item", row_int(item, "id"))["on_hand"] == 100
