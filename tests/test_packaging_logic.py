@@ -1,5 +1,6 @@
 """Packaging arithmetic, operations, reports and CLI wiring."""
 
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from tests.test_packaging_specs import (
     seed_item,
 )
 
+from sortmark.cli_packaging import PACKAGING_COMMAND_PERMISSIONS, add_packaging_commands
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.packaging import (
     count_variance,
@@ -31,6 +33,7 @@ from sortmark.packaging import (
     weighted_unit_cost_cents,
     wrap_verdict,
 )
+from sortmark.packaging_reports import packaging_report
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -299,3 +302,106 @@ def test_wrap_check_and_supplier_return_credit(store: Store, registry: SpecRegis
     assert credited["status"] == "credited"
     assert credited["credit_cents"] == 3600
     assert get_record(store, registry, "packaging-item", row_int(item, "id"))["on_hand"] == 97
+
+
+def test_packaging_report_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    item = seed_stocked_item(store, registry, ids)
+    issue_packaging(
+        store,
+        registry,
+        row_int(item, "id"),
+        code="USE-1",
+        used_on="2027-01-10",
+        quantity=60,
+        bales_produced=480,
+        waste_quantity=3,
+        material_id=ids["material_id"],
+    )
+    batch = create_record(
+        store,
+        registry,
+        "label-batch",
+        {
+            "code": "LBL-1",
+            "facility_id": ids["facility_id"],
+            "material_id": ids["material_id"],
+            "printed_on": "2027-01-02",
+            "labels_printed": 500,
+        },
+    )
+    use_labels(store, registry, row_int(batch, "id"), labels_used=450, labels_void=10)
+    create_record(
+        store,
+        registry,
+        "pallet-pool",
+        {
+            "code": "POOL-1",
+            "facility_id": ids["facility_id"],
+            "label": "Euro pallets",
+            "on_hand": 100,
+            "damaged": 5,
+            "deposit_cents": 1500,
+        },
+    )
+    record_wrap_check(
+        store,
+        registry,
+        code="WRAP-1",
+        facility_id=ids["facility_id"],
+        checked_on="2027-01-03",
+        checker="QA lead",
+        layers=4,
+        required_layers=4,
+        tension_bp=8000,
+    )
+    report = packaging_report(store, registry, since="2027-01-01", on_date="2027-01-11")
+    assert report["reorder_items"] == 0
+    assert report["stock_value_cents"] == 52000
+    stock = report["stock"]
+    assert isinstance(stock, list)
+    assert stock[0]["code"] == "FILM-1"
+    assert stock[0]["on_hand"] == 40
+    assert stock[0]["used_in_period"] == 60
+    assert stock[0]["days_of_stock"] == 6
+    assert report["usage"] == [
+        {
+            "item_id": 1,
+            "issues": 1,
+            "quantity": 60,
+            "bales_produced": 480,
+            "waste_quantity": 3,
+            "per_bale_milli": 125,
+            "waste_bp": 500,
+        }
+    ]
+    assert report["label_yield"] == [
+        {"material_id": 1, "batches": 1, "printed": 500, "used": 450, "void": 10, "yield_bp": 9000}
+    ]
+    pools = report["pallet_pools"]
+    assert isinstance(pools, list)
+    assert pools[0]["sound"] == 95
+    assert pools[0]["deposit_cents"] == 142500
+    assert report["wrap_checks"] == [
+        {"facility_id": 1, "checks": 1, "passed": 1, "failed": 0, "pass_bp": 10000}
+    ]
+    expiry = report["batch_expiry"]
+    assert isinstance(expiry, list)
+    assert expiry == []
+
+
+def test_packaging_cli_commands_and_permissions() -> None:
+    parser = argparse.ArgumentParser(prog="sortmark")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_packaging_commands(subparsers)
+    assert set(subparsers.choices) == set(PACKAGING_COMMAND_PERMISSIONS)
+    assert PACKAGING_COMMAND_PERMISSIONS == {
+        "receive-packaging-batch": "packaging.write",
+        "issue-packaging": "packaging.write",
+        "reconcile-packaging-count": "packaging.write",
+        "use-labels": "packaging.write",
+        "move-pallets": "packaging.write",
+        "record-wrap-check": "packaging.write",
+        "credit-supplier-return": "packaging.write",
+        "packaging-report": "report.view",
+    }
