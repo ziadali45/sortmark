@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict
 
-from sortmark.cli_common import SubParsers
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
 from sortmark.errors import ValidationError
 from sortmark.procurement import (
     MatchDecision,
@@ -67,34 +67,6 @@ def parse_deliveries(text: str) -> list[tuple[int, int, int]]:
     return deliveries
 
 
-def _add_requisition_ops(subparsers: SubParsers) -> None:
-    submit = subparsers.add_parser("submit-requisition", help="submit a draft requisition")
-    submit.add_argument("--requisition-id", type=int, required=True)
-    submit.set_defaults(
-        handler=lambda store, reg, args: submit_requisition(
-            store, reg, args.requisition_id, actor=args.actor
-        )
-    )
-    approve = subparsers.add_parser("approve-requisition", help="approve at an approval tier")
-    approve.add_argument("--requisition-id", type=int, required=True)
-    approve.add_argument("--tier", required=True)
-    approve.set_defaults(
-        handler=lambda store, reg, args: approve_requisition(
-            store, reg, args.requisition_id, tier=args.tier, actor=args.actor
-        )
-    )
-    convert = subparsers.add_parser("convert-requisition", help="convert to a purchase order")
-    convert.add_argument("--requisition-id", type=int, required=True)
-    convert.add_argument("--code", required=True)
-    convert.add_argument("--party-id", type=int, required=True)
-    convert.add_argument("--ordered-on", required=True, help="ISO date")
-    convert.add_argument("--promised-on", required=True, help="ISO date")
-    convert.add_argument("--tax-bp", type=int, default=0)
-    convert.set_defaults(
-        handler=lambda store, reg, args: _converted(store, reg, args),
-    )
-
-
 def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     result = convert_requisition(
         store,
@@ -115,27 +87,6 @@ def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dic
     }
 
 
-def _add_order_ops(subparsers: SubParsers) -> None:
-    price = subparsers.add_parser("price-order", help="reprice a draft order from its lines")
-    price.add_argument("--order-id", type=int, required=True)
-    price.set_defaults(
-        handler=lambda store, reg, args: price_order(store, reg, args.order_id, actor=args.actor)
-    )
-    send = subparsers.add_parser("send-order", help="send a priced draft order")
-    send.add_argument("--order-id", type=int, required=True)
-    send.set_defaults(
-        handler=lambda store, reg, args: send_order(store, reg, args.order_id, actor=args.actor)
-    )
-    receive = subparsers.add_parser("receive-goods", help="post a goods receipt")
-    receive.add_argument("--order-id", type=int, required=True)
-    receive.add_argument("--code", required=True)
-    receive.add_argument("--received-on", required=True, help="ISO date")
-    receive.add_argument("--receiver", required=True)
-    receive.add_argument("--deliveries", required=True, help="line-id:received:rejected,...")
-    receive.add_argument("--delivery-ref", default="")
-    receive.set_defaults(handler=lambda store, reg, args: _received(store, reg, args))
-
-
 def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     return receive_goods(
         store,
@@ -147,24 +98,6 @@ def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict
         deliveries=parse_deliveries(args.deliveries),
         delivery_ref=args.delivery_ref,
         actor=args.actor,
-    )
-
-
-def _add_invoice_ops(subparsers: SubParsers) -> None:
-    match = subparsers.add_parser("match-supplier-invoice", help="three-way match an invoice")
-    match.add_argument("--invoice-id", type=int, required=True)
-    match.add_argument("--code", required=True)
-    match.add_argument("--matched-on", required=True, help="ISO date")
-    match.add_argument("--tolerance-bp", type=int, default=100)
-    match.set_defaults(handler=lambda store, reg, args: _matched(store, reg, args))
-    approve = subparsers.add_parser(
-        "approve-supplier-invoice", help="approve a matched invoice for payment"
-    )
-    approve.add_argument("--invoice-id", type=int, required=True)
-    approve.set_defaults(
-        handler=lambda store, reg, args: approve_supplier_invoice(
-            store, reg, args.invoice_id, actor=args.actor
-        )
     )
 
 
@@ -186,25 +119,104 @@ def _matched(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[
     }
 
 
-def _add_report(subparsers: SubParsers) -> None:
-    report = subparsers.add_parser("procurement-report", help="procurement report")
-    report.add_argument("--on", required=True, help="ISO date for overdue and ageing rows")
-    report.set_defaults(
-        handler=lambda store, reg, args: {
-            "open_orders": open_orders(store, reg),
-            "overdue_deliveries": overdue_deliveries(store, reg, on_date=args.on),
-            "requisition_pipeline": requisition_pipeline(store, reg),
-            "supplier_spend": supplier_spend(store, reg),
-            "invoice_exceptions": invoice_exceptions(store, reg),
-            "invoice_ageing": invoice_ageing(store, reg, as_of=args.on),
-            "receipt_summary": receipt_summary(store, reg),
-        }
-    )
+def _procurement_report(
+    store: Store, reg: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "open_orders": open_orders(store, reg),
+        "overdue_deliveries": overdue_deliveries(store, reg, on_date=args.on),
+        "requisition_pipeline": requisition_pipeline(store, reg),
+        "supplier_spend": supplier_spend(store, reg),
+        "invoice_exceptions": invoice_exceptions(store, reg),
+        "invoice_ageing": invoice_ageing(store, reg, as_of=args.on),
+        "receipt_summary": receipt_summary(store, reg),
+    }
 
 
 def add_procurement_commands(subparsers: SubParsers) -> None:
     """Register procurement domain commands on the parser."""
-    _add_requisition_ops(subparsers)
-    _add_order_ops(subparsers)
-    _add_invoice_ops(subparsers)
-    _add_report(subparsers)
+    add_domain_command(
+        subparsers,
+        "submit-requisition",
+        "submit a draft requisition",
+        (CommandArg("--requisition-id", kind=int, required=True),),
+        id_handler(submit_requisition, "requisition_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "approve-requisition",
+        "approve at an approval tier",
+        (
+            CommandArg("--requisition-id", kind=int, required=True),
+            CommandArg("--tier", required=True),
+        ),
+        id_handler(approve_requisition, "requisition_id", "tier"),
+    )
+    add_domain_command(
+        subparsers,
+        "convert-requisition",
+        "convert to a purchase order",
+        (
+            CommandArg("--requisition-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--party-id", kind=int, required=True),
+            CommandArg("--ordered-on", required=True, help_text="ISO date"),
+            CommandArg("--promised-on", required=True, help_text="ISO date"),
+            CommandArg("--tax-bp", kind=int, default=0),
+        ),
+        _converted,
+    )
+    add_domain_command(
+        subparsers,
+        "price-order",
+        "reprice a draft order from its lines",
+        (CommandArg("--order-id", kind=int, required=True),),
+        id_handler(price_order, "order_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "send-order",
+        "send a priced draft order",
+        (CommandArg("--order-id", kind=int, required=True),),
+        id_handler(send_order, "order_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "receive-goods",
+        "post a goods receipt",
+        (
+            CommandArg("--order-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--received-on", required=True, help_text="ISO date"),
+            CommandArg("--receiver", required=True),
+            CommandArg("--deliveries", required=True, help_text="line-id:received:rejected,..."),
+            CommandArg("--delivery-ref", default=""),
+        ),
+        _received,
+    )
+    add_domain_command(
+        subparsers,
+        "match-supplier-invoice",
+        "three-way match an invoice",
+        (
+            CommandArg("--invoice-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--matched-on", required=True, help_text="ISO date"),
+            CommandArg("--tolerance-bp", kind=int, default=100),
+        ),
+        _matched,
+    )
+    add_domain_command(
+        subparsers,
+        "approve-supplier-invoice",
+        "approve a matched invoice for payment",
+        (CommandArg("--invoice-id", kind=int, required=True),),
+        id_handler(approve_supplier_invoice, "invoice_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "procurement-report",
+        "procurement report",
+        (CommandArg("--on", required=True, help_text="ISO date for overdue and ageing rows"),),
+        _procurement_report,
+    )
