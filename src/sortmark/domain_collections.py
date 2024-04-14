@@ -17,15 +17,18 @@ from sortmark.spec_helpers import (
     facility_ref,
     int_field,
     kg_field,
+    material_ref,
     optional_material_ref,
     optional_party_ref,
     optional_ref_field,
+    optional_text_field,
     party_ref,
+    recorded_status_field,
     ref_field,
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 ROUND_STATUSES = ("planned", "in_progress", "completed", "cancelled")
 
@@ -127,3 +130,113 @@ CONTAINER_DELIVERY_SPEC = EntitySpec(
     },
     order_by="delivered_on, id",
 )
+
+MISSED_REASONS = ("blocked", "contaminated", "no_access", "vehicle", "other")
+MISSED_STATUSES = ("reported", "rescheduled", "collected", "closed")
+
+MISSED_COLLECTION_SPEC = EntitySpec(
+    name="missed-collection",
+    table="missed_collections",
+    fields=(
+        code_field(),
+        optional_ref_field("stop_id", "collection-stop"),
+        optional_ref_field("round_id", "collection-round"),
+        party_ref(),
+        date_field("reported_on"),
+        choice_field("reason", MISSED_REASONS, default="blocked"),
+        optional_text_field("rescheduled_on"),
+        status_field(MISSED_STATUSES, "reported"),
+    ),
+    transitions={
+        "reported": ("rescheduled", "collected", "closed"),
+        "rescheduled": ("collected", "closed"),
+        "collected": (),
+        "closed": (),
+    },
+    order_by="reported_on, id",
+)
+
+CREW_ROLES = ("driver", "loader", "supervisor")
+CREW_STATUSES = ("rostered", "worked", "absent")
+
+COLLECTION_CREW_SPEC = EntitySpec(
+    name="collection-crew",
+    table="collection_crews",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("round_id", "collection-round"),
+        text_field("member"),
+        choice_field("role", CREW_ROLES, default="loader"),
+        date_field("shift_on"),
+        int_field("minutes_worked", minimum=0, default=0),
+        status_field(CREW_STATUSES, "rostered"),
+    ),
+    transitions={
+        "rostered": ("worked", "absent"),
+        "worked": (),
+        "absent": (),
+    },
+    order_by="shift_on, member, id",
+)
+
+ROUND_WEIGHING_SPEC = EntitySpec(
+    name="round-weighing",
+    table="round_weighings",
+    fields=(
+        code_field(),
+        ref_field("round_id", "collection-round"),
+        date_field("weighed_on"),
+        kg_field("gross_kg"),
+        kg_field("tare_kg"),
+        kg_field("net_kg", default=0),
+        recorded_status_field(),
+    ),
+    transitions={
+        "recorded": ("verified", "void"),
+        "verified": ("void",),
+        "void": (),
+    },
+    order_by="weighed_on, id",
+)
+
+SERVICE_POINT_STATUSES = ("active", "suspended", "closed")
+
+SERVICE_POINT_SPEC = EntitySpec(
+    name="service-point",
+    table="service_points",
+    fields=(
+        code_field(),
+        facility_ref(),
+        party_ref(),
+        text_field("label"),
+        material_ref(),
+        int_field("containers", minimum=0, default=1),
+        int_field("frequency_days", minimum=1, default=7),
+        optional_text_field("last_collected_on"),
+        optional_text_field("next_due_on"),
+        status_field(SERVICE_POINT_STATUSES, "active"),
+    ),
+    transitions={
+        "active": ("suspended", "closed"),
+        "suspended": ("active", "closed"),
+        "closed": (),
+    },
+    order_by="label, id",
+)
+
+COLLECTIONS_SPECS = (
+    COLLECTION_ROUND_SPEC,
+    COLLECTION_STOP_SPEC,
+    CONTAINER_ASSET_SPEC,
+    CONTAINER_DELIVERY_SPEC,
+    MISSED_COLLECTION_SPEC,
+    COLLECTION_CREW_SPEC,
+    ROUND_WEIGHING_SPEC,
+    SERVICE_POINT_SPEC,
+)
+
+
+def register_collections(registry: SpecRegistry) -> None:
+    for spec in COLLECTIONS_SPECS:
+        registry.register(spec)
