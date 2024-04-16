@@ -10,9 +10,13 @@ collection that actually happened. Reports live in
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.validation import add_days, days_between
+from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import add_days, days_between, require_date
 
 STANDARD_SHIFT_MINUTES = 480
 
@@ -88,3 +92,121 @@ def next_due_date(last_collected_on: str, frequency_days: int) -> str:
 def overdue_days(next_due_on: str, on_date: str) -> int:
     """Whole days a service point is past due, never negative."""
     return max(0, days_between("next_due_on", next_due_on, "on_date", on_date))
+
+
+def start_round(
+    store: Store, registry: SpecRegistry, round_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Start a planned collection round."""
+    with store.transaction():
+        round_row = get_record(store, registry, "collection-round", round_id)
+        if str(round_row["status"]) != "planned":
+            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+        return transition_record(
+            store, registry, "collection-round", round_id, "in_progress", actor=actor
+        )
+
+
+def collect_stop(
+    store: Store,
+    registry: SpecRegistry,
+    stop_id: int,
+    *,
+    collected_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Collect one stop and roll its weight into the round totals."""
+    require_non_negative("collected_kg", collected_kg)
+    with store.transaction():
+        stop = get_record(store, registry, "collection-stop", stop_id)
+        if str(stop["status"]) not in ("pending", "missed"):
+            raise ConflictError(f"stop {stop['code']} is {stop['status']}")
+        round_row = get_record(store, registry, "collection-round", row_int(stop, "round_id"))
+        if str(round_row["status"]) != "in_progress":
+            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+        update_record(
+            store,
+            registry,
+            "collection-stop",
+            stop_id,
+            {"collected_kg": collected_kg},
+            actor=actor,
+        )
+        collected = transition_record(
+            store, registry, "collection-stop", stop_id, "collected", actor=actor
+        )
+        updated_round = update_record(
+            store,
+            registry,
+            "collection-round",
+            row_int(round_row, "id"),
+            {
+                "completed_stops": row_int(round_row, "completed_stops") + 1,
+                "collected_kg": row_int(round_row, "collected_kg") + collected_kg,
+            },
+            actor=actor,
+        )
+    return {"stop": collected, "round": updated_round}
+
+
+def miss_stop(
+    store: Store,
+    registry: SpecRegistry,
+    stop_id: int,
+    *,
+    code: str,
+    reported_on: str,
+    reason: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Miss one stop and raise its missed-collection record."""
+    require_date("reported_on", reported_on)
+    with store.transaction():
+        stop = get_record(store, registry, "collection-stop", stop_id)
+        if str(stop["status"]) != "pending":
+            raise ConflictError(f"stop {stop['code']} is {stop['status']}")
+        round_row = get_record(store, registry, "collection-round", row_int(stop, "round_id"))
+        if str(round_row["status"]) != "in_progress":
+            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+        missed = transition_record(
+            store, registry, "collection-stop", stop_id, "missed", actor=actor
+        )
+        record = create_record(
+            store,
+            registry,
+            "missed-collection",
+            {
+                "code": code,
+                "stop_id": stop_id,
+                "round_id": row_int(round_row, "id"),
+                "party_id": row_int(round_row, "party_id"),
+                "reported_on": reported_on,
+                "reason": reason,
+            },
+            actor=actor,
+        )
+    return {"stop": missed, "missed_collection": record}
+
+
+def complete_round(
+    store: Store, registry: SpecRegistry, round_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Complete a round once no stop is still pending."""
+    with store.transaction():
+        round_row = get_record(store, registry, "collection-round", round_id)
+        if str(round_row["status"]) != "in_progress":
+            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+        stops = list_all_records(store, registry, "collection-stop", filters={"round_id": round_id})
+        pending = [stop for stop in stops if str(stop["status"]) == "pending"]
+        if pending:
+            raise ConflictError(f"round {round_row['code']} has {len(pending)} pending stops")
+        completed = transition_record(
+            store, registry, "collection-round", round_id, "completed", actor=actor
+        )
+    return {
+        "round": completed,
+        "completion_bp": completion_bp(
+            row_int(completed, "completed_stops"), row_int(completed, "planned_stops")
+        ),
+        "yield_bp": yield_bp(row_int(completed, "collected_kg"), row_int(completed, "planned_kg")),
+    }
