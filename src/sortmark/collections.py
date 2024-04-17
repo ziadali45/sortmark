@@ -210,3 +210,135 @@ def complete_round(
         ),
         "yield_bp": yield_bp(row_int(completed, "collected_kg"), row_int(completed, "planned_kg")),
     }
+
+
+def complete_container_delivery(
+    store: Store, registry: SpecRegistry, delivery_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Complete a container delivery, exchange or removal.
+
+    Deliver puts an available container on site for the party,
+    exchange empties a full one back to available, and remove
+    takes an on-site container back to the yard.
+    """
+    with store.transaction():
+        delivery = get_record(store, registry, "container-delivery", delivery_id)
+        if str(delivery["status"]) != "scheduled":
+            raise ConflictError(f"delivery {delivery['code']} is {delivery['status']}")
+        container = get_record(
+            store, registry, "container-asset", row_int(delivery, "container_id")
+        )
+        action = str(delivery["action"])
+        status = str(container["status"])
+        if action == "deliver":
+            if status != "available":
+                raise ConflictError(f"container {container['code']} is {status}")
+            update_record(
+                store,
+                registry,
+                "container-asset",
+                row_int(container, "id"),
+                {"party_id": row_int(delivery, "party_id"), "current_kg": 0},
+                actor=actor,
+            )
+            target = "on_site"
+        elif action == "exchange":
+            if status not in ("on_site", "full"):
+                raise ConflictError(f"container {container['code']} is {status}")
+            update_record(
+                store,
+                registry,
+                "container-asset",
+                row_int(container, "id"),
+                {"current_kg": 0},
+                actor=actor,
+            )
+            target = "available"
+            if status == "on_site":
+                transition_record(
+                    store,
+                    registry,
+                    "container-asset",
+                    row_int(container, "id"),
+                    "full",
+                    actor=actor,
+                )
+        else:
+            if status not in ("on_site", "full"):
+                raise ConflictError(f"container {container['code']} is {status}")
+            target = "available"
+        updated = transition_record(
+            store, registry, "container-asset", row_int(container, "id"), target, actor=actor
+        )
+        completed = transition_record(
+            store, registry, "container-delivery", delivery_id, "completed", actor=actor
+        )
+    return {"delivery": completed, "container": updated}
+
+
+def weigh_round(
+    store: Store,
+    registry: SpecRegistry,
+    round_id: int,
+    *,
+    code: str,
+    weighed_on: str,
+    gross_kg: int,
+    tare_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Weigh a round back at the plant and store the net."""
+    require_date("weighed_on", weighed_on)
+    net = net_weight_kg(gross_kg, tare_kg)
+    with store.transaction():
+        round_row = get_record(store, registry, "collection-round", round_id)
+        if str(round_row["status"]) not in ("in_progress", "completed"):
+            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+        weighing = create_record(
+            store,
+            registry,
+            "round-weighing",
+            {
+                "code": code,
+                "round_id": round_id,
+                "weighed_on": weighed_on,
+                "gross_kg": gross_kg,
+                "tare_kg": tare_kg,
+                "net_kg": net,
+            },
+            actor=actor,
+        )
+    return {
+        "weighing": weighing,
+        "net_kg": net,
+        "variance_kg": net - row_int(round_row, "collected_kg"),
+    }
+
+
+def reschedule_missed(
+    store: Store,
+    registry: SpecRegistry,
+    missed_id: int,
+    *,
+    rescheduled_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Reschedule a reported missed collection."""
+    require_date("rescheduled_on", rescheduled_on)
+    with store.transaction():
+        missed = get_record(store, registry, "missed-collection", missed_id)
+        if str(missed["status"]) != "reported":
+            raise ConflictError(f"missed collection {missed['code']} is {missed['status']}")
+        if rescheduled_on < str(missed["reported_on"]):
+            raise ValidationError("rescheduled_on must not be before reported_on")
+        update_record(
+            store,
+            registry,
+            "missed-collection",
+            missed_id,
+            {"rescheduled_on": rescheduled_on},
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "missed-collection", missed_id, "rescheduled", actor=actor
+        )
