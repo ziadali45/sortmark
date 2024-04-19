@@ -12,12 +12,15 @@ from sortmark.collections import (
     completion_bp,
     container_fill_bp,
     kg_per_stop,
+    missed_rate_bp,
+    overdue_days,
     overtime_minutes,
     yield_bp,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.validation import require_date
 
 
 def round_performance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -104,3 +107,64 @@ def crew_hours(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     rows = list(grouped.values())
     rows.sort(key=lambda row: str(row["member"]))
     return rows
+
+
+def service_points_due(
+    store: Store, registry: SpecRegistry, *, on_date: str
+) -> list[dict[str, object]]:
+    """Active service points due on or before a date, most overdue first."""
+    require_date("on_date", on_date)
+    rows: list[dict[str, object]] = []
+    for point in rows_by_status(store, registry, "service-point", ("active",)):
+        due = str(point["next_due_on"])
+        if not due or due > on_date:
+            continue
+        rows.append(
+            {
+                "service_point_id": row_int(point, "id"),
+                "code": str(point["code"]),
+                "label": str(point["label"]),
+                "party_id": row_int(point, "party_id"),
+                "material_id": row_int(point, "material_id"),
+                "containers": row_int(point, "containers"),
+                "next_due_on": due,
+                "overdue_days": overdue_days(due, on_date),
+            }
+        )
+    rows.sort(key=lambda row: (-row_int(row, "overdue_days"), str(row["code"])))
+    return rows
+
+
+def weighing_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Round weighings grouped by round with net totals."""
+    grouped: dict[int, dict[str, object]] = {}
+    weighings = rows_by_status(store, registry, "round-weighing", ("recorded", "verified"))
+    for weighing in weighings:
+        round_id = row_int(weighing, "round_id")
+        entry = grouped.setdefault(round_id, {"round_id": round_id, "weighings": 0, "net_kg": 0})
+        entry["weighings"] = row_int(entry, "weighings") + 1
+        entry["net_kg"] = row_int(entry, "net_kg") + row_int(weighing, "net_kg")
+    rows = list(grouped.values())
+    rows.sort(key=lambda row: row_int(row, "round_id"))
+    return rows
+
+
+def collections_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined collections report for one date."""
+    require_date("on_date", on_date)
+    rounds = round_performance(store, registry)
+    planned = sum(row_int(row, "planned_stops") for row in rounds)
+    completed = sum(row_int(row, "completed_stops") for row in rounds)
+    missed = missed_summary(store, registry)
+    missed_total = sum(row_int(row, "reports") for row in missed)
+    return {
+        "on_date": on_date,
+        "rounds": rounds,
+        "completion_bp": completion_bp(completed, planned),
+        "missed": missed,
+        "missed_rate_bp": missed_rate_bp(min(missed_total, planned), planned),
+        "containers": container_status(store, registry),
+        "crew_hours": crew_hours(store, registry),
+        "service_points_due": service_points_due(store, registry, on_date=on_date),
+        "weighings": weighing_summary(store, registry),
+    }
