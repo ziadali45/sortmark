@@ -4,20 +4,30 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tests.test_collections_specs import collections_registry, collections_store
+from tests.test_collections_specs import (
+    collections_registry,
+    collections_store,
+    seed_base,
+    seed_round,
+)
 
 from sortmark.collections import (
+    collect_stop,
+    complete_round,
     completion_bp,
     container_fill_bp,
     kg_per_stop,
+    miss_stop,
     missed_rate_bp,
     net_weight_kg,
     next_due_date,
     overdue_days,
     overtime_minutes,
+    start_round,
     yield_bp,
 )
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -65,3 +75,66 @@ def test_net_weight_overtime_and_due_dates() -> None:
     assert overdue_days("2027-01-13", "2027-01-10") == 0
     with pytest.raises(ValidationError):
         net_weight_kg(100, 101)
+
+
+def seed_stop(
+    store: Store, registry: SpecRegistry, round_id: int, code: str, sequence: int
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "collection-stop",
+        {
+            "code": code,
+            "round_id": round_id,
+            "customer": f"Customer {sequence}",
+            "address": f"{sequence} High Street",
+            "sequence": sequence,
+            "expected_kg": 500,
+        },
+    )
+
+
+def test_round_collect_miss_and_complete_exact(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    round_row = seed_round(store, registry, ids)
+    stops = [
+        seed_stop(store, registry, row_int(round_row, "id"), f"STOP-{n}", n) for n in range(1, 5)
+    ]
+    with pytest.raises(ConflictError, match="is planned"):
+        collect_stop(store, registry, row_int(stops[0], "id"), collected_kg=600)
+    started = start_round(store, registry, row_int(round_row, "id"))
+    assert started["status"] == "in_progress"
+    for stop, kg in zip(stops[:3], (600, 550, 650), strict=True):
+        collect_stop(store, registry, row_int(stop, "id"), collected_kg=kg)
+    missed = miss_stop(
+        store,
+        registry,
+        row_int(stops[3], "id"),
+        code="MISS-1",
+        reported_on="2027-01-06",
+        reason="blocked",
+    )
+    record = missed["missed_collection"]
+    assert isinstance(record, dict)
+    assert record["reason"] == "blocked"
+    assert record["party_id"] == ids["party_id"]
+    completed = complete_round(store, registry, row_int(round_row, "id"))
+    assert completed["completion_bp"] == 7500
+    assert completed["yield_bp"] == 9000
+    stored = completed["round"]
+    assert isinstance(stored, dict)
+    assert stored["completed_stops"] == 3
+    assert stored["collected_kg"] == 1800
+
+
+def test_complete_round_refuses_pending_stops(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    round_row = seed_round(store, registry, ids)
+    seed_stop(store, registry, row_int(round_row, "id"), "STOP-1", 1)
+    start_round(store, registry, row_int(round_row, "id"))
+    with pytest.raises(ConflictError, match="1 pending stops"):
+        complete_round(store, registry, row_int(round_row, "id"))
+    assert get_record(store, registry, "collection-round", row_int(round_row, "id"))["status"] == (
+        "in_progress"
+    )
