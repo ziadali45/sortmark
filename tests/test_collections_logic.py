@@ -12,7 +12,10 @@ from tests.test_collections_specs import (
 )
 
 from sortmark.collections import (
+    collect_service_point,
     collect_stop,
+    complete_container_delivery,
+    complete_crew_shift,
     complete_round,
     completion_bp,
     container_fill_bp,
@@ -23,7 +26,9 @@ from sortmark.collections import (
     next_due_date,
     overdue_days,
     overtime_minutes,
+    reschedule_missed,
     start_round,
+    weigh_round,
     yield_bp,
 )
 from sortmark.errors import ConflictError, ValidationError
@@ -138,3 +143,128 @@ def test_complete_round_refuses_pending_stops(store: Store, registry: SpecRegist
     assert get_record(store, registry, "collection-round", row_int(round_row, "id"))["status"] == (
         "in_progress"
     )
+
+
+def seed_container(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "container-asset",
+        {
+            "code": "SKIP-1",
+            "facility_id": ids["facility_id"],
+            "kind": "skip",
+            "capacity_kg": 8000,
+            "location": "Yard",
+        },
+    )
+
+
+def test_container_delivery_lifecycle(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    container = seed_container(store, registry, ids)
+    delivery = create_record(
+        store,
+        registry,
+        "container-delivery",
+        {
+            "code": "DEL-1",
+            "container_id": row_int(container, "id"),
+            "party_id": ids["party_id"],
+            "delivered_on": "2027-01-07",
+            "action": "deliver",
+        },
+    )
+    completed = complete_container_delivery(store, registry, row_int(delivery, "id"))
+    stored = completed["container"]
+    assert isinstance(stored, dict)
+    assert stored["status"] == "on_site"
+    assert stored["party_id"] == ids["party_id"]
+    exchange = create_record(
+        store,
+        registry,
+        "container-delivery",
+        {
+            "code": "DEL-2",
+            "container_id": row_int(container, "id"),
+            "party_id": ids["party_id"],
+            "delivered_on": "2027-01-14",
+            "action": "exchange",
+            "quantity_kg": 6000,
+        },
+    )
+    exchanged = complete_container_delivery(store, registry, row_int(exchange, "id"))
+    stored = exchanged["container"]
+    assert isinstance(stored, dict)
+    assert stored["status"] == "available"
+    assert stored["current_kg"] == 0
+
+
+def test_weigh_round_and_reschedule_missed(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    round_row = seed_round(store, registry, ids)
+    start_round(store, registry, row_int(round_row, "id"))
+    weighed = weigh_round(
+        store,
+        registry,
+        row_int(round_row, "id"),
+        code="WEIGH-1",
+        weighed_on="2027-01-06",
+        gross_kg=17800,
+        tare_kg=16000,
+    )
+    assert weighed["net_kg"] == 1800
+    assert weighed["variance_kg"] == 1800
+    missed = create_record(
+        store,
+        registry,
+        "missed-collection",
+        {
+            "code": "MISS-1",
+            "round_id": row_int(round_row, "id"),
+            "party_id": ids["party_id"],
+            "reported_on": "2027-01-06",
+            "reason": "blocked",
+        },
+    )
+    rescheduled = reschedule_missed(
+        store, registry, row_int(missed, "id"), rescheduled_on="2027-01-08"
+    )
+    assert rescheduled["status"] == "rescheduled"
+    assert rescheduled["rescheduled_on"] == "2027-01-08"
+
+
+def test_crew_shift_and_service_point_collection(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    crew = create_record(
+        store,
+        registry,
+        "collection-crew",
+        {
+            "code": "CREW-1",
+            "facility_id": ids["facility_id"],
+            "member": "Alex Loader",
+            "shift_on": "2027-01-06",
+        },
+    )
+    worked = complete_crew_shift(store, registry, row_int(crew, "id"), minutes_worked=540)
+    assert worked["overtime_minutes"] == 60
+    point = create_record(
+        store,
+        registry,
+        "service-point",
+        {
+            "code": "POINT-1",
+            "facility_id": ids["facility_id"],
+            "party_id": ids["party_id"],
+            "label": "Bakery rear",
+            "material_id": ids["material_id"],
+            "frequency_days": 7,
+        },
+    )
+    collected = collect_service_point(
+        store, registry, row_int(point, "id"), collected_on="2027-01-06"
+    )
+    assert collected["next_due_on"] == "2027-01-13"
+    with pytest.raises(ValidationError, match="before the last"):
+        collect_service_point(store, registry, row_int(point, "id"), collected_on="2027-01-05")
