@@ -1,5 +1,6 @@
 """Collections arithmetic, operations, reports and CLI wiring."""
 
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from tests.test_collections_specs import (
     seed_round,
 )
 
+from sortmark.cli_collections import COLLECTIONS_COMMAND_PERMISSIONS, add_collections_commands
 from sortmark.collections import (
     collect_service_point,
     collect_stop,
@@ -31,6 +33,7 @@ from sortmark.collections import (
     weigh_round,
     yield_bp,
 )
+from sortmark.collections_reports import collections_report
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
@@ -268,3 +271,96 @@ def test_crew_shift_and_service_point_collection(store: Store, registry: SpecReg
     assert collected["next_due_on"] == "2027-01-13"
     with pytest.raises(ValidationError, match="before the last"):
         collect_service_point(store, registry, row_int(point, "id"), collected_on="2027-01-05")
+
+
+def test_collections_report_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_base(store, registry)
+    round_row = seed_round(store, registry, ids)
+    stops = [
+        seed_stop(store, registry, row_int(round_row, "id"), f"STOP-{n}", n) for n in range(1, 5)
+    ]
+    start_round(store, registry, row_int(round_row, "id"))
+    for stop, kg in zip(stops[:3], (600, 550, 650), strict=True):
+        collect_stop(store, registry, row_int(stop, "id"), collected_kg=kg)
+    miss_stop(
+        store,
+        registry,
+        row_int(stops[3], "id"),
+        code="MISS-1",
+        reported_on="2027-01-06",
+        reason="blocked",
+    )
+    complete_round(store, registry, row_int(round_row, "id"))
+    weigh_round(
+        store,
+        registry,
+        row_int(round_row, "id"),
+        code="WEIGH-1",
+        weighed_on="2027-01-06",
+        gross_kg=17800,
+        tare_kg=16000,
+    )
+    crew = create_record(
+        store,
+        registry,
+        "collection-crew",
+        {
+            "code": "CREW-1",
+            "facility_id": ids["facility_id"],
+            "member": "Alex Loader",
+            "shift_on": "2027-01-06",
+        },
+    )
+    complete_crew_shift(store, registry, row_int(crew, "id"), minutes_worked=540)
+    point = create_record(
+        store,
+        registry,
+        "service-point",
+        {
+            "code": "POINT-1",
+            "facility_id": ids["facility_id"],
+            "party_id": ids["party_id"],
+            "label": "Bakery rear",
+            "material_id": ids["material_id"],
+            "frequency_days": 7,
+            "last_collected_on": "2027-01-01",
+            "next_due_on": "2027-01-08",
+        },
+    )
+    assert point["next_due_on"] == "2027-01-08"
+    report = collections_report(store, registry, on_date="2027-01-10")
+    assert report["completion_bp"] == 7500
+    assert report["missed_rate_bp"] == 2500
+    assert report["missed"] == [
+        {"reason": "blocked", "reports": 1, "open": 1, "rescheduled": 0, "collected": 0}
+    ]
+    assert report["crew_hours"] == [
+        {"member": "Alex Loader", "shifts": 1, "minutes_worked": 540, "overtime_minutes": 60}
+    ]
+    due = report["service_points_due"]
+    assert isinstance(due, list)
+    assert due[0]["code"] == "POINT-1"
+    assert due[0]["overdue_days"] == 2
+    assert report["weighings"] == [{"round_id": 1, "weighings": 1, "net_kg": 1800}]
+    rounds = report["rounds"]
+    assert isinstance(rounds, list)
+    assert rounds[0]["kg_per_stop"] == 600
+
+
+def test_collections_cli_commands_and_permissions() -> None:
+    parser = argparse.ArgumentParser(prog="sortmark")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_collections_commands(subparsers)
+    assert set(subparsers.choices) == set(COLLECTIONS_COMMAND_PERMISSIONS)
+    assert COLLECTIONS_COMMAND_PERMISSIONS == {
+        "start-round": "collections.write",
+        "collect-stop": "collections.write",
+        "miss-stop": "collections.write",
+        "complete-round": "collections.write",
+        "complete-container-delivery": "collections.write",
+        "weigh-round": "collections.write",
+        "reschedule-missed": "collections.write",
+        "complete-crew-shift": "collections.write",
+        "collect-service-point": "collections.write",
+        "collections-report": "report.view",
+    }
