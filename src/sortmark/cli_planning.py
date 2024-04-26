@@ -13,7 +13,15 @@ and blocker listings need ``report.view``.
 
 from __future__ import annotations
 
-from sortmark.cli_common import SubParsers
+import argparse
+
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.planning import (
     assert_plan_line_editable,
     freeze_plan,
@@ -35,6 +43,8 @@ from sortmark.planning_reports import (
     score_forecast,
     sweep_reservations,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 PLANNING_COMMAND_PERMISSIONS = {
     "plan-blockers": "report.view",
@@ -53,167 +63,184 @@ PLANNING_COMMAND_PERMISSIONS = {
 }
 
 
-def _add_freeze_plan(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("freeze-plan", help="freeze a feasible draft plan")
-    cmd.add_argument("--plan-id", type=int, required=True)
-    cmd.add_argument("--frozen-on", required=True, help="ISO date")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: freeze_plan(
-            store, reg, args.plan_id, frozen_on=args.frozen_on, actor=args.actor
-        )
-    )
-    blockers = subparsers.add_parser("plan-blockers", help="list why a plan cannot freeze")
-    blockers.add_argument("--plan-id", type=int, required=True)
-    blockers.set_defaults(
-        handler=lambda store, reg, args: {"blockers": list(plan_blockers(store, reg, args.plan_id))}
-    )
-    editable = subparsers.add_parser(
-        "plan-line-editable", help="check a plan line against the freeze window"
-    )
-    editable.add_argument("--plan-line-id", type=int, required=True)
-    editable.add_argument("--on", required=True, help="ISO date")
-    editable.set_defaults(
-        handler=lambda store, reg, args: assert_plan_line_editable(
-            store, reg, args.plan_line_id, on_date=args.on
-        )
+def _blockers(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    return {"blockers": list(plan_blockers(store, reg, args.plan_id))}
+
+
+def _editable(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
+    return assert_plan_line_editable(store, reg, args.plan_line_id, on_date=args.on)
+
+
+def _actual(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
+    return record_actual(
+        store,
+        reg,
+        args.plan_line_id,
+        actual_kg=args.actual_kg,
+        on_date=args.on,
+        complete=args.complete,
+        actor=args.actor,
     )
 
 
-def _add_capacity_ops(subparsers: SubParsers) -> None:
-    refresh = subparsers.add_parser("refresh-line-capacity", help="recompute capacity utilisation")
-    refresh.add_argument("--capacity-id", type=int, required=True)
-    refresh.set_defaults(
-        handler=lambda store, reg, args: refresh_line_capacity(
-            store, reg, args.capacity_id, actor=args.actor
-        )
-    )
-    reserve = subparsers.add_parser("reserve-capacity", help="hold line minutes for a plan line")
-    reserve.add_argument("--code", required=True)
-    reserve.add_argument("--plan-line-id", type=int, required=True)
-    reserve.add_argument("--reserved-minutes", type=int, required=True)
-    reserve.add_argument("--reserved-kg", type=int, required=True)
-    reserve.add_argument("--starts-on", required=True, help="ISO date")
-    reserve.add_argument("--ends-on", required=True, help="ISO date")
-    reserve.add_argument("--capacity-id", type=int, default=None)
-    reserve.set_defaults(
-        handler=lambda store, reg, args: reserve_capacity(
-            store,
-            reg,
-            code=args.code,
-            plan_line_id=args.plan_line_id,
-            reserved_minutes=args.reserved_minutes,
-            reserved_kg=args.reserved_kg,
-            starts_on=args.starts_on,
-            ends_on=args.ends_on,
-            capacity_id=args.capacity_id,
-            actor=args.actor,
-        )
-    )
-
-
-def _add_actual_ops(subparsers: SubParsers) -> None:
-    actual = subparsers.add_parser(
-        "record-plan-actual", help="record actual kg against a plan line"
-    )
-    actual.add_argument("--plan-line-id", type=int, required=True)
-    actual.add_argument("--actual-kg", type=int, required=True)
-    actual.add_argument("--on", required=True, help="ISO date")
-    actual.add_argument("--complete", action="store_true")
-    actual.set_defaults(
-        handler=lambda store, reg, args: record_actual(
+def _review(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    return {
+        "review": raise_variance_review(
             store,
             reg,
             args.plan_line_id,
-            actual_kg=args.actual_kg,
-            on_date=args.on,
-            complete=args.complete,
+            code=args.code,
+            reviewed_on=args.reviewed_on,
+            cause=args.cause,
+            action=args.action,
             actor=args.actor,
         )
-    )
-    review = subparsers.add_parser(
-        "raise-variance-review", help="open a review if variance breaches threshold"
-    )
-    review.add_argument("--plan-line-id", type=int, required=True)
-    review.add_argument("--code", required=True)
-    review.add_argument("--reviewed-on", required=True, help="ISO date")
-    review.add_argument("--cause", default="other")
-    review.add_argument("--action", default="")
-    review.set_defaults(
-        handler=lambda store, reg, args: {
-            "review": raise_variance_review(
-                store,
-                reg,
-                args.plan_line_id,
-                code=args.code,
-                reviewed_on=args.reviewed_on,
-                cause=args.cause,
-                action=args.action,
-                actor=args.actor,
-            )
-        }
-    )
+    }
 
 
-def _add_forecast_ops(subparsers: SubParsers) -> None:
-    score = subparsers.add_parser("score-forecast", help="score a published forecast")
-    score.add_argument("--forecast-id", type=int, required=True)
-    score.add_argument("--actual-kg", type=int, required=True)
-    score.set_defaults(
-        handler=lambda store, reg, args: score_forecast(
-            store, reg, args.forecast_id, actual_kg=args.actual_kg, actor=args.actor
-        )
-    )
-    confirm = subparsers.add_parser("confirm-availability", help="confirm material availability")
-    confirm.add_argument("--availability-id", type=int, required=True)
-    confirm.set_defaults(
-        handler=lambda store, reg, args: confirm_availability(
-            store, reg, args.availability_id, actor=args.actor
-        )
-    )
-    approve = subparsers.add_parser(
-        "approve-downtime-window", help="approve a planned downtime window"
-    )
-    approve.add_argument("--window-id", type=int, required=True)
-    approve.set_defaults(
-        handler=lambda store, reg, args: approve_downtime_window(
-            store, reg, args.window_id, actor=args.actor
-        )
-    )
+def _sweep(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
+    return sweep_reservations(store, reg, on_date=args.on, actor=args.actor)
 
 
-def _add_close_ops(subparsers: SubParsers) -> None:
-    complete = subparsers.add_parser("complete-plan", help="complete a settled plan")
-    complete.add_argument("--plan-id", type=int, required=True)
-    complete.set_defaults(
-        handler=lambda store, reg, args: complete_plan(store, reg, args.plan_id, actor=args.actor)
-    )
-    sweep = subparsers.add_parser("sweep-reservations", help="expire stale held reservations")
-    sweep.add_argument("--on", required=True, help="ISO date")
-    sweep.set_defaults(
-        handler=lambda store, reg, args: sweep_reservations(
-            store, reg, on_date=args.on, actor=args.actor
-        )
-    )
-
-
-def _add_planning_report(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("planning-report", help="plan versus actual report")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: {
-            "plans": plan_summary(store),
-            "line_utilisation": line_utilisation(store),
-            "forecast_accuracy": forecast_accuracy(store),
-            "open_variance_reviews": open_variance_reviews(store),
-            "material_coverage": material_coverage(store),
-        }
-    )
+def _planning_report(
+    store: Store, reg: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "plans": plan_summary(store),
+        "line_utilisation": line_utilisation(store),
+        "forecast_accuracy": forecast_accuracy(store),
+        "open_variance_reviews": open_variance_reviews(store),
+        "material_coverage": material_coverage(store),
+    }
 
 
 def add_planning_commands(subparsers: SubParsers) -> None:
     """Register planning domain commands on the parser."""
-    _add_freeze_plan(subparsers)
-    _add_capacity_ops(subparsers)
-    _add_actual_ops(subparsers)
-    _add_forecast_ops(subparsers)
-    _add_close_ops(subparsers)
-    _add_planning_report(subparsers)
+    add_domain_command(
+        subparsers,
+        "freeze-plan",
+        "freeze a feasible draft plan",
+        (
+            CommandArg("--plan-id", kind=int, required=True),
+            CommandArg("--frozen-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(freeze_plan, "plan_id", "frozen_on"),
+    )
+    add_domain_command(
+        subparsers,
+        "plan-blockers",
+        "list why a plan cannot freeze",
+        (CommandArg("--plan-id", kind=int, required=True),),
+        _blockers,
+    )
+    add_domain_command(
+        subparsers,
+        "plan-line-editable",
+        "check a plan line against the freeze window",
+        (
+            CommandArg("--plan-line-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date"),
+        ),
+        _editable,
+    )
+    add_domain_command(
+        subparsers,
+        "refresh-line-capacity",
+        "recompute capacity utilisation",
+        (CommandArg("--capacity-id", kind=int, required=True),),
+        id_handler(refresh_line_capacity, "capacity_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "reserve-capacity",
+        "hold line minutes for a plan line",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--plan-line-id", kind=int, required=True),
+            CommandArg("--reserved-minutes", kind=int, required=True),
+            CommandArg("--reserved-kg", kind=int, required=True),
+            CommandArg("--starts-on", required=True, help_text="ISO date"),
+            CommandArg("--ends-on", required=True, help_text="ISO date"),
+            CommandArg("--capacity-id", kind=int),
+        ),
+        call_handler(
+            reserve_capacity,
+            "code",
+            "plan_line_id",
+            "reserved_minutes",
+            "reserved_kg",
+            "starts_on",
+            "ends_on",
+            "capacity_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "record-plan-actual",
+        "record actual kg against a plan line",
+        (
+            CommandArg("--plan-line-id", kind=int, required=True),
+            CommandArg("--actual-kg", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date"),
+            CommandArg("--complete", store_true=True),
+        ),
+        _actual,
+    )
+    add_domain_command(
+        subparsers,
+        "raise-variance-review",
+        "open a review if variance breaches threshold",
+        (
+            CommandArg("--plan-line-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--reviewed-on", required=True, help_text="ISO date"),
+            CommandArg("--cause", default="other"),
+            CommandArg("--action", default=""),
+        ),
+        _review,
+    )
+    add_domain_command(
+        subparsers,
+        "score-forecast",
+        "score a published forecast",
+        (
+            CommandArg("--forecast-id", kind=int, required=True),
+            CommandArg("--actual-kg", kind=int, required=True),
+        ),
+        id_handler(score_forecast, "forecast_id", "actual_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "confirm-availability",
+        "confirm material availability",
+        (CommandArg("--availability-id", kind=int, required=True),),
+        id_handler(confirm_availability, "availability_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "approve-downtime-window",
+        "approve a planned downtime window",
+        (CommandArg("--window-id", kind=int, required=True),),
+        id_handler(approve_downtime_window, "window_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "complete-plan",
+        "complete a settled plan",
+        (CommandArg("--plan-id", kind=int, required=True),),
+        id_handler(complete_plan, "plan_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "sweep-reservations",
+        "expire stale held reservations",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _sweep,
+    )
+    add_domain_command(
+        subparsers,
+        "planning-report",
+        "plan versus actual report",
+        (),
+        _planning_report,
+    )
