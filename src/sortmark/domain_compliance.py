@@ -17,14 +17,17 @@ from sortmark.spec_helpers import (
     code_field,
     date_field,
     facility_ref,
+    int_field,
     kg_field,
     material_ref,
+    optional_material_ref,
+    optional_text_field,
     party_ref,
     ref_field,
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 ACCREDITATION_SCHEMES = ("packaging", "weee", "batteries", "vehicles")
 ACCREDITATION_STATUSES = ("active", "suspended", "expired", "withdrawn")
@@ -116,3 +119,113 @@ RETURN_LINE_SPEC = EntitySpec(
     status_field=None,
     order_by="return_id, id",
 )
+
+SUBMISSION_KINDS = ("quarterly_return", "annual_return", "permit_return", "audit_response")
+SUBMISSION_STATUSES = ("draft", "submitted", "accepted", "rejected")
+
+REGULATORY_SUBMISSION_SPEC = EntitySpec(
+    name="regulatory-submission",
+    table="regulatory_submissions",
+    fields=(
+        code_field(),
+        facility_ref(),
+        choice_field("kind", SUBMISSION_KINDS, default="quarterly_return"),
+        text_field("period"),
+        date_field("due_on"),
+        optional_text_field("submitted_on"),
+        status_field(SUBMISSION_STATUSES, "draft"),
+    ),
+    transitions={
+        "draft": ("submitted",),
+        "submitted": ("accepted", "rejected"),
+        "accepted": (),
+        "rejected": ("draft",),
+    },
+    order_by="due_on, id",
+)
+
+PERMIT_RETURN_STATUSES = ("draft", "submitted", "accepted", "rejected")
+
+PERMIT_RETURN_SPEC = EntitySpec(
+    name="permit-return",
+    table="permit_returns",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("permit_ref"),
+        date_field("period_start"),
+        date_field("period_end"),
+        kg_field("tonnes_kg", default=0),
+        int_field("breaches", minimum=0, default=0),
+        status_field(PERMIT_RETURN_STATUSES, "draft"),
+    ),
+    transitions={
+        "draft": ("submitted",),
+        "submitted": ("accepted", "rejected"),
+        "accepted": (),
+        "rejected": ("draft",),
+    },
+    order_by="period_start, id",
+)
+
+OBLIGATION_STATUSES = ("open", "fulfilled", "overdue", "waived")
+
+OBLIGATION_SPEC = EntitySpec(
+    name="obligation",
+    table="obligations",
+    fields=(
+        code_field(),
+        party_ref(),
+        optional_material_ref(),
+        kg_field("obligation_kg"),
+        kg_field("fulfilled_kg", default=0),
+        date_field("deadline_on"),
+        status_field(OBLIGATION_STATUSES, "open"),
+    ),
+    transitions={
+        "open": ("fulfilled", "overdue", "waived"),
+        "overdue": ("fulfilled", "waived"),
+        "fulfilled": (),
+        "waived": (),
+    },
+    order_by="deadline_on, id",
+)
+
+VISIT_STATUSES = ("scheduled", "completed", "actions_open", "closed")
+
+REGULATOR_VISIT_SPEC = EntitySpec(
+    name="regulator-visit",
+    table="regulator_visits",
+    fields=(
+        code_field(),
+        facility_ref(),
+        date_field("visited_on"),
+        text_field("inspector"),
+        int_field("findings", minimum=0, default=0),
+        int_field("major_findings", minimum=0, default=0),
+        status_field(VISIT_STATUSES, "scheduled"),
+    ),
+    transitions={
+        "scheduled": ("completed", "actions_open"),
+        "completed": ("closed",),
+        "actions_open": ("closed",),
+        "closed": (),
+    },
+    order_by="visited_on, id",
+)
+
+COMPLIANCE_SPECS = (
+    ACCREDITATION_SPEC,
+    EVIDENCE_NOTE_SPEC,
+    PRODUCER_RETURN_SPEC,
+    RETURN_LINE_SPEC,
+    REGULATORY_SUBMISSION_SPEC,
+    PERMIT_RETURN_SPEC,
+    OBLIGATION_SPEC,
+    REGULATOR_VISIT_SPEC,
+)
+
+
+def register_compliance(registry: SpecRegistry) -> None:
+    for spec in COMPLIANCE_SPECS:
+        registry.register(spec)
