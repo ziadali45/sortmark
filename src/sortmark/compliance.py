@@ -10,9 +10,13 @@ shortfall rather than hiding it. Reports live in
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import kg_value_cents, ratio_bp, require_non_negative, require_positive
-from sortmark.validation import days_between
+from sortmark.records import create_record, get_record, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import days_between, require_date
 
 
 def evidence_value_cents(quantity_kg: int, price_cents_per_tonne: int) -> int:
@@ -78,3 +82,120 @@ def visit_outcome(findings: int, major_findings: int) -> str:
     if major_findings > 0:
         return "actions_open"
     return "completed"
+
+
+def issue_evidence_note(
+    store: Store,
+    registry: SpecRegistry,
+    accreditation_id: int,
+    *,
+    code: str,
+    material_id: int,
+    party_id: int,
+    issued_on: str,
+    quantity_kg: int,
+    price_cents_per_tonne: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue an evidence note against an active accreditation.
+
+    The accreditation's annual limit caps total issued tonnage;
+    a note that would pass it refuses whole.
+    """
+    require_date("issued_on", issued_on)
+    require_positive("quantity_kg", quantity_kg)
+    require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
+    with store.transaction():
+        accreditation = get_record(store, registry, "accreditation", accreditation_id)
+        if str(accreditation["status"]) != "active":
+            raise ConflictError(
+                f"accreditation {accreditation['code']} is {accreditation['status']}"
+            )
+        if issued_on > str(accreditation["expires_on"]):
+            raise ConflictError(f"accreditation {accreditation['code']} expired before issue")
+        headroom = accreditation_headroom_kg(
+            row_int(accreditation, "annual_limit_kg"), row_int(accreditation, "issued_kg")
+        )
+        if quantity_kg > headroom:
+            raise ConflictError(
+                f"accreditation {accreditation['code']} has {headroom} kg headroom, "
+                f"cannot issue {quantity_kg} kg"
+            )
+        note = create_record(
+            store,
+            registry,
+            "evidence-note",
+            {
+                "code": code,
+                "accreditation_id": accreditation_id,
+                "material_id": material_id,
+                "party_id": party_id,
+                "issued_on": issued_on,
+                "quantity_kg": quantity_kg,
+                "remaining_kg": quantity_kg,
+                "price_cents_per_tonne": price_cents_per_tonne,
+            },
+            actor=actor,
+        )
+        updated = update_record(
+            store,
+            registry,
+            "accreditation",
+            accreditation_id,
+            {"issued_kg": row_int(accreditation, "issued_kg") + quantity_kg},
+            actor=actor,
+        )
+    return {
+        "note": note,
+        "accreditation": updated,
+        "value_cents": evidence_value_cents(quantity_kg, price_cents_per_tonne),
+    }
+
+
+def redeem_evidence(
+    store: Store,
+    registry: SpecRegistry,
+    note_id: int,
+    *,
+    return_line_id: int,
+    quantity_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Redeem evidence against a producer return line.
+
+    Note remainder, line evidenced total and line shortfall move
+    together; material must match between note and line.
+    """
+    require_positive("quantity_kg", quantity_kg)
+    with store.transaction():
+        note = get_record(store, registry, "evidence-note", note_id)
+        if str(note["status"]) not in ("issued", "partially_redeemed"):
+            raise ConflictError(f"evidence note {note['code']} is {note['status']}")
+        if quantity_kg > row_int(note, "remaining_kg"):
+            raise ConflictError(
+                f"note {note['code']} has {note['remaining_kg']} kg remaining, "
+                f"cannot redeem {quantity_kg} kg"
+            )
+        line = get_record(store, registry, "return-line", return_line_id)
+        if row_int(line, "material_id") != row_int(note, "material_id"):
+            raise ConflictError(f"return line {line['code']} is another material")
+        remaining = row_int(note, "remaining_kg") - quantity_kg
+        update_record(
+            store, registry, "evidence-note", note_id, {"remaining_kg": remaining}, actor=actor
+        )
+        target = "redeemed" if remaining == 0 else "partially_redeemed"
+        if str(note["status"]) != target:
+            note = transition_record(store, registry, "evidence-note", note_id, target, actor=actor)
+        evidenced = row_int(line, "evidenced_kg") + quantity_kg
+        updated_line = update_record(
+            store,
+            registry,
+            "return-line",
+            return_line_id,
+            {
+                "evidenced_kg": evidenced,
+                "shortfall_kg": shortfall_kg(row_int(line, "declared_kg"), evidenced),
+            },
+            actor=actor,
+        )
+    return {"note": note, "line": updated_line}
