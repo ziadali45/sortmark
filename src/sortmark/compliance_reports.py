@@ -113,3 +113,51 @@ def obligation_report(store: Store, registry: SpecRegistry) -> list[dict[str, ob
             }
         )
     return rows
+
+
+def visit_report(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Regulator visits with actions still open."""
+    rows: list[dict[str, object]] = []
+    for row in rows_by_status(store, registry, "regulator-visit", ("actions_open",)):
+        rows.append(
+            {
+                "code": str(row["code"]),
+                "facility_id": row_int(row, "facility_id"),
+                "visited_on": str(row["visited_on"]),
+                "inspector": str(row["inspector"]),
+                "findings": row_int(row, "findings"),
+                "major_findings": row_int(row, "major_findings"),
+            }
+        )
+    return rows
+
+
+def permit_return_report(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Permit returns still in draft, with tonnage and breaches."""
+    rows: list[dict[str, object]] = []
+    for row in rows_by_status(store, registry, "permit-return", ("draft",)):
+        rows.append(
+            {
+                "code": str(row["code"]),
+                "facility_id": row_int(row, "facility_id"),
+                "permit_ref": str(row["permit_ref"]),
+                "period_start": str(row["period_start"]),
+                "period_end": str(row["period_end"]),
+                "tonnes_kg": row_int(row, "tonnes_kg"),
+                "breaches": row_int(row, "breaches"),
+            }
+        )
+    return rows
+
+
+def compliance_report(store: Store, registry: SpecRegistry, on_date: str) -> dict[str, object]:
+    """Combined compliance picture for one date."""
+    return {
+        "accreditations": accreditation_report(store, registry, on_date),
+        "evidence_balance": evidence_balance(store, registry),
+        "return_shortfalls": return_shortfalls(store, registry),
+        "submission_deadlines": submission_deadlines(store, registry, on_date),
+        "obligations": obligation_report(store, registry),
+        "open_visit_actions": visit_report(store, registry),
+        "draft_permit_returns": permit_return_report(store, registry),
+    }
