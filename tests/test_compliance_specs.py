@@ -1,0 +1,152 @@
+"""Compliance specs, migrations and record behaviour."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from sortmark.app import all_migrations, build_registry
+from sortmark.domain_compliance import COMPLIANCE_SPECS, register_compliance
+from sortmark.errors import ValidationError
+from sortmark.records import create_record
+from sortmark.schema_compliance import COMPLIANCE_MIGRATIONS
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+
+
+def compliance_registry() -> SpecRegistry:
+    registry = build_registry()
+    if "accreditation" not in registry.names():
+        register_compliance(registry)
+    return registry
+
+
+def compliance_store(path: Path) -> Store:
+    opened = Store(path)
+    versions = {version for version, _ in all_migrations()}
+    extra = tuple(m for m in COMPLIANCE_MIGRATIONS if m[0] not in versions)
+    opened.migrate((*all_migrations(), *extra))
+    return opened
+
+
+@pytest.fixture()
+def registry() -> SpecRegistry:
+    return compliance_registry()
+
+
+@pytest.fixture()
+def store(tmp_path: Path) -> Iterator[Store]:
+    opened = compliance_store(tmp_path / "compliance.db")
+    yield opened
+    opened.close()
+
+
+def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    facility = create_record(
+        store,
+        registry,
+        "facility",
+        {"code": "FAC-C1", "name": "Compliance Yard", "city": "Leeds"},
+    )
+    material = create_record(
+        store,
+        registry,
+        "material",
+        {"code": "PET", "name": "PET bottles", "category": "plastic"},
+    )
+    party = create_record(
+        store,
+        registry,
+        "party",
+        {"code": "PROD-1", "name": "Producer One", "kind": "buyer"},
+    )
+    return {
+        "facility_id": int(facility["id"]),
+        "material_id": int(material["id"]),
+        "party_id": int(party["id"]),
+    }
+
+
+def seed_accreditation(store: Store, registry: SpecRegistry, facility_id: int) -> int:
+    row = create_record(
+        store,
+        registry,
+        "accreditation",
+        {
+            "code": "ACC-1",
+            "facility_id": facility_id,
+            "scheme": "packaging",
+            "reference": "REG-2026-1",
+            "issued_on": "2026-01-01",
+            "expires_on": "2027-01-01",
+            "annual_limit_kg": 100_000,
+        },
+    )
+    return int(row["id"])
+
+
+def test_compliance_specs_register_eight_entities() -> None:
+    names = [spec.name for spec in COMPLIANCE_SPECS]
+    assert names == [
+        "accreditation",
+        "evidence-note",
+        "producer-return",
+        "return-line",
+        "regulatory-submission",
+        "permit-return",
+        "obligation",
+        "regulator-visit",
+    ]
+    tables = [spec.table for spec in COMPLIANCE_SPECS]
+    assert tables == [
+        "accreditations",
+        "evidence_notes",
+        "producer_returns",
+        "return_lines",
+        "regulatory_submissions",
+        "permit_returns",
+        "obligations",
+        "regulator_visits",
+    ]
+
+
+def test_compliance_migration_versions(store: Store) -> None:
+    assert [version for version, _ in COMPLIANCE_MIGRATIONS] == [63, 64, 65]
+    applied = store.applied_migrations()
+    assert applied[-3:] == [63, 64, 65]
+
+
+def test_accreditation_defaults_and_choices(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    row = create_record(
+        store,
+        registry,
+        "accreditation",
+        {
+            "code": "ACC-9",
+            "facility_id": base["facility_id"],
+            "reference": "REG-9",
+            "issued_on": "2026-02-01",
+            "expires_on": "2027-02-01",
+        },
+    )
+    assert row["scheme"] == "packaging"
+    assert row["annual_limit_kg"] == 0
+    assert row["issued_kg"] == 0
+    assert row["status"] == "active"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "accreditation",
+            {
+                "code": "ACC-BAD",
+                "facility_id": base["facility_id"],
+                "scheme": "unknown",
+                "reference": "REG-X",
+                "issued_on": "2026-02-01",
+                "expires_on": "2027-02-01",
+            },
+        )
