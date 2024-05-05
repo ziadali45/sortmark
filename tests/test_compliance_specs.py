@@ -150,3 +150,111 @@ def test_accreditation_defaults_and_choices(store: Store, registry: SpecRegistry
                 "expires_on": "2027-02-01",
             },
         )
+
+
+def test_evidence_return_and_line_specs(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    accreditation_id = seed_accreditation(store, registry, base["facility_id"])
+    note = create_record(
+        store,
+        registry,
+        "evidence-note",
+        {
+            "code": "EV-1",
+            "accreditation_id": accreditation_id,
+            "material_id": base["material_id"],
+            "party_id": base["party_id"],
+            "issued_on": "2026-03-01",
+            "quantity_kg": 10_000,
+            "price_cents_per_tonne": 25_000,
+        },
+    )
+    assert note["remaining_kg"] == 0
+    assert note["status"] == "issued"
+    ret = create_record(
+        store,
+        registry,
+        "producer-return",
+        {
+            "code": "RET-1",
+            "party_id": base["party_id"],
+            "period_start": "2026-01-01",
+            "period_end": "2026-03-31",
+        },
+    )
+    assert ret["declared_kg"] == 0
+    assert ret["status"] == "draft"
+    line = create_record(
+        store,
+        registry,
+        "return-line",
+        {
+            "code": "RET-1-PET",
+            "return_id": int(ret["id"]),
+            "material_id": base["material_id"],
+            "declared_kg": 12_000,
+        },
+    )
+    assert line["evidenced_kg"] == 0
+    assert line["shortfall_kg"] == 0
+
+
+def test_submission_permit_obligation_visit_specs(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    submission = create_record(
+        store,
+        registry,
+        "regulatory-submission",
+        {
+            "code": "SUB-1",
+            "facility_id": base["facility_id"],
+            "period": "2026-Q1",
+            "due_on": "2026-04-30",
+        },
+    )
+    assert submission["kind"] == "quarterly_return"
+    assert submission["submitted_on"] == ""
+    assert submission["status"] == "draft"
+    permit = create_record(
+        store,
+        registry,
+        "permit-return",
+        {
+            "code": "PER-1",
+            "facility_id": base["facility_id"],
+            "permit_ref": "EPR-1",
+            "period_start": "2026-01-01",
+            "period_end": "2026-03-31",
+            "tonnes_kg": 500_000,
+        },
+    )
+    assert permit["breaches"] == 0
+    assert permit["status"] == "draft"
+    obligation = create_record(
+        store,
+        registry,
+        "obligation",
+        {
+            "code": "OBL-1",
+            "party_id": base["party_id"],
+            "material_id": base["material_id"],
+            "obligation_kg": 50_000,
+            "deadline_on": "2026-12-31",
+        },
+    )
+    assert obligation["fulfilled_kg"] == 0
+    assert obligation["status"] == "open"
+    visit = create_record(
+        store,
+        registry,
+        "regulator-visit",
+        {
+            "code": "VIS-1",
+            "facility_id": base["facility_id"],
+            "visited_on": "2026-05-01",
+            "inspector": "A. Inspector",
+        },
+    )
+    assert visit["findings"] == 0
+    assert visit["major_findings"] == 0
+    assert visit["status"] == "scheduled"
