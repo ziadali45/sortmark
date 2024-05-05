@@ -79,6 +79,21 @@ def call_handler(operation: Callable[..., object], *names: str) -> Handler:
     return handler
 
 
+def values_handler(operation: Callable[..., object], *names: str) -> Handler:
+    """Handler calling ``operation(store, registry, values, actor=...)``.
+
+    For operations that take one values mapping, the declaration
+    lists each flag name once instead of spelling a lambda that
+    rebuilds the mapping key by key.
+    """
+
+    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+        values = {name: getattr(args, name) for name in names}
+        return operation(store, registry, values, actor=args.actor)
+
+    return handler
+
+
 def id_handler(operation: Callable[..., object], id_name: str, *names: str) -> Handler:
     """Handler for an operation on one record named by a flag."""
 

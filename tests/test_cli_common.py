@@ -3,7 +3,13 @@
 import argparse
 
 from sortmark.app import build_registry, open_store
-from sortmark.cli_common import CommandArg, add_domain_command, call_handler, id_handler
+from sortmark.cli_common import (
+    CommandArg,
+    add_domain_command,
+    call_handler,
+    id_handler,
+    values_handler,
+)
 
 
 def build_demo_parser(calls: list[dict[str, object]]) -> argparse.ArgumentParser:
@@ -66,6 +72,38 @@ def test_id_handler_forwards_id_flag_and_switch() -> None:
         store.close()
     assert result == {"closed": 42, "force": True}
     assert calls == [{"item_id": 42, "force": True, "actor": "cli"}]
+
+
+def test_values_handler_forwards_mapping_and_actor() -> None:
+    calls: list[dict[str, object]] = []
+
+    def register(
+        store: object, registry: object, values: dict[str, object], actor: str = "cli"
+    ) -> dict[str, object]:
+        calls.append({**values, "actor": actor})
+        return {"code": values["code"], "weight": values["weight"]}
+
+    parser = argparse.ArgumentParser(prog="demo")
+    parser.add_argument("--actor", default="cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_domain_command(
+        subparsers,
+        "register-item",
+        "register one item",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--weight", kind=int, default=0),
+        ),
+        values_handler(register, "code", "weight"),
+    )
+    args = parser.parse_args(["--actor", "sam", "register-item", "--code", "B2"])
+    store = open_store(":memory:")
+    try:
+        result = args.handler(store, build_registry(), args)
+    finally:
+        store.close()
+    assert result == {"code": "B2", "weight": 0}
+    assert calls == [{"code": "B2", "weight": 0, "actor": "sam"}]
 
 
 def test_domain_command_help_names_flags() -> None:
