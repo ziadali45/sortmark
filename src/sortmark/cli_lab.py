@@ -12,7 +12,13 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from sortmark.cli_common import SubParsers
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    id_handler,
+    values_handler,
+)
 from sortmark.lab import (
     claim_valuation,
     dispatch_sample,
@@ -53,129 +59,125 @@ from sortmark.lab_reports import (
 
 
 def _add_sample_ops(subparsers: SubParsers) -> None:
-    register = subparsers.add_parser("register-sample", help="register a lab sample")
-    register.add_argument("--code", required=True)
-    register.add_argument("--facility-id", type=int, required=True)
-    register.add_argument("--material-id", type=int, required=True)
-    register.add_argument("--bale-id", type=int, default=None)
-    register.add_argument("--shipment-id", type=int, default=None)
-    register.add_argument("--sample-kind", default="grab")
-    register.add_argument("--taken-on", required=True, help="ISO date")
-    register.add_argument("--taken-by", required=True)
-    register.add_argument("--weight-grams", type=int, default=0)
-    register.set_defaults(
-        handler=lambda store, reg, args: register_sample(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "facility_id": args.facility_id,
-                "material_id": args.material_id,
-                "bale_id": args.bale_id,
-                "shipment_id": args.shipment_id,
-                "sample_kind": args.sample_kind,
-                "taken_on": args.taken_on,
-                "taken_by": args.taken_by,
-                "weight_grams": args.weight_grams,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "register-sample",
+        "register a lab sample",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--material-id", kind=int, required=True),
+            CommandArg("--bale-id", kind=int),
+            CommandArg("--shipment-id", kind=int),
+            CommandArg("--sample-kind", default="grab"),
+            CommandArg("--taken-on", required=True, help_text="ISO date"),
+            CommandArg("--taken-by", required=True),
+            CommandArg("--weight-grams", kind=int, default=0),
+        ),
+        values_handler(
+            register_sample,
+            "code",
+            "facility_id",
+            "material_id",
+            "bale_id",
+            "shipment_id",
+            "sample_kind",
+            "taken_on",
+            "taken_by",
+            "weight_grams",
+        ),
     )
-    seal = subparsers.add_parser("seal-sample", help="seal a collected sample")
-    seal.add_argument("--sample-id", type=int, required=True)
-    seal.add_argument("--seal-ref", required=True)
-    seal.set_defaults(
-        handler=lambda store, reg, args: seal_sample(
-            store, reg, args.sample_id, seal_ref=args.seal_ref, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "seal-sample",
+        "seal a collected sample",
+        (
+            CommandArg("--sample-id", kind=int, required=True),
+            CommandArg("--seal-ref", required=True),
+        ),
+        id_handler(seal_sample, "sample_id", "seal_ref"),
     )
-    dispatch = subparsers.add_parser("dispatch-sample", help="send a sealed sample to the lab")
-    dispatch.add_argument("--sample-id", type=int, required=True)
-    dispatch.set_defaults(
-        handler=lambda store, reg, args: dispatch_sample(
-            store, reg, args.sample_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "dispatch-sample",
+        "send a sealed sample to the lab",
+        (CommandArg("--sample-id", kind=int, required=True),),
+        id_handler(dispatch_sample, "sample_id"),
     )
-    receive = subparsers.add_parser("receive-sample", help="receive a sample into the lab")
-    receive.add_argument("--sample-id", type=int, required=True)
-    receive.add_argument("--received-on", required=True, help="ISO date")
-    receive.set_defaults(
-        handler=lambda store, reg, args: receive_sample(
-            store, reg, args.sample_id, received_on=args.received_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "receive-sample",
+        "receive a sample into the lab",
+        (
+            CommandArg("--sample-id", kind=int, required=True),
+            CommandArg("--received-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(receive_sample, "sample_id", "received_on"),
     )
-    report = subparsers.add_parser("report-sample", help="report a finished sample")
-    report.add_argument("--sample-id", type=int, required=True)
-    report.add_argument("--reported-on", required=True, help="ISO date")
-    report.set_defaults(
-        handler=lambda store, reg, args: report_sample(
-            store, reg, args.sample_id, reported_on=args.reported_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "report-sample",
+        "report a finished sample",
+        (
+            CommandArg("--sample-id", kind=int, required=True),
+            CommandArg("--reported-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(report_sample, "sample_id", "reported_on"),
     )
 
 
 def _add_test_ops(subparsers: SubParsers) -> None:
-    activate = subparsers.add_parser("activate-spec-limit", help="activate a draft spec limit")
-    activate.add_argument("--limit-id", type=int, required=True)
-    activate.set_defaults(
-        handler=lambda store, reg, args: activate_spec_limit(
-            store, reg, args.limit_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "activate-spec-limit",
+        "activate a draft spec limit",
+        (CommandArg("--limit-id", kind=int, required=True),),
+        id_handler(activate_spec_limit, "limit_id"),
     )
-    schedule = subparsers.add_parser("schedule-test", help="queue a lab test on a sample")
-    schedule.add_argument("--code", required=True)
-    schedule.add_argument("--sample-id", type=int, required=True)
-    schedule.add_argument("--spec-limit-id", type=int, default=None)
-    schedule.add_argument("--parameter", required=True)
-    schedule.add_argument("--method", default="gravimetric")
-    schedule.set_defaults(
-        handler=lambda store, reg, args: schedule_test(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "sample_id": args.sample_id,
-                "spec_limit_id": args.spec_limit_id,
-                "parameter": args.parameter,
-                "method": args.method,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "schedule-test",
+        "queue a lab test on a sample",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--sample-id", kind=int, required=True),
+            CommandArg("--spec-limit-id", kind=int),
+            CommandArg("--parameter", required=True),
+            CommandArg("--method", default="gravimetric"),
+        ),
+        values_handler(
+            schedule_test, "code", "sample_id", "spec_limit_id", "parameter", "method"
+        ),
     )
-    start = subparsers.add_parser("start-test", help="start a queued lab test")
-    start.add_argument("--test-id", type=int, required=True)
-    start.add_argument("--analyst", required=True)
-    start.add_argument("--started-on", required=True, help="ISO date")
-    start.set_defaults(
-        handler=lambda store, reg, args: start_test(
-            store,
-            reg,
-            args.test_id,
-            analyst=args.analyst,
-            started_on=args.started_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "start-test",
+        "start a queued lab test",
+        (
+            CommandArg("--test-id", kind=int, required=True),
+            CommandArg("--analyst", required=True),
+            CommandArg("--started-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(start_test, "test_id", "analyst", "started_on"),
     )
-    record = subparsers.add_parser("record-result", help="record a judged test result")
-    record.add_argument("--test-id", type=int, required=True)
-    record.add_argument("--code", required=True)
-    record.add_argument("--measured-value", type=int, required=True)
-    record.add_argument("--recorded-on", required=True, help="ISO date")
-    record.set_defaults(
-        handler=lambda store, reg, args: record_result(
-            store,
-            reg,
-            args.test_id,
-            code=args.code,
-            measured_value=args.measured_value,
-            recorded_on=args.recorded_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "record-result",
+        "record a judged test result",
+        (
+            CommandArg("--test-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--measured-value", kind=int, required=True),
+            CommandArg("--recorded-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(record_result, "test_id", "code", "measured_value", "recorded_on"),
     )
-    verify = subparsers.add_parser("verify-result", help="verify a recorded test result")
-    verify.add_argument("--result-id", type=int, required=True)
-    verify.set_defaults(
-        handler=lambda store, reg, args: verify_result(store, reg, args.result_id, actor=args.actor)
+    add_domain_command(
+        subparsers,
+        "verify-result",
+        "verify a recorded test result",
+        (CommandArg("--result-id", kind=int, required=True),),
+        id_handler(verify_result, "result_id"),
     )
 
 
