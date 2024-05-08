@@ -10,7 +10,15 @@ log through the domain functions.
 
 from __future__ import annotations
 
-from sortmark.cli_common import SubParsers
+import argparse
+
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    id_handler,
+    values_handler,
+)
 from sortmark.safety import (
     apply_lockout,
     approve_risk_assessment,
@@ -45,122 +53,148 @@ from sortmark.safety_reports import (
     safety_summary,
     trainings_expiring,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+
+
+def _expire(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"expired": expire_permits(store, registry, on_date=args.on, actor=args.actor)}
 
 
 def _add_permit_commands(subparsers: SubParsers) -> None:
-    issue = subparsers.add_parser("issue-permit", help="issue an active safety permit")
-    issue.add_argument("--code", required=True)
-    issue.add_argument("--facility-id", type=int, required=True)
-    issue.add_argument("--equipment-id", type=int, default=None)
-    issue.add_argument("--holder-user-id", type=int, default=None)
-    issue.add_argument("--party-id", type=int, default=None)
-    issue.add_argument("--permit-type", default="general")
-    issue.add_argument("--title", required=True)
-    issue.add_argument("--valid-from", required=True, help="ISO date")
-    issue.add_argument("--valid-to", required=True, help="ISO date")
-    issue.set_defaults(
-        handler=lambda store, reg, args: issue_permit(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "facility_id": args.facility_id,
-                "equipment_id": args.equipment_id,
-                "holder_user_id": args.holder_user_id,
-                "party_id": args.party_id,
-                "permit_type": args.permit_type,
-                "title": args.title,
-                "valid_from": args.valid_from,
-                "valid_to": args.valid_to,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "issue-permit",
+        "issue an active safety permit",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--equipment-id", kind=int),
+            CommandArg("--holder-user-id", kind=int),
+            CommandArg("--party-id", kind=int),
+            CommandArg("--permit-type", default="general"),
+            CommandArg("--title", required=True),
+            CommandArg("--valid-from", required=True, help_text="ISO date"),
+            CommandArg("--valid-to", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            issue_permit,
+            "code",
+            "facility_id",
+            "equipment_id",
+            "holder_user_id",
+            "party_id",
+            "permit_type",
+            "title",
+            "valid_from",
+            "valid_to",
+        ),
     )
-    close = subparsers.add_parser("close-permit", help="close an active safety permit")
-    close.add_argument("--permit-id", type=int, required=True)
-    close.add_argument("--closed-on", required=True, help="ISO date")
-    close.set_defaults(
-        handler=lambda store, reg, args: close_permit(
-            store, reg, args.permit_id, closed_on=args.closed_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "close-permit",
+        "close an active safety permit",
+        (
+            CommandArg("--permit-id", kind=int, required=True),
+            CommandArg("--closed-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(close_permit, "permit_id", "closed_on"),
     )
-    expire = subparsers.add_parser("expire-permits", help="expire permits past their window")
-    expire.add_argument("--on", required=True, help="ISO date")
-    expire.set_defaults(
-        handler=lambda store, reg, args: {
-            "expired": expire_permits(store, reg, on_date=args.on, actor=args.actor)
-        }
+    add_domain_command(
+        subparsers,
+        "expire-permits",
+        "expire permits past their window",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _expire,
+    )
+
+
+def _risk_score(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    score = risk_score(args.likelihood, args.consequence)
+    return {"risk_score": score, "band": risk_band(score)}
+
+
+def _severity_score(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    score = incident_severity_score(
+        args.severity, injuries=args.injuries, lost_days=args.lost_days, near_miss=args.near_miss
+    )
+    return {"severity_score": score, "band": severity_band(score)}
+
+
+def _approve_risk(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return approve_risk_assessment(
+        store, registry, args.assessment_id, on_date=args.on, actor=args.actor
     )
 
 
 def _add_risk_commands(subparsers: SubParsers) -> None:
-    score = subparsers.add_parser("risk-score", help="score a five-by-five risk")
-    score.add_argument("--likelihood", type=int, required=True)
-    score.add_argument("--consequence", type=int, required=True)
-    score.set_defaults(
-        handler=lambda store, reg, args: {
-            "risk_score": risk_score(args.likelihood, args.consequence),
-            "band": risk_band(risk_score(args.likelihood, args.consequence)),
-        }
+    add_domain_command(
+        subparsers,
+        "risk-score",
+        "score a five-by-five risk",
+        (
+            CommandArg("--likelihood", kind=int, required=True),
+            CommandArg("--consequence", kind=int, required=True),
+        ),
+        _risk_score,
     )
-    assess = subparsers.add_parser("assess-risk", help="record a scored risk assessment")
-    assess.add_argument("--code", required=True)
-    assess.add_argument("--facility-id", type=int, required=True)
-    assess.add_argument("--equipment-id", type=int, default=None)
-    assess.add_argument("--assessor-user-id", type=int, required=True)
-    assess.add_argument("--title", required=True)
-    assess.add_argument("--likelihood", type=int, required=True)
-    assess.add_argument("--consequence", type=int, required=True)
-    assess.add_argument("--assessed-on", required=True, help="ISO date")
-    assess.add_argument("--review-on", required=True, help="ISO date")
-    assess.set_defaults(
-        handler=lambda store, reg, args: assess_risk(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "facility_id": args.facility_id,
-                "equipment_id": args.equipment_id,
-                "assessor_user_id": args.assessor_user_id,
-                "title": args.title,
-                "likelihood": args.likelihood,
-                "consequence": args.consequence,
-                "assessed_on": args.assessed_on,
-                "review_on": args.review_on,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "assess-risk",
+        "record a scored risk assessment",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--equipment-id", kind=int),
+            CommandArg("--assessor-user-id", kind=int, required=True),
+            CommandArg("--title", required=True),
+            CommandArg("--likelihood", kind=int, required=True),
+            CommandArg("--consequence", kind=int, required=True),
+            CommandArg("--assessed-on", required=True, help_text="ISO date"),
+            CommandArg("--review-on", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            assess_risk,
+            "code",
+            "facility_id",
+            "equipment_id",
+            "assessor_user_id",
+            "title",
+            "likelihood",
+            "consequence",
+            "assessed_on",
+            "review_on",
+        ),
     )
-    approve = subparsers.add_parser("approve-risk", help="approve a risk assessment")
-    approve.add_argument("--assessment-id", type=int, required=True)
-    approve.add_argument("--on", required=True, help="ISO date")
-    approve.set_defaults(
-        handler=lambda store, reg, args: approve_risk_assessment(
-            store, reg, args.assessment_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "approve-risk",
+        "approve a risk assessment",
+        (
+            CommandArg("--assessment-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date"),
+        ),
+        _approve_risk,
     )
-    severity = subparsers.add_parser("severity-score", help="score incident severity")
-    severity.add_argument("--severity", required=True)
-    severity.add_argument("--injuries", type=int, default=0)
-    severity.add_argument("--lost-days", type=int, default=0)
-    severity.add_argument("--near-miss", action="store_true")
-    severity.set_defaults(
-        handler=lambda store, reg, args: {
-            "severity_score": incident_severity_score(
-                args.severity,
-                injuries=args.injuries,
-                lost_days=args.lost_days,
-                near_miss=args.near_miss,
-            ),
-            "band": severity_band(
-                incident_severity_score(
-                    args.severity,
-                    injuries=args.injuries,
-                    lost_days=args.lost_days,
-                    near_miss=args.near_miss,
-                )
-            ),
-        }
+    add_domain_command(
+        subparsers,
+        "severity-score",
+        "score incident severity",
+        (
+            CommandArg("--severity", required=True),
+            CommandArg("--injuries", kind=int, default=0),
+            CommandArg("--lost-days", kind=int, default=0),
+            CommandArg("--near-miss", store_true=True),
+        ),
+        _severity_score,
     )
 
 
