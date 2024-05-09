@@ -199,92 +199,86 @@ def _add_risk_commands(subparsers: SubParsers) -> None:
 
 
 def _add_lockout_commands(subparsers: SubParsers) -> None:
-    apply_cmd = subparsers.add_parser("apply-lockout", help="lock out a machine")
-    apply_cmd.add_argument("--code", required=True)
-    apply_cmd.add_argument("--equipment-id", type=int, required=True)
-    apply_cmd.add_argument("--applied-by-user-id", type=int, required=True)
-    apply_cmd.add_argument("--reason", required=True)
-    apply_cmd.add_argument("--applied-on", required=True, help="ISO date")
-    apply_cmd.set_defaults(
-        handler=lambda store, reg, args: apply_lockout(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "equipment_id": args.equipment_id,
-                "applied_by_user_id": args.applied_by_user_id,
-                "reason": args.reason,
-                "applied_on": args.applied_on,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "apply-lockout",
+        "lock out a machine",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--equipment-id", kind=int, required=True),
+            CommandArg("--applied-by-user-id", kind=int, required=True),
+            CommandArg("--reason", required=True),
+            CommandArg("--applied-on", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            apply_lockout, "code", "equipment_id", "applied_by_user_id", "reason", "applied_on"
+        ),
     )
-    release = subparsers.add_parser("release-lockout", help="release a lockout")
-    release.add_argument("--lockout-id", type=int, required=True)
-    release.add_argument("--released-on", required=True, help="ISO date")
-    release.add_argument("--released-by", required=True)
-    release.set_defaults(
-        handler=lambda store, reg, args: release_lockout(
-            store,
-            reg,
-            args.lockout_id,
-            released_on=args.released_on,
-            released_by=args.released_by,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "release-lockout",
+        "release a lockout",
+        (
+            CommandArg("--lockout-id", kind=int, required=True),
+            CommandArg("--released-on", required=True, help_text="ISO date"),
+            CommandArg("--released-by", required=True),
+        ),
+        id_handler(release_lockout, "lockout_id", "released_on", "released_by"),
     )
+
+
+def _sweep(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"overdue": overdue_actions_sweep(store, registry, on_date=args.on, actor=args.actor)}
 
 
 def _add_action_commands(subparsers: SubParsers) -> None:
-    create = subparsers.add_parser(
-        "create-incident-action", help="open a corrective action on an incident"
+    add_domain_command(
+        subparsers,
+        "create-incident-action",
+        "open a corrective action on an incident",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--incident-id", kind=int, required=True),
+            CommandArg("--owner-user-id", kind=int, required=True),
+            CommandArg("--title", required=True),
+            CommandArg("--priority", default="medium"),
+            CommandArg("--due-on", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            create_incident_action,
+            "code",
+            "incident_id",
+            "owner_user_id",
+            "title",
+            "priority",
+            "due_on",
+        ),
     )
-    create.add_argument("--code", required=True)
-    create.add_argument("--incident-id", type=int, required=True)
-    create.add_argument("--owner-user-id", type=int, required=True)
-    create.add_argument("--title", required=True)
-    create.add_argument("--priority", default="medium")
-    create.add_argument("--due-on", required=True, help="ISO date")
-    create.set_defaults(
-        handler=lambda store, reg, args: create_incident_action(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "incident_id": args.incident_id,
-                "owner_user_id": args.owner_user_id,
-                "title": args.title,
-                "priority": args.priority,
-                "due_on": args.due_on,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "complete-incident-action",
+        "complete a corrective action",
+        (
+            CommandArg("--action-id", kind=int, required=True),
+            CommandArg("--completed-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(complete_incident_action, "action_id", "completed_on"),
     )
-    complete = subparsers.add_parser(
-        "complete-incident-action", help="complete a corrective action"
+    add_domain_command(
+        subparsers,
+        "overdue-actions-sweep",
+        "mark actions past due as overdue",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _sweep,
     )
-    complete.add_argument("--action-id", type=int, required=True)
-    complete.add_argument("--completed-on", required=True, help="ISO date")
-    complete.set_defaults(
-        handler=lambda store, reg, args: complete_incident_action(
-            store, reg, args.action_id, completed_on=args.completed_on, actor=args.actor
-        )
-    )
-    sweep = subparsers.add_parser("overdue-actions-sweep", help="mark actions past due as overdue")
-    sweep.add_argument("--on", required=True, help="ISO date")
-    sweep.set_defaults(
-        handler=lambda store, reg, args: {
-            "overdue": overdue_actions_sweep(store, reg, on_date=args.on, actor=args.actor)
-        }
-    )
-    resolve = subparsers.add_parser(
-        "resolve-incident", help="resolve an incident with no open actions"
-    )
-    resolve.add_argument("--incident-id", type=int, required=True)
-    resolve.set_defaults(
-        handler=lambda store, reg, args: resolve_incident(
-            store, reg, args.incident_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "resolve-incident",
+        "resolve an incident with no open actions",
+        (CommandArg("--incident-id", kind=int, required=True),),
+        id_handler(resolve_incident, "incident_id"),
     )
 
 
