@@ -12,7 +12,15 @@ audit log through the domain functions. Write commands need the
 
 from __future__ import annotations
 
-from sortmark.cli_common import SubParsers
+import argparse
+
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.energy import (
     activate_tariff,
     bill_variance,
@@ -89,86 +97,88 @@ def _parse_shares(raw: list[str]) -> tuple[AllocationShare, ...]:
     return tuple(shares)
 
 
+def _allocate(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "allocations": allocate_bill(
+            store, registry, args.bill_id, _parse_shares(args.share), actor=args.actor
+        )
+    }
+
+
 def _add_reading_ops(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("record-meter-reading", help="record a register reading")
-    cmd.add_argument("--code", required=True)
-    cmd.add_argument("--meter-id", type=int, required=True)
-    cmd.add_argument("--read-on", required=True, help="ISO date")
-    cmd.add_argument("--register-kwh", type=int, required=True)
-    cmd.add_argument("--kind", default="actual", choices=("actual", "estimated"))
-    cmd.set_defaults(
-        handler=lambda store, reg, args: record_reading(
-            store,
-            reg,
-            code=args.code,
-            meter_id=args.meter_id,
-            read_on=args.read_on,
-            register_kwh=args.register_kwh,
-            kind=args.kind,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "record-meter-reading",
+        "record a register reading",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--meter-id", kind=int, required=True),
+            CommandArg("--read-on", required=True, help_text="ISO date"),
+            CommandArg("--register-kwh", kind=int, required=True),
+            CommandArg("--kind", default="actual", choices=("actual", "estimated")),
+        ),
+        call_handler(record_reading, "code", "meter_id", "read_on", "register_kwh", "kind"),
     )
-    verify = subparsers.add_parser("verify-meter-reading", help="verify a reading")
-    verify.add_argument("--reading-id", type=int, required=True)
-    verify.set_defaults(
-        handler=lambda store, reg, args: verify_reading(
-            store, reg, args.reading_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "verify-meter-reading",
+        "verify a reading",
+        (CommandArg("--reading-id", kind=int, required=True),),
+        id_handler(verify_reading, "reading_id"),
     )
 
 
 def _add_tariff_and_bill_ops(subparsers: SubParsers) -> None:
-    tariff = subparsers.add_parser("activate-tariff", help="activate a draft tariff")
-    tariff.add_argument("--tariff-id", type=int, required=True)
-    tariff.set_defaults(
-        handler=lambda store, reg, args: activate_tariff(
-            store, reg, args.tariff_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "activate-tariff",
+        "activate a draft tariff",
+        (CommandArg("--tariff-id", kind=int, required=True),),
+        id_handler(activate_tariff, "tariff_id"),
     )
-    reconcile = subparsers.add_parser("reconcile-bill", help="reconcile a bill")
-    reconcile.add_argument("--bill-id", type=int, required=True)
-    reconcile.add_argument("--tolerance-bp", type=int, default=200)
-    reconcile.set_defaults(
-        handler=lambda store, reg, args: reconcile_bill(
-            store,
-            reg,
-            args.bill_id,
-            tolerance_bp=args.tolerance_bp,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "reconcile-bill",
+        "reconcile a bill",
+        (
+            CommandArg("--bill-id", kind=int, required=True),
+            CommandArg("--tolerance-bp", kind=int, default=200),
+        ),
+        id_handler(reconcile_bill, "bill_id", "tolerance_bp"),
     )
-    for name, help_text, func in (
-        ("approve-bill", "approve a reconciled bill", approve_bill),
-        ("pay-bill", "mark an approved bill paid", pay_bill),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--bill-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, func=func: func(
-                store, reg, args.bill_id, actor=args.actor
-            )
-        )
+    add_domain_command(
+        subparsers,
+        "approve-bill",
+        "approve a reconciled bill",
+        (CommandArg("--bill-id", kind=int, required=True),),
+        id_handler(approve_bill, "bill_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "pay-bill",
+        "mark an approved bill paid",
+        (CommandArg("--bill-id", kind=int, required=True),),
+        id_handler(pay_bill, "bill_id"),
+    )
 
 
 def _add_allocate_bill(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("allocate-bill", help="split a bill by cost centre")
-    cmd.add_argument("--bill-id", type=int, required=True)
-    cmd.add_argument(
-        "--share",
-        action="append",
-        required=True,
-        help="CODE:CENTRE:WEIGHT[:LINE_ID], repeat per centre",
-    )
-    cmd.set_defaults(
-        handler=lambda store, reg, args: {
-            "allocations": allocate_bill(
-                store,
-                reg,
-                args.bill_id,
-                _parse_shares(args.share),
-                actor=args.actor,
-            )
-        }
+    add_domain_command(
+        subparsers,
+        "allocate-bill",
+        "split a bill by cost centre",
+        (
+            CommandArg("--bill-id", kind=int, required=True),
+            CommandArg(
+                "--share",
+                append=True,
+                required=True,
+                help_text="CODE:CENTRE:WEIGHT[:LINE_ID], repeat per centre",
+            ),
+        ),
+        _allocate,
     )
 
 
