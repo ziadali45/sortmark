@@ -106,6 +106,27 @@ def test_values_handler_forwards_mapping_and_actor() -> None:
     assert calls == [{"code": "B2", "weight": 0, "actor": "sam"}]
 
 
+def test_command_arg_choices_and_append() -> None:
+    parser = argparse.ArgumentParser(prog="demo")
+    parser.add_argument("--actor", default="cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_domain_command(
+        subparsers,
+        "tag-item",
+        "tag one item",
+        (
+            CommandArg("--kind", default="actual", choices=("actual", "estimated")),
+            CommandArg("--share", append=True, required=True),
+        ),
+        call_handler(lambda store, registry, **values: values, "kind", "share"),
+    )
+    args = parser.parse_args(
+        ["tag-item", "--kind", "estimated", "--share", "A:1", "--share", "B:2"]
+    )
+    assert args.kind == "estimated"
+    assert args.share == ["A:1", "B:2"]
+
+
 def test_domain_command_help_names_flags() -> None:
     parser = build_demo_parser([])
     help_text = parser.format_help()

@@ -39,6 +39,8 @@ class CommandArg:
     default: object = None
     store_true: bool = False
     help_text: str = ""
+    choices: tuple[str, ...] | None = None
+    append: bool = False
 
 
 def add_domain_command(
@@ -53,12 +55,21 @@ def add_domain_command(
     for arg in args:
         if arg.store_true:
             parser.add_argument(arg.flag, action="store_true", help=arg.help_text or None)
+        elif arg.append:
+            parser.add_argument(
+                arg.flag,
+                action="append",
+                required=arg.required,
+                default=arg.default,
+                help=arg.help_text or None,
+            )
         else:
             parser.add_argument(
                 arg.flag,
                 type=arg.kind,
                 required=arg.required,
                 default=arg.default,
+                choices=arg.choices,
                 help=arg.help_text or None,
             )
     parser.set_defaults(handler=handler)
