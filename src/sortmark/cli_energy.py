@@ -182,92 +182,94 @@ def _add_allocate_bill(subparsers: SubParsers) -> None:
     )
 
 
+def _sweep_certificates(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return sweep_expired_certificates(store, registry, on_date=args.on, actor=args.actor)
+
+
 def _add_demand_and_certificate_ops(subparsers: SubParsers) -> None:
-    demand = subparsers.add_parser("record-demand-event", help="record peak demand")
-    demand.add_argument("--code", required=True)
-    demand.add_argument("--meter-id", type=int, required=True)
-    demand.add_argument("--occurred-on", required=True, help="ISO date")
-    demand.add_argument("--peak-kw", type=int, required=True)
-    demand.add_argument("--duration-minutes", type=int, default=0)
-    demand.add_argument("--demand-cents-per-kw", type=int, required=True)
-    demand.add_argument("--excess-demand-bp", type=int, default=15000)
-    demand.set_defaults(
-        handler=lambda store, reg, args: record_demand_event(
-            store,
-            reg,
-            code=args.code,
-            meter_id=args.meter_id,
-            occurred_on=args.occurred_on,
-            peak_kw=args.peak_kw,
-            duration_minutes=args.duration_minutes,
-            demand_cents_per_kw=args.demand_cents_per_kw,
-            excess_demand_bp=args.excess_demand_bp,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "record-demand-event",
+        "record peak demand",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--meter-id", kind=int, required=True),
+            CommandArg("--occurred-on", required=True, help_text="ISO date"),
+            CommandArg("--peak-kw", kind=int, required=True),
+            CommandArg("--duration-minutes", kind=int, default=0),
+            CommandArg("--demand-cents-per-kw", kind=int, required=True),
+            CommandArg("--excess-demand-bp", kind=int, default=15000),
+        ),
+        call_handler(
+            record_demand_event,
+            "code",
+            "meter_id",
+            "occurred_on",
+            "peak_kw",
+            "duration_minutes",
+            "demand_cents_per_kw",
+            "excess_demand_bp",
+        ),
     )
-    retire = subparsers.add_parser("retire-certificate", help="retire certificate kWh")
-    retire.add_argument("--certificate-id", type=int, required=True)
-    retire.add_argument("--kwh", type=int, required=True)
-    retire.add_argument("--retired-on", required=True, help="ISO date")
-    retire.set_defaults(
-        handler=lambda store, reg, args: retire_certificate(
-            store,
-            reg,
-            args.certificate_id,
-            kwh=args.kwh,
-            retired_on=args.retired_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "retire-certificate",
+        "retire certificate kWh",
+        (
+            CommandArg("--certificate-id", kind=int, required=True),
+            CommandArg("--kwh", kind=int, required=True),
+            CommandArg("--retired-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(retire_certificate, "certificate_id", "kwh", "retired_on"),
     )
-    sweep = subparsers.add_parser("sweep-certificates", help="expire old certificates")
-    sweep.add_argument("--on", required=True, help="ISO date")
-    sweep.set_defaults(
-        handler=lambda store, reg, args: sweep_expired_certificates(
-            store, reg, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "sweep-certificates",
+        "expire old certificates",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _sweep_certificates,
     )
 
 
 def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
-    carbon = subparsers.add_parser("post-carbon-entry", help="post a carbon entry")
-    carbon.add_argument("--code", required=True)
-    carbon.add_argument("--facility-id", type=int, required=True)
-    carbon.add_argument("--period-start", required=True, help="ISO date")
-    carbon.add_argument("--period-end", required=True, help="ISO date")
-    carbon.add_argument("--energy-kwh", type=int, required=True)
-    carbon.add_argument("--processed-kg", type=int, required=True)
-    carbon.add_argument("--emission-factor-g-per-kwh", type=int, required=True)
-    carbon.set_defaults(
-        handler=lambda store, reg, args: post_carbon_entry(
-            store,
-            reg,
-            code=args.code,
-            facility_id=args.facility_id,
-            period_start=args.period_start,
-            period_end=args.period_end,
-            energy_kwh=args.energy_kwh,
-            processed_kg=args.processed_kg,
-            emission_factor_g_per_kwh=args.emission_factor_g_per_kwh,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "post-carbon-entry",
+        "post a carbon entry",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--period-start", required=True, help_text="ISO date"),
+            CommandArg("--period-end", required=True, help_text="ISO date"),
+            CommandArg("--energy-kwh", kind=int, required=True),
+            CommandArg("--processed-kg", kind=int, required=True),
+            CommandArg("--emission-factor-g-per-kwh", kind=int, required=True),
+        ),
+        call_handler(
+            post_carbon_entry,
+            "code",
+            "facility_id",
+            "period_start",
+            "period_end",
+            "energy_kwh",
+            "processed_kg",
+            "emission_factor_g_per_kwh",
+        ),
     )
-    replace = subparsers.add_parser("replace-meter", help="retire and replace a meter")
-    replace.add_argument("--meter-id", type=int, required=True)
-    replace.add_argument("--code", required=True)
-    replace.add_argument("--name", required=True)
-    replace.add_argument("--installed-on", required=True, help="ISO date")
-    replace.add_argument("--serial-ref", default="")
-    replace.set_defaults(
-        handler=lambda store, reg, args: replace_meter(
-            store,
-            reg,
-            args.meter_id,
-            code=args.code,
-            name=args.name,
-            installed_on=args.installed_on,
-            serial_ref=args.serial_ref,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "replace-meter",
+        "retire and replace a meter",
+        (
+            CommandArg("--meter-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--name", required=True),
+            CommandArg("--installed-on", required=True, help_text="ISO date"),
+            CommandArg("--serial-ref", default=""),
+        ),
+        id_handler(replace_meter, "meter_id", "code", "name", "installed_on", "serial_ref"),
     )
 
 
