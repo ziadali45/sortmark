@@ -273,42 +273,52 @@ def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
     )
 
 
+def _energy_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "consumption_by_utility": consumption_by_utility(store, month=args.month),
+        "bill_status": bill_status_totals(store),
+        "unpaid_bills": unpaid_bills(store, on_date=args.on),
+        "allocation_by_cost_centre": allocation_by_cost_centre(store),
+        "demand_peaks": demand_peaks_by_meter(store),
+        "certificate_coverage": certificate_coverage_by_facility(store),
+        "carbon_by_facility": carbon_by_facility(store),
+        "meter_status": meter_status_totals(store),
+        "reading_quality": reading_quality_by_meter(store),
+        "target_outcomes": target_outcomes(store),
+        "cost_per_tonne": energy_cost_per_tonne(store, processed_kg=args.processed_kg),
+    }
+
+
 def _add_energy_report(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("energy-report", help="energy and utilities report")
-    cmd.add_argument("--on", required=True, help="ISO date for unpaid bills")
-    cmd.add_argument("--month", default=None, help="YYYY-MM consumption filter")
-    cmd.add_argument("--processed-kg", type=int, default=0)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: {
-            "consumption_by_utility": consumption_by_utility(store, month=args.month),
-            "bill_status": bill_status_totals(store),
-            "unpaid_bills": unpaid_bills(store, on_date=args.on),
-            "allocation_by_cost_centre": allocation_by_cost_centre(store),
-            "demand_peaks": demand_peaks_by_meter(store),
-            "certificate_coverage": certificate_coverage_by_facility(store),
-            "carbon_by_facility": carbon_by_facility(store),
-            "meter_status": meter_status_totals(store),
-            "reading_quality": reading_quality_by_meter(store),
-            "target_outcomes": target_outcomes(store),
-            "cost_per_tonne": energy_cost_per_tonne(store, processed_kg=args.processed_kg),
-        }
+    add_domain_command(
+        subparsers,
+        "energy-report",
+        "energy and utilities report",
+        (
+            CommandArg("--on", required=True, help_text="ISO date for unpaid bills"),
+            CommandArg("--month", help_text="YYYY-MM consumption filter"),
+            CommandArg("--processed-kg", kind=int, default=0),
+        ),
+        _energy_report,
     )
 
 
 def _add_target_and_void_ops(subparsers: SubParsers) -> None:
-    target = subparsers.add_parser("evaluate-energy-target", help="evaluate a consumption target")
-    target.add_argument("--target-id", type=int, required=True)
-    target.set_defaults(
-        handler=lambda store, reg, args: evaluate_energy_target(
-            store, reg, args.target_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "evaluate-energy-target",
+        "evaluate a consumption target",
+        (CommandArg("--target-id", kind=int, required=True),),
+        id_handler(evaluate_energy_target, "target_id"),
     )
-    void = subparsers.add_parser("void-allocations", help="void a bill's live allocations")
-    void.add_argument("--bill-id", type=int, required=True)
-    void.set_defaults(
-        handler=lambda store, reg, args: void_bill_allocations(
-            store, reg, args.bill_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "void-allocations",
+        "void a bill's live allocations",
+        (CommandArg("--bill-id", kind=int, required=True),),
+        id_handler(void_bill_allocations, "bill_id"),
     )
 
 
@@ -347,16 +357,32 @@ def _certificate_remaining(
     }
 
 
+def _variance(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return _bill_variance(store, registry, args.bill_id)
+
+
+def _remaining(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return _certificate_remaining(store, registry, args.certificate_id)
+
+
 def _add_query_ops(subparsers: SubParsers) -> None:
-    variance = subparsers.add_parser("bill-variance", help="show bill variance")
-    variance.add_argument("--bill-id", type=int, required=True)
-    variance.set_defaults(handler=lambda store, reg, args: _bill_variance(store, reg, args.bill_id))
-    remaining = subparsers.add_parser(
-        "certificate-remaining", help="show certificate remaining kWh"
+    add_domain_command(
+        subparsers,
+        "bill-variance",
+        "show bill variance",
+        (CommandArg("--bill-id", kind=int, required=True),),
+        _variance,
     )
-    remaining.add_argument("--certificate-id", type=int, required=True)
-    remaining.set_defaults(
-        handler=lambda store, reg, args: _certificate_remaining(store, reg, args.certificate_id)
+    add_domain_command(
+        subparsers,
+        "certificate-remaining",
+        "show certificate remaining kWh",
+        (CommandArg("--certificate-id", kind=int, required=True),),
+        _remaining,
     )
 
 
