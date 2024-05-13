@@ -127,6 +127,34 @@ def test_command_arg_choices_and_append() -> None:
     assert args.share == ["A:1", "B:2"]
 
 
+def test_command_arg_dest_renames_flag_for_operation() -> None:
+    calls: list[dict[str, object]] = []
+
+    def expire(store: object, registry: object, **values: object) -> dict[str, object]:
+        calls.append(values)
+        return {"on_date": values["on_date"]}
+
+    parser = argparse.ArgumentParser(prog="demo")
+    parser.add_argument("--actor", default="cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_domain_command(
+        subparsers,
+        "expire-items",
+        "expire items past validity",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        call_handler(expire, "on_date"),
+    )
+    args = parser.parse_args(["--actor", "sam", "expire-items", "--on", "2027-01-31"])
+    store = open_store(":memory:")
+    try:
+        result = args.handler(store, build_registry(), args)
+    finally:
+        store.close()
+    assert result == {"on_date": "2027-01-31"}
+    assert calls == [{"on_date": "2027-01-31", "actor": "sam"}]
+    assert hasattr(args, "on") is False
+
+
 def test_domain_command_help_names_flags() -> None:
     parser = build_demo_parser([])
     help_text = parser.format_help()
