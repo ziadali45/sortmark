@@ -23,7 +23,15 @@ so a typed figure cannot round differently from a stored one.
 
 from __future__ import annotations
 
-from sortmark.cli_common import SubParsers
+import argparse
+
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.finance import (
     activate_budget,
     allocate_to_cost_centres,
@@ -48,6 +56,8 @@ from sortmark.finance_reports import (
     submit_capex,
     void_capex_spend,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 FINANCE_COMMAND_PERMISSIONS = {
     "approve-budget": "finance.write",
@@ -73,70 +83,92 @@ FINANCE_COMMAND_PERMISSIONS = {
 }
 
 
+def _budget_blockers(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"blockers": list(budget_blockers(store, registry, args.budget_id))}
+
+
 def _add_budget_commands(subparsers: SubParsers) -> None:
-    approve = subparsers.add_parser("approve-budget", help="approve a draft budget")
-    approve.add_argument("--budget-id", type=int, required=True)
-    approve.set_defaults(
-        handler=lambda store, reg, args: approve_budget(
-            store, reg, args.budget_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "approve-budget",
+        "approve a draft budget",
+        (CommandArg("--budget-id", kind=int, required=True),),
+        id_handler(approve_budget, "budget_id"),
     )
-    activate = subparsers.add_parser("activate-budget", help="activate an approved budget")
-    activate.add_argument("--budget-id", type=int, required=True)
-    activate.set_defaults(
-        handler=lambda store, reg, args: activate_budget(
-            store, reg, args.budget_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "activate-budget",
+        "activate an approved budget",
+        (CommandArg("--budget-id", kind=int, required=True),),
+        id_handler(activate_budget, "budget_id"),
     )
-    blockers = subparsers.add_parser("budget-blockers", help="list why a budget cannot be approved")
-    blockers.add_argument("--budget-id", type=int, required=True)
-    blockers.set_defaults(
-        handler=lambda store, reg, args: {
-            "blockers": list(budget_blockers(store, reg, args.budget_id))
-        }
+    add_domain_command(
+        subparsers,
+        "budget-blockers",
+        "list why a budget cannot be approved",
+        (CommandArg("--budget-id", kind=int, required=True),),
+        _budget_blockers,
     )
-    actual = subparsers.add_parser("record-actual", help="record actual spend on a line")
-    actual.add_argument("--line-id", type=int, required=True)
-    actual.add_argument("--amount-cents", type=int, required=True)
-    actual.set_defaults(
-        handler=lambda store, reg, args: record_actual(
-            store, reg, args.line_id, amount_cents=args.amount_cents, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "record-actual",
+        "record actual spend on a line",
+        (
+            CommandArg("--line-id", kind=int, required=True),
+            CommandArg("--amount-cents", kind=int, required=True),
+        ),
+        id_handler(record_actual, "line_id", "amount_cents"),
     )
+
+
+def _forecast_rollup(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return forecast_rollup(store, registry, args.budget_id)
+
+
+def _allocate_costs(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"allocations": allocate_to_cost_centres(store, registry, total_cents=args.total_cents)}
 
 
 def _add_forecast_commands(subparsers: SubParsers) -> None:
-    revise = subparsers.add_parser("apply-forecast-revision", help="restate a budget line forecast")
-    revise.add_argument("--code", required=True)
-    revise.add_argument("--line-id", type=int, required=True)
-    revise.add_argument("--revised-on", required=True, help="ISO date")
-    revise.add_argument("--reason", required=True)
-    revise.add_argument("--new-forecast-cents", type=int, required=True)
-    revise.set_defaults(
-        handler=lambda store, reg, args: apply_forecast_revision(
-            store,
-            reg,
-            code=args.code,
-            line_id=args.line_id,
-            revised_on=args.revised_on,
-            reason=args.reason,
-            new_forecast_cents=args.new_forecast_cents,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "apply-forecast-revision",
+        "restate a budget line forecast",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--line-id", kind=int, required=True),
+            CommandArg("--revised-on", required=True, help_text="ISO date"),
+            CommandArg("--reason", required=True),
+            CommandArg("--new-forecast-cents", kind=int, required=True),
+        ),
+        call_handler(
+            apply_forecast_revision,
+            "code",
+            "line_id",
+            "revised_on",
+            "reason",
+            "new_forecast_cents",
+        ),
     )
-    rollup = subparsers.add_parser("forecast-rollup", help="planned actual forecast totals")
-    rollup.add_argument("--budget-id", type=int, required=True)
-    rollup.set_defaults(
-        handler=lambda store, reg, args: forecast_rollup(store, reg, args.budget_id)
+    add_domain_command(
+        subparsers,
+        "forecast-rollup",
+        "planned actual forecast totals",
+        (CommandArg("--budget-id", kind=int, required=True),),
+        _forecast_rollup,
     )
-    allocate = subparsers.add_parser(
-        "allocate-costs", help="split a shared cost across active cost centres"
-    )
-    allocate.add_argument("--total-cents", type=int, required=True)
-    allocate.set_defaults(
-        handler=lambda store, reg, args: {
-            "allocations": allocate_to_cost_centres(store, reg, total_cents=args.total_cents)
-        }
+    add_domain_command(
+        subparsers,
+        "allocate-costs",
+        "split a shared cost across active cost centres",
+        (CommandArg("--total-cents", kind=int, required=True),),
+        _allocate_costs,
     )
 
 
