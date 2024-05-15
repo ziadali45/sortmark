@@ -173,75 +173,77 @@ def _add_forecast_commands(subparsers: SubParsers) -> None:
 
 
 def _add_accrual_commands(subparsers: SubParsers) -> None:
-    post = subparsers.add_parser("post-accrual", help="post an accrual")
-    post.add_argument("--code", required=True)
-    post.add_argument("--cost-centre-id", type=int, required=True)
-    post.add_argument("--description", required=True)
-    post.add_argument("--amount-cents", type=int, required=True)
-    post.add_argument("--accrued-on", required=True, help="ISO date")
-    post.add_argument("--kind", default="expense")
-    post.add_argument("--budget-line-id", type=int, default=None)
-    post.add_argument("--reversal-on", default="", help="ISO date")
-    post.set_defaults(
-        handler=lambda store, reg, args: post_accrual(
-            store,
-            reg,
-            code=args.code,
-            cost_centre_id=args.cost_centre_id,
-            description=args.description,
-            amount_cents=args.amount_cents,
-            accrued_on=args.accrued_on,
-            kind=args.kind,
-            budget_line_id=args.budget_line_id,
-            reversal_on=args.reversal_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "post-accrual",
+        "post an accrual",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--cost-centre-id", kind=int, required=True),
+            CommandArg("--description", required=True),
+            CommandArg("--amount-cents", kind=int, required=True),
+            CommandArg("--accrued-on", required=True, help_text="ISO date"),
+            CommandArg("--kind", default="expense"),
+            CommandArg("--budget-line-id", kind=int),
+            CommandArg("--reversal-on", default="", help_text="ISO date"),
+        ),
+        call_handler(
+            post_accrual,
+            "code",
+            "cost_centre_id",
+            "description",
+            "amount_cents",
+            "accrued_on",
+            "kind",
+            "budget_line_id",
+            "reversal_on",
+        ),
     )
-    reverse = subparsers.add_parser("reverse-accrual", help="reverse a posted accrual")
-    reverse.add_argument("--accrual-id", type=int, required=True)
-    reverse.add_argument("--reversal-code", required=True)
-    reverse.add_argument("--reversed-on", required=True, help="ISO date")
-    reverse.set_defaults(
-        handler=lambda store, reg, args: reverse_accrual(
-            store,
-            reg,
-            args.accrual_id,
-            reversal_code=args.reversal_code,
-            reversed_on=args.reversed_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "reverse-accrual",
+        "reverse a posted accrual",
+        (
+            CommandArg("--accrual-id", kind=int, required=True),
+            CommandArg("--reversal-code", required=True),
+            CommandArg("--reversed-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(reverse_accrual, "accrual_id", "reversal_code", "reversed_on"),
     )
 
 
 def _add_capex_commands(subparsers: SubParsers) -> None:
-    submit = subparsers.add_parser("submit-capex", help="submit a capex project for review")
-    submit.add_argument("--project-id", type=int, required=True)
-    submit.set_defaults(
-        handler=lambda store, reg, args: submit_capex(store, reg, args.project_id, actor=args.actor)
+    add_domain_command(
+        subparsers,
+        "submit-capex",
+        "submit a capex project for review",
+        (CommandArg("--project-id", kind=int, required=True),),
+        id_handler(submit_capex, "project_id"),
     )
-    approve = subparsers.add_parser("approve-capex", help="approve a capex project")
-    approve.add_argument("--project-id", type=int, required=True)
-    approve.add_argument("--approved-cents", type=int, required=True)
-    approve.add_argument("--approval-level", required=True, help="manager director or board")
-    approve.set_defaults(
-        handler=lambda store, reg, args: approve_capex(
-            store,
-            reg,
-            args.project_id,
-            approved_cents=args.approved_cents,
-            approval_level=args.approval_level,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "approve-capex",
+        "approve a capex project",
+        (
+            CommandArg("--project-id", kind=int, required=True),
+            CommandArg("--approved-cents", kind=int, required=True),
+            CommandArg("--approval-level", required=True, help_text="manager director or board"),
+        ),
+        id_handler(approve_capex, "project_id", "approved_cents", "approval_level"),
     )
-    reject = subparsers.add_parser("reject-capex", help="reject a capex project")
-    reject.add_argument("--project-id", type=int, required=True)
-    reject.set_defaults(
-        handler=lambda store, reg, args: reject_capex(store, reg, args.project_id, actor=args.actor)
+    add_domain_command(
+        subparsers,
+        "reject-capex",
+        "reject a capex project",
+        (CommandArg("--project-id", kind=int, required=True),),
+        id_handler(reject_capex, "project_id"),
     )
-    start = subparsers.add_parser("start-capex", help="start an approved capex project")
-    start.add_argument("--project-id", type=int, required=True)
-    start.set_defaults(
-        handler=lambda store, reg, args: start_capex(store, reg, args.project_id, actor=args.actor)
+    add_domain_command(
+        subparsers,
+        "start-capex",
+        "start an approved capex project",
+        (CommandArg("--project-id", kind=int, required=True),),
+        id_handler(start_capex, "project_id"),
     )
     spend = subparsers.add_parser("record-capex-spend", help="record capex spend")
     spend.add_argument("--code", required=True)
