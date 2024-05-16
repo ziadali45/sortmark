@@ -7,8 +7,15 @@ through the domain functions in :mod:`sortmark.inbound_sampling`.
 from __future__ import annotations
 
 import argparse
-from typing import TypeAlias
 
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+    values_handler,
+)
 from sortmark.inbound_sampling import (
     activate_sampling_plan,
     assign_sampling_event,
@@ -19,73 +26,79 @@ from sortmark.inbound_sampling import (
     verify_sampling_event,
     waive_sampling_event,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
-SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
+
+def _schedule_sampling(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "events": schedule_sampling_events(
+            store,
+            registry,
+            args.plan_id,
+            code_prefix=args.code_prefix,
+            start_on=args.start_on,
+            actor=args.actor,
+        )
+    }
 
 
 def add_sampling_commands(subparsers: SubParsers) -> None:
-    create = subparsers.add_parser("create-sampling-plan", help="create a band-sized plan")
-    create.add_argument("--code", required=True)
-    create.add_argument("--facility-id", type=int, required=True)
-    create.add_argument("--material-id", type=int, required=True)
-    create.add_argument("--party-id", type=int, default=None)
-    create.add_argument("--expected-period-kg", type=int, required=True)
-    create.add_argument("--period-days", type=int, default=30)
-    create.add_argument("--min-load-kg", type=int, default=0)
-    create.set_defaults(
-        handler=lambda store, reg, args: create_sampling_plan(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "facility_id": args.facility_id,
-                "material_id": args.material_id,
-                "party_id": args.party_id,
-                "expected_period_kg": args.expected_period_kg,
-                "period_days": args.period_days,
-                "min_load_kg": args.min_load_kg,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "create-sampling-plan",
+        "create a band-sized plan",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--material-id", kind=int, required=True),
+            CommandArg("--party-id", kind=int),
+            CommandArg("--expected-period-kg", kind=int, required=True),
+            CommandArg("--period-days", kind=int, default=30),
+            CommandArg("--min-load-kg", kind=int, default=0),
+        ),
+        values_handler(
+            create_sampling_plan,
+            "code",
+            "facility_id",
+            "material_id",
+            "party_id",
+            "expected_period_kg",
+            "period_days",
+            "min_load_kg",
+        ),
     )
-    activate = subparsers.add_parser("activate-sampling-plan", help="activate a sampling plan")
-    activate.add_argument("--plan-id", type=int, required=True)
-    activate.set_defaults(
-        handler=lambda store, reg, args: activate_sampling_plan(
-            store, reg, args.plan_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "activate-sampling-plan",
+        "activate a sampling plan",
+        (CommandArg("--plan-id", kind=int, required=True),),
+        id_handler(activate_sampling_plan, "plan_id"),
     )
-    schedule = subparsers.add_parser("schedule-sampling", help="schedule a period of samples")
-    schedule.add_argument("--plan-id", type=int, required=True)
-    schedule.add_argument("--code-prefix", required=True)
-    schedule.add_argument("--start-on", required=True, help="ISO date")
-    schedule.set_defaults(
-        handler=lambda store, reg, args: {
-            "events": schedule_sampling_events(
-                store,
-                reg,
-                args.plan_id,
-                code_prefix=args.code_prefix,
-                start_on=args.start_on,
-                actor=args.actor,
-            )
-        }
+    add_domain_command(
+        subparsers,
+        "schedule-sampling",
+        "schedule a period of samples",
+        (
+            CommandArg("--plan-id", kind=int, required=True),
+            CommandArg("--code-prefix", required=True),
+            CommandArg("--start-on", required=True, help_text="ISO date"),
+        ),
+        _schedule_sampling,
     )
-    assign = subparsers.add_parser("assign-sample", help="assign one sampling event")
-    assign.add_argument("--code", required=True)
-    assign.add_argument("--plan-id", type=int, required=True)
-    assign.add_argument("--due-on", required=True, help="ISO date")
-    assign.add_argument("--load-id", type=int, default=None)
-    assign.set_defaults(
-        handler=lambda store, reg, args: assign_sampling_event(
-            store,
-            reg,
-            code=args.code,
-            plan_id=args.plan_id,
-            due_on=args.due_on,
-            load_id=args.load_id,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "assign-sample",
+        "assign one sampling event",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--plan-id", kind=int, required=True),
+            CommandArg("--due-on", required=True, help_text="ISO date"),
+            CommandArg("--load-id", kind=int),
+        ),
+        call_handler(assign_sampling_event, "code", "plan_id", "due_on", "load_id"),
     )
     collect = subparsers.add_parser("collect-sample", help="collect a sampling event")
     collect.add_argument("--event-id", type=int, required=True)
