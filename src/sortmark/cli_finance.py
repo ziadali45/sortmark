@@ -245,105 +245,120 @@ def _add_capex_commands(subparsers: SubParsers) -> None:
         (CommandArg("--project-id", kind=int, required=True),),
         id_handler(start_capex, "project_id"),
     )
-    spend = subparsers.add_parser("record-capex-spend", help="record capex spend")
-    spend.add_argument("--code", required=True)
-    spend.add_argument("--project-id", type=int, required=True)
-    spend.add_argument("--description", required=True)
-    spend.add_argument("--amount-cents", type=int, required=True)
-    spend.add_argument("--spent-on", required=True, help="ISO date")
-    spend.add_argument("--supplier-name", default="")
-    spend.set_defaults(
-        handler=lambda store, reg, args: record_capex_spend(
-            store,
-            reg,
-            code=args.code,
-            project_id=args.project_id,
-            description=args.description,
-            amount_cents=args.amount_cents,
-            spent_on=args.spent_on,
-            supplier_name=args.supplier_name,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "record-capex-spend",
+        "record capex spend",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--project-id", kind=int, required=True),
+            CommandArg("--description", required=True),
+            CommandArg("--amount-cents", kind=int, required=True),
+            CommandArg("--spent-on", required=True, help_text="ISO date"),
+            CommandArg("--supplier-name", default=""),
+        ),
+        call_handler(
+            record_capex_spend,
+            "code",
+            "project_id",
+            "description",
+            "amount_cents",
+            "spent_on",
+            "supplier_name",
+        ),
     )
-    void = subparsers.add_parser("void-capex-spend", help="void a capex spend")
-    void.add_argument("--spend-id", type=int, required=True)
-    void.set_defaults(
-        handler=lambda store, reg, args: void_capex_spend(
-            store, reg, args.spend_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "void-capex-spend",
+        "void a capex spend",
+        (CommandArg("--spend-id", kind=int, required=True),),
+        id_handler(void_capex_spend, "spend_id"),
     )
-    complete = subparsers.add_parser("complete-capex", help="complete a capex project")
-    complete.add_argument("--project-id", type=int, required=True)
-    complete.add_argument("--ends-on", required=True, help="ISO date")
-    complete.set_defaults(
-        handler=lambda store, reg, args: complete_capex(
-            store, reg, args.project_id, ends_on=args.ends_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "complete-capex",
+        "complete a capex project",
+        (
+            CommandArg("--project-id", kind=int, required=True),
+            CommandArg("--ends-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(complete_capex, "project_id", "ends_on"),
     )
+
+
+def _finance_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return finance_summary(store, on_date=args.on_date)
 
 
 def _add_asset_commands(subparsers: SubParsers) -> None:
-    capitalise = subparsers.add_parser(
-        "capitalise-capex", help="capitalise a completed project as a fixed asset"
+    add_domain_command(
+        subparsers,
+        "capitalise-capex",
+        "capitalise a completed project as a fixed asset",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--project-id", kind=int, required=True),
+            CommandArg("--name", required=True),
+            CommandArg("--acquired-on", required=True, help_text="ISO date"),
+            CommandArg("--category", default="plant"),
+            CommandArg("--residual-cents", kind=int, default=0),
+            CommandArg("--useful-life-months", kind=int, default=60),
+        ),
+        call_handler(
+            capitalise_capex,
+            "code",
+            "project_id",
+            "name",
+            "acquired_on",
+            "category",
+            "residual_cents",
+            "useful_life_months",
+        ),
     )
-    capitalise.add_argument("--code", required=True)
-    capitalise.add_argument("--project-id", type=int, required=True)
-    capitalise.add_argument("--name", required=True)
-    capitalise.add_argument("--acquired-on", required=True, help="ISO date")
-    capitalise.add_argument("--category", default="plant")
-    capitalise.add_argument("--residual-cents", type=int, default=0)
-    capitalise.add_argument("--useful-life-months", type=int, default=60)
-    capitalise.set_defaults(
-        handler=lambda store, reg, args: capitalise_capex(
-            store,
-            reg,
-            code=args.code,
-            project_id=args.project_id,
-            name=args.name,
-            acquired_on=args.acquired_on,
-            category=args.category,
-            residual_cents=args.residual_cents,
-            useful_life_months=args.useful_life_months,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "run-depreciation",
+        "post a depreciation entry for an asset",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--asset-id", kind=int, required=True),
+            CommandArg("--period-start", required=True, help_text="ISO date"),
+            CommandArg("--period-end", required=True, help_text="ISO date"),
+            CommandArg("--months", kind=int, default=1),
+        ),
+        call_handler(
+            run_depreciation,
+            "code",
+            "asset_id",
+            "period_start",
+            "period_end",
+            "months",
+        ),
     )
-    depreciate = subparsers.add_parser(
-        "run-depreciation", help="post a depreciation entry for an asset"
+    add_domain_command(
+        subparsers,
+        "dispose-asset",
+        "dispose a fixed asset",
+        (
+            CommandArg("--asset-id", kind=int, required=True),
+            CommandArg("--proceeds-cents", kind=int, required=True),
+            CommandArg("--disposed-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(dispose_asset, "asset_id", "proceeds_cents", "disposed_on"),
     )
-    depreciate.add_argument("--code", required=True)
-    depreciate.add_argument("--asset-id", type=int, required=True)
-    depreciate.add_argument("--period-start", required=True, help="ISO date")
-    depreciate.add_argument("--period-end", required=True, help="ISO date")
-    depreciate.add_argument("--months", type=int, default=1)
-    depreciate.set_defaults(
-        handler=lambda store, reg, args: run_depreciation(
-            store,
-            reg,
-            code=args.code,
-            asset_id=args.asset_id,
-            period_start=args.period_start,
-            period_end=args.period_end,
-            months=args.months,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "finance-report",
+        "budget capex and asset report",
+        (
+            CommandArg(
+                "--on", required=True, help_text="ISO date for overdue reversals", dest="on_date"
+            ),
+        ),
+        _finance_report,
     )
-    dispose = subparsers.add_parser("dispose-asset", help="dispose a fixed asset")
-    dispose.add_argument("--asset-id", type=int, required=True)
-    dispose.add_argument("--proceeds-cents", type=int, required=True)
-    dispose.add_argument("--disposed-on", required=True, help="ISO date")
-    dispose.set_defaults(
-        handler=lambda store, reg, args: dispose_asset(
-            store,
-            reg,
-            args.asset_id,
-            proceeds_cents=args.proceeds_cents,
-            disposed_on=args.disposed_on,
-            actor=args.actor,
-        )
-    )
-    report = subparsers.add_parser("finance-report", help="budget capex and asset report")
-    report.add_argument("--on", required=True, help="ISO date for overdue reversals")
-    report.set_defaults(handler=lambda store, reg, args: finance_summary(store, on_date=args.on))
 
 
 def add_finance_commands(subparsers: SubParsers) -> None:
