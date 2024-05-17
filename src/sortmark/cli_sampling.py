@@ -45,6 +45,16 @@ def _schedule_sampling(
     }
 
 
+def _sweep_missed_samples(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "missed": sweep_missed_sampling_events(
+            store, registry, on_date=args.on_date, actor=args.actor
+        )
+    }
+
+
 def add_sampling_commands(subparsers: SubParsers) -> None:
     add_domain_command(
         subparsers,
@@ -100,33 +110,35 @@ def add_sampling_commands(subparsers: SubParsers) -> None:
         ),
         call_handler(assign_sampling_event, "code", "plan_id", "due_on", "load_id"),
     )
-    collect = subparsers.add_parser("collect-sample", help="collect a sampling event")
-    collect.add_argument("--event-id", type=int, required=True)
-    collect.add_argument("--sample-id", type=int, required=True)
-    collect.add_argument("--collected-on", required=True, help="ISO date")
-    collect.set_defaults(
-        handler=lambda store, reg, args: collect_sampling_event(
-            store,
-            reg,
-            args.event_id,
-            sample_id=args.sample_id,
-            collected_on=args.collected_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "collect-sample",
+        "collect a sampling event",
+        (
+            CommandArg("--event-id", kind=int, required=True),
+            CommandArg("--sample-id", kind=int, required=True),
+            CommandArg("--collected-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(collect_sampling_event, "event_id", "sample_id", "collected_on"),
     )
-    for name, func, help_text in (
-        ("verify-sample-event", verify_sampling_event, "verify a collected sampling event"),
-        ("waive-sample-event", waive_sampling_event, "waive a sampling event"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--event-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(store, reg, args.event_id, actor=args.actor)
-        )
-    sweep = subparsers.add_parser("sweep-missed-samples", help="mark overdue samples missed")
-    sweep.add_argument("--on", required=True, help="ISO date")
-    sweep.set_defaults(
-        handler=lambda store, reg, args: {
-            "missed": sweep_missed_sampling_events(store, reg, on_date=args.on, actor=args.actor)
-        }
+    add_domain_command(
+        subparsers,
+        "verify-sample-event",
+        "verify a collected sampling event",
+        (CommandArg("--event-id", kind=int, required=True),),
+        id_handler(verify_sampling_event, "event_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "waive-sample-event",
+        "waive a sampling event",
+        (CommandArg("--event-id", kind=int, required=True),),
+        id_handler(waive_sampling_event, "event_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "sweep-missed-samples",
+        "mark overdue samples missed",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _sweep_missed_samples,
     )
