@@ -9,6 +9,8 @@ domain functions.
 
 from __future__ import annotations
 
+import argparse
+
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
@@ -45,6 +47,8 @@ from sortmark.inbound_reports import (
     sampling_compliance,
     supplier_quality,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 
 def _add_scorecard_commands(subparsers: SubParsers) -> None:
@@ -233,40 +237,95 @@ def _add_appeal_commands(subparsers: SubParsers) -> None:
     )
 
 
+def _supplier_quality(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "rows": supplier_quality(
+            store,
+            facility_id=args.facility_id,
+            period_start=args.period_start,
+            period_end=args.period_end,
+        )
+    }
+
+
+def _contamination_trend(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"rows": contamination_trend(store, args.facility_id)}
+
+
+def _published_scorecards(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"rows": published_scorecards(store, args.facility_id)}
+
+
+def _findings_summary(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return findings_summary(store, args.on_date)
+
+
+def _appeal_outcomes(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return appeal_outcomes(store)
+
+
+def _sampling_compliance(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"rows": sampling_compliance(store, args.facility_id)}
+
+
 def _add_report_commands(subparsers: SubParsers) -> None:
-    quality = subparsers.add_parser("supplier-quality", help="supplier quality by party")
-    quality.add_argument("--facility-id", type=int, default=None)
-    quality.add_argument("--period-start", default=None, help="ISO date")
-    quality.add_argument("--period-end", default=None, help="ISO date")
-    quality.set_defaults(
-        handler=lambda store, reg, args: {
-            "rows": supplier_quality(
-                store,
-                facility_id=args.facility_id,
-                period_start=args.period_start,
-                period_end=args.period_end,
-            )
-        }
+    add_domain_command(
+        subparsers,
+        "supplier-quality",
+        "supplier quality by party",
+        (
+            CommandArg("--facility-id", kind=int),
+            CommandArg("--period-start", help_text="ISO date"),
+            CommandArg("--period-end", help_text="ISO date"),
+        ),
+        _supplier_quality,
     )
-    trend = subparsers.add_parser("contamination-trend", help="monthly contamination by material")
-    trend.add_argument("--facility-id", type=int, default=None)
-    trend.set_defaults(
-        handler=lambda store, reg, args: {"rows": contamination_trend(store, args.facility_id)}
+    add_domain_command(
+        subparsers,
+        "contamination-trend",
+        "monthly contamination by material",
+        (CommandArg("--facility-id", kind=int),),
+        _contamination_trend,
     )
-    cards = subparsers.add_parser("published-scorecards", help="published supplier scorecards")
-    cards.add_argument("--facility-id", type=int, default=None)
-    cards.set_defaults(
-        handler=lambda store, reg, args: {"rows": published_scorecards(store, args.facility_id)}
+    add_domain_command(
+        subparsers,
+        "published-scorecards",
+        "published supplier scorecards",
+        (CommandArg("--facility-id", kind=int),),
+        _published_scorecards,
     )
-    findings = subparsers.add_parser("findings-summary", help="open and overdue findings")
-    findings.add_argument("--on", required=True, help="ISO date")
-    findings.set_defaults(handler=lambda store, reg, args: findings_summary(store, args.on))
-    appeals = subparsers.add_parser("appeal-outcomes", help="appeal fees and reversals")
-    appeals.set_defaults(handler=lambda store, reg, args: appeal_outcomes(store))
-    compliance = subparsers.add_parser("sampling-compliance", help="sampling compliance by plan")
-    compliance.add_argument("--facility-id", type=int, default=None)
-    compliance.set_defaults(
-        handler=lambda store, reg, args: {"rows": sampling_compliance(store, args.facility_id)}
+    add_domain_command(
+        subparsers,
+        "findings-summary",
+        "open and overdue findings",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _findings_summary,
+    )
+    add_domain_command(
+        subparsers,
+        "appeal-outcomes",
+        "appeal fees and reversals",
+        (),
+        _appeal_outcomes,
+    )
+    add_domain_command(
+        subparsers,
+        "sampling-compliance",
+        "sampling compliance by plan",
+        (CommandArg("--facility-id", kind=int),),
+        _sampling_compliance,
     )
 
 
