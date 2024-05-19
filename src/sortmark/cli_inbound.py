@@ -136,87 +136,100 @@ def _add_audit_commands(subparsers: SubParsers) -> None:
 
 
 def _add_finding_commands(subparsers: SubParsers) -> None:
-    for name, func, help_text in (
-        ("acknowledge-finding", acknowledge_finding, "acknowledge an audit finding"),
-        ("escalate-finding", escalate_finding, "escalate an audit finding"),
-        ("verify-finding", verify_finding, "verify a corrected audit finding"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--finding-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(
-                store, reg, args.finding_id, actor=args.actor
-            )
-        )
-    correct = subparsers.add_parser("correct-finding", help="record corrective action")
-    correct.add_argument("--finding-id", type=int, required=True)
-    correct.add_argument("--corrective-action", required=True)
-    correct.set_defaults(
-        handler=lambda store, reg, args: correct_finding(
-            store,
-            reg,
-            args.finding_id,
-            corrective_action=args.corrective_action,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "acknowledge-finding",
+        "acknowledge an audit finding",
+        (CommandArg("--finding-id", kind=int, required=True),),
+        id_handler(acknowledge_finding, "finding_id"),
     )
-    close = subparsers.add_parser("close-finding", help="close a verified audit finding")
-    close.add_argument("--finding-id", type=int, required=True)
-    close.add_argument("--on", required=True, help="ISO date")
-    close.set_defaults(
-        handler=lambda store, reg, args: close_finding(
-            store, reg, args.finding_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "escalate-finding",
+        "escalate an audit finding",
+        (CommandArg("--finding-id", kind=int, required=True),),
+        id_handler(escalate_finding, "finding_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "verify-finding",
+        "verify a corrected audit finding",
+        (CommandArg("--finding-id", kind=int, required=True),),
+        id_handler(verify_finding, "finding_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "correct-finding",
+        "record corrective action",
+        (
+            CommandArg("--finding-id", kind=int, required=True),
+            CommandArg("--corrective-action", required=True),
+        ),
+        id_handler(correct_finding, "finding_id", "corrective_action"),
+    )
+    add_domain_command(
+        subparsers,
+        "close-finding",
+        "close a verified audit finding",
+        (
+            CommandArg("--finding-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(close_finding, "finding_id", "on_date"),
     )
 
 
 def _add_appeal_commands(subparsers: SubParsers) -> None:
-    lodge = subparsers.add_parser("lodge-appeal", help="appeal a rejected load")
-    lodge.add_argument("--code", required=True)
-    lodge.add_argument("--load-id", type=int, required=True)
-    lodge.add_argument("--grounds", required=True)
-    lodge.add_argument("--lodged-on", required=True, help="ISO date")
-    lodge.add_argument("--fee-cents-per-tonne", type=int, default=0)
-    lodge.add_argument("--flat-fee-cents", type=int, default=0)
-    lodge.set_defaults(
-        handler=lambda store, reg, args: lodge_appeal(
-            store,
-            reg,
-            code=args.code,
-            load_id=args.load_id,
-            grounds=args.grounds,
-            lodged_on=args.lodged_on,
-            fee_cents_per_tonne=args.fee_cents_per_tonne,
-            flat_fee_cents=args.flat_fee_cents,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "lodge-appeal",
+        "appeal a rejected load",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--load-id", kind=int, required=True),
+            CommandArg("--grounds", required=True),
+            CommandArg("--lodged-on", required=True, help_text="ISO date"),
+            CommandArg("--fee-cents-per-tonne", kind=int, default=0),
+            CommandArg("--flat-fee-cents", kind=int, default=0),
+        ),
+        call_handler(
+            lodge_appeal,
+            "code",
+            "load_id",
+            "grounds",
+            "lodged_on",
+            "fee_cents_per_tonne",
+            "flat_fee_cents",
+        ),
     )
-    for name, func, help_text in (
-        ("review-appeal", review_appeal, "move an appeal under review"),
-        ("withdraw-appeal", withdraw_appeal, "withdraw an appeal"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--appeal-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(store, reg, args.appeal_id, actor=args.actor)
-        )
-    decide = subparsers.add_parser("decide-appeal", help="decide an appeal and reverse its fee")
-    decide.add_argument("--appeal-id", type=int, required=True)
-    decide.add_argument("--outcome", required=True, help="upheld, overturned or partial")
-    decide.add_argument("--decided-on", required=True, help="ISO date")
-    decide.add_argument("--reversal-bp", type=int, default=0)
-    decide.add_argument("--decision-note", default="")
-    decide.set_defaults(
-        handler=lambda store, reg, args: decide_appeal(
-            store,
-            reg,
-            args.appeal_id,
-            outcome=args.outcome,
-            decided_on=args.decided_on,
-            reversal_bp=args.reversal_bp,
-            decision_note=args.decision_note,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "review-appeal",
+        "move an appeal under review",
+        (CommandArg("--appeal-id", kind=int, required=True),),
+        id_handler(review_appeal, "appeal_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "withdraw-appeal",
+        "withdraw an appeal",
+        (CommandArg("--appeal-id", kind=int, required=True),),
+        id_handler(withdraw_appeal, "appeal_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "decide-appeal",
+        "decide an appeal and reverse its fee",
+        (
+            CommandArg("--appeal-id", kind=int, required=True),
+            CommandArg("--outcome", required=True, help_text="upheld, overturned or partial"),
+            CommandArg("--decided-on", required=True, help_text="ISO date"),
+            CommandArg("--reversal-bp", kind=int, default=0),
+            CommandArg("--decision-note", default=""),
+        ),
+        id_handler(
+            decide_appeal, "appeal_id", "outcome", "decided_on", "reversal_bp", "decision_note"
+        ),
     )
 
 
