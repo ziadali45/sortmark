@@ -10,9 +10,13 @@ records ``--actor`` through the domain functions.
 
 from __future__ import annotations
 
-import argparse
-from typing import TypeAlias
-
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    id_handler,
+    values_handler,
+)
 from sortmark.downtime import record_downtime, verify_downtime
 from sortmark.maintenance import (
     cancel_work_order,
@@ -34,80 +38,91 @@ from sortmark.maintenance_reports import (
 )
 from sortmark.spares import adjust_spare_stock, issue_spare, receive_spare, return_spare
 
-SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
-
 
 def _add_open_work_order(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("open-work-order", help="open work with a priority due date")
-    cmd.add_argument("--code", required=True)
-    cmd.add_argument("--equipment-id", type=int, required=True)
-    cmd.add_argument("--title", required=True)
-    cmd.add_argument("--kind", default="corrective")
-    cmd.add_argument("--priority", default="normal")
-    cmd.add_argument("--assigned-user-id", type=int, default=None)
-    cmd.add_argument("--schedule-id", type=int, default=None)
-    cmd.add_argument("--opened-on", required=True, help="ISO date")
-    cmd.add_argument("--due-on", default=None, help="ISO date; default from priority")
-    cmd.add_argument("--estimated-minutes", type=int, default=0)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: open_work_order(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "equipment_id": args.equipment_id,
-                "title": args.title,
-                "kind": args.kind,
-                "priority": args.priority,
-                "assigned_user_id": args.assigned_user_id,
-                "schedule_id": args.schedule_id,
-                "opened_on": args.opened_on,
-                "due_on": args.due_on,
-                "estimated_minutes": args.estimated_minutes,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "open-work-order",
+        "open work with a priority due date",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--equipment-id", kind=int, required=True),
+            CommandArg("--title", required=True),
+            CommandArg("--kind", default="corrective"),
+            CommandArg("--priority", default="normal"),
+            CommandArg("--assigned-user-id", kind=int),
+            CommandArg("--schedule-id", kind=int),
+            CommandArg("--opened-on", required=True, help_text="ISO date"),
+            CommandArg("--due-on", help_text="ISO date; default from priority"),
+            CommandArg("--estimated-minutes", kind=int, default=0),
+        ),
+        values_handler(
+            open_work_order,
+            "code",
+            "equipment_id",
+            "title",
+            "kind",
+            "priority",
+            "assigned_user_id",
+            "schedule_id",
+            "opened_on",
+            "due_on",
+            "estimated_minutes",
+        ),
     )
 
 
 def _add_work_order_moves(subparsers: SubParsers) -> None:
-    for name, func, help_text in (
-        ("start-work-order", start_work_order, "start work; kit to maintenance"),
-        ("hold-work-order", hold_work_order, "park work on hold"),
-        ("resume-work-order", resume_work_order, "resume held work"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--work-order-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(
-                store, reg, args.work_order_id, actor=args.actor
-            )
-        )
-    cancel = subparsers.add_parser("cancel-work-order", help="cancel work, release kit")
-    cancel.add_argument("--work-order-id", type=int, required=True)
-    cancel.add_argument("--closed-on", default="", help="ISO date")
-    cancel.set_defaults(
-        handler=lambda store, reg, args: cancel_work_order(
-            store, reg, args.work_order_id, closed_on=args.closed_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "start-work-order",
+        "start work; kit to maintenance",
+        (CommandArg("--work-order-id", kind=int, required=True),),
+        id_handler(start_work_order, "work_order_id"),
     )
-    complete = subparsers.add_parser("complete-work-order", help="complete work with costing")
-    complete.add_argument("--work-order-id", type=int, required=True)
-    complete.add_argument("--closed-on", required=True, help="ISO date")
-    complete.add_argument("--labour-minutes", type=int, default=None)
-    complete.add_argument("--labour-rate-cents-per-hour", type=int, default=None)
-    complete.add_argument("--downtime-minutes", type=int, default=None)
-    complete.set_defaults(
-        handler=lambda store, reg, args: complete_work_order(
-            store,
-            reg,
-            args.work_order_id,
-            closed_on=args.closed_on,
-            labour_minutes=args.labour_minutes,
-            labour_rate_cents_per_hour=args.labour_rate_cents_per_hour,
-            downtime_minutes=args.downtime_minutes,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "hold-work-order",
+        "park work on hold",
+        (CommandArg("--work-order-id", kind=int, required=True),),
+        id_handler(hold_work_order, "work_order_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "resume-work-order",
+        "resume held work",
+        (CommandArg("--work-order-id", kind=int, required=True),),
+        id_handler(resume_work_order, "work_order_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "cancel-work-order",
+        "cancel work, release kit",
+        (
+            CommandArg("--work-order-id", kind=int, required=True),
+            CommandArg("--closed-on", default="", help_text="ISO date"),
+        ),
+        id_handler(cancel_work_order, "work_order_id", "closed_on"),
+    )
+    add_domain_command(
+        subparsers,
+        "complete-work-order",
+        "complete work with costing",
+        (
+            CommandArg("--work-order-id", kind=int, required=True),
+            CommandArg("--closed-on", required=True, help_text="ISO date"),
+            CommandArg("--labour-minutes", kind=int),
+            CommandArg("--labour-rate-cents-per-hour", kind=int),
+            CommandArg("--downtime-minutes", kind=int),
+        ),
+        id_handler(
+            complete_work_order,
+            "work_order_id",
+            "closed_on",
+            "labour_minutes",
+            "labour_rate_cents_per_hour",
+            "downtime_minutes",
+        ),
     )
 
 
