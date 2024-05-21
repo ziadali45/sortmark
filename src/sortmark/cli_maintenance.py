@@ -16,6 +16,7 @@ from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    call_handler,
     id_handler,
     values_handler,
 )
@@ -194,79 +195,74 @@ def _add_schedule_ops(subparsers: SubParsers) -> None:
 
 
 def _add_spare_ops(subparsers: SubParsers) -> None:
-    receive = subparsers.add_parser("receive-spare", help="receive spare stock, blended cost")
-    receive.add_argument("--code", required=True, help="movement code")
-    receive.add_argument("--spare-part-id", type=int, required=True)
-    receive.add_argument("--qty", type=int, required=True)
-    receive.add_argument("--unit-cost-cents", type=int, required=True)
-    receive.add_argument("--occurred-on", required=True, help="ISO date")
-    receive.add_argument("--reference", default="")
-    receive.set_defaults(
-        handler=lambda store, reg, args: receive_spare(
-            store,
-            reg,
-            code=args.code,
-            spare_part_id=args.spare_part_id,
-            qty=args.qty,
-            unit_cost_cents=args.unit_cost_cents,
-            occurred_on=args.occurred_on,
-            reference=args.reference,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "receive-spare",
+        "receive spare stock, blended cost",
+        (
+            CommandArg("--code", required=True, help_text="movement code"),
+            CommandArg("--spare-part-id", kind=int, required=True),
+            CommandArg("--qty", kind=int, required=True),
+            CommandArg("--unit-cost-cents", kind=int, required=True),
+            CommandArg("--occurred-on", required=True, help_text="ISO date"),
+            CommandArg("--reference", default=""),
+        ),
+        call_handler(
+            receive_spare,
+            "code",
+            "spare_part_id",
+            "qty",
+            "unit_cost_cents",
+            "occurred_on",
+            "reference",
+        ),
     )
-    issue = subparsers.add_parser("issue-spare", help="issue spares to a work order")
-    issue.add_argument("--code", required=True, help="part line code")
-    issue.add_argument("--work-order-id", type=int, required=True)
-    issue.add_argument("--spare-part-id", type=int, required=True)
-    issue.add_argument("--qty", type=int, required=True)
-    issue.add_argument("--issued-on", required=True, help="ISO date")
-    issue.set_defaults(
-        handler=lambda store, reg, args: issue_spare(
-            store,
-            reg,
-            code=args.code,
-            work_order_id=args.work_order_id,
-            spare_part_id=args.spare_part_id,
-            qty=args.qty,
-            issued_on=args.issued_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "issue-spare",
+        "issue spares to a work order",
+        (
+            CommandArg("--code", required=True, help_text="part line code"),
+            CommandArg("--work-order-id", kind=int, required=True),
+            CommandArg("--spare-part-id", kind=int, required=True),
+            CommandArg("--qty", kind=int, required=True),
+            CommandArg("--issued-on", required=True, help_text="ISO date"),
+        ),
+        call_handler(issue_spare, "code", "work_order_id", "spare_part_id", "qty", "issued_on"),
     )
-    returned = subparsers.add_parser("return-spare", help="return unused spares to stock")
-    returned.add_argument("--line-id", type=int, required=True)
-    returned.add_argument("--code", required=True, help="movement code")
-    returned.add_argument("--qty", type=int, required=True)
-    returned.add_argument("--returned-on", required=True, help="ISO date")
-    returned.set_defaults(
-        handler=lambda store, reg, args: return_spare(
-            store,
-            reg,
-            args.line_id,
-            code=args.code,
-            qty=args.qty,
-            returned_on=args.returned_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "return-spare",
+        "return unused spares to stock",
+        (
+            CommandArg("--line-id", kind=int, required=True),
+            CommandArg("--code", required=True, help_text="movement code"),
+            CommandArg("--qty", kind=int, required=True),
+            CommandArg("--returned-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(return_spare, "line_id", "code", "qty", "returned_on"),
     )
-    adjust = subparsers.add_parser("adjust-spare", help="stocktake correction or write-off")
-    adjust.add_argument("--code", required=True, help="movement code")
-    adjust.add_argument("--spare-part-id", type=int, required=True)
-    adjust.add_argument("--qty-delta", type=int, required=True)
-    adjust.add_argument("--occurred-on", required=True, help="ISO date")
-    adjust.add_argument("--kind", default="adjustment")
-    adjust.add_argument("--reference", default="")
-    adjust.set_defaults(
-        handler=lambda store, reg, args: adjust_spare_stock(
-            store,
-            reg,
-            code=args.code,
-            spare_part_id=args.spare_part_id,
-            qty_delta=args.qty_delta,
-            occurred_on=args.occurred_on,
-            kind=args.kind,
-            reference=args.reference,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "adjust-spare",
+        "stocktake correction or write-off",
+        (
+            CommandArg("--code", required=True, help_text="movement code"),
+            CommandArg("--spare-part-id", kind=int, required=True),
+            CommandArg("--qty-delta", kind=int, required=True),
+            CommandArg("--occurred-on", required=True, help_text="ISO date"),
+            CommandArg("--kind", default="adjustment"),
+            CommandArg("--reference", default=""),
+        ),
+        call_handler(
+            adjust_spare_stock,
+            "code",
+            "spare_part_id",
+            "qty_delta",
+            "occurred_on",
+            "kind",
+            "reference",
+        ),
     )
 
 
