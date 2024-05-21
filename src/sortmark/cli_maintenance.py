@@ -10,6 +10,8 @@ records ``--actor`` through the domain functions.
 
 from __future__ import annotations
 
+import argparse
+
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
@@ -37,6 +39,8 @@ from sortmark.maintenance_reports import (
     overdue_work_orders,
 )
 from sortmark.spares import adjust_spare_stock, issue_spare, receive_spare, return_spare
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 
 def _add_open_work_order(subparsers: SubParsers) -> None:
@@ -126,40 +130,66 @@ def _add_work_order_moves(subparsers: SubParsers) -> None:
     )
 
 
-def _add_schedule_ops(subparsers: SubParsers) -> None:
-    generate = subparsers.add_parser(
-        "generate-due-work", help="raise preventive work for due schedules"
-    )
-    generate.add_argument("--on", required=True, help="ISO date")
-    generate.add_argument("--code-prefix", required=True)
-    generate.set_defaults(
-        handler=lambda store, reg, args: {
-            "created": generate_due_work_orders(
-                store, reg, on_date=args.on, code_prefix=args.code_prefix, actor=args.actor
-            )
-        }
-    )
-    escalate = subparsers.add_parser(
-        "escalate-work-orders", help="raise priority on overdue open work"
-    )
-    escalate.add_argument("--on", required=True, help="ISO date")
-    escalate.set_defaults(
-        handler=lambda store, reg, args: {
-            "raised": escalate_overdue_work_orders(store, reg, on_date=args.on, actor=args.actor)
-        }
-    )
-    complete = subparsers.add_parser("complete-schedule", help="mark preventive work done")
-    complete.add_argument("--schedule-id", type=int, required=True)
-    complete.add_argument("--done-on", required=True, help="ISO date")
-    complete.set_defaults(
-        handler=lambda store, reg, args: complete_schedule(
-            store, reg, args.schedule_id, done_on=args.done_on, actor=args.actor
+def _generate_due_work(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "created": generate_due_work_orders(
+            store, registry, on_date=args.on_date, code_prefix=args.code_prefix, actor=args.actor
         )
+    }
+
+
+def _escalate_work_orders(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "raised": escalate_overdue_work_orders(
+            store, registry, on_date=args.on_date, actor=args.actor
+        )
+    }
+
+
+def _overdue_schedules(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"schedules": overdue_schedules(store, args.on_date)}
+
+
+def _add_schedule_ops(subparsers: SubParsers) -> None:
+    add_domain_command(
+        subparsers,
+        "generate-due-work",
+        "raise preventive work for due schedules",
+        (
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            CommandArg("--code-prefix", required=True),
+        ),
+        _generate_due_work,
     )
-    overdue = subparsers.add_parser("overdue-schedules", help="schedules past due")
-    overdue.add_argument("--on", required=True, help="ISO date")
-    overdue.set_defaults(
-        handler=lambda store, reg, args: {"schedules": overdue_schedules(store, args.on)}
+    add_domain_command(
+        subparsers,
+        "escalate-work-orders",
+        "raise priority on overdue open work",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _escalate_work_orders,
+    )
+    add_domain_command(
+        subparsers,
+        "complete-schedule",
+        "mark preventive work done",
+        (
+            CommandArg("--schedule-id", kind=int, required=True),
+            CommandArg("--done-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(complete_schedule, "schedule_id", "done_on"),
+    )
+    add_domain_command(
+        subparsers,
+        "overdue-schedules",
+        "schedules past due",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _overdue_schedules,
     )
 
 
