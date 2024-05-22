@@ -267,60 +267,86 @@ def _add_spare_ops(subparsers: SubParsers) -> None:
 
 
 def _add_downtime_ops(subparsers: SubParsers) -> None:
-    record = subparsers.add_parser("record-downtime", help="record a downtime event")
-    record.add_argument("--code", required=True)
-    record.add_argument("--equipment-id", type=int, required=True)
-    record.add_argument("--work-order-id", type=int, default=None)
-    record.add_argument("--kind", default="unplanned")
-    record.add_argument("--cause", default="other")
-    record.add_argument("--occurred-on", required=True, help="ISO date")
-    record.add_argument("--start-minute", type=int, default=0)
-    record.add_argument("--duration-minutes", type=int, required=True)
-    record.add_argument("--planned-minutes", type=int, default=0)
-    record.add_argument("--lost-kg", type=int, default=0)
-    record.set_defaults(
-        handler=lambda store, reg, args: record_downtime(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "equipment_id": args.equipment_id,
-                "work_order_id": args.work_order_id,
-                "kind": args.kind,
-                "cause": args.cause,
-                "occurred_on": args.occurred_on,
-                "start_minute": args.start_minute,
-                "duration_minutes": args.duration_minutes,
-                "planned_minutes": args.planned_minutes,
-                "lost_kg": args.lost_kg,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "record-downtime",
+        "record a downtime event",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--equipment-id", kind=int, required=True),
+            CommandArg("--work-order-id", kind=int),
+            CommandArg("--kind", default="unplanned"),
+            CommandArg("--cause", default="other"),
+            CommandArg("--occurred-on", required=True, help_text="ISO date"),
+            CommandArg("--start-minute", kind=int, default=0),
+            CommandArg("--duration-minutes", kind=int, required=True),
+            CommandArg("--planned-minutes", kind=int, default=0),
+            CommandArg("--lost-kg", kind=int, default=0),
+        ),
+        values_handler(
+            record_downtime,
+            "code",
+            "equipment_id",
+            "work_order_id",
+            "kind",
+            "cause",
+            "occurred_on",
+            "start_minute",
+            "duration_minutes",
+            "planned_minutes",
+            "lost_kg",
+        ),
     )
-    verify = subparsers.add_parser("verify-downtime", help="verify a downtime event")
-    verify.add_argument("--event-id", type=int, required=True)
-    verify.set_defaults(
-        handler=lambda store, reg, args: verify_downtime(
-            store, reg, args.event_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "verify-downtime",
+        "verify a downtime event",
+        (CommandArg("--event-id", kind=int, required=True),),
+        id_handler(verify_downtime, "event_id"),
     )
+
+
+def _low_stock(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    return {"parts": low_stock_report(store)}
+
+
+def _availability(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"equipment": availability_by_equipment(store)}
+
+
+def _overdue_work_orders(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"work_orders": overdue_work_orders(store, args.on_date)}
+
+
+def _maintenance_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return maintenance_summary(store, args.on_date)
 
 
 def _add_maintenance_reports(subparsers: SubParsers) -> None:
-    low = subparsers.add_parser("low-stock", help="spares at or below reorder point")
-    low.set_defaults(handler=lambda store, reg, args: {"parts": low_stock_report(store)})
-    availability = subparsers.add_parser("availability-report", help="availability by equipment")
-    availability.set_defaults(
-        handler=lambda store, reg, args: {"equipment": availability_by_equipment(store)}
+    add_domain_command(subparsers, "low-stock", "spares at or below reorder point", (), _low_stock)
+    add_domain_command(
+        subparsers, "availability-report", "availability by equipment", (), _availability
     )
-    overdue = subparsers.add_parser("overdue-work-orders", help="open work past due")
-    overdue.add_argument("--on", required=True, help="ISO date")
-    overdue.set_defaults(
-        handler=lambda store, reg, args: {"work_orders": overdue_work_orders(store, args.on)}
+    add_domain_command(
+        subparsers,
+        "overdue-work-orders",
+        "open work past due",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _overdue_work_orders,
     )
-    report = subparsers.add_parser("maintenance-report", help="maintenance summary for a date")
-    report.add_argument("--on", required=True, help="ISO date")
-    report.set_defaults(handler=lambda store, reg, args: maintenance_summary(store, args.on))
+    add_domain_command(
+        subparsers,
+        "maintenance-report",
+        "maintenance summary for a date",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _maintenance_report,
+    )
 
 
 def add_maintenance_commands(subparsers: SubParsers) -> None:
