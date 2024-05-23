@@ -10,7 +10,9 @@ records ``--actor`` in the audit log through the domain functions.
 
 from __future__ import annotations
 
-from sortmark.cli_common import SubParsers
+import argparse
+
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
 from sortmark.contract_reports import (
     apply_price_review,
     committed_vs_delivered,
@@ -34,95 +36,113 @@ from sortmark.contracts import (
     score_tender_bids,
     sign_amendment,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+
+
+def _score_tender(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"ranked_bids": score_tender_bids(store, registry, args.tender_id, actor=args.actor)}
 
 
 def _add_score_tender(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("score-tender", help="score live bids on a tender")
-    cmd.add_argument("--tender-id", type=int, required=True)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: {
-            "ranked_bids": score_tender_bids(store, reg, args.tender_id, actor=args.actor)
-        }
+    add_domain_command(
+        subparsers,
+        "score-tender",
+        "score live bids on a tender",
+        (CommandArg("--tender-id", kind=int, required=True),),
+        _score_tender,
     )
 
 
 def _add_award_tender(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("award-tender", help="award a tender to its best bid")
-    cmd.add_argument("--tender-id", type=int, required=True)
-    cmd.add_argument("--contract-code", required=True)
-    cmd.add_argument("--line-code", required=True)
-    cmd.add_argument("--starts-on", required=True, help="ISO date")
-    cmd.add_argument("--ends-on", required=True, help="ISO date")
-    cmd.add_argument("--min-kg-per-month", type=int, default=0)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: award_tender(
-            store,
-            reg,
-            args.tender_id,
-            contract_code=args.contract_code,
-            line_code=args.line_code,
-            starts_on=args.starts_on,
-            ends_on=args.ends_on,
-            min_kg_per_month=args.min_kg_per_month,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "award-tender",
+        "award a tender to its best bid",
+        (
+            CommandArg("--tender-id", kind=int, required=True),
+            CommandArg("--contract-code", required=True),
+            CommandArg("--line-code", required=True),
+            CommandArg("--starts-on", required=True, help_text="ISO date"),
+            CommandArg("--ends-on", required=True, help_text="ISO date"),
+            CommandArg("--min-kg-per-month", kind=int, default=0),
+        ),
+        id_handler(
+            award_tender,
+            "tender_id",
+            "contract_code",
+            "line_code",
+            "starts_on",
+            "ends_on",
+            "min_kg_per_month",
+        ),
     )
+
+
+def _contract_blockers(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    blockers = activation_blockers(store, registry, args.contract_id, on_date=args.on_date)
+    return {"blockers": list(blockers)}
 
 
 def _add_activate_contract(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("activate-contract", help="activate a signed contract")
-    cmd.add_argument("--contract-id", type=int, required=True)
-    cmd.add_argument("--on", required=True, help="ISO date")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: activate_contract(
-            store, reg, args.contract_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "activate-contract",
+        "activate a signed contract",
+        (
+            CommandArg("--contract-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(activate_contract, "contract_id", "on_date"),
     )
-    blockers = subparsers.add_parser(
-        "contract-blockers", help="list why a contract cannot activate"
-    )
-    blockers.add_argument("--contract-id", type=int, required=True)
-    blockers.add_argument("--on", required=True, help="ISO date")
-    blockers.set_defaults(
-        handler=lambda store, reg, args: {
-            "blockers": list(activation_blockers(store, reg, args.contract_id, on_date=args.on))
-        }
+    add_domain_command(
+        subparsers,
+        "contract-blockers",
+        "list why a contract cannot activate",
+        (
+            CommandArg("--contract-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        _contract_blockers,
     )
 
 
 def _add_record_delivery(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("record-delivery", help="record kg against a contract line")
-    cmd.add_argument("--line-id", type=int, required=True)
-    cmd.add_argument("--kg", type=int, required=True)
-    cmd.add_argument("--on", required=True, help="ISO date")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: record_delivery(
-            store, reg, args.line_id, kg=args.kg, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "record-delivery",
+        "record kg against a contract line",
+        (
+            CommandArg("--line-id", kind=int, required=True),
+            CommandArg("--kg", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(record_delivery, "line_id", "kg", "on_date"),
     )
 
 
 def _add_amendment_ops(subparsers: SubParsers) -> None:
-    sign = subparsers.add_parser("sign-amendment", help="sign a draft contract amendment")
-    sign.add_argument("--amendment-id", type=int, required=True)
-    sign.add_argument("--signed-on", required=True, help="ISO date")
-    sign.add_argument("--insurance-expires-on", default="", help="ISO date")
-    sign.set_defaults(
-        handler=lambda store, reg, args: sign_amendment(
-            store,
-            reg,
-            args.amendment_id,
-            signed_on=args.signed_on,
-            insurance_expires_on=args.insurance_expires_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "sign-amendment",
+        "sign a draft contract amendment",
+        (
+            CommandArg("--amendment-id", kind=int, required=True),
+            CommandArg("--signed-on", required=True, help_text="ISO date"),
+            CommandArg("--insurance-expires-on", default="", help_text="ISO date"),
+        ),
+        id_handler(sign_amendment, "amendment_id", "signed_on", "insurance_expires_on"),
     )
-    apply_cmd = subparsers.add_parser("apply-amendment", help="apply a signed amendment")
-    apply_cmd.add_argument("--amendment-id", type=int, required=True)
-    apply_cmd.set_defaults(
-        handler=lambda store, reg, args: apply_amendment(
-            store, reg, args.amendment_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "apply-amendment",
+        "apply a signed amendment",
+        (CommandArg("--amendment-id", kind=int, required=True),),
+        id_handler(apply_amendment, "amendment_id"),
     )
 
 
