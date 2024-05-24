@@ -12,7 +12,13 @@ from __future__ import annotations
 
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.contract_reports import (
     apply_price_review,
     committed_vs_delivered,
@@ -147,80 +153,97 @@ def _add_amendment_ops(subparsers: SubParsers) -> None:
 
 
 def _add_complete_milestone(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("complete-milestone", help="settle a contract milestone")
-    cmd.add_argument("--milestone-id", type=int, required=True)
-    cmd.add_argument("--achieved-kg", type=int, required=True)
-    cmd.add_argument("--completed-on", required=True, help="ISO date")
-    cmd.add_argument("--credit-code", default="")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: complete_milestone(
-            store,
-            reg,
-            args.milestone_id,
-            achieved_kg=args.achieved_kg,
-            completed_on=args.completed_on,
-            credit_code=args.credit_code,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "complete-milestone",
+        "settle a contract milestone",
+        (
+            CommandArg("--milestone-id", kind=int, required=True),
+            CommandArg("--achieved-kg", kind=int, required=True),
+            CommandArg("--completed-on", required=True, help_text="ISO date"),
+            CommandArg("--credit-code", default=""),
+        ),
+        id_handler(
+            complete_milestone, "milestone_id", "achieved_kg", "completed_on", "credit_code"
+        ),
     )
 
 
 def _add_price_review(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("apply-price-review", help="apply an index-linked price review")
-    cmd.add_argument("--code", required=True)
-    cmd.add_argument("--contract-id", type=int, required=True)
-    cmd.add_argument("--reviewed-on", required=True, help="ISO date")
-    cmd.add_argument("--effective-on", required=True, help="ISO date")
-    cmd.add_argument("--index-movement-bp", type=int, required=True)
-    cmd.add_argument("--cap-bp", type=int, required=True)
-    cmd.add_argument("--floor-bp", type=int, required=True)
-    cmd.add_argument("--price-index-id", type=int, default=None)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: apply_price_review(
-            store,
-            reg,
-            code=args.code,
-            contract_id=args.contract_id,
-            reviewed_on=args.reviewed_on,
-            effective_on=args.effective_on,
-            index_movement_bp=args.index_movement_bp,
-            cap_bp=args.cap_bp,
-            floor_bp=args.floor_bp,
-            price_index_id=args.price_index_id,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "apply-price-review",
+        "apply an index-linked price review",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--contract-id", kind=int, required=True),
+            CommandArg("--reviewed-on", required=True, help_text="ISO date"),
+            CommandArg("--effective-on", required=True, help_text="ISO date"),
+            CommandArg("--index-movement-bp", kind=int, required=True),
+            CommandArg("--cap-bp", kind=int, required=True),
+            CommandArg("--floor-bp", kind=int, required=True),
+            CommandArg("--price-index-id", kind=int),
+        ),
+        call_handler(
+            apply_price_review,
+            "code",
+            "contract_id",
+            "reviewed_on",
+            "effective_on",
+            "index_movement_bp",
+            "cap_bp",
+            "floor_bp",
+            "price_index_id",
+        ),
     )
 
 
 def _add_sweep_contracts(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("sweep-contracts", help="expire contracts past their term")
-    cmd.add_argument("--on", required=True, help="ISO date")
-    cmd.add_argument("--renew-within-days", type=int, default=30)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: sweep_contracts(
-            store, reg, on_date=args.on, renew_within_days=args.renew_within_days, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "sweep-contracts",
+        "expire contracts past their term",
+        (
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            CommandArg("--renew-within-days", kind=int, default=30),
+        ),
+        call_handler(sweep_contracts, "on_date", "renew_within_days"),
     )
 
 
+def _contracts_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "committed_vs_delivered": committed_vs_delivered(store),
+        "contract_status": contract_status_totals(store),
+        "tender_pipeline": tender_pipeline(store),
+        "milestone_outcomes": milestone_outcomes(store),
+        "overdue_milestones": overdue_milestones(store, on_date=args.on_date),
+        "service_credits": service_credit_totals(store),
+        "expiring_contracts": expiring_contracts(
+            store, on_date=args.on_date, within_days=args.within_days
+        ),
+        "party_exposure": party_contract_exposure(store),
+        "unsigned_amendments": unsigned_amendments(store),
+    }
+
+
 def _add_contracts_report(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("contracts-report", help="commitment and tender report")
-    cmd.add_argument("--on", required=True, help="ISO date for overdue/expiring rows")
-    cmd.add_argument("--within-days", type=int, default=30)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: {
-            "committed_vs_delivered": committed_vs_delivered(store),
-            "contract_status": contract_status_totals(store),
-            "tender_pipeline": tender_pipeline(store),
-            "milestone_outcomes": milestone_outcomes(store),
-            "overdue_milestones": overdue_milestones(store, on_date=args.on),
-            "service_credits": service_credit_totals(store),
-            "expiring_contracts": expiring_contracts(
-                store, on_date=args.on, within_days=args.within_days
+    add_domain_command(
+        subparsers,
+        "contracts-report",
+        "commitment and tender report",
+        (
+            CommandArg(
+                "--on",
+                required=True,
+                help_text="ISO date for overdue/expiring rows",
+                dest="on_date",
             ),
-            "party_exposure": party_contract_exposure(store),
-            "unsigned_amendments": unsigned_amendments(store),
-        }
+            CommandArg("--within-days", kind=int, default=30),
+        ),
+        _contracts_report,
     )
 
 
