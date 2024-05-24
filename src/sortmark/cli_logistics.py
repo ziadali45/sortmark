@@ -11,9 +11,16 @@ through the domain functions.
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import asdict
 
-from sortmark.cli_common import SubParsers
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    id_handler,
+    values_handler,
+)
 from sortmark.dispatch import (
     allocate_bale,
     cancel_booking,
@@ -30,114 +37,134 @@ from sortmark.logistics_reports import (
     haulage_cost_by_carrier,
     overdue_bookings,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+
+
+def _quote_haulage(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    quote = quote_haulage(
+        args.kg,
+        args.distance_km,
+        rate_cents_per_tonne_km=args.rate_cents_per_tonne_km,
+        min_charge_cents=args.min_charge_cents,
+        fuel_surcharge_bp=args.fuel_surcharge_bp,
+    )
+    return asdict(quote)
 
 
 def _add_quote_haulage(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("quote-haulage", help="quote haulage per tonne-kilometre")
-    cmd.add_argument("--kg", type=int, required=True)
-    cmd.add_argument("--distance-km", type=int, required=True)
-    cmd.add_argument("--rate-cents-per-tonne-km", type=int, required=True)
-    cmd.add_argument("--min-charge-cents", type=int, default=0)
-    cmd.add_argument("--fuel-surcharge-bp", type=int, default=0)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: asdict(
-            quote_haulage(
-                args.kg,
-                args.distance_km,
-                rate_cents_per_tonne_km=args.rate_cents_per_tonne_km,
-                min_charge_cents=args.min_charge_cents,
-                fuel_surcharge_bp=args.fuel_surcharge_bp,
-            )
-        )
+    add_domain_command(
+        subparsers,
+        "quote-haulage",
+        "quote haulage per tonne-kilometre",
+        (
+            CommandArg("--kg", kind=int, required=True),
+            CommandArg("--distance-km", kind=int, required=True),
+            CommandArg("--rate-cents-per-tonne-km", kind=int, required=True),
+            CommandArg("--min-charge-cents", kind=int, default=0),
+            CommandArg("--fuel-surcharge-bp", kind=int, default=0),
+        ),
+        _quote_haulage,
     )
 
 
 def _add_book_dispatch(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("book-dispatch", help="book a confirmed shipment with a carrier")
-    cmd.add_argument("--code", required=True)
-    cmd.add_argument("--shipment-id", type=int, required=True)
-    cmd.add_argument("--carrier-id", type=int, required=True)
-    cmd.add_argument("--rate-id", type=int, default=None)
-    cmd.add_argument("--unit-id", type=int, default=None)
-    cmd.add_argument("--facility-id", type=int, required=True)
-    cmd.add_argument("--destination", required=True)
-    cmd.add_argument("--destination-country", default="")
-    cmd.add_argument("--export-flag", default="domestic")
-    cmd.add_argument("--planned-on", required=True, help="ISO date")
-    cmd.add_argument("--capacity-kg", type=int, default=0)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: book_dispatch(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "shipment_id": args.shipment_id,
-                "carrier_id": args.carrier_id,
-                "rate_id": args.rate_id,
-                "unit_id": args.unit_id,
-                "facility_id": args.facility_id,
-                "destination": args.destination,
-                "destination_country": args.destination_country,
-                "export_flag": args.export_flag,
-                "planned_on": args.planned_on,
-                "capacity_kg": args.capacity_kg,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "book-dispatch",
+        "book a confirmed shipment with a carrier",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--shipment-id", kind=int, required=True),
+            CommandArg("--carrier-id", kind=int, required=True),
+            CommandArg("--rate-id", kind=int),
+            CommandArg("--unit-id", kind=int),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--destination", required=True),
+            CommandArg("--destination-country", default=""),
+            CommandArg("--export-flag", default="domestic"),
+            CommandArg("--planned-on", required=True, help_text="ISO date"),
+            CommandArg("--capacity-kg", kind=int, default=0),
+        ),
+        values_handler(
+            book_dispatch,
+            "code",
+            "shipment_id",
+            "carrier_id",
+            "rate_id",
+            "unit_id",
+            "facility_id",
+            "destination",
+            "destination_country",
+            "export_flag",
+            "planned_on",
+            "capacity_kg",
+        ),
+    )
+
+
+def _allocate_bale(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return allocate_bale(
+        store, registry, args.booking_id, args.bale_id, code=args.code, actor=args.actor
     )
 
 
 def _add_allocate_bale(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("allocate-bale", help="allocate a stored bale to a booking")
-    cmd.add_argument("--code", required=True)
-    cmd.add_argument("--booking-id", type=int, required=True)
-    cmd.add_argument("--bale-id", type=int, required=True)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: allocate_bale(
-            store, reg, args.booking_id, args.bale_id, code=args.code, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "allocate-bale",
+        "allocate a stored bale to a booking",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--booking-id", kind=int, required=True),
+            CommandArg("--bale-id", kind=int, required=True),
+        ),
+        _allocate_bale,
     )
 
 
 def _add_start_loading(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("start-loading", help="move a booked load to loading")
-    cmd.add_argument("--booking-id", type=int, required=True)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: start_loading(
-            store, reg, args.booking_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "start-loading",
+        "move a booked load to loading",
+        (CommandArg("--booking-id", kind=int, required=True),),
+        id_handler(start_loading, "booking_id"),
     )
 
 
 def _add_dispatch_ops(subparsers: SubParsers) -> None:
-    dispatch = subparsers.add_parser("dispatch-load", help="dispatch a loading booking")
-    dispatch.add_argument("--booking-id", type=int, required=True)
-    dispatch.add_argument("--dispatched-on", required=True, help="ISO date")
-    dispatch.add_argument("--movement-code", default=None)
-    dispatch.set_defaults(
-        handler=lambda store, reg, args: dispatch_booking(
-            store,
-            reg,
-            args.booking_id,
-            dispatched_on=args.dispatched_on,
-            movement_code=args.movement_code,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "dispatch-load",
+        "dispatch a loading booking",
+        (
+            CommandArg("--booking-id", kind=int, required=True),
+            CommandArg("--dispatched-on", required=True, help_text="ISO date"),
+            CommandArg("--movement-code"),
+        ),
+        id_handler(dispatch_booking, "booking_id", "dispatched_on", "movement_code"),
     )
-    deliver = subparsers.add_parser("deliver-load", help="deliver a dispatched booking")
-    deliver.add_argument("--booking-id", type=int, required=True)
-    deliver.add_argument("--delivered-on", required=True, help="ISO date")
-    deliver.set_defaults(
-        handler=lambda store, reg, args: deliver_booking(
-            store, reg, args.booking_id, delivered_on=args.delivered_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "deliver-load",
+        "deliver a dispatched booking",
+        (
+            CommandArg("--booking-id", kind=int, required=True),
+            CommandArg("--delivered-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(deliver_booking, "booking_id", "delivered_on"),
     )
-    cancel = subparsers.add_parser("cancel-load", help="cancel a booking before dispatch")
-    cancel.add_argument("--booking-id", type=int, required=True)
-    cancel.set_defaults(
-        handler=lambda store, reg, args: cancel_booking(
-            store, reg, args.booking_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "cancel-load",
+        "cancel a booking before dispatch",
+        (CommandArg("--booking-id", kind=int, required=True),),
+        id_handler(cancel_booking, "booking_id"),
     )
 
 
