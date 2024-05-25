@@ -168,70 +168,84 @@ def _add_dispatch_ops(subparsers: SubParsers) -> None:
     )
 
 
+def _export_checklist(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    documents = create_export_checklist(
+        store,
+        registry,
+        args.shipment_id,
+        code_prefix=args.code_prefix,
+        export_flag=args.export_flag,
+        booking_id=args.booking_id,
+        include_optional=args.include_optional,
+        actor=args.actor,
+    )
+    return {"documents": documents}
+
+
 def _add_export_ops(subparsers: SubParsers) -> None:
-    checklist = subparsers.add_parser("export-checklist", help="create a shipment checklist")
-    checklist.add_argument("--code-prefix", required=True)
-    checklist.add_argument("--shipment-id", type=int, required=True)
-    checklist.add_argument("--booking-id", type=int, default=None)
-    checklist.add_argument("--export-flag", default="export")
-    checklist.add_argument("--include-optional", action="store_true")
-    checklist.set_defaults(
-        handler=lambda store, reg, args: {
-            "documents": create_export_checklist(
-                store,
-                reg,
-                args.shipment_id,
-                code_prefix=args.code_prefix,
-                export_flag=args.export_flag,
-                booking_id=args.booking_id,
-                include_optional=args.include_optional,
-                actor=args.actor,
-            )
-        }
+    add_domain_command(
+        subparsers,
+        "export-checklist",
+        "create a shipment checklist",
+        (
+            CommandArg("--code-prefix", required=True),
+            CommandArg("--shipment-id", kind=int, required=True),
+            CommandArg("--booking-id", kind=int),
+            CommandArg("--export-flag", default="export"),
+            CommandArg("--include-optional", store_true=True),
+        ),
+        _export_checklist,
     )
-    prepare = subparsers.add_parser("prepare-export-doc", help="prepare an export document")
-    prepare.add_argument("--document-id", type=int, required=True)
-    prepare.add_argument("--reference", required=True)
-    prepare.add_argument("--issued-on", required=True, help="ISO date")
-    prepare.add_argument("--expires-on", default="")
-    prepare.set_defaults(
-        handler=lambda store, reg, args: prepare_document(
-            store,
-            reg,
-            args.document_id,
-            reference=args.reference,
-            issued_on=args.issued_on,
-            expires_on=args.expires_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "prepare-export-doc",
+        "prepare an export document",
+        (
+            CommandArg("--document-id", kind=int, required=True),
+            CommandArg("--reference", required=True),
+            CommandArg("--issued-on", required=True, help_text="ISO date"),
+            CommandArg("--expires-on", default=""),
+        ),
+        id_handler(prepare_document, "document_id", "reference", "issued_on", "expires_on"),
     )
-    verify = subparsers.add_parser("verify-export-doc", help="verify a prepared export document")
-    verify.add_argument("--document-id", type=int, required=True)
-    verify.add_argument("--verified-by", required=True)
-    verify.add_argument("--on", required=True, help="ISO date")
-    verify.set_defaults(
-        handler=lambda store, reg, args: verify_document(
-            store,
-            reg,
-            args.document_id,
-            verified_by=args.verified_by,
-            on_date=args.on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "verify-export-doc",
+        "verify a prepared export document",
+        (
+            CommandArg("--document-id", kind=int, required=True),
+            CommandArg("--verified-by", required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(verify_document, "document_id", "verified_by", "on_date"),
     )
+
+
+def _logistics_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "cost_by_carrier": haulage_cost_by_carrier(store),
+        "carrier_utilisation": carrier_utilisation(store),
+        "booking_status": booking_status_totals(store),
+        "export_completeness": export_completeness(store),
+        "overdue_bookings": overdue_bookings(store, on_date=args.on_date),
+    }
 
 
 def _add_logistics_report(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("logistics-report", help="haulage cost and compliance report")
-    cmd.add_argument("--on", required=True, help="ISO date for overdue bookings")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: {
-            "cost_by_carrier": haulage_cost_by_carrier(store),
-            "carrier_utilisation": carrier_utilisation(store),
-            "booking_status": booking_status_totals(store),
-            "export_completeness": export_completeness(store),
-            "overdue_bookings": overdue_bookings(store, on_date=args.on),
-        }
+    add_domain_command(
+        subparsers,
+        "logistics-report",
+        "haulage cost and compliance report",
+        (
+            CommandArg(
+                "--on", required=True, help_text="ISO date for overdue bookings", dest="on_date"
+            ),
+        ),
+        _logistics_report,
     )
 
 
