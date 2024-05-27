@@ -12,7 +12,15 @@ log through the domain functions. Write commands need the
 
 from __future__ import annotations
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+import argparse
+
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.services import (
     complete_inspection,
     complete_patrol,
@@ -35,6 +43,8 @@ from sortmark.services_reports import (
     sweep_services,
     uniform_balances,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 SERVICES_COMMAND_PERMISSIONS = {
     "generate-due-visits": "services.write",
@@ -151,60 +161,60 @@ def _add_key_ops(subparsers: SubParsers) -> None:
 
 
 def _add_uniform_ops(subparsers: SubParsers) -> None:
-    issue = subparsers.add_parser("issue-uniform", help="issue uniforms from stock")
-    issue.add_argument("--item-id", type=int, required=True)
-    issue.add_argument("--code", required=True)
-    issue.add_argument("--holder-name", required=True)
-    issue.add_argument("--quantity", type=int, required=True)
-    issue.add_argument("--issued-on", required=True, help="ISO date")
-    issue.set_defaults(
-        handler=lambda store, reg, args: issue_uniform(
-            store,
-            reg,
-            args.item_id,
-            code=args.code,
-            holder_name=args.holder_name,
-            quantity=args.quantity,
-            issued_on=args.issued_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "issue-uniform",
+        "issue uniforms from stock",
+        (
+            CommandArg("--item-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--holder-name", required=True),
+            CommandArg("--quantity", kind=int, required=True),
+            CommandArg("--issued-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(issue_uniform, "item_id", "code", "holder_name", "quantity", "issued_on"),
     )
-    returned = subparsers.add_parser("return-uniform", help="return uniforms to stock")
-    returned.add_argument("--issue-id", type=int, required=True)
-    returned.add_argument("--quantity", type=int, required=True)
-    returned.add_argument("--returned-on", required=True, help="ISO date")
-    returned.set_defaults(
-        handler=lambda store, reg, args: return_uniform(
-            store,
-            reg,
-            args.issue_id,
-            quantity=args.quantity,
-            returned_on=args.returned_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "return-uniform",
+        "return uniforms to stock",
+        (
+            CommandArg("--issue-id", kind=int, required=True),
+            CommandArg("--quantity", kind=int, required=True),
+            CommandArg("--returned-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(return_uniform, "issue_id", "quantity", "returned_on"),
     )
+
+
+def _services_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "schedule_performance": schedule_performance(store, registry),
+        "service_credits": service_credit_totals(store, registry),
+        "overdue_visits": overdue_visits(store, registry, on_date=args.on_date),
+        "overdue_key_loans": overdue_key_loans(store, registry, on_date=args.on_date),
+        "patrol_coverage": patrol_coverage_summary(store, registry),
+        "uniform_balances": uniform_balances(store, registry),
+        "inspections": inspection_summary(store, registry),
+    }
 
 
 def _add_sweep_and_report(subparsers: SubParsers) -> None:
-    sweep = subparsers.add_parser("sweep-services", help="mark visits missed past grace")
-    sweep.add_argument("--on", required=True, help="ISO date")
-    sweep.set_defaults(
-        handler=lambda store, reg, args: sweep_services(
-            store, reg, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "sweep-services",
+        "mark visits missed past grace",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        call_handler(sweep_services, "on_date"),
     )
-    report = subparsers.add_parser("services-report", help="site services report")
-    report.add_argument("--on", required=True, help="ISO date for overdue rows")
-    report.set_defaults(
-        handler=lambda store, reg, args: {
-            "schedule_performance": schedule_performance(store, reg),
-            "service_credits": service_credit_totals(store, reg),
-            "overdue_visits": overdue_visits(store, reg, on_date=args.on),
-            "overdue_key_loans": overdue_key_loans(store, reg, on_date=args.on),
-            "patrol_coverage": patrol_coverage_summary(store, reg),
-            "uniform_balances": uniform_balances(store, reg),
-            "inspections": inspection_summary(store, reg),
-        }
+    add_domain_command(
+        subparsers,
+        "services-report",
+        "site services report",
+        (CommandArg("--on", required=True, help_text="ISO date for overdue rows", dest="on_date"),),
+        _services_report,
     )
 
 
