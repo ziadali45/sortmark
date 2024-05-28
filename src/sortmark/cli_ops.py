@@ -145,53 +145,65 @@ def _add_residue_ops(subparsers: SubParsers) -> None:
     )
 
 
+def _overdue_retests(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"samples": overdue_retests(store, args.on_date)}
+
+
 def _add_env_ops(subparsers: SubParsers) -> None:
-    emission = subparsers.add_parser(
-        "record-emission", help="record an emission reading, classified"
+    add_domain_command(
+        subparsers,
+        "record-emission",
+        "record an emission reading, classified",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--parameter", required=True),
+            CommandArg("--value-milli", kind=int, required=True),
+            CommandArg("--limit-milli", kind=int, required=True),
+            CommandArg("--source", default=""),
+            CommandArg("--measured-on", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            record_emission,
+            "code",
+            "facility_id",
+            "parameter",
+            "value_milli",
+            "limit_milli",
+            "source",
+            "measured_on",
+        ),
     )
-    emission.add_argument("--code", required=True)
-    emission.add_argument("--facility-id", type=int, required=True)
-    emission.add_argument("--parameter", required=True)
-    emission.add_argument("--value-milli", type=int, required=True)
-    emission.add_argument("--limit-milli", type=int, required=True)
-    emission.add_argument("--source", default="")
-    emission.add_argument("--measured-on", required=True, help="ISO date")
-    emission.set_defaults(
-        handler=lambda store, reg, args: record_emission(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "facility_id": args.facility_id,
-                "parameter": args.parameter,
-                "value_milli": args.value_milli,
-                "limit_milli": args.limit_milli,
-                "source": args.source,
-                "measured_on": args.measured_on,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "record-effluent",
+        "record an effluent sample, assessed",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--parameter", required=True),
+            CommandArg("--value-milli", kind=int, required=True),
+            CommandArg("--limit-milli", kind=int, required=True),
+            CommandArg("--sample-point", default=""),
+            CommandArg("--sampled-on", required=True, help_text="ISO date"),
+        ),
+        _record_effluent,
     )
-    effluent = subparsers.add_parser("record-effluent", help="record an effluent sample, assessed")
-    effluent.add_argument("--code", required=True)
-    effluent.add_argument("--facility-id", type=int, required=True)
-    effluent.add_argument("--parameter", required=True)
-    effluent.add_argument("--value-milli", type=int, required=True)
-    effluent.add_argument("--limit-milli", type=int, required=True)
-    effluent.add_argument("--sample-point", default="")
-    effluent.add_argument("--sampled-on", required=True, help="ISO date")
-    effluent.set_defaults(handler=lambda store, reg, args: _record_effluent(store, reg, args))
-    retest = subparsers.add_parser("schedule-retest", help="move a sample to retest pending")
-    retest.add_argument("--sample-id", type=int, required=True)
-    retest.set_defaults(
-        handler=lambda store, reg, args: schedule_retest(
-            store, reg, args.sample_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "schedule-retest",
+        "move a sample to retest pending",
+        (CommandArg("--sample-id", kind=int, required=True),),
+        id_handler(schedule_retest, "sample_id"),
     )
-    overdue = subparsers.add_parser("overdue-retests", help="samples past their retest date")
-    overdue.add_argument("--on", required=True, help="ISO date")
-    overdue.set_defaults(
-        handler=lambda store, reg, args: {"samples": overdue_retests(store, args.on)}
+    add_domain_command(
+        subparsers,
+        "overdue-retests",
+        "samples past their retest date",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _overdue_retests,
     )
 
 
