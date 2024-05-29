@@ -132,41 +132,73 @@ def _add_gate_commands(subparsers: SubParsers) -> None:
     )
 
 
+def _diversion(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    return {"rows": diversion_summary(store, args.facility_id, args.month)}
+
+
+def _permit_due(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"conditions": permit_conditions_due(store, args.on_date, args.within_days)}
+
+
 def _add_env_commands(subparsers: SubParsers) -> None:
-    diversion = subparsers.add_parser("diversion", help="diversion rate by facility/month")
-    diversion.add_argument("--facility-id", type=int, default=None)
-    diversion.add_argument("--month", default=None, help="YYYY-MM")
-    diversion.set_defaults(
-        handler=lambda store, reg, args: {
-            "rows": diversion_summary(store, args.facility_id, args.month)
-        }
+    add_domain_command(
+        subparsers,
+        "diversion",
+        "diversion rate by facility/month",
+        (
+            CommandArg("--facility-id", kind=int),
+            CommandArg("--month", help_text="YYYY-MM"),
+        ),
+        _diversion,
     )
-    permit = subparsers.add_parser("permit-due", help="permit conditions due soon")
-    permit.add_argument("--on", required=True, help="ISO date")
-    permit.add_argument("--within-days", type=int, default=30)
-    permit.set_defaults(
-        handler=lambda store, reg, args: {
-            "conditions": permit_conditions_due(store, args.on, args.within_days)
-        }
+    add_domain_command(
+        subparsers,
+        "permit-due",
+        "permit conditions due soon",
+        (
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            CommandArg("--within-days", kind=int, default=30),
+        ),
+        _permit_due,
     )
+
+
+def _receivables_ageing(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, int]:
+    return receivables_ageing(
+        store, as_of=args.as_of, terms_days=args.terms_days, party_id=args.party_id
+    )
+
+
+def _settlements_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"rows": settlements_by_party_month(store)}
+
+
+def _headcount(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    return {"rows": headcount_by_role(store)}
 
 
 def _add_commercial_commands(subparsers: SubParsers) -> None:
-    ageing = subparsers.add_parser("receivables-ageing", help="outstanding invoice ageing")
-    ageing.add_argument("--as-of", required=True, help="ISO date")
-    ageing.add_argument("--terms-days", type=int, default=30)
-    ageing.add_argument("--party-id", type=int, default=None)
-    ageing.set_defaults(
-        handler=lambda store, reg, args: receivables_ageing(
-            store, as_of=args.as_of, terms_days=args.terms_days, party_id=args.party_id
-        )
+    add_domain_command(
+        subparsers,
+        "receivables-ageing",
+        "outstanding invoice ageing",
+        (
+            CommandArg("--as-of", required=True, help_text="ISO date"),
+            CommandArg("--terms-days", kind=int, default=30),
+            CommandArg("--party-id", kind=int),
+        ),
+        _receivables_ageing,
     )
-    settlements = subparsers.add_parser("settlements-report", help="settlements by party and month")
-    settlements.set_defaults(
-        handler=lambda store, reg, args: {"rows": settlements_by_party_month(store)}
+    add_domain_command(
+        subparsers, "settlements-report", "settlements by party and month", (), _settlements_report
     )
-    headcount = subparsers.add_parser("headcount", help="active users by role")
-    headcount.set_defaults(handler=lambda store, reg, args: {"rows": headcount_by_role(store)})
+    add_domain_command(subparsers, "headcount", "active users by role", (), _headcount)
 
 
 def add_domain_commands(subparsers: SubParsers) -> None:
