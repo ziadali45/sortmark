@@ -7,72 +7,128 @@ record engine. Every handler returns JSON-serialisable data.
 
 from __future__ import annotations
 
-from sortmark.cli_common import SubParsers
+import argparse
+
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command
 from sortmark.commercial_reports import receivables_ageing, settlements_by_party_month
 from sortmark.env_reports import diversion_summary, permit_conditions_due
 from sortmark.gate import expire_gate_passes
 from sortmark.people import assign_role, authorize, revoke_role
 from sortmark.people_reports import headcount_by_role, overdue_passes
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 from sortmark.visitors import overdue_visitors
 
 
+def _assign_role(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return assign_role(
+        store, registry, args.user_id, args.role_id, on_date=args.on_date, actor=args.actor
+    )
+
+
 def _add_assign_role(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("assign-role", help="assign a role to a user")
-    cmd.add_argument("--user-id", type=int, required=True)
-    cmd.add_argument("--role-id", type=int, required=True)
-    cmd.add_argument("--on", required=True, help="ISO date")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: assign_role(
-            store, reg, args.user_id, args.role_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "assign-role",
+        "assign a role to a user",
+        (
+            CommandArg("--user-id", kind=int, required=True),
+            CommandArg("--role-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        _assign_role,
+    )
+
+
+def _revoke_role(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return revoke_role(
+        store, registry, args.user_id, args.role_id, on_date=args.on_date, actor=args.actor
     )
 
 
 def _add_revoke_role(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("revoke-role", help="revoke a role from a user")
-    cmd.add_argument("--user-id", type=int, required=True)
-    cmd.add_argument("--role-id", type=int, required=True)
-    cmd.add_argument("--on", required=True, help="ISO date")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: revoke_role(
-            store, reg, args.user_id, args.role_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "revoke-role",
+        "revoke a role from a user",
+        (
+            CommandArg("--user-id", kind=int, required=True),
+            CommandArg("--role-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        _revoke_role,
     )
+
+
+def _authorize(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+    return {
+        "user_id": args.user_id,
+        "permission": args.permission,
+        "allowed": authorize(store, args.user_id, args.permission),
+    }
 
 
 def _add_authorize(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("authorize", help="check a user permission")
-    cmd.add_argument("--user-id", type=int, required=True)
-    cmd.add_argument("--permission", required=True)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: {
-            "user_id": args.user_id,
-            "permission": args.permission,
-            "allowed": authorize(store, args.user_id, args.permission),
-        }
+    add_domain_command(
+        subparsers,
+        "authorize",
+        "check a user permission",
+        (
+            CommandArg("--user-id", kind=int, required=True),
+            CommandArg("--permission", required=True),
+        ),
+        _authorize,
     )
+
+
+def _expire_passes(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    expired = expire_gate_passes(store, registry, on_date=args.on_date, actor=args.actor)
+    return {"expired": expired}
+
+
+def _overdue_passes(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"passes": overdue_passes(store, args.on_date)}
+
+
+def _overdue_visitors(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    visitors = overdue_visitors(store, args.now, max_dwell_minutes=args.max_dwell_minutes)
+    return {"visitors": visitors}
 
 
 def _add_gate_commands(subparsers: SubParsers) -> None:
-    expire = subparsers.add_parser("expire-passes", help="expire gate passes past validity")
-    expire.add_argument("--on", required=True, help="ISO date")
-    expire.set_defaults(
-        handler=lambda store, reg, args: {
-            "expired": expire_gate_passes(store, reg, on_date=args.on, actor=args.actor)
-        }
+    add_domain_command(
+        subparsers,
+        "expire-passes",
+        "expire gate passes past validity",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _expire_passes,
     )
-    overdue = subparsers.add_parser("overdue-passes", help="issued passes past validity")
-    overdue.add_argument("--on", required=True, help="ISO date")
-    overdue.set_defaults(
-        handler=lambda store, reg, args: {"passes": overdue_passes(store, args.on)}
+    add_domain_command(
+        subparsers,
+        "overdue-passes",
+        "issued passes past validity",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _overdue_passes,
     )
-    visitors = subparsers.add_parser("overdue-visitors", help="visitors past allowed dwell")
-    visitors.add_argument("--now", required=True, help="ISO datetime")
-    visitors.add_argument("--max-dwell-minutes", type=int, default=480)
-    visitors.set_defaults(
-        handler=lambda store, reg, args: {
-            "visitors": overdue_visitors(store, args.now, max_dwell_minutes=args.max_dwell_minutes)
-        }
+    add_domain_command(
+        subparsers,
+        "overdue-visitors",
+        "visitors past allowed dwell",
+        (
+            CommandArg("--now", required=True, help_text="ISO datetime"),
+            CommandArg("--max-dwell-minutes", kind=int, default=480),
+        ),
+        _overdue_visitors,
     )
 
 
