@@ -4,7 +4,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tests.test_compliance_specs import compliance_registry, compliance_store
+from tests.test_compliance_specs import (
+    compliance_registry,
+    compliance_store,
+    seed_accreditation,
+    seed_base,
+)
 
 from sortmark.compliance import (
     accreditation_headroom_kg,
@@ -12,11 +17,14 @@ from sortmark.compliance import (
     evidenced_bp,
     expiry_standing,
     fulfilment_bp,
+    issue_evidence_note,
+    redeem_evidence,
     shortfall_kg,
     submission_late_days,
     visit_outcome,
 )
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import create_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -67,3 +75,100 @@ def test_headroom_expiry_lateness_and_visit_outcome() -> None:
         accreditation_headroom_kg(10, 11)
     with pytest.raises(ValidationError):
         visit_outcome(1, 2)
+
+
+def seed_return_line(store: Store, registry: SpecRegistry, party_id: int, material_id: int) -> int:
+    ret = create_record(
+        store,
+        registry,
+        "producer-return",
+        {
+            "code": "RET-1",
+            "party_id": party_id,
+            "period_start": "2026-01-01",
+            "period_end": "2026-03-31",
+        },
+    )
+    line = create_record(
+        store,
+        registry,
+        "return-line",
+        {
+            "code": "RET-1-PET",
+            "return_id": row_int(ret, "id"),
+            "material_id": material_id,
+            "declared_kg": 12_000,
+        },
+    )
+    return row_int(line, "id")
+
+
+def test_issue_evidence_note_moves_accreditation_total(
+    store: Store, registry: SpecRegistry
+) -> None:
+    base = seed_base(store, registry)
+    accreditation_id = seed_accreditation(store, registry, base["facility_id"])
+    result = issue_evidence_note(
+        store,
+        registry,
+        accreditation_id,
+        code="EV-1",
+        material_id=base["material_id"],
+        party_id=base["party_id"],
+        issued_on="2026-03-01",
+        quantity_kg=10_000,
+        price_cents_per_tonne=25_000,
+    )
+    note = result["note"]
+    assert isinstance(note, dict)
+    assert note["code"] == "EV-1"
+    assert note["quantity_kg"] == 10_000
+    assert note["remaining_kg"] == 10_000
+    assert note["status"] == "issued"
+    accreditation = result["accreditation"]
+    assert isinstance(accreditation, dict)
+    assert accreditation["issued_kg"] == 10_000
+    assert result["value_cents"] == 250_000
+
+
+def test_redeem_evidence_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    accreditation_id = seed_accreditation(store, registry, base["facility_id"])
+    issued = issue_evidence_note(
+        store,
+        registry,
+        accreditation_id,
+        code="EV-1",
+        material_id=base["material_id"],
+        party_id=base["party_id"],
+        issued_on="2026-03-01",
+        quantity_kg=10_000,
+        price_cents_per_tonne=25_000,
+    )
+    note = issued["note"]
+    assert isinstance(note, dict)
+    line_id = seed_return_line(store, registry, base["party_id"], base["material_id"])
+    partial = redeem_evidence(
+        store, registry, row_int(note, "id"), return_line_id=line_id, quantity_kg=7_500
+    )
+    partial_note = partial["note"]
+    assert isinstance(partial_note, dict)
+    assert partial_note["remaining_kg"] == 2_500
+    assert partial_note["status"] == "partially_redeemed"
+    line = partial["line"]
+    assert isinstance(line, dict)
+    assert line["evidenced_kg"] == 7_500
+    assert line["shortfall_kg"] == 4_500
+    full = redeem_evidence(
+        store, registry, row_int(note, "id"), return_line_id=line_id, quantity_kg=2_500
+    )
+    full_note = full["note"]
+    assert isinstance(full_note, dict)
+    assert full_note["remaining_kg"] == 0
+    assert full_note["status"] == "redeemed"
+    full_line = full["line"]
+    assert isinstance(full_line, dict)
+    assert full_line["evidenced_kg"] == 10_000
+    assert full_line["shortfall_kg"] == 2_000
+    with pytest.raises(ConflictError, match="is redeemed"):
+        redeem_evidence(store, registry, row_int(note, "id"), return_line_id=line_id, quantity_kg=1)
