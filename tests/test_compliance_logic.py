@@ -24,9 +24,10 @@ from sortmark.compliance import (
     visit_outcome,
 )
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
@@ -172,3 +173,102 @@ def test_redeem_evidence_partial_then_full(store: Store, registry: SpecRegistry)
     assert full_line["shortfall_kg"] == 2_000
     with pytest.raises(ConflictError, match="is redeemed"):
         redeem_evidence(store, registry, row_int(note, "id"), return_line_id=line_id, quantity_kg=1)
+
+
+def test_issue_evidence_note_refuses_over_limit_and_expired(
+    store: Store, registry: SpecRegistry
+) -> None:
+    base = seed_base(store, registry)
+    accreditation_id = seed_accreditation(store, registry, base["facility_id"])
+    with pytest.raises(ConflictError, match="100000 kg headroom"):
+        issue_evidence_note(
+            store,
+            registry,
+            accreditation_id,
+            code="EV-BIG",
+            material_id=base["material_id"],
+            party_id=base["party_id"],
+            issued_on="2026-03-01",
+            quantity_kg=100_001,
+            price_cents_per_tonne=25_000,
+        )
+    with pytest.raises(ConflictError, match="expired before issue"):
+        issue_evidence_note(
+            store,
+            registry,
+            accreditation_id,
+            code="EV-LATE",
+            material_id=base["material_id"],
+            party_id=base["party_id"],
+            issued_on="2027-01-02",
+            quantity_kg=1_000,
+            price_cents_per_tonne=25_000,
+        )
+    transition_record(store, registry, "accreditation", accreditation_id, "suspended")
+    with pytest.raises(ConflictError, match="is suspended"):
+        issue_evidence_note(
+            store,
+            registry,
+            accreditation_id,
+            code="EV-SUSP",
+            material_id=base["material_id"],
+            party_id=base["party_id"],
+            issued_on="2026-03-01",
+            quantity_kg=1_000,
+            price_cents_per_tonne=25_000,
+        )
+    row = get_record(store, registry, "accreditation", accreditation_id)
+    assert row["issued_kg"] == 0
+
+
+def test_redeem_refuses_over_redeem_and_wrong_material(
+    store: Store, registry: SpecRegistry
+) -> None:
+    base = seed_base(store, registry)
+    accreditation_id = seed_accreditation(store, registry, base["facility_id"])
+    issued = issue_evidence_note(
+        store,
+        registry,
+        accreditation_id,
+        code="EV-1",
+        material_id=base["material_id"],
+        party_id=base["party_id"],
+        issued_on="2026-03-01",
+        quantity_kg=10_000,
+        price_cents_per_tonne=25_000,
+    )
+    note = issued["note"]
+    assert isinstance(note, dict)
+    line_id = seed_return_line(store, registry, base["party_id"], base["material_id"])
+    with pytest.raises(ConflictError, match="10000 kg remaining"):
+        redeem_evidence(
+            store, registry, row_int(note, "id"), return_line_id=line_id, quantity_kg=10_001
+        )
+    other = create_record(
+        store,
+        registry,
+        "material",
+        {"code": "HDPE", "name": "HDPE bottles", "category": "plastic"},
+    )
+    wrong_line = create_record(
+        store,
+        registry,
+        "return-line",
+        {
+            "code": "RET-1-HDPE",
+            "return_id": row_int(get_record(store, registry, "return-line", line_id), "return_id"),
+            "material_id": row_int(other, "id"),
+            "declared_kg": 5_000,
+        },
+    )
+    with pytest.raises(ConflictError, match="another material"):
+        redeem_evidence(
+            store,
+            registry,
+            row_int(note, "id"),
+            return_line_id=row_int(wrong_line, "id"),
+            quantity_kg=1_000,
+        )
+    row = get_record(store, registry, "evidence-note", row_int(note, "id"))
+    assert row["remaining_kg"] == 10_000
+    assert row["status"] == "issued"
