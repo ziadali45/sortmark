@@ -13,14 +13,18 @@ from tests.test_compliance_specs import (
 
 from sortmark.compliance import (
     accreditation_headroom_kg,
+    complete_regulator_visit,
     evidence_value_cents,
     evidenced_bp,
     expiry_standing,
+    fulfil_obligation,
     fulfilment_bp,
     issue_evidence_note,
     redeem_evidence,
     shortfall_kg,
     submission_late_days,
+    submit_producer_return,
+    submit_regulatory_submission,
     visit_outcome,
 )
 from sortmark.errors import ConflictError, ValidationError
@@ -272,3 +276,139 @@ def test_redeem_refuses_over_redeem_and_wrong_material(
     row = get_record(store, registry, "evidence-note", row_int(note, "id"))
     assert row["remaining_kg"] == 10_000
     assert row["status"] == "issued"
+
+
+def test_submit_producer_return_totals_lines(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    accreditation_id = seed_accreditation(store, registry, base["facility_id"])
+    issued = issue_evidence_note(
+        store,
+        registry,
+        accreditation_id,
+        code="EV-1",
+        material_id=base["material_id"],
+        party_id=base["party_id"],
+        issued_on="2026-03-01",
+        quantity_kg=10_000,
+        price_cents_per_tonne=25_000,
+    )
+    note = issued["note"]
+    assert isinstance(note, dict)
+    line_id = seed_return_line(store, registry, base["party_id"], base["material_id"])
+    redeem_evidence(store, registry, row_int(note, "id"), return_line_id=line_id, quantity_kg=7_500)
+    line = get_record(store, registry, "return-line", line_id)
+    result = submit_producer_return(store, registry, row_int(line, "return_id"))
+    ret = result["return"]
+    assert isinstance(ret, dict)
+    assert ret["declared_kg"] == 12_000
+    assert ret["evidenced_kg"] == 7_500
+    assert ret["shortfall_kg"] == 4_500
+    assert ret["status"] == "submitted"
+    assert result["evidenced_bp"] == 6_250
+    assert result["shortfall_kg"] == 4_500
+    with pytest.raises(ConflictError, match="is submitted"):
+        submit_producer_return(store, registry, row_int(line, "return_id"))
+
+
+def test_submit_empty_return_refuses(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    ret = create_record(
+        store,
+        registry,
+        "producer-return",
+        {
+            "code": "RET-EMPTY",
+            "party_id": base["party_id"],
+            "period_start": "2026-01-01",
+            "period_end": "2026-03-31",
+        },
+    )
+    with pytest.raises(ConflictError, match="has no lines"):
+        submit_producer_return(store, registry, row_int(ret, "id"))
+    row = get_record(store, registry, "producer-return", row_int(ret, "id"))
+    assert row["status"] == "draft"
+
+
+def test_submit_regulatory_submission_states_lateness(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    submission = create_record(
+        store,
+        registry,
+        "regulatory-submission",
+        {
+            "code": "SUB-1",
+            "facility_id": base["facility_id"],
+            "period": "2026-Q1",
+            "due_on": "2026-04-30",
+        },
+    )
+    result = submit_regulatory_submission(
+        store, registry, row_int(submission, "id"), submitted_on="2026-05-03"
+    )
+    row = result["submission"]
+    assert isinstance(row, dict)
+    assert row["submitted_on"] == "2026-05-03"
+    assert row["status"] == "submitted"
+    assert result["late_days"] == 3
+    with pytest.raises(ConflictError, match="is submitted"):
+        submit_regulatory_submission(
+            store, registry, row_int(submission, "id"), submitted_on="2026-05-04"
+        )
+
+
+def test_complete_regulator_visit_outcomes(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    visit = create_record(
+        store,
+        registry,
+        "regulator-visit",
+        {
+            "code": "VIS-1",
+            "facility_id": base["facility_id"],
+            "visited_on": "2026-05-01",
+            "inspector": "A. Inspector",
+        },
+    )
+    result = complete_regulator_visit(
+        store, registry, row_int(visit, "id"), findings=4, major_findings=1
+    )
+    row = result["visit"]
+    assert isinstance(row, dict)
+    assert row["findings"] == 4
+    assert row["major_findings"] == 1
+    assert row["status"] == "actions_open"
+    assert result["outcome"] == "actions_open"
+    with pytest.raises(ConflictError, match="is actions_open"):
+        complete_regulator_visit(
+            store, registry, row_int(visit, "id"), findings=0, major_findings=0
+        )
+
+
+def test_fulfil_obligation_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    obligation = create_record(
+        store,
+        registry,
+        "obligation",
+        {
+            "code": "OBL-1",
+            "party_id": base["party_id"],
+            "material_id": base["material_id"],
+            "obligation_kg": 50_000,
+            "deadline_on": "2026-12-31",
+        },
+    )
+    partial = fulfil_obligation(store, registry, row_int(obligation, "id"), quantity_kg=25_000)
+    row = partial["obligation"]
+    assert isinstance(row, dict)
+    assert row["fulfilled_kg"] == 25_000
+    assert row["status"] == "open"
+    assert partial["fulfilment_bp"] == 5_000
+    with pytest.raises(ConflictError, match="cannot fulfil 50001 kg"):
+        fulfil_obligation(store, registry, row_int(obligation, "id"), quantity_kg=25_001)
+    full = fulfil_obligation(store, registry, row_int(obligation, "id"), quantity_kg=25_000)
+    full_row = full["obligation"]
+    assert isinstance(full_row, dict)
+    assert full_row["fulfilled_kg"] == 50_000
+    assert full_row["status"] == "fulfilled"
+    assert full["fulfilment_bp"] == 10_000
