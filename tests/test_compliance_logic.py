@@ -27,6 +27,7 @@ from sortmark.compliance import (
     submit_regulatory_submission,
     visit_outcome,
 )
+from sortmark.compliance_reports import compliance_report
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
@@ -412,3 +413,146 @@ def test_fulfil_obligation_partial_then_full(store: Store, registry: SpecRegistr
     assert full_row["fulfilled_kg"] == 50_000
     assert full_row["status"] == "fulfilled"
     assert full["fulfilment_bp"] == 10_000
+
+
+def test_compliance_report_aggregates(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    accreditation_id = seed_accreditation(store, registry, base["facility_id"])
+    issued = issue_evidence_note(
+        store,
+        registry,
+        accreditation_id,
+        code="EV-1",
+        material_id=base["material_id"],
+        party_id=base["party_id"],
+        issued_on="2026-03-01",
+        quantity_kg=10_000,
+        price_cents_per_tonne=25_000,
+    )
+    note = issued["note"]
+    assert isinstance(note, dict)
+    line_id = seed_return_line(store, registry, base["party_id"], base["material_id"])
+    redeem_evidence(store, registry, row_int(note, "id"), return_line_id=line_id, quantity_kg=7_500)
+    line = get_record(store, registry, "return-line", line_id)
+    submit_producer_return(store, registry, row_int(line, "return_id"))
+    create_record(
+        store,
+        registry,
+        "regulatory-submission",
+        {
+            "code": "SUB-1",
+            "facility_id": base["facility_id"],
+            "period": "2026-Q1",
+            "due_on": "2026-04-30",
+        },
+    )
+    obligation = create_record(
+        store,
+        registry,
+        "obligation",
+        {
+            "code": "OBL-1",
+            "party_id": base["party_id"],
+            "material_id": base["material_id"],
+            "obligation_kg": 50_000,
+            "deadline_on": "2026-12-31",
+        },
+    )
+    fulfil_obligation(store, registry, row_int(obligation, "id"), quantity_kg=25_000)
+    visit = create_record(
+        store,
+        registry,
+        "regulator-visit",
+        {
+            "code": "VIS-1",
+            "facility_id": base["facility_id"],
+            "visited_on": "2026-05-01",
+            "inspector": "A. Inspector",
+        },
+    )
+    complete_regulator_visit(store, registry, row_int(visit, "id"), findings=4, major_findings=1)
+    create_record(
+        store,
+        registry,
+        "permit-return",
+        {
+            "code": "PER-1",
+            "facility_id": base["facility_id"],
+            "permit_ref": "EPR-1",
+            "period_start": "2026-01-01",
+            "period_end": "2026-03-31",
+            "tonnes_kg": 500_000,
+        },
+    )
+    report = compliance_report(store, registry, "2026-10-03")
+    assert report["accreditations"] == [
+        {
+            "code": "ACC-1",
+            "scheme": "packaging",
+            "status": "active",
+            "expires_on": "2027-01-01",
+            "standing": "expiring",
+            "annual_limit_kg": 100_000,
+            "issued_kg": 10_000,
+            "headroom_kg": 90_000,
+        }
+    ]
+    assert report["evidence_balance"] == [
+        {
+            "material_id": base["material_id"],
+            "remaining_kg": 2_500,
+            "value_cents": 62_500,
+            "notes": 1,
+        }
+    ]
+    assert report["return_shortfalls"] == [
+        {
+            "code": "RET-1",
+            "party_id": base["party_id"],
+            "declared_kg": 12_000,
+            "evidenced_kg": 7_500,
+            "shortfall_kg": 4_500,
+            "evidenced_bp": 6_250,
+        }
+    ]
+    assert report["submission_deadlines"] == [
+        {
+            "code": "SUB-1",
+            "kind": "quarterly_return",
+            "period": "2026-Q1",
+            "due_on": "2026-04-30",
+            "overdue": True,
+        }
+    ]
+    assert report["obligations"] == [
+        {
+            "code": "OBL-1",
+            "party_id": base["party_id"],
+            "status": "open",
+            "obligation_kg": 50_000,
+            "fulfilled_kg": 25_000,
+            "fulfilment_bp": 5_000,
+            "deadline_on": "2026-12-31",
+        }
+    ]
+    assert report["open_visit_actions"] == [
+        {
+            "code": "VIS-1",
+            "facility_id": base["facility_id"],
+            "visited_on": "2026-05-01",
+            "inspector": "A. Inspector",
+            "findings": 4,
+            "major_findings": 1,
+        }
+    ]
+    assert report["draft_permit_returns"] == [
+        {
+            "code": "PER-1",
+            "facility_id": base["facility_id"],
+            "permit_ref": "EPR-1",
+            "period_start": "2026-01-01",
+            "period_end": "2026-03-31",
+            "tonnes_kg": 500_000,
+            "breaches": 0,
+        }
+    ]
