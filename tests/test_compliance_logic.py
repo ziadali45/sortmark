@@ -1,5 +1,6 @@
 """Compliance arithmetic, operations, reports and CLI wiring."""
 
+import argparse
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from tests.test_compliance_specs import (
     seed_base,
 )
 
+from sortmark.cli_compliance import COMPLIANCE_COMMAND_PERMISSIONS, add_compliance_commands
 from sortmark.compliance import (
     accreditation_headroom_kg,
     complete_regulator_visit,
@@ -556,3 +558,19 @@ def test_compliance_report_aggregates(store: Store, registry: SpecRegistry) -> N
             "breaches": 0,
         }
     ]
+
+
+def test_compliance_cli_commands_and_permissions() -> None:
+    parser = argparse.ArgumentParser(prog="sortmark")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    add_compliance_commands(subparsers)
+    assert set(subparsers.choices) == set(COMPLIANCE_COMMAND_PERMISSIONS)
+    assert COMPLIANCE_COMMAND_PERMISSIONS == {
+        "issue-evidence-note": "compliance.write",
+        "redeem-evidence": "compliance.write",
+        "submit-producer-return": "compliance.write",
+        "submit-regulatory-submission": "compliance.write",
+        "complete-regulator-visit": "compliance.write",
+        "fulfil-obligation": "compliance.write",
+        "compliance-report": "report.view",
+    }
