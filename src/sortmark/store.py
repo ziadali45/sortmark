@@ -24,6 +24,15 @@ CODE_COLUMN = "code TEXT NOT NULL UNIQUE, "
 FACILITY_ID_COLUMN = "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
 MATERIAL_ID_COLUMN = "material_id INTEGER NOT NULL REFERENCES materials(id), "
 PARTY_ID_COLUMN = "party_id INTEGER NOT NULL REFERENCES parties(id), "
+# Closing status fragments: the last column of a table, spelled
+# once so a default status reads the same in every schema.
+DRAFT_STATUS = "status TEXT NOT NULL DEFAULT 'draft')"
+ACTIVE_STATUS = "status TEXT NOT NULL DEFAULT 'active')"
+RECORDED_STATUS = "status TEXT NOT NULL DEFAULT 'recorded')"
+SCHEDULED_STATUS = "status TEXT NOT NULL DEFAULT 'scheduled')"
+PLANNED_STATUS = "status TEXT NOT NULL DEFAULT 'planned')"
+OPEN_STATUS = "status TEXT NOT NULL DEFAULT 'open')"
+PENDING_STATUS = "status TEXT NOT NULL DEFAULT 'pending')"
 
 
 def filter_params(value: object | None) -> tuple[object, ...]:
