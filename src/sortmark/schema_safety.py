@@ -14,15 +14,23 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, Migration
+from sortmark.store import (
+    CODE_COLUMN,
+    DRAFT_STATUS,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    OPEN_STATUS,
+    SCHEDULED_STATUS,
+    Migration,
+)
 
 SAFETY_MIGRATIONS: tuple[Migration, ...] = (
     (
         24,
         [
             "CREATE TABLE safety_permits ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "holder_user_id INTEGER REFERENCES users(id), "
@@ -32,21 +40,19 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "valid_from TEXT NOT NULL, "
             "valid_to TEXT NOT NULL, "
             "issued_on TEXT NOT NULL DEFAULT '', "
-            "closed_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "closed_on TEXT NOT NULL DEFAULT '', " + DRAFT_STATUS,
             "CREATE TABLE incident_actions ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "incident_id INTEGER NOT NULL REFERENCES incidents(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "incident_id INTEGER NOT NULL REFERENCES incidents(id), "
             "owner_user_id INTEGER NOT NULL REFERENCES users(id), "
             "title TEXT NOT NULL, "
             "priority TEXT NOT NULL DEFAULT 'medium', "
             "due_on TEXT NOT NULL, "
-            "completed_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'open')",
+            "completed_on TEXT NOT NULL DEFAULT '', " + OPEN_STATUS,
             "CREATE TABLE risk_assessments ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "assessor_user_id INTEGER NOT NULL REFERENCES users(id), "
@@ -56,8 +62,7 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "risk_score INTEGER NOT NULL DEFAULT 0, "
             "band TEXT NOT NULL DEFAULT 'low', "
             "assessed_on TEXT NOT NULL, "
-            "review_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "review_on TEXT NOT NULL, " + DRAFT_STATUS,
             "CREATE INDEX idx_safety_permits_facility_status "
             "ON safety_permits (facility_id, status)",
             "CREATE INDEX idx_safety_permits_equipment "
@@ -71,8 +76,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
         25,
         [
             "CREATE TABLE hazards ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "risk_assessment_id INTEGER REFERENCES risk_assessments(id), "
@@ -82,9 +87,9 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "identified_on TEXT NOT NULL, "
             "status TEXT NOT NULL DEFAULT 'identified')",
             "CREATE TABLE ppe_issues ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "user_id INTEGER NOT NULL REFERENCES users(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "user_id INTEGER NOT NULL REFERENCES users(id), "
             "facility_id INTEGER REFERENCES facilities(id), "
             "item TEXT NOT NULL, "
             "quantity INTEGER NOT NULL DEFAULT 1, "
@@ -95,9 +100,9 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "returned_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'issued')",
             "CREATE TABLE lockout_tagouts ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "equipment_id INTEGER NOT NULL REFERENCES equipment(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "equipment_id INTEGER NOT NULL REFERENCES equipment(id), "
             "applied_by_user_id INTEGER NOT NULL REFERENCES users(id), "
             "reason TEXT NOT NULL, "
             "applied_on TEXT NOT NULL, "
@@ -115,8 +120,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
         26,
         [
             "CREATE TABLE safety_inspections ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "inspector_user_id INTEGER NOT NULL REFERENCES users(id), "
@@ -125,28 +130,25 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "completed_on TEXT NOT NULL DEFAULT '', "
             "items_total INTEGER NOT NULL DEFAULT 0, "
             "items_passed INTEGER NOT NULL DEFAULT 0, "
-            "score_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "score_bp INTEGER NOT NULL DEFAULT 0, " + SCHEDULED_STATUS,
             "CREATE TABLE safety_drills ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "drill_type TEXT NOT NULL DEFAULT 'fire', "
             "scheduled_on TEXT NOT NULL, "
             "conducted_on TEXT NOT NULL DEFAULT '', "
             "expected_participants INTEGER NOT NULL DEFAULT 0, "
             "participants INTEGER NOT NULL DEFAULT 0, "
-            "compliance_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "compliance_bp INTEGER NOT NULL DEFAULT 0, " + SCHEDULED_STATUS,
             "CREATE TABLE safety_trainings ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "user_id INTEGER NOT NULL REFERENCES users(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "user_id INTEGER NOT NULL REFERENCES users(id), "
             "course TEXT NOT NULL, "
             "completed_on TEXT NOT NULL DEFAULT '', "
             "expires_on TEXT NOT NULL DEFAULT '', "
-            "score_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "score_bp INTEGER NOT NULL DEFAULT 0, " + SCHEDULED_STATUS,
             "CREATE INDEX idx_safety_inspections_facility "
             "ON safety_inspections (facility_id, status)",
             "CREATE INDEX idx_safety_inspections_scheduled "
