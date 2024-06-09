@@ -20,28 +20,39 @@ contractual limit) are nullable rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
+from sortmark.store import (
+    CODE_COLUMN,
+    DRAFT_STATUS,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    MATERIAL_ID_COLUMN,
+    OPEN_STATUS,
+    OPTIONAL_PARTY_ID_COLUMN,
+    PARTY_ID_COLUMN,
+    PENDING_STATUS,
+    RECORDED_STATUS,
+    Migration,
+)
 
 LAB_MIGRATIONS: tuple[Migration, ...] = (
     (
         27,
         [
             "CREATE TABLE spec_limits ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + MATERIAL_ID_COLUMN
-            + "party_id INTEGER REFERENCES parties(id), "
-            "parameter TEXT NOT NULL, "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "parameter TEXT NOT NULL, "
             "unit TEXT NOT NULL DEFAULT 'bp', "
             "direction TEXT NOT NULL DEFAULT 'max', "
             "limit_value INTEGER NOT NULL DEFAULT 0, "
             "tolerance_value INTEGER NOT NULL DEFAULT 0, "
             "effective_from TEXT NOT NULL, "
-            "effective_to TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "effective_to TEXT NOT NULL DEFAULT '', " + DRAFT_STATUS,
             "CREATE TABLE lab_samples ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "bale_id INTEGER REFERENCES bales(id), "
@@ -55,9 +66,9 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "reported_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'collected')",
             "CREATE TABLE lab_tests ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "sample_id INTEGER NOT NULL REFERENCES lab_samples(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "sample_id INTEGER NOT NULL REFERENCES lab_samples(id), "
             "spec_limit_id INTEGER REFERENCES spec_limits(id), "
             "parameter TEXT NOT NULL, "
             "method TEXT NOT NULL DEFAULT 'gravimetric', "
@@ -78,9 +89,9 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
         28,
         [
             "CREATE TABLE test_results ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "test_id INTEGER NOT NULL REFERENCES lab_tests(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "test_id INTEGER NOT NULL REFERENCES lab_tests(id), "
             "sample_id INTEGER NOT NULL REFERENCES lab_samples(id), "
             "parameter TEXT NOT NULL, "
             "unit TEXT NOT NULL DEFAULT 'bp', "
@@ -89,27 +100,25 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "deviation_value INTEGER NOT NULL DEFAULT 0, "
             "deviation_bp INTEGER NOT NULL DEFAULT 0, "
             "verdict TEXT NOT NULL DEFAULT 'pass', "
-            "recorded_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "recorded_on TEXT NOT NULL, " + RECORDED_STATUS,
             "CREATE TABLE quality_certificates ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
             + FACILITY_ID_COLUMN
             + MATERIAL_ID_COLUMN
-            + "party_id INTEGER REFERENCES parties(id), "
-            "sample_id INTEGER REFERENCES lab_samples(id), "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "sample_id INTEGER REFERENCES lab_samples(id), "
             "issued_on TEXT NOT NULL DEFAULT '', "
             "expires_on TEXT NOT NULL DEFAULT '', "
             "result_count INTEGER NOT NULL DEFAULT 0, "
             "pass_count INTEGER NOT NULL DEFAULT 0, "
             "marginal_count INTEGER NOT NULL DEFAULT 0, "
             "fail_count INTEGER NOT NULL DEFAULT 0, "
-            "worst_deviation_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "worst_deviation_bp INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE calibration_checks ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "instrument_name TEXT NOT NULL, "
@@ -121,8 +130,7 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "tolerance_value INTEGER NOT NULL DEFAULT 0, "
             "verdict TEXT NOT NULL DEFAULT 'pass', "
             "checked_on TEXT NOT NULL, "
-            "next_due_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "next_due_on TEXT NOT NULL DEFAULT '', " + RECORDED_STATUS,
             "CREATE INDEX idx_test_results_sample ON test_results (sample_id, status)",
             "CREATE INDEX idx_test_results_test ON test_results (test_id)",
             "CREATE INDEX idx_test_results_parameter ON test_results (parameter, verdict, status)",
@@ -138,9 +146,9 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
         29,
         [
             "CREATE TABLE buyer_claims ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
             + PARTY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "certificate_id INTEGER REFERENCES quality_certificates(id), "
@@ -154,18 +162,16 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "assessed_cents INTEGER NOT NULL DEFAULT 0, "
             "approved_cents INTEGER NOT NULL DEFAULT 0, "
             "decision TEXT NOT NULL DEFAULT '', "
-            "decided_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'open')",
+            "decided_on TEXT NOT NULL DEFAULT '', " + OPEN_STATUS,
             "CREATE TABLE claim_evidence ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "claim_id INTEGER NOT NULL REFERENCES buyer_claims(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "claim_id INTEGER NOT NULL REFERENCES buyer_claims(id), "
             "sample_id INTEGER REFERENCES lab_samples(id), "
             "result_id INTEGER REFERENCES test_results(id), "
             "evidence_kind TEXT NOT NULL DEFAULT 'lab_report', "
             "reference TEXT NOT NULL, "
-            "received_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'pending')",
+            "received_on TEXT NOT NULL DEFAULT '', " + PENDING_STATUS,
             "CREATE INDEX idx_buyer_claims_shipment ON buyer_claims (shipment_id, status)",
             "CREATE INDEX idx_buyer_claims_party ON buyer_claims (party_id, claimed_on)",
             "CREATE INDEX idx_buyer_claims_certificate ON buyer_claims (certificate_id)",
