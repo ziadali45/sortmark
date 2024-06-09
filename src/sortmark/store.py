@@ -24,6 +24,21 @@ CODE_COLUMN = "code TEXT NOT NULL UNIQUE, "
 FACILITY_ID_COLUMN = "facility_id INTEGER NOT NULL REFERENCES facilities(id), "
 MATERIAL_ID_COLUMN = "material_id INTEGER NOT NULL REFERENCES materials(id), "
 PARTY_ID_COLUMN = "party_id INTEGER NOT NULL REFERENCES parties(id), "
+OPTIONAL_PARTY_ID_COLUMN = "party_id INTEGER REFERENCES parties(id), "
+OPTIONAL_MATERIAL_ID_COLUMN = "material_id INTEGER REFERENCES materials(id), "
+# Plain columns several tables share verbatim: a title, a name, a
+# period or a money total is spelled once, not per schema module.
+TITLE_COLUMN = "title TEXT NOT NULL, "
+NAME_COLUMN = "name TEXT NOT NULL, "
+PERIOD_START_COLUMN = "period_start TEXT NOT NULL, "
+PERIOD_END_COLUMN = "period_end TEXT NOT NULL, "
+STARTS_ON_COLUMN = "starts_on TEXT NOT NULL, "
+ENDS_ON_COLUMN = "ends_on TEXT NOT NULL, "
+ISSUED_ON_COLUMN = "issued_on TEXT NOT NULL, "
+DUE_ON_COLUMN = "due_on TEXT NOT NULL, "
+AMOUNT_CENTS_COLUMN = "amount_cents INTEGER NOT NULL DEFAULT 0, "
+TOTAL_CENTS_COLUMN = "total_cents INTEGER NOT NULL DEFAULT 0, "
+UNIT_COST_CENTS_COLUMN = "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
 # Closing status fragments: the last column of a table, spelled
 # once so a default status reads the same in every schema.
 DRAFT_STATUS = "status TEXT NOT NULL DEFAULT 'draft')"
@@ -33,6 +48,9 @@ SCHEDULED_STATUS = "status TEXT NOT NULL DEFAULT 'scheduled')"
 PLANNED_STATUS = "status TEXT NOT NULL DEFAULT 'planned')"
 OPEN_STATUS = "status TEXT NOT NULL DEFAULT 'open')"
 PENDING_STATUS = "status TEXT NOT NULL DEFAULT 'pending')"
+RECEIVED_STATUS = "status TEXT NOT NULL DEFAULT 'received')"
+PROPOSED_STATUS = "status TEXT NOT NULL DEFAULT 'proposed')"
+ISSUED_STATUS = "status TEXT NOT NULL DEFAULT 'issued')"
 
 
 def filter_params(value: object | None) -> tuple[object, ...]:
