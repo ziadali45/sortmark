@@ -19,28 +19,42 @@ optional links are nullable rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, Migration
+from sortmark.store import (
+    CODE_COLUMN,
+    DRAFT_STATUS,
+    ENDS_ON_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    MATERIAL_ID_COLUMN,
+    OPEN_STATUS,
+    PLANNED_STATUS,
+    PROPOSED_STATUS,
+    STARTS_ON_COLUMN,
+    TITLE_COLUMN,
+    Migration,
+)
 
 PLANNING_MIGRATIONS: tuple[Migration, ...] = (
     (
         42,
         [
             "CREATE TABLE production_plans ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "title TEXT NOT NULL, "
-            "horizon TEXT NOT NULL DEFAULT 'weekly', "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "freeze_days INTEGER NOT NULL DEFAULT 2, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + TITLE_COLUMN
+            + "horizon TEXT NOT NULL DEFAULT 'weekly', "
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "freeze_days INTEGER NOT NULL DEFAULT 2, "
             "variance_threshold_bp INTEGER NOT NULL DEFAULT 1000, "
             "planned_kg INTEGER NOT NULL DEFAULT 0, "
             "actual_kg INTEGER NOT NULL DEFAULT 0, "
-            "frozen_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "frozen_on TEXT NOT NULL DEFAULT '', " + DRAFT_STATUS,
             "CREATE TABLE plan_lines ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "plan_id INTEGER NOT NULL REFERENCES production_plans(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "plan_id INTEGER NOT NULL REFERENCES production_plans(id), "
             "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
             + MATERIAL_ID_COLUMN
             + "planned_kg INTEGER NOT NULL DEFAULT 0, "
@@ -48,24 +62,22 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "planned_minutes INTEGER NOT NULL DEFAULT 0, "
             "sequence_no INTEGER NOT NULL DEFAULT 1, "
             "priority INTEGER NOT NULL DEFAULT 3, "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "variance_kg INTEGER NOT NULL DEFAULT 0, "
-            "variance_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "variance_kg INTEGER NOT NULL DEFAULT 0, "
+            "variance_bp INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
             "CREATE TABLE line_capacities ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "available_minutes INTEGER NOT NULL DEFAULT 0, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "available_minutes INTEGER NOT NULL DEFAULT 0, "
             "downtime_minutes INTEGER NOT NULL DEFAULT 0, "
             "capacity_kg INTEGER NOT NULL DEFAULT 0, "
             "effective_capacity_kg INTEGER NOT NULL DEFAULT 0, "
             "planned_kg INTEGER NOT NULL DEFAULT 0, "
-            "utilisation_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "utilisation_bp INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE INDEX idx_production_plans_facility "
             "ON production_plans (facility_id, status, starts_on)",
             "CREATE INDEX idx_plan_lines_plan ON plan_lines (plan_id, status)",
@@ -78,43 +90,41 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
         43,
         [
             "CREATE TABLE material_forecasts ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + MATERIAL_ID_COLUMN
-            + "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "method TEXT NOT NULL DEFAULT 'rolling_average', "
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "method TEXT NOT NULL DEFAULT 'rolling_average', "
             "forecast_kg INTEGER NOT NULL DEFAULT 0, "
             "actual_kg INTEGER NOT NULL DEFAULT 0, "
             "confidence_bp INTEGER NOT NULL DEFAULT 7000, "
             "error_bp INTEGER NOT NULL DEFAULT 0, "
-            "bias_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "bias_bp INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE material_availabilities ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "forecast_id INTEGER REFERENCES material_forecasts(id), "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "available_kg INTEGER NOT NULL DEFAULT 0, "
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "available_kg INTEGER NOT NULL DEFAULT 0, "
             "committed_kg INTEGER NOT NULL DEFAULT 0, "
             "shortage_kg INTEGER NOT NULL DEFAULT 0, "
-            "coverage_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "coverage_bp INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE capacity_reservations ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "plan_line_id INTEGER NOT NULL REFERENCES plan_lines(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "plan_line_id INTEGER NOT NULL REFERENCES plan_lines(id), "
             "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
             "capacity_id INTEGER REFERENCES line_capacities(id), "
             "reserved_minutes INTEGER NOT NULL DEFAULT 0, "
             "reserved_kg INTEGER NOT NULL DEFAULT 0, "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'held')",
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'held')",
             "CREATE INDEX idx_material_forecasts_material "
             "ON material_forecasts (material_id, starts_on, status)",
             "CREATE INDEX idx_material_forecasts_facility "
@@ -131,21 +141,20 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
         44,
         [
             "CREATE TABLE downtime_window_plans ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "line_id INTEGER NOT NULL REFERENCES sorting_lines(id), "
             "capacity_id INTEGER REFERENCES line_capacities(id), "
             "kind TEXT NOT NULL DEFAULT 'planned_maintenance', "
             "reason TEXT NOT NULL, "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "planned_minutes INTEGER NOT NULL DEFAULT 0, "
-            "capacity_impact_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'proposed')",
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "planned_minutes INTEGER NOT NULL DEFAULT 0, "
+            "capacity_impact_kg INTEGER NOT NULL DEFAULT 0, " + PROPOSED_STATUS,
             "CREATE TABLE plan_variance_reviews ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "plan_id INTEGER NOT NULL REFERENCES production_plans(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "plan_id INTEGER NOT NULL REFERENCES production_plans(id), "
             "plan_line_id INTEGER REFERENCES plan_lines(id), "
             "reviewed_on TEXT NOT NULL, "
             "planned_kg INTEGER NOT NULL DEFAULT 0, "
@@ -153,8 +162,7 @@ PLANNING_MIGRATIONS: tuple[Migration, ...] = (
             "variance_kg INTEGER NOT NULL DEFAULT 0, "
             "variance_bp INTEGER NOT NULL DEFAULT 0, "
             "cause TEXT NOT NULL DEFAULT 'other', "
-            "action TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'open')",
+            "action TEXT NOT NULL DEFAULT '', " + OPEN_STATUS,
             "CREATE INDEX idx_downtime_window_plans_line "
             "ON downtime_window_plans (line_id, starts_on, status)",
             "CREATE INDEX idx_downtime_window_plans_capacity "
