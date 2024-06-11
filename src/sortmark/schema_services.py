@@ -16,42 +16,54 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, Migration
+from sortmark.store import (
+    ACTIVE_STATUS,
+    CODE_COLUMN,
+    DUE_ON_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    ISSUED_ON_COLUMN,
+    ISSUED_STATUS,
+    OPTIONAL_PARTY_ID_COLUMN,
+    PLANNED_STATUS,
+    SCHEDULED_STATUS,
+    STARTS_ON_COLUMN,
+    UNIT_COST_CENTS_COLUMN,
+    Migration,
+)
 
 SERVICE_MIGRATIONS: tuple[Migration, ...] = (
     (
         39,
         [
             "CREATE TABLE service_schedules ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "party_id INTEGER REFERENCES parties(id), "
-            "kind TEXT NOT NULL DEFAULT 'cleaning', "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'cleaning', "
             "area TEXT NOT NULL, "
             "frequency_days INTEGER NOT NULL DEFAULT 7, "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL DEFAULT '', "
+            + STARTS_ON_COLUMN
+            + "ends_on TEXT NOT NULL DEFAULT '', "
             "next_due_on TEXT NOT NULL, "
             "grace_days INTEGER NOT NULL DEFAULT 0, "
             "tasks_per_visit INTEGER NOT NULL DEFAULT 1, "
             "visit_fee_cents INTEGER NOT NULL DEFAULT 0, "
             "credit_rate_bp INTEGER NOT NULL DEFAULT 0, "
             "credit_per_day_bp INTEGER NOT NULL DEFAULT 0, "
-            "late_penalty_bp_per_day INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "late_penalty_bp_per_day INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE service_visits ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "schedule_id INTEGER NOT NULL REFERENCES service_schedules(id), "
-            "due_on TEXT NOT NULL, "
-            "visited_on TEXT NOT NULL DEFAULT '', "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "schedule_id INTEGER NOT NULL REFERENCES service_schedules(id), "
+            + DUE_ON_COLUMN
+            + "visited_on TEXT NOT NULL DEFAULT '', "
             "tasks_total INTEGER NOT NULL DEFAULT 0, "
             "tasks_done INTEGER NOT NULL DEFAULT 0, "
             "collected_kg INTEGER NOT NULL DEFAULT 0, "
             "score_bp INTEGER NOT NULL DEFAULT 0, "
-            "credit_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "credit_cents INTEGER NOT NULL DEFAULT 0, " + SCHEDULED_STATUS,
             "CREATE INDEX idx_service_schedules_facility "
             "ON service_schedules (facility_id, status)",
             "CREATE INDEX idx_service_schedules_due ON service_schedules (status, next_due_on)",
@@ -64,28 +76,28 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
         40,
         [
             "CREATE TABLE security_patrols ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "party_id INTEGER REFERENCES parties(id), "
-            "route TEXT NOT NULL, "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "route TEXT NOT NULL, "
             "patrolled_on TEXT NOT NULL, "
             "checkpoints_total INTEGER NOT NULL DEFAULT 0, "
             "checkpoints_hit INTEGER NOT NULL DEFAULT 0, "
-            "coverage_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            "coverage_bp INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
             "CREATE TABLE site_keys ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "label TEXT NOT NULL, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "label TEXT NOT NULL, "
             "copies_total INTEGER NOT NULL DEFAULT 1, "
-            "copies_out INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "copies_out INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE key_loans ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "key_id INTEGER NOT NULL REFERENCES site_keys(id), "
-            "party_id INTEGER REFERENCES parties(id), "
-            "holder_name TEXT NOT NULL, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "key_id INTEGER NOT NULL REFERENCES site_keys(id), "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "holder_name TEXT NOT NULL, "
             "loaned_on TEXT NOT NULL, "
             "due_back_on TEXT NOT NULL, "
             "returned_on TEXT NOT NULL DEFAULT '', "
@@ -103,35 +115,34 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
         41,
         [
             "CREATE TABLE uniform_items ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, " + FACILITY_ID_COLUMN + "garment TEXT NOT NULL, "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "garment TEXT NOT NULL, "
             "size TEXT NOT NULL, "
             "stock_on_hand INTEGER NOT NULL DEFAULT 0, "
-            "reorder_level INTEGER NOT NULL DEFAULT 0, "
-            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "reorder_level INTEGER NOT NULL DEFAULT 0, " + UNIT_COST_CENTS_COLUMN + ACTIVE_STATUS,
             "CREATE TABLE uniform_issues ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "item_id INTEGER NOT NULL REFERENCES uniform_items(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "item_id INTEGER NOT NULL REFERENCES uniform_items(id), "
             "holder_name TEXT NOT NULL, "
             "quantity INTEGER NOT NULL DEFAULT 1, "
             "returned_quantity INTEGER NOT NULL DEFAULT 0, "
-            "issued_on TEXT NOT NULL, "
-            "returned_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'issued')",
+            + ISSUED_ON_COLUMN
+            + "returned_on TEXT NOT NULL DEFAULT '', "
+            + ISSUED_STATUS,
             "CREATE TABLE facility_inspections ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "schedule_id INTEGER REFERENCES service_schedules(id), "
-            "party_id INTEGER REFERENCES parties(id), "
-            "area TEXT NOT NULL, "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "area TEXT NOT NULL, "
             "inspected_on TEXT NOT NULL, "
             "checks_total INTEGER NOT NULL DEFAULT 0, "
             "checks_passed INTEGER NOT NULL DEFAULT 0, "
-            "score_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            "score_bp INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
             "CREATE INDEX idx_uniform_items_facility ON uniform_items (facility_id, status)",
             "CREATE INDEX idx_uniform_issues_item ON uniform_issues (item_id, status)",
             "CREATE INDEX idx_facility_inspections_facility "
