@@ -15,24 +15,36 @@ rather than sentinel ids.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, PARTY_ID_COLUMN, Migration
+from sortmark.store import (
+    ACTIVE_STATUS,
+    CODE_COLUMN,
+    DRAFT_STATUS,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    PARTY_ID_COLUMN,
+    PENDING_STATUS,
+    PLANNED_STATUS,
+    TOTAL_CENTS_COLUMN,
+    Migration,
+)
 
 LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
     (
         21,
         [
             "CREATE TABLE carriers ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, " + PARTY_ID_COLUMN + "mode TEXT NOT NULL DEFAULT 'road', "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + PARTY_ID_COLUMN
+            + "mode TEXT NOT NULL DEFAULT 'road', "
             "licence_ref TEXT NOT NULL DEFAULT '', "
             "licence_expires_on TEXT NOT NULL DEFAULT '', "
             "insurance_expires_on TEXT NOT NULL DEFAULT '', "
-            "max_payload_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "max_payload_kg INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE haulage_rates ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "carrier_id INTEGER NOT NULL REFERENCES carriers(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "carrier_id INTEGER NOT NULL REFERENCES carriers(id), "
             "facility_id INTEGER REFERENCES facilities(id), "
             "origin TEXT NOT NULL, "
             "destination TEXT NOT NULL, "
@@ -41,12 +53,11 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
             "min_charge_cents INTEGER NOT NULL DEFAULT 0, "
             "fuel_surcharge_bp INTEGER NOT NULL DEFAULT 0, "
             "valid_from TEXT NOT NULL, "
-            "valid_to TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "valid_to TEXT NOT NULL, " + DRAFT_STATUS,
             "CREATE TABLE transport_units ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "carrier_id INTEGER REFERENCES carriers(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "carrier_id INTEGER REFERENCES carriers(id), "
             "facility_id INTEGER REFERENCES facilities(id), "
             "kind TEXT NOT NULL DEFAULT 'trailer', "
             "capacity_kg INTEGER NOT NULL DEFAULT 0, "
@@ -62,9 +73,9 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
         22,
         [
             "CREATE TABLE dispatch_bookings ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
             "carrier_id INTEGER NOT NULL REFERENCES carriers(id), "
             "rate_id INTEGER REFERENCES haulage_rates(id), "
             "unit_id INTEGER REFERENCES transport_units(id), "
@@ -80,27 +91,24 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
             "booked_kg INTEGER NOT NULL DEFAULT 0, "
             "bale_count INTEGER NOT NULL DEFAULT 0, "
             "quoted_cents INTEGER NOT NULL DEFAULT 0, "
-            "surcharge_cents INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "surcharge_cents INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + DRAFT_STATUS,
             "CREATE TABLE booking_bales ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "booking_id INTEGER NOT NULL REFERENCES dispatch_bookings(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "booking_id INTEGER NOT NULL REFERENCES dispatch_bookings(id), "
             "bale_id INTEGER NOT NULL REFERENCES bales(id), "
             "weight_kg INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'allocated')",
             "CREATE TABLE unit_movements ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "unit_id INTEGER NOT NULL REFERENCES transport_units(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "unit_id INTEGER NOT NULL REFERENCES transport_units(id), "
             "booking_id INTEGER REFERENCES dispatch_bookings(id), "
             "from_location TEXT NOT NULL, "
             "to_location TEXT NOT NULL, "
             "moved_on TEXT NOT NULL, "
             "arrived_on TEXT NOT NULL DEFAULT '', "
-            "distance_km INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            "distance_km INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
             "CREATE INDEX idx_dispatch_bookings_shipment ON dispatch_bookings (shipment_id)",
             "CREATE INDEX idx_dispatch_bookings_carrier_planned "
             "ON dispatch_bookings (carrier_id, planned_on)",
@@ -113,17 +121,16 @@ LOGISTICS_MIGRATIONS: tuple[Migration, ...] = (
         23,
         [
             "CREATE TABLE export_documents ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "shipment_id INTEGER NOT NULL REFERENCES shipments(id), "
             "booking_id INTEGER REFERENCES dispatch_bookings(id), "
             "doc_type TEXT NOT NULL, "
             "requirement TEXT NOT NULL DEFAULT 'required', "
             "reference TEXT NOT NULL DEFAULT '', "
             "issued_on TEXT NOT NULL DEFAULT '', "
             "expires_on TEXT NOT NULL DEFAULT '', "
-            "verified_by TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'pending')",
+            "verified_by TEXT NOT NULL DEFAULT '', " + PENDING_STATUS,
             "CREATE INDEX idx_export_documents_shipment ON export_documents (shipment_id, status)",
             "CREATE INDEX idx_export_documents_booking ON export_documents (booking_id)",
             "CREATE INDEX idx_dispatch_bookings_status_planned "
