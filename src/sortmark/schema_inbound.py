@@ -13,21 +13,37 @@ quality samples rather than copying them.
 
 from __future__ import annotations
 
-from sortmark.store import FACILITY_ID_COLUMN, MATERIAL_ID_COLUMN, PARTY_ID_COLUMN, Migration
+from sortmark.store import (
+    CODE_COLUMN,
+    DRAFT_STATUS,
+    DUE_ON_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    MATERIAL_ID_COLUMN,
+    OPEN_STATUS,
+    OPTIONAL_MATERIAL_ID_COLUMN,
+    OPTIONAL_PARTY_ID_COLUMN,
+    PARTY_ID_COLUMN,
+    PERIOD_END_COLUMN,
+    PERIOD_START_COLUMN,
+    SCHEDULED_STATUS,
+    TITLE_COLUMN,
+    Migration,
+)
 
 INBOUND_MIGRATIONS: tuple[Migration, ...] = (
     (
         18,
         [
             "CREATE TABLE supplier_scorecards ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + PARTY_ID_COLUMN
             + FACILITY_ID_COLUMN
-            + "material_id INTEGER REFERENCES materials(id), "
-            "period_start TEXT NOT NULL, "
-            "period_end TEXT NOT NULL, "
-            "load_count INTEGER NOT NULL DEFAULT 0, "
+            + OPTIONAL_MATERIAL_ID_COLUMN
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "load_count INTEGER NOT NULL DEFAULT 0, "
             "accepted_count INTEGER NOT NULL DEFAULT 0, "
             "rejected_count INTEGER NOT NULL DEFAULT 0, "
             "net_kg INTEGER NOT NULL DEFAULT 0, "
@@ -35,24 +51,22 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             "rejected_kg INTEGER NOT NULL DEFAULT 0, "
             "contamination_bp INTEGER NOT NULL DEFAULT 0, "
             "acceptance_bp INTEGER NOT NULL DEFAULT 0, "
-            "grade TEXT NOT NULL DEFAULT 'ungraded', "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "grade TEXT NOT NULL DEFAULT 'ungraded', " + DRAFT_STATUS,
             "CREATE INDEX idx_scorecards_party_period "
             "ON supplier_scorecards (party_id, facility_id, period_start, period_end)",
             "CREATE INDEX idx_scorecards_status ON supplier_scorecards (status, grade)",
             "CREATE TABLE contamination_audits ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "party_id INTEGER REFERENCES parties(id), "
-            "material_id INTEGER REFERENCES materials(id), "
-            "auditor TEXT NOT NULL, "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + OPTIONAL_MATERIAL_ID_COLUMN
+            + "auditor TEXT NOT NULL, "
             "scheduled_on TEXT NOT NULL, "
             "started_on TEXT NOT NULL DEFAULT '', "
             "completed_on TEXT NOT NULL DEFAULT '', "
             "sample_count INTEGER NOT NULL DEFAULT 0, "
-            "finding_count INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "finding_count INTEGER NOT NULL DEFAULT 0, " + SCHEDULED_STATUS,
             "CREATE INDEX idx_audits_facility_status "
             "ON contamination_audits (facility_id, status, scheduled_on)",
             "CREATE INDEX idx_audits_party ON contamination_audits (party_id, scheduled_on)",
@@ -62,24 +76,23 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
         19,
         [
             "CREATE TABLE audit_findings ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "audit_id INTEGER NOT NULL REFERENCES contamination_audits(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "audit_id INTEGER NOT NULL REFERENCES contamination_audits(id), "
             "load_id INTEGER REFERENCES inbound_loads(id), "
             "sample_id INTEGER REFERENCES quality_samples(id), "
             "category TEXT NOT NULL, "
             "severity TEXT NOT NULL DEFAULT 'minor', "
-            "title TEXT NOT NULL, "
-            "due_on TEXT NOT NULL, "
-            "corrective_action TEXT NOT NULL DEFAULT '', "
-            "closed_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'open')",
+            + TITLE_COLUMN
+            + DUE_ON_COLUMN
+            + "corrective_action TEXT NOT NULL DEFAULT '', "
+            "closed_on TEXT NOT NULL DEFAULT '', " + OPEN_STATUS,
             "CREATE INDEX idx_findings_audit ON audit_findings (audit_id, status)",
             "CREATE INDEX idx_findings_due ON audit_findings (status, due_on)",
             "CREATE TABLE rejection_appeals ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "load_id INTEGER NOT NULL REFERENCES inbound_loads(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "load_id INTEGER NOT NULL REFERENCES inbound_loads(id), "
             + PARTY_ID_COLUMN
             + "grounds TEXT NOT NULL, "
             "fee_cents INTEGER NOT NULL DEFAULT 0, "
@@ -98,28 +111,27 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
         20,
         [
             "CREATE TABLE sampling_plans ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
+            + ID_COLUMN
+            + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + MATERIAL_ID_COLUMN
-            + "party_id INTEGER REFERENCES parties(id), "
-            "expected_period_kg INTEGER NOT NULL DEFAULT 0, "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "expected_period_kg INTEGER NOT NULL DEFAULT 0, "
             "period_days INTEGER NOT NULL DEFAULT 30, "
             "sample_kg INTEGER NOT NULL DEFAULT 0, "
             "samples_per_period INTEGER NOT NULL DEFAULT 0, "
             "interval_days INTEGER NOT NULL DEFAULT 0, "
-            "min_load_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "min_load_kg INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE INDEX idx_sampling_plans_scope "
             "ON sampling_plans (facility_id, material_id, status)",
             "CREATE TABLE sampling_events ("
-            "id INTEGER PRIMARY KEY, "
-            "code TEXT NOT NULL UNIQUE, "
-            "plan_id INTEGER NOT NULL REFERENCES sampling_plans(id), "
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "plan_id INTEGER NOT NULL REFERENCES sampling_plans(id), "
             "load_id INTEGER REFERENCES inbound_loads(id), "
             "sample_id INTEGER REFERENCES quality_samples(id), "
-            "due_on TEXT NOT NULL, "
-            "collected_on TEXT NOT NULL DEFAULT '', "
+            + DUE_ON_COLUMN
+            + "collected_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'due')",
             "CREATE INDEX idx_sampling_events_plan ON sampling_events (plan_id, status)",
             "CREATE INDEX idx_sampling_events_due ON sampling_events (status, due_on)",
