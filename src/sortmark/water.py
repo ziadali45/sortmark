@@ -14,7 +14,7 @@ from sortmark.money import ratio_bp, require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import add_days, days_between, require_date
 
 PH_MIN_X10 = 60
@@ -253,3 +253,95 @@ def record_dust_run(
             values["tank_id"] = tank_id
         run = create_record(store, registry, "dust-suppression-run", values, actor=actor)
     return {"run": run, "tank": tank, "rate_litres_per_minute": rate}
+
+
+def record_washdown(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    area: str,
+    washed_on: str,
+    operator: str,
+    litres_used: int,
+    detergent_ml: int = 0,
+    tank_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a washdown, drawing its tank down in one transaction."""
+    require_date("washed_on", washed_on)
+    require_non_negative("litres_used", litres_used)
+    require_non_negative("detergent_ml", detergent_ml)
+    with store.transaction():
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "area": area,
+            "washed_on": washed_on,
+            "operator": operator,
+            "litres_used": litres_used,
+            "detergent_ml": detergent_ml,
+        }
+        tank: dict[str, object] | None = None
+        if tank_id is not None:
+            tank = _draw_from_tank(store, registry, tank_id, litres_used, actor=actor)
+            values["tank_id"] = tank_id
+        event = create_record(store, registry, "washdown-event", values, actor=actor)
+    return {"event": event, "tank": tank}
+
+
+def record_quality_test(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    tested_on: str,
+    tester: str,
+    ph_x10: int,
+    turbidity_ntu_x10: int,
+    conductivity_us_cm: int,
+    source_id: int | None = None,
+    tank_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a water quality test, restricting a failing source.
+
+    A source whose water fails cannot supply dust suppression
+    until a passing test lifts the restriction, so the test and
+    the source transition land in one transaction.
+    """
+    require_date("tested_on", tested_on)
+    verdict = quality_verdict(ph_x10, turbidity_ntu_x10, conductivity_us_cm)
+    with store.transaction():
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "tested_on": tested_on,
+            "tester": tester,
+            "ph_x10": ph_x10,
+            "turbidity_ntu_x10": turbidity_ntu_x10,
+            "conductivity_us_cm": conductivity_us_cm,
+        }
+        if source_id is not None:
+            source = get_record(store, registry, "water-source", source_id)
+            if row_int(source, "facility_id") != facility_id:
+                raise ConflictError(f"source {source['code']} is at another facility")
+            values["source_id"] = source_id
+        if tank_id is not None:
+            values["tank_id"] = tank_id
+        test = create_record(store, registry, "water-quality-test", values, actor=actor)
+        source_status = ""
+        if source_id is not None:
+            source = get_record(store, registry, "water-source", source_id)
+            if verdict == "fail" and str(source["status"]) == "active":
+                source = transition_record(
+                    store, registry, "water-source", source_id, "restricted", actor=actor
+                )
+            elif verdict == "pass" and str(source["status"]) == "restricted":
+                source = transition_record(
+                    store, registry, "water-source", source_id, "active", actor=actor
+                )
+            source_status = str(source["status"])
+    return {"test": test, "verdict": verdict, "source_status": source_status}
