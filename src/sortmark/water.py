@@ -345,3 +345,143 @@ def record_quality_test(
                 )
             source_status = str(source["status"])
     return {"test": test, "verdict": verdict, "source_status": source_status}
+
+
+def refill_tank(
+    store: Store,
+    registry: SpecRegistry,
+    tank_id: int,
+    *,
+    litres: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Refill a tank from its source, refusing past capacity.
+
+    An offline or retired source cannot refill; a restricted
+    source may, since restriction is about quality for dust
+    suppression, not about holding water.
+    """
+    require_positive("litres", litres)
+    with store.transaction():
+        tank = get_record(store, registry, "water-tank", tank_id)
+        if str(tank["status"]) not in ("in_service", "cleaning"):
+            raise ConflictError(f"tank {tank['code']} is {tank['status']}")
+        source_id = tank.get("source_id")
+        if isinstance(source_id, int):
+            source = get_record(store, registry, "water-source", source_id)
+            if str(source["status"]) in ("offline", "retired"):
+                raise ConflictError(f"source {source['code']} is {source['status']}")
+        capacity = row_int(tank, "capacity_litres")
+        current = row_int(tank, "current_litres")
+        if current + litres > capacity:
+            raise ConflictError(
+                f"tank {tank['code']} holds {current} of {capacity} litres, cannot add {litres}"
+            )
+        updated = update_record(
+            store,
+            registry,
+            "water-tank",
+            tank_id,
+            {"current_litres": current + litres},
+            actor=actor,
+        )
+    return {"tank": updated, "fill_bp": tank_fill_bp(capacity, current + litres)}
+
+
+def clean_tank(
+    store: Store,
+    registry: SpecRegistry,
+    tank_id: int,
+    *,
+    cleaned_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Clean a tank: empty it, restamp it, return it to service."""
+    require_date("cleaned_on", cleaned_on)
+    with store.transaction():
+        tank = get_record(store, registry, "water-tank", tank_id)
+        if str(tank["status"]) == "retired":
+            raise ConflictError(f"tank {tank['code']} is retired")
+        if cleaned_on < str(tank["cleaned_on"]):
+            raise ValidationError("cleaned_on must not be before the last cleaning")
+        if str(tank["status"]) == "in_service":
+            transition_record(store, registry, "water-tank", tank_id, "cleaning", actor=actor)
+        update_record(
+            store,
+            registry,
+            "water-tank",
+            tank_id,
+            {"current_litres": 0, "cleaned_on": cleaned_on},
+            actor=actor,
+        )
+        return transition_record(store, registry, "water-tank", tank_id, "in_service", actor=actor)
+
+
+def repair_leak(
+    store: Store,
+    registry: SpecRegistry,
+    leak_id: int,
+    *,
+    repaired_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Repair an open leak, reporting the water it stood to lose."""
+    require_date("repaired_on", repaired_on)
+    with store.transaction():
+        leak = get_record(store, registry, "leak-report", leak_id)
+        if str(leak["status"]) not in ("reported", "investigating"):
+            raise ConflictError(f"leak {leak['code']} is {leak['status']}")
+        days_open = days_between(
+            "reported_on", str(leak["reported_on"]), "repaired_on", repaired_on
+        )
+        if days_open < 0:
+            raise ValidationError("repaired_on must not be before reported_on")
+        update_record(
+            store, registry, "leak-report", leak_id, {"repaired_on": repaired_on}, actor=actor
+        )
+        repaired = transition_record(
+            store, registry, "leak-report", leak_id, "repaired", actor=actor
+        )
+    return {
+        "leak": repaired,
+        "days_open": days_open,
+        "litres_lost": row_int(leak, "loss_litres_per_day") * days_open,
+        "priority": leak_priority(
+            str(leak["severity"]), row_int(leak, "loss_litres_per_day"), days_open
+        ),
+    }
+
+
+def close_water_target(
+    store: Store,
+    registry: SpecRegistry,
+    target_id: int,
+    *,
+    actual_litres: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Close a water target met or missed on its actual use.
+
+    Meeting a water target means using no more than it: actual
+    at or under target is met, past it is missed.
+    """
+    require_non_negative("actual_litres", actual_litres)
+    with store.transaction():
+        target = get_record(store, registry, "water-target", target_id)
+        if str(target["status"]) != "active":
+            raise ConflictError(f"water target {target['code']} is {target['status']}")
+        update_record(
+            store,
+            registry,
+            "water-target",
+            target_id,
+            {"actual_litres": actual_litres},
+            actor=actor,
+        )
+        outcome = "met" if actual_litres <= row_int(target, "target_litres") else "missed"
+        closed = transition_record(store, registry, "water-target", target_id, outcome, actor=actor)
+    return {
+        "target": closed,
+        "outcome": outcome,
+        "progress_bp": target_progress_bp(row_int(target, "target_litres"), actual_litres),
+    }
