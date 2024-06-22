@@ -11,8 +11,16 @@ from __future__ import annotations
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.validation import require_date
-from sortmark.water import tank_clean_due, tank_fill_bp, tank_standing, water_cost_cents
+from sortmark.validation import days_between, require_date
+from sortmark.water import (
+    leak_priority,
+    quality_verdict,
+    tank_clean_due,
+    tank_fill_bp,
+    tank_standing,
+    target_progress_bp,
+    water_cost_cents,
+)
 
 
 def tank_standings(
@@ -89,3 +97,86 @@ def source_use(store: Store, registry: SpecRegistry, *, on_date: str) -> list[di
         )
     rows.sort(key=lambda row: (str(row["status"]), str(row["code"])))
     return rows
+
+
+def open_leaks(store: Store, registry: SpecRegistry, *, on_date: str) -> list[dict[str, object]]:
+    """Open leaks by priority points, most urgent first."""
+    require_date("on_date", on_date)
+    rows: list[dict[str, object]] = []
+    leaks = rows_by_status(store, registry, "leak-report", ("reported", "investigating"))
+    for leak in leaks:
+        days_open = days_between("reported_on", str(leak["reported_on"]), "on_date", on_date)
+        loss = row_int(leak, "loss_litres_per_day")
+        rows.append(
+            {
+                "leak_id": row_int(leak, "id"),
+                "code": str(leak["code"]),
+                "location": str(leak["location"]),
+                "severity": str(leak["severity"]),
+                "status": str(leak["status"]),
+                "reported_on": str(leak["reported_on"]),
+                "days_open": days_open,
+                "loss_litres_per_day": loss,
+                "litres_lost": loss * max(days_open, 0),
+                "priority": leak_priority(str(leak["severity"]), loss, max(days_open, 0)),
+            }
+        )
+    rows.sort(key=lambda row: (-row_int(row, "priority"), str(row["code"])))
+    return rows
+
+
+def quality_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Quality test verdict counts across recorded tests."""
+    counts = {"pass": 0, "marginal": 0, "fail": 0}
+    tests = list_all_records(store, registry, "water-quality-test", filters={"status": "recorded"})
+    for test in tests:
+        verdict = quality_verdict(
+            row_int(test, "ph_x10"),
+            row_int(test, "turbidity_ntu_x10"),
+            row_int(test, "conductivity_us_cm"),
+        )
+        counts[verdict] += 1
+    return {"tests": len(tests), **counts}
+
+
+def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Water targets by period, with progress against each cap."""
+    rows: list[dict[str, object]] = []
+    for target in list_all_records(store, registry, "water-target"):
+        cap = row_int(target, "target_litres")
+        actual = row_int(target, "actual_litres")
+        rows.append(
+            {
+                "target_id": row_int(target, "id"),
+                "code": str(target["code"]),
+                "facility_id": row_int(target, "facility_id"),
+                "period_start": str(target["period_start"]),
+                "period_days": row_int(target, "period_days"),
+                "target_litres": cap,
+                "actual_litres": actual,
+                "headroom_litres": cap - actual,
+                "progress_bp": target_progress_bp(cap, actual) if cap else 0,
+                "status": str(target["status"]),
+            }
+        )
+    rows.sort(key=lambda row: (str(row["period_start"]), str(row["code"])))
+    return rows
+
+
+def water_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined water report: tanks, use, sources, leaks, quality."""
+    require_date("on_date", on_date)
+    tanks = tank_standings(store, registry, on_date=on_date)
+    leaks = open_leaks(store, registry, on_date=on_date)
+    return {
+        "on_date": on_date,
+        "tanks": tanks,
+        "low_tanks": sum(1 for row in tanks if row["standing"] in ("empty", "low")),
+        "stored_litres": sum(row_int(row, "current_litres") for row in tanks),
+        "use_by_area": use_by_area(store, registry),
+        "sources": source_use(store, registry, on_date=on_date),
+        "open_leaks": leaks,
+        "leak_loss_litres_per_day": sum(row_int(row, "loss_litres_per_day") for row in leaks),
+        "quality": quality_summary(store, registry),
+        "targets": target_standings(store, registry),
+    }
