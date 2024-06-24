@@ -20,10 +20,14 @@ from sortmark.cli_common import (
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.water import (
+    clean_tank,
+    close_water_target,
     record_dust_run,
     record_quality_test,
     record_tank_reading,
     record_washdown,
+    refill_tank,
+    repair_leak,
 )
 from sortmark.water_reports import water_report
 
@@ -138,4 +142,51 @@ def add_water_commands(subparsers: SubParsers) -> None:
             "source_id",
             "tank_id",
         ),
+    )
+    add_domain_command(
+        subparsers,
+        "refill-tank",
+        "refill a water tank from its source",
+        (
+            CommandArg("--tank-id", kind=int, required=True),
+            CommandArg("--litres", kind=int, required=True),
+        ),
+        id_handler(refill_tank, "tank_id", "litres"),
+    )
+    add_domain_command(
+        subparsers,
+        "clean-tank",
+        "clean a water tank and return it to service",
+        (
+            CommandArg("--tank-id", kind=int, required=True),
+            CommandArg("--cleaned-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(clean_tank, "tank_id", "cleaned_on"),
+    )
+    add_domain_command(
+        subparsers,
+        "repair-leak",
+        "repair an open leak report",
+        (
+            CommandArg("--leak-id", kind=int, required=True),
+            CommandArg("--repaired-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(repair_leak, "leak_id", "repaired_on"),
+    )
+    add_domain_command(
+        subparsers,
+        "close-water-target",
+        "close a water target on its actual use",
+        (
+            CommandArg("--target-id", kind=int, required=True),
+            CommandArg("--actual-litres", kind=int, required=True),
+        ),
+        id_handler(close_water_target, "target_id", "actual_litres"),
+    )
+    add_domain_command(
+        subparsers,
+        "water-report",
+        "water management report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _water_report,
     )
