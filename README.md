@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1096 leaf commands in total. Entity groups (each with `add`, `list`,
+1145 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -80,7 +80,9 @@ named volume.
 `round-weighing`, `service-point`, `accreditation`,
 `evidence-note`, `producer-return`, `return-line`,
 `regulatory-submission`, `permit-return`, `obligation`,
-`regulator-visit`.
+`regulator-visit`, `water-source`, `water-tank`, `tank-reading`,
+`dust-suppression-run`, `washdown-event`, `water-quality-test`,
+`leak-report`, `water-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -174,7 +176,10 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `issue-evidence-note`, `redeem-evidence`,
 `submit-producer-return`, `submit-regulatory-submission`,
 `complete-regulator-visit`, `fulfil-obligation`,
-`compliance-report`.
+`compliance-report`, `record-tank-reading`, `record-dust-run`,
+`record-washdown`, `record-quality-test`, `refill-tank`,
+`clean-tank`, `repair-leak`, `close-water-target`,
+`water-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout

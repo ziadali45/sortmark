@@ -29,6 +29,7 @@ from sortmark.domain_safety import register_safety
 from sortmark.domain_services import register_services
 from sortmark.domain_stock import register_stock
 from sortmark.domain_warehouse import register_warehouse
+from sortmark.domain_water import register_water
 from sortmark.schema_collections import COLLECTIONS_MIGRATIONS
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.schema_compliance import COMPLIANCE_MIGRATIONS
@@ -53,6 +54,7 @@ from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.schema_services import SERVICE_MIGRATIONS
 from sortmark.schema_stock import STOCK_MIGRATIONS
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
+from sortmark.schema_water import WATER_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Migration, Store
 
@@ -83,6 +85,7 @@ def build_registry() -> SpecRegistry:
     register_packaging(registry)
     register_collections(registry)
     register_compliance(registry)
+    register_water(registry)
     return registry
 
 
@@ -113,6 +116,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *PACKAGING_MIGRATIONS,
         *COLLECTIONS_MIGRATIONS,
         *COMPLIANCE_MIGRATIONS,
+        *WATER_MIGRATIONS,
     )
 
 
