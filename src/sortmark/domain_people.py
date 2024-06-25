@@ -59,6 +59,7 @@ PERMISSIONS = (
     "packaging.write",
     "collections.write",
     "compliance.write",
+    "water.write",
     "record.read",
     "record.write",
     "data.admin",

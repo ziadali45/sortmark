@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1096 leaf commands. Every command prints JSON to
+`sortmark` has 1145 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -75,6 +75,9 @@ Collections: `collection-round`, `collection-stop`,
 Compliance: `accreditation`, `evidence-note`, `producer-return`,
 `return-line`, `regulatory-submission`, `permit-return`,
 `obligation`, `regulator-visit`.
+Water: `water-source`, `water-tank`, `tank-reading`,
+`dust-suppression-run`, `washdown-event`, `water-quality-test`,
+`leak-report`, `water-target`.
 
 Example:
 
@@ -397,6 +400,18 @@ sortmark --db plant.db bale list --limit 50
 - `fulfil-obligation` — obligation fulfilment in basis points.
 - `compliance-report` — accreditations, evidence balance,
   shortfalls, deadlines, obligations and open visit actions.
+- `record-tank-reading` — tank level reading restating the tank.
+- `record-dust-run` — dust suppression run drawing its tank down.
+- `record-washdown` — washdown event drawing its tank down.
+- `record-quality-test` — quality test restricting a failing
+  source until a passing test lifts it.
+- `refill-tank` — refill a tank from its source, past-capacity
+  refused.
+- `clean-tank` — empty, restamp and return a tank to service.
+- `repair-leak` — repair an open leak with litres lost stated.
+- `close-water-target` — close a target met or missed on actual.
+- `water-report` — tanks, use by area, sources, open leaks,
+  quality verdicts and targets.
 
 ## Reports and administration
 
