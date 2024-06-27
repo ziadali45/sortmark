@@ -1,13 +1,23 @@
-"""Water arithmetic rules with exact values."""
+"""Water arithmetic rules and gated operations, exact values."""
+
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
-from sortmark.errors import ValidationError
+from sortmark.app import build_registry, open_store
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.records import create_record, get_record, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 from sortmark.water import (
     days_of_supply,
     dust_rate_litres_per_minute,
     leak_priority,
     quality_verdict,
+    record_dust_run,
+    record_tank_reading,
+    record_washdown,
     source_headroom_bp,
     tank_clean_due,
     tank_fill_bp,
@@ -79,3 +89,134 @@ def test_leak_priority_target_and_cleaning() -> None:
     assert tank_clean_due("2026-01-05", "2026-07-05") == "overdue"
     with pytest.raises(ValidationError):
         leak_priority("catastrophic", 500, 10)
+
+
+@pytest.fixture()
+def registry() -> SpecRegistry:
+    return build_registry()
+
+
+@pytest.fixture()
+def store(tmp_path: Path) -> Iterator[Store]:
+    opened = open_store(tmp_path / "plant.db")
+    yield opened
+    opened.close()
+
+
+def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+    """Facility, borehole source and a 20k tank holding 12k."""
+    facility = create_record(
+        store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
+    )
+    facility_id = row_int(facility, "id")
+    source = create_record(
+        store,
+        registry,
+        "water-source",
+        {
+            "code": "SRC-1",
+            "facility_id": facility_id,
+            "label": "Borehole",
+            "kind": "borehole",
+            "daily_limit_litres": 50000,
+            "cost_cents_per_kilolitre": 120,
+        },
+    )
+    tank = create_record(
+        store,
+        registry,
+        "water-tank",
+        {
+            "code": "TNK-1",
+            "facility_id": facility_id,
+            "source_id": row_int(source, "id"),
+            "label": "Dust tank",
+            "capacity_litres": 20000,
+            "current_litres": 12000,
+            "low_level_litres": 2000,
+            "cleaned_on": "2026-01-05",
+        },
+    )
+    return {
+        "facility_id": facility_id,
+        "source_id": row_int(source, "id"),
+        "tank_id": row_int(tank, "id"),
+    }
+
+
+def test_tank_reading_restates_level(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    result = record_tank_reading(
+        store,
+        registry,
+        ids["tank_id"],
+        code="RDG-1",
+        read_on="2026-02-01",
+        reader="Sam",
+        level_litres=15000,
+    )
+    assert result["fill_bp"] == 7500
+    assert result["standing"] == "ok"
+    tank = get_record(store, registry, "water-tank", ids["tank_id"])
+    assert tank["current_litres"] == 15000
+    with pytest.raises(ValidationError):
+        record_tank_reading(
+            store,
+            registry,
+            ids["tank_id"],
+            code="RDG-2",
+            read_on="2026-02-02",
+            reader="Sam",
+            level_litres=20001,
+        )
+    tank = get_record(store, registry, "water-tank", ids["tank_id"])
+    assert tank["current_litres"] == 15000
+
+
+def test_dust_run_and_washdown_draw_tank(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    run = record_dust_run(
+        store,
+        registry,
+        code="DST-1",
+        facility_id=ids["facility_id"],
+        area="stockyard",
+        run_on="2026-02-01",
+        operator="Sam",
+        duration_minutes=40,
+        litres_used=3000,
+        tank_id=ids["tank_id"],
+    )
+    assert run["rate_litres_per_minute"] == 75
+    tank = get_record(store, registry, "water-tank", ids["tank_id"])
+    assert tank["current_litres"] == 9000
+    wash = record_washdown(
+        store,
+        registry,
+        code="WSH-1",
+        facility_id=ids["facility_id"],
+        area="bays",
+        washed_on="2026-02-01",
+        operator="Sam",
+        litres_used=1500,
+        detergent_ml=250,
+        tank_id=ids["tank_id"],
+    )
+    assert wash["event"]["detergent_ml"] == 250
+    tank = get_record(store, registry, "water-tank", ids["tank_id"])
+    assert tank["current_litres"] == 7500
+    with pytest.raises(ConflictError):
+        record_dust_run(
+            store,
+            registry,
+            code="DST-2",
+            facility_id=ids["facility_id"],
+            area="stockyard",
+            run_on="2026-02-02",
+            operator="Sam",
+            duration_minutes=40,
+            litres_used=8000,
+            tank_id=ids["tank_id"],
+        )
+    tank = get_record(store, registry, "water-tank", ids["tank_id"])
+    assert tank["current_litres"] == 7500
