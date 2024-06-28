@@ -10,7 +10,7 @@ litres; pH and turbidity are tenths. Reports live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import ratio_bp, require_non_negative, require_positive
+from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -67,7 +67,7 @@ def water_cost_cents(litres: int, cost_cents_per_kilolitre: int) -> int:
     """Cost of a volume at a per-kilolitre rate, rounded half up."""
     require_non_negative("litres", litres)
     require_non_negative("cost_cents_per_kilolitre", cost_cents_per_kilolitre)
-    return (litres * cost_cents_per_kilolitre + 500) // 1000
+    return div_half_up(litres * cost_cents_per_kilolitre, 1000)
 
 
 def dust_rate_litres_per_minute(litres_used: int, duration_minutes: int) -> int:
