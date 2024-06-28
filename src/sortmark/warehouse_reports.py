@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sortmark.money import ratio_bp
+from sortmark.money import ratio_bp, share_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -89,7 +89,7 @@ def count_variance_summary(store: Store, registry: SpecRegistry) -> list[dict[st
                 "book_kg": book,
                 "counted_kg": row_int(count, "counted_kg"),
                 "variance_kg": variance,
-                "variance_bp": variance * 10_000 // book if book else 0,
+                "variance_bp": share_bp(variance, book),
                 "variance_cents": row_int(count, "variance_cents"),
             }
         )
