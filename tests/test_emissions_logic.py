@@ -219,7 +219,7 @@ def test_escalation_from_stored_readings(store: Store, env_registry: SpecRegistr
 
 def test_record_noise_returns_band(store: Store, env_registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, env_registry)
-    reading, band = record_noise(
+    result = record_noise(
         store,
         env_registry,
         {
@@ -232,9 +232,9 @@ def test_record_noise_returns_band(store: Store, env_registry: SpecRegistry) -> 
             "measured_on": "2026-12-25",
         },
     )
-    assert band == "severe"
-    assert reading["period"] == "night"
-    quiet, quiet_band = record_noise(
+    assert result["band"] == "severe"
+    assert result["reading"]["period"] == "night"
+    quiet_result = record_noise(
         store,
         env_registry,
         {
@@ -245,8 +245,8 @@ def test_record_noise_returns_band(store: Store, env_registry: SpecRegistry) -> 
             "measured_on": "2026-12-25",
         },
     )
-    assert quiet_band == "compliant"
-    assert quiet["limit_tenths"] == 700
+    assert quiet_result["band"] == "compliant"
+    assert quiet_result["reading"]["limit_tenths"] == 700
 
 
 def test_classify_effluent_ceiling_bands() -> None:

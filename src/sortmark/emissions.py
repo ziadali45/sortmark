@@ -103,15 +103,16 @@ def record_noise(
     values: dict[str, object],
     *,
     actor: str = "cli",
-) -> tuple[dict[str, object], str]:
+) -> dict[str, object]:
     """Store a noise reading and return it with its band.
 
     Noise has no classification column, so the band is derived on
-    read; returning it here saves the caller recomputing it.
+    read; returning it here saves the caller recomputing it. The
+    shape matches every other record operation: a dict.
     """
     band = classify_noise(
         int(str(values.get("decibel_tenths", 0))),
         int(str(values.get("limit_tenths", 700))),
     )
     reading = create_record(store, registry, "noise-reading", dict(values), actor=actor)
-    return reading, band
+    return {"reading": reading, "band": band}
