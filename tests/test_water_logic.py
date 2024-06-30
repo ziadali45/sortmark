@@ -11,13 +11,18 @@ from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.water import (
+    clean_tank,
+    close_water_target,
     days_of_supply,
     dust_rate_litres_per_minute,
     leak_priority,
     quality_verdict,
     record_dust_run,
+    record_quality_test,
     record_tank_reading,
     record_washdown,
+    refill_tank,
+    repair_leak,
     source_headroom_bp,
     tank_clean_due,
     tank_fill_bp,
@@ -25,6 +30,7 @@ from sortmark.water import (
     target_progress_bp,
     water_cost_cents,
 )
+from sortmark.water_reports import water_report
 
 
 def test_tank_fill_and_standing_bands() -> None:
@@ -220,3 +226,153 @@ def test_dust_run_and_washdown_draw_tank(store: Store, registry: SpecRegistry) -
         )
     tank = get_record(store, registry, "water-tank", ids["tank_id"])
     assert tank["current_litres"] == 7500
+
+
+def test_quality_failure_restricts_source(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    failed = record_quality_test(
+        store,
+        registry,
+        code="QT-1",
+        facility_id=ids["facility_id"],
+        tested_on="2026-02-01",
+        tester="Lab",
+        ph_x10=55,
+        turbidity_ntu_x10=10,
+        conductivity_us_cm=500,
+        source_id=ids["source_id"],
+    )
+    assert failed["verdict"] == "fail"
+    assert failed["source_status"] == "restricted"
+    passed = record_quality_test(
+        store,
+        registry,
+        code="QT-2",
+        facility_id=ids["facility_id"],
+        tested_on="2026-02-03",
+        tester="Lab",
+        ph_x10=70,
+        turbidity_ntu_x10=10,
+        conductivity_us_cm=500,
+        source_id=ids["source_id"],
+    )
+    assert passed["verdict"] == "pass"
+    assert passed["source_status"] == "active"
+
+
+def test_refill_and_clean_tank(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    refilled = refill_tank(store, registry, ids["tank_id"], litres=5000)
+    assert refilled["fill_bp"] == 8500
+    with pytest.raises(ConflictError):
+        refill_tank(store, registry, ids["tank_id"], litres=3001)
+    cleaned = clean_tank(store, registry, ids["tank_id"], cleaned_on="2026-02-10")
+    assert cleaned["status"] == "in_service"
+    assert cleaned["current_litres"] == 0
+    assert cleaned["cleaned_on"] == "2026-02-10"
+    with pytest.raises(ValidationError):
+        clean_tank(store, registry, ids["tank_id"], cleaned_on="2026-02-09")
+
+
+def test_repair_leak_and_close_target(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    leak = create_record(
+        store,
+        registry,
+        "leak-report",
+        {
+            "code": "LEAK-1",
+            "facility_id": ids["facility_id"],
+            "tank_id": ids["tank_id"],
+            "location": "tank outlet",
+            "reported_on": "2026-02-01",
+            "severity": "major",
+            "loss_litres_per_day": 500,
+        },
+    )
+    repaired = repair_leak(store, registry, row_int(leak, "id"), repaired_on="2026-02-11")
+    assert repaired["days_open"] == 10
+    assert repaired["litres_lost"] == 5000
+    assert repaired["priority"] == 150
+    target = create_record(
+        store,
+        registry,
+        "water-target",
+        {
+            "code": "TGT-1",
+            "facility_id": ids["facility_id"],
+            "period_start": "2026-02-01",
+            "period_days": 28,
+            "target_litres": 100000,
+        },
+    )
+    closed = close_water_target(store, registry, row_int(target, "id"), actual_litres=90000)
+    assert closed["outcome"] == "met"
+    assert closed["progress_bp"] == 9000
+    target2 = create_record(
+        store,
+        registry,
+        "water-target",
+        {
+            "code": "TGT-2",
+            "facility_id": ids["facility_id"],
+            "period_start": "2026-03-01",
+            "target_litres": 100000,
+        },
+    )
+    missed = close_water_target(store, registry, row_int(target2, "id"), actual_litres=100001)
+    assert missed["outcome"] == "missed"
+    assert missed["progress_bp"] == 10000
+
+
+def test_water_report_aggregates(store: Store, registry: SpecRegistry) -> None:
+    ids = seed_plant(store, registry)
+    record_dust_run(
+        store,
+        registry,
+        code="DST-1",
+        facility_id=ids["facility_id"],
+        area="stockyard",
+        run_on="2026-02-01",
+        operator="Sam",
+        duration_minutes=40,
+        litres_used=3000,
+        tank_id=ids["tank_id"],
+    )
+    record_washdown(
+        store,
+        registry,
+        code="WSH-1",
+        facility_id=ids["facility_id"],
+        area="stockyard",
+        washed_on="2026-02-01",
+        operator="Sam",
+        litres_used=1500,
+        tank_id=ids["tank_id"],
+    )
+    create_record(
+        store,
+        registry,
+        "leak-report",
+        {
+            "code": "LEAK-1",
+            "facility_id": ids["facility_id"],
+            "location": "haul road main",
+            "reported_on": "2026-02-01",
+            "severity": "burst",
+            "loss_litres_per_day": 2000,
+        },
+    )
+    report = water_report(store, registry, on_date="2026-02-11")
+    assert report["stored_litres"] == 7500
+    assert report["low_tanks"] == 0
+    assert report["leak_loss_litres_per_day"] == 2000
+    use = report["use_by_area"]
+    assert use[0]["area"] == "stockyard"
+    assert use[0]["total_litres"] == 4500
+    assert use[0]["events"] == 2
+    leaks = report["open_leaks"]
+    assert leaks[0]["days_open"] == 10
+    assert leaks[0]["litres_lost"] == 20000
+    assert leaks[0]["priority"] == 1800
+    assert report["quality"] == {"tests": 0, "pass": 0, "marginal": 0, "fail": 0}
