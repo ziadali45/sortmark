@@ -3,6 +3,31 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- Fire prevention: fire zones with stock ceilings, extinguisher
+  servicing, alarm tests restricting zones, hydrant checks,
+  thermal cameras and alarms, hot load containment, fire watches.
+- Packaging: items, batches with FIFO issues, usage, pallet
+  pools, label batches, wrap checks, counts, supplier returns.
+- Collections: rounds, stops, container assets and deliveries,
+  missed collections, crews, round weighings, service points.
+- Compliance: accreditations, evidence notes, producer returns,
+  regulatory submissions, permit returns, obligations, regulator
+  visits.
+- Water: sources with daily limits, tanks and readings, dust
+  suppression runs, washdowns, quality tests restricting failing
+  sources, leak reports, water targets (1145 leaf commands).
+
+### Fixed
+
+- Water cost rounding goes through the shared `div_half_up`;
+  signed variance basis points through shared `share_bp`.
+- `record_noise` returns a dict like every other operation.
+- Yard and stockpile totals aggregate in SQL, not in Python.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added
