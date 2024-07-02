@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import div_half_up, ratio_bp
+from sortmark.money import div_half_up, ratio_bp, share_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
 from sortmark.records import create_record, get_record, list_all_records, row_int
@@ -70,7 +70,7 @@ def count_variance(
     _require_non_negative("counted_kg", counted_kg)
     _require_non_negative("unit_value_cents_per_tonne", unit_value_cents_per_tonne)
     variance = counted_kg - book_kg
-    variance_bp = variance * 10_000 // book_kg if book_kg else 0
+    variance_bp = share_bp(variance, book_kg)
     variance_cents = div_half_up(variance * unit_value_cents_per_tonne, 1000)
     return CountVariance(book_kg, counted_kg, variance, variance_bp, variance_cents)
 

@@ -24,17 +24,21 @@ from sortmark import __version__
 from sortmark.app import build_registry, open_store
 from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
+from sortmark.cli_collections import COLLECTIONS_COMMAND_PERMISSIONS, add_collections_commands
 from sortmark.cli_common import add_entity_group, emit
+from sortmark.cli_compliance import COMPLIANCE_COMMAND_PERMISSIONS, add_compliance_commands
 from sortmark.cli_contracts import add_contract_commands
 from sortmark.cli_domain import add_domain_commands
 from sortmark.cli_energy import ENERGY_COMMAND_PERMISSIONS, add_energy_commands
 from sortmark.cli_finance import FINANCE_COMMAND_PERMISSIONS, add_finance_commands
+from sortmark.cli_fire import FIRE_COMMAND_PERMISSIONS, add_fire_commands
 from sortmark.cli_fleet import FLEET_COMMAND_PERMISSIONS, add_fleet_commands
 from sortmark.cli_inbound import add_inbound_commands
 from sortmark.cli_lab import add_lab_commands
 from sortmark.cli_logistics import add_logistics_commands
 from sortmark.cli_maintenance import add_maintenance_commands
 from sortmark.cli_ops import add_ops_commands
+from sortmark.cli_packaging import PACKAGING_COMMAND_PERMISSIONS, add_packaging_commands
 from sortmark.cli_planning import PLANNING_COMMAND_PERMISSIONS, add_planning_commands
 from sortmark.cli_procurement import (
     PROCUREMENT_COMMAND_PERMISSIONS,
@@ -43,6 +47,7 @@ from sortmark.cli_procurement import (
 from sortmark.cli_safety import add_safety_commands
 from sortmark.cli_services import SERVICES_COMMAND_PERMISSIONS, add_services_commands
 from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
+from sortmark.cli_water import WATER_COMMAND_PERMISSIONS, add_water_commands
 from sortmark.errors import SortmarkError
 from sortmark.loads import process_load, receive_load
 from sortmark.observability import (
@@ -226,6 +231,11 @@ COMMAND_PERMISSIONS = {
     **PROCUREMENT_COMMAND_PERMISSIONS,
     **FLEET_COMMAND_PERMISSIONS,
     **WAREHOUSE_COMMAND_PERMISSIONS,
+    **FIRE_COMMAND_PERMISSIONS,
+    **PACKAGING_COMMAND_PERMISSIONS,
+    **COLLECTIONS_COMMAND_PERMISSIONS,
+    **COMPLIANCE_COMMAND_PERMISSIONS,
+    **WATER_COMMAND_PERMISSIONS,
 }
 
 
@@ -374,6 +384,11 @@ def build_parser() -> argparse.ArgumentParser:
     add_procurement_commands(subparsers)
     add_fleet_commands(subparsers)
     add_warehouse_commands(subparsers)
+    add_fire_commands(subparsers)
+    add_packaging_commands(subparsers)
+    add_collections_commands(subparsers)
+    add_compliance_commands(subparsers)
+    add_water_commands(subparsers)
     return parser
 
 

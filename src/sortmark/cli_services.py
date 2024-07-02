@@ -12,7 +12,15 @@ log through the domain functions. Write commands need the
 
 from __future__ import annotations
 
-from sortmark.cli_common import SubParsers
+import argparse
+
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
 from sortmark.services import (
     complete_inspection,
     complete_patrol,
@@ -35,6 +43,8 @@ from sortmark.services_reports import (
     sweep_services,
     uniform_balances,
 )
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 SERVICES_COMMAND_PERMISSIONS = {
     "generate-due-visits": "services.write",
@@ -53,161 +63,158 @@ SERVICES_COMMAND_PERMISSIONS = {
 
 
 def _add_generate_due_visits(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("generate-due-visits", help="generate due service visits")
-    cmd.add_argument("--schedule-id", type=int, required=True)
-    cmd.add_argument("--through-on", required=True, help="ISO date")
-    cmd.add_argument("--code-prefix", required=True)
-    cmd.set_defaults(
-        handler=lambda store, reg, args: generate_due_visits(
-            store,
-            reg,
-            args.schedule_id,
-            through_on=args.through_on,
-            code_prefix=args.code_prefix,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "generate-due-visits",
+        "generate due service visits",
+        (
+            CommandArg("--schedule-id", kind=int, required=True),
+            CommandArg("--through-on", required=True, help_text="ISO date"),
+            CommandArg("--code-prefix", required=True),
+        ),
+        id_handler(generate_due_visits, "schedule_id", "through_on", "code_prefix"),
     )
 
 
 def _add_visit_ops(subparsers: SubParsers) -> None:
-    complete = subparsers.add_parser("complete-visit", help="complete a service visit")
-    complete.add_argument("--visit-id", type=int, required=True)
-    complete.add_argument("--visited-on", required=True, help="ISO date")
-    complete.add_argument("--tasks-done", type=int, required=True)
-    complete.add_argument("--collected-kg", type=int, default=0)
-    complete.set_defaults(
-        handler=lambda store, reg, args: complete_visit(
-            store,
-            reg,
-            args.visit_id,
-            visited_on=args.visited_on,
-            tasks_done=args.tasks_done,
-            collected_kg=args.collected_kg,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "complete-visit",
+        "complete a service visit",
+        (
+            CommandArg("--visit-id", kind=int, required=True),
+            CommandArg("--visited-on", required=True, help_text="ISO date"),
+            CommandArg("--tasks-done", kind=int, required=True),
+            CommandArg("--collected-kg", kind=int, default=0),
+        ),
+        id_handler(complete_visit, "visit_id", "visited_on", "tasks_done", "collected_kg"),
     )
-    miss = subparsers.add_parser("miss-visit", help="mark a service visit missed")
-    miss.add_argument("--visit-id", type=int, required=True)
-    miss.add_argument("--on", required=True, help="ISO date")
-    miss.set_defaults(
-        handler=lambda store, reg, args: mark_visit_missed(
-            store, reg, args.visit_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "miss-visit",
+        "mark a service visit missed",
+        (
+            CommandArg("--visit-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(mark_visit_missed, "visit_id", "on_date"),
     )
 
 
 def _add_patrol_inspection_ops(subparsers: SubParsers) -> None:
-    patrol = subparsers.add_parser("complete-patrol", help="complete a security patrol")
-    patrol.add_argument("--patrol-id", type=int, required=True)
-    patrol.add_argument("--checkpoints-hit", type=int, required=True)
-    patrol.set_defaults(
-        handler=lambda store, reg, args: complete_patrol(
-            store, reg, args.patrol_id, checkpoints_hit=args.checkpoints_hit, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "complete-patrol",
+        "complete a security patrol",
+        (
+            CommandArg("--patrol-id", kind=int, required=True),
+            CommandArg("--checkpoints-hit", kind=int, required=True),
+        ),
+        id_handler(complete_patrol, "patrol_id", "checkpoints_hit"),
     )
-    inspection = subparsers.add_parser(
-        "complete-facility-inspection", help="complete a facility inspection"
-    )
-    inspection.add_argument("--inspection-id", type=int, required=True)
-    inspection.add_argument("--checks-passed", type=int, required=True)
-    inspection.set_defaults(
-        handler=lambda store, reg, args: complete_inspection(
-            store, reg, args.inspection_id, checks_passed=args.checks_passed, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "complete-facility-inspection",
+        "complete a facility inspection",
+        (
+            CommandArg("--inspection-id", kind=int, required=True),
+            CommandArg("--checks-passed", kind=int, required=True),
+        ),
+        id_handler(complete_inspection, "inspection_id", "checks_passed"),
     )
 
 
 def _add_key_ops(subparsers: SubParsers) -> None:
-    loan = subparsers.add_parser("loan-key", help="loan a site key copy")
-    loan.add_argument("--key-id", type=int, required=True)
-    loan.add_argument("--code", required=True)
-    loan.add_argument("--holder-name", required=True)
-    loan.add_argument("--loaned-on", required=True, help="ISO date")
-    loan.add_argument("--due-back-on", required=True, help="ISO date")
-    loan.add_argument("--party-id", type=int, default=None)
-    loan.set_defaults(
-        handler=lambda store, reg, args: loan_key(
-            store,
-            reg,
-            args.key_id,
-            code=args.code,
-            holder_name=args.holder_name,
-            loaned_on=args.loaned_on,
-            due_back_on=args.due_back_on,
-            party_id=args.party_id,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "loan-key",
+        "loan a site key copy",
+        (
+            CommandArg("--key-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--holder-name", required=True),
+            CommandArg("--loaned-on", required=True, help_text="ISO date"),
+            CommandArg("--due-back-on", required=True, help_text="ISO date"),
+            CommandArg("--party-id", kind=int),
+        ),
+        id_handler(
+            loan_key, "key_id", "code", "holder_name", "loaned_on", "due_back_on", "party_id"
+        ),
     )
-    returned = subparsers.add_parser("return-key", help="return a loaned key copy")
-    returned.add_argument("--loan-id", type=int, required=True)
-    returned.add_argument("--returned-on", required=True, help="ISO date")
-    returned.set_defaults(
-        handler=lambda store, reg, args: return_key(
-            store, reg, args.loan_id, returned_on=args.returned_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "return-key",
+        "return a loaned key copy",
+        (
+            CommandArg("--loan-id", kind=int, required=True),
+            CommandArg("--returned-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(return_key, "loan_id", "returned_on"),
     )
-    lost = subparsers.add_parser("report-key-lost", help="write off a loaned key copy")
-    lost.add_argument("--loan-id", type=int, required=True)
-    lost.set_defaults(
-        handler=lambda store, reg, args: report_key_lost(store, reg, args.loan_id, actor=args.actor)
+    add_domain_command(
+        subparsers,
+        "report-key-lost",
+        "write off a loaned key copy",
+        (CommandArg("--loan-id", kind=int, required=True),),
+        id_handler(report_key_lost, "loan_id"),
     )
 
 
 def _add_uniform_ops(subparsers: SubParsers) -> None:
-    issue = subparsers.add_parser("issue-uniform", help="issue uniforms from stock")
-    issue.add_argument("--item-id", type=int, required=True)
-    issue.add_argument("--code", required=True)
-    issue.add_argument("--holder-name", required=True)
-    issue.add_argument("--quantity", type=int, required=True)
-    issue.add_argument("--issued-on", required=True, help="ISO date")
-    issue.set_defaults(
-        handler=lambda store, reg, args: issue_uniform(
-            store,
-            reg,
-            args.item_id,
-            code=args.code,
-            holder_name=args.holder_name,
-            quantity=args.quantity,
-            issued_on=args.issued_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "issue-uniform",
+        "issue uniforms from stock",
+        (
+            CommandArg("--item-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--holder-name", required=True),
+            CommandArg("--quantity", kind=int, required=True),
+            CommandArg("--issued-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(issue_uniform, "item_id", "code", "holder_name", "quantity", "issued_on"),
     )
-    returned = subparsers.add_parser("return-uniform", help="return uniforms to stock")
-    returned.add_argument("--issue-id", type=int, required=True)
-    returned.add_argument("--quantity", type=int, required=True)
-    returned.add_argument("--returned-on", required=True, help="ISO date")
-    returned.set_defaults(
-        handler=lambda store, reg, args: return_uniform(
-            store,
-            reg,
-            args.issue_id,
-            quantity=args.quantity,
-            returned_on=args.returned_on,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "return-uniform",
+        "return uniforms to stock",
+        (
+            CommandArg("--issue-id", kind=int, required=True),
+            CommandArg("--quantity", kind=int, required=True),
+            CommandArg("--returned-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(return_uniform, "issue_id", "quantity", "returned_on"),
     )
+
+
+def _services_report(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "schedule_performance": schedule_performance(store, registry),
+        "service_credits": service_credit_totals(store, registry),
+        "overdue_visits": overdue_visits(store, registry, on_date=args.on_date),
+        "overdue_key_loans": overdue_key_loans(store, registry, on_date=args.on_date),
+        "patrol_coverage": patrol_coverage_summary(store, registry),
+        "uniform_balances": uniform_balances(store, registry),
+        "inspections": inspection_summary(store, registry),
+    }
 
 
 def _add_sweep_and_report(subparsers: SubParsers) -> None:
-    sweep = subparsers.add_parser("sweep-services", help="mark visits missed past grace")
-    sweep.add_argument("--on", required=True, help="ISO date")
-    sweep.set_defaults(
-        handler=lambda store, reg, args: sweep_services(
-            store, reg, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "sweep-services",
+        "mark visits missed past grace",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        call_handler(sweep_services, "on_date"),
     )
-    report = subparsers.add_parser("services-report", help="site services report")
-    report.add_argument("--on", required=True, help="ISO date for overdue rows")
-    report.set_defaults(
-        handler=lambda store, reg, args: {
-            "schedule_performance": schedule_performance(store, reg),
-            "service_credits": service_credit_totals(store, reg),
-            "overdue_visits": overdue_visits(store, reg, on_date=args.on),
-            "overdue_key_loans": overdue_key_loans(store, reg, on_date=args.on),
-            "patrol_coverage": patrol_coverage_summary(store, reg),
-            "uniform_balances": uniform_balances(store, reg),
-            "inspections": inspection_summary(store, reg),
-        }
+    add_domain_command(
+        subparsers,
+        "services-report",
+        "site services report",
+        (CommandArg("--on", required=True, help_text="ISO date for overdue rows", dest="on_date"),),
+        _services_report,
     )
 
 

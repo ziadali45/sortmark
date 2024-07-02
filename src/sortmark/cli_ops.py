@@ -12,7 +12,13 @@ from __future__ import annotations
 import argparse
 
 from sortmark.cli_commercial import add_commercial_commands
-from sortmark.cli_common import SubParsers
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    id_handler,
+    values_handler,
+)
 from sortmark.cli_gate import add_gate_commands
 from sortmark.effluent import overdue_retests, record_sample, schedule_retest
 from sortmark.emissions import record_emission
@@ -29,151 +35,175 @@ from sortmark.store import Store
 
 
 def _add_schedule_shift(subparsers: SubParsers) -> None:
-    cmd = subparsers.add_parser("schedule-shift", help="roster a shift with overlap checks")
-    cmd.add_argument("--code", required=True)
-    cmd.add_argument("--user-id", type=int, required=True)
-    cmd.add_argument("--facility-id", type=int, required=True)
-    cmd.add_argument("--line-id", type=int, default=None)
-    cmd.add_argument("--shift-date", required=True, help="ISO date")
-    cmd.add_argument("--start-minute", type=int, required=True)
-    cmd.add_argument("--end-minute", type=int, required=True)
-    cmd.add_argument("--break-minutes", type=int, default=0)
-    cmd.add_argument("--kind", default="early")
-    cmd.set_defaults(
-        handler=lambda store, reg, args: schedule_shift(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "user_id": args.user_id,
-                "facility_id": args.facility_id,
-                "line_id": args.line_id,
-                "shift_date": args.shift_date,
-                "start_minute": args.start_minute,
-                "end_minute": args.end_minute,
-                "break_minutes": args.break_minutes,
-                "kind": args.kind,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "schedule-shift",
+        "roster a shift with overlap checks",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--user-id", kind=int, required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--line-id", kind=int),
+            CommandArg("--shift-date", required=True, help_text="ISO date"),
+            CommandArg("--start-minute", kind=int, required=True),
+            CommandArg("--end-minute", kind=int, required=True),
+            CommandArg("--break-minutes", kind=int, default=0),
+            CommandArg("--kind", default="early"),
+        ),
+        values_handler(
+            schedule_shift,
+            "code",
+            "user_id",
+            "facility_id",
+            "line_id",
+            "shift_date",
+            "start_minute",
+            "end_minute",
+            "break_minutes",
+            "kind",
+        ),
     )
 
 
 def _add_user_ops(subparsers: SubParsers) -> None:
-    for name, func, help_text in (
-        ("activate-user", activate_user, "activate a user holding an active role"),
-        ("suspend-user", suspend_user, "suspend a user (not the last admin)"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--user-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(store, reg, args.user_id, actor=args.actor)
-        )
-    deactivate = subparsers.add_parser(
-        "deactivate-user", help="deactivate a user and revoke all roles"
+    add_domain_command(
+        subparsers,
+        "activate-user",
+        "activate a user holding an active role",
+        (CommandArg("--user-id", kind=int, required=True),),
+        id_handler(activate_user, "user_id"),
     )
-    deactivate.add_argument("--user-id", type=int, required=True)
-    deactivate.add_argument("--on", required=True, help="ISO date")
-    deactivate.set_defaults(
-        handler=lambda store, reg, args: deactivate_user(
-            store, reg, args.user_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "suspend-user",
+        "suspend a user (not the last admin)",
+        (CommandArg("--user-id", kind=int, required=True),),
+        id_handler(suspend_user, "user_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "deactivate-user",
+        "deactivate a user and revoke all roles",
+        (
+            CommandArg("--user-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(deactivate_user, "user_id", "on_date"),
     )
 
 
 def _add_residue_ops(subparsers: SubParsers) -> None:
-    plan = subparsers.add_parser("plan-residue", help="plan a residue load with estimated cost")
-    plan.add_argument("--code", required=True)
-    plan.add_argument("--facility-id", type=int, required=True)
-    plan.add_argument("--disposal-site-id", type=int, required=True)
-    plan.add_argument("--material-id", type=int, default=None)
-    plan.add_argument("--party-id", type=int, default=None)
-    plan.add_argument("--gross-kg", type=int, required=True)
-    plan.add_argument("--tare-kg", type=int, required=True)
-    plan.add_argument("--dispatched-on", required=True, help="ISO date")
-    plan.set_defaults(
-        handler=lambda store, reg, args: plan_residue_load(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "facility_id": args.facility_id,
-                "disposal_site_id": args.disposal_site_id,
-                "material_id": args.material_id,
-                "party_id": args.party_id,
-                "gross_kg": args.gross_kg,
-                "tare_kg": args.tare_kg,
-                "dispatched_on": args.dispatched_on,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "plan-residue",
+        "plan a residue load with estimated cost",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--disposal-site-id", kind=int, required=True),
+            CommandArg("--material-id", kind=int),
+            CommandArg("--party-id", kind=int),
+            CommandArg("--gross-kg", kind=int, required=True),
+            CommandArg("--tare-kg", kind=int, required=True),
+            CommandArg("--dispatched-on", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            plan_residue_load,
+            "code",
+            "facility_id",
+            "disposal_site_id",
+            "material_id",
+            "party_id",
+            "gross_kg",
+            "tare_kg",
+            "dispatched_on",
+        ),
     )
-    for name, func, help_text in (
-        ("dispatch-residue", dispatch_residue_load, "dispatch a planned residue load"),
-        ("reject-residue", reject_residue_load, "mark a dispatched residue load rejected"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--load-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(store, reg, args.load_id, actor=args.actor)
-        )
-    accept = subparsers.add_parser("accept-residue", help="mark a residue load accepted")
-    accept.add_argument("--load-id", type=int, required=True)
-    accept.add_argument("--accepted-on", required=True, help="ISO date")
-    accept.set_defaults(
-        handler=lambda store, reg, args: accept_residue_load(
-            store, reg, args.load_id, accepted_on=args.accepted_on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "dispatch-residue",
+        "dispatch a planned residue load",
+        (CommandArg("--load-id", kind=int, required=True),),
+        id_handler(dispatch_residue_load, "load_id"),
     )
+    add_domain_command(
+        subparsers,
+        "reject-residue",
+        "mark a dispatched residue load rejected",
+        (CommandArg("--load-id", kind=int, required=True),),
+        id_handler(reject_residue_load, "load_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "accept-residue",
+        "mark a residue load accepted",
+        (
+            CommandArg("--load-id", kind=int, required=True),
+            CommandArg("--accepted-on", required=True, help_text="ISO date"),
+        ),
+        id_handler(accept_residue_load, "load_id", "accepted_on"),
+    )
+
+
+def _overdue_retests(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"samples": overdue_retests(store, args.on_date)}
 
 
 def _add_env_ops(subparsers: SubParsers) -> None:
-    emission = subparsers.add_parser(
-        "record-emission", help="record an emission reading, classified"
+    add_domain_command(
+        subparsers,
+        "record-emission",
+        "record an emission reading, classified",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--parameter", required=True),
+            CommandArg("--value-milli", kind=int, required=True),
+            CommandArg("--limit-milli", kind=int, required=True),
+            CommandArg("--source", default=""),
+            CommandArg("--measured-on", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            record_emission,
+            "code",
+            "facility_id",
+            "parameter",
+            "value_milli",
+            "limit_milli",
+            "source",
+            "measured_on",
+        ),
     )
-    emission.add_argument("--code", required=True)
-    emission.add_argument("--facility-id", type=int, required=True)
-    emission.add_argument("--parameter", required=True)
-    emission.add_argument("--value-milli", type=int, required=True)
-    emission.add_argument("--limit-milli", type=int, required=True)
-    emission.add_argument("--source", default="")
-    emission.add_argument("--measured-on", required=True, help="ISO date")
-    emission.set_defaults(
-        handler=lambda store, reg, args: record_emission(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "facility_id": args.facility_id,
-                "parameter": args.parameter,
-                "value_milli": args.value_milli,
-                "limit_milli": args.limit_milli,
-                "source": args.source,
-                "measured_on": args.measured_on,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "record-effluent",
+        "record an effluent sample, assessed",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--parameter", required=True),
+            CommandArg("--value-milli", kind=int, required=True),
+            CommandArg("--limit-milli", kind=int, required=True),
+            CommandArg("--sample-point", default=""),
+            CommandArg("--sampled-on", required=True, help_text="ISO date"),
+        ),
+        _record_effluent,
     )
-    effluent = subparsers.add_parser("record-effluent", help="record an effluent sample, assessed")
-    effluent.add_argument("--code", required=True)
-    effluent.add_argument("--facility-id", type=int, required=True)
-    effluent.add_argument("--parameter", required=True)
-    effluent.add_argument("--value-milli", type=int, required=True)
-    effluent.add_argument("--limit-milli", type=int, required=True)
-    effluent.add_argument("--sample-point", default="")
-    effluent.add_argument("--sampled-on", required=True, help="ISO date")
-    effluent.set_defaults(handler=lambda store, reg, args: _record_effluent(store, reg, args))
-    retest = subparsers.add_parser("schedule-retest", help="move a sample to retest pending")
-    retest.add_argument("--sample-id", type=int, required=True)
-    retest.set_defaults(
-        handler=lambda store, reg, args: schedule_retest(
-            store, reg, args.sample_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "schedule-retest",
+        "move a sample to retest pending",
+        (CommandArg("--sample-id", kind=int, required=True),),
+        id_handler(schedule_retest, "sample_id"),
     )
-    overdue = subparsers.add_parser("overdue-retests", help="samples past their retest date")
-    overdue.add_argument("--on", required=True, help="ISO date")
-    overdue.set_defaults(
-        handler=lambda store, reg, args: {"samples": overdue_retests(store, args.on)}
+    add_domain_command(
+        subparsers,
+        "overdue-retests",
+        "samples past their retest date",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _overdue_retests,
     )
 
 
