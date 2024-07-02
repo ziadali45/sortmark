@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 903 leaf commands. Every command prints JSON to
+`sortmark` has 1145 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -63,6 +63,21 @@ Fleet: `fuel-tank`, `fuel-delivery`, `fuel-issue`,
 Warehouse: `storage-bay`, `stockpile`, `stockpile-survey`,
 `inventory-count`, `count-line`, `quarantine-hold`, `bay-movement`,
 `loading-slot`.
+Fire prevention: `fire-zone`, `extinguisher`, `fire-alarm-test`,
+`hydrant-check`, `thermal-camera`, `thermal-alarm`,
+`hot-load-event`, `fire-watch`.
+Packaging: `packaging-item`, `packaging-batch`,
+`packaging-usage`, `pallet-pool`, `label-batch`, `wrap-check`,
+`packaging-count`, `supplier-return`.
+Collections: `collection-round`, `collection-stop`,
+`container-asset`, `container-delivery`, `missed-collection`,
+`collection-crew`, `round-weighing`, `service-point`.
+Compliance: `accreditation`, `evidence-note`, `producer-return`,
+`return-line`, `regulatory-submission`, `permit-return`,
+`obligation`, `regulator-visit`.
+Water: `water-source`, `water-tank`, `tank-reading`,
+`dust-suppression-run`, `washdown-event`, `water-quality-test`,
+`leak-report`, `water-target`.
 
 Example:
 
@@ -334,6 +349,69 @@ sortmark --db plant.db bale list --limit 50
   refusal on the same bay and day.
 - `warehouse-report` — yard totals, bay utilisation, stockpile
   inventory, count variance, quarantine ageing and slot schedule.
+
+## Fire prevention commands
+
+- `record-alarm-test` / `service-extinguisher` /
+  `sweep-extinguishers` — alarm tests, extinguisher servicing and
+  the overdue sweep that restricts a zone.
+- `raise-thermal-alarm` / `clear-thermal-alarm` — thermal camera
+  alarms raised and cleared against a zone.
+- `contain-hot-load` — hot load events contained and cooled.
+- `complete-fire-watch` — fire watches completed with coverage.
+- `set-zone-stock` — zone stock ceilings with the restriction
+  guard.
+- `fire-report` — zone risk, extinguisher due dates, hydrants,
+  open alarms, hot loads and watch coverage.
+
+## Packaging commands
+
+- `receive-packaging-batch` / `issue-packaging` — packaging
+  batches received and issued against stock.
+- `reconcile-packaging-count` — counts restating batch balances.
+- `use-labels` — label batches consumed against usage.
+- `move-pallets` — pallet pool movements between locations.
+- `record-wrap-check` — wrap checks with pass and fail bands.
+- `credit-supplier-return` — supplier returns credited in cents.
+- `packaging-report` — stock, usage, counts and returns summary.
+
+## Collections commands
+
+- `start-round` / `collect-stop` / `miss-stop` /
+  `complete-round` — collection rounds and their stops.
+- `complete-container-delivery` — container deliveries completed.
+- `weigh-round` — round weighings against expected tonnage.
+- `reschedule-missed` — missed collections rescheduled.
+- `complete-crew-shift` — crew shifts completed with hours.
+- `collect-service-point` — service points collected on a round.
+- `collections-report` — rounds, stops, containers and misses.
+
+## Compliance commands
+
+- `issue-evidence-note` — evidence issued against an active
+  accreditation, capped by its annual limit.
+- `redeem-evidence` — evidence redeemed against a producer return
+  line of the same material.
+- `submit-producer-return` — return totals and shortfall stated
+  at submission.
+- `submit-regulatory-submission` — submission with lateness in
+  whole days.
+- `complete-regulator-visit` — visit outcome from its findings.
+- `fulfil-obligation` — obligation fulfilment in basis points.
+- `compliance-report` — accreditations, evidence balance,
+  shortfalls, deadlines, obligations and open visit actions.
+- `record-tank-reading` — tank level reading restating the tank.
+- `record-dust-run` — dust suppression run drawing its tank down.
+- `record-washdown` — washdown event drawing its tank down.
+- `record-quality-test` — quality test restricting a failing
+  source until a passing test lifts it.
+- `refill-tank` — refill a tank from its source, past-capacity
+  refused.
+- `clean-tank` — empty, restamp and return a tank to service.
+- `repair-leak` — repair an open leak with litres lost stated.
+- `close-water-target` — close a target met or missed on actual.
+- `water-report` — tanks, use by area, sources, open leaks,
+  quality verdicts and targets.
 
 ## Reports and administration
 
