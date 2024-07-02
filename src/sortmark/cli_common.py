@@ -39,6 +39,9 @@ class CommandArg:
     default: object = None
     store_true: bool = False
     help_text: str = ""
+    choices: tuple[str, ...] | None = None
+    append: bool = False
+    dest: str | None = None
 
 
 def add_domain_command(
@@ -52,13 +55,26 @@ def add_domain_command(
     parser = subparsers.add_parser(name, help=help_text)
     for arg in args:
         if arg.store_true:
-            parser.add_argument(arg.flag, action="store_true", help=arg.help_text or None)
+            parser.add_argument(
+                arg.flag, action="store_true", dest=arg.dest, help=arg.help_text or None
+            )
+        elif arg.append:
+            parser.add_argument(
+                arg.flag,
+                action="append",
+                dest=arg.dest,
+                required=arg.required,
+                default=arg.default,
+                help=arg.help_text or None,
+            )
         else:
             parser.add_argument(
                 arg.flag,
                 type=arg.kind,
+                dest=arg.dest,
                 required=arg.required,
                 default=arg.default,
+                choices=arg.choices,
                 help=arg.help_text or None,
             )
     parser.set_defaults(handler=handler)
@@ -75,6 +91,21 @@ def call_handler(operation: Callable[..., object], *names: str) -> Handler:
     def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
         values = {name: getattr(args, name) for name in names}
         return operation(store, registry, **values, actor=args.actor)
+
+    return handler
+
+
+def values_handler(operation: Callable[..., object], *names: str) -> Handler:
+    """Handler calling ``operation(store, registry, values, actor=...)``.
+
+    For operations that take one values mapping, the declaration
+    lists each flag name once instead of spelling a lambda that
+    rebuilds the mapping key by key.
+    """
+
+    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+        values = {name: getattr(args, name) for name in names}
+        return operation(store, registry, values, actor=args.actor)
 
     return handler
 

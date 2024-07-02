@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sortmark.money import ratio_bp
+from sortmark.money import ratio_bp, share_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -41,15 +41,20 @@ def bay_utilisation(store: Store, registry: SpecRegistry) -> list[dict[str, obje
 
 
 def yard_totals(store: Store, registry: SpecRegistry) -> dict[str, object]:
-    """Yard-wide capacity, balance and fill share across all bays."""
-    capacity = 0
-    current = 0
-    bays = list_all_records(store, registry, "storage-bay")
-    for bay in bays:
-        capacity += row_int(bay, "capacity_kg")
-        current += row_int(bay, "current_kg")
+    """Yard-wide capacity, balance and fill share across all bays.
+
+    Aggregated in SQL, per the contributing rule: reports do not
+    load whole tables into Python to count them.
+    """
+    row = store.query_one(
+        "SELECT COUNT(*) AS bays, COALESCE(SUM(capacity_kg), 0) AS capacity_kg, "
+        "COALESCE(SUM(current_kg), 0) AS current_kg FROM storage_bays"
+    )
+    totals = row or {"bays": 0, "capacity_kg": 0, "current_kg": 0}
+    capacity = row_int(totals, "capacity_kg")
+    current = row_int(totals, "current_kg")
     return {
-        "bays": len(bays),
+        "bays": row_int(totals, "bays"),
         "capacity_kg": capacity,
         "current_kg": current,
         "free_kg": capacity - current,
@@ -58,20 +63,14 @@ def yard_totals(store: Store, registry: SpecRegistry) -> dict[str, object]:
 
 
 def stockpile_inventory(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
-    """Estimated kilograms by material across live stockpiles."""
-    totals: dict[int, dict[str, object]] = {}
-    for pile in list_all_records(store, registry, "stockpile"):
-        if str(pile["status"]) in ("depleted", "closed"):
-            continue
-        material_id = row_int(pile, "material_id")
-        bucket = totals.setdefault(
-            material_id,
-            {"material_id": material_id, "stockpiles": 0, "estimated_kg": 0, "volume_m3_x10": 0},
-        )
-        bucket["stockpiles"] = int(str(bucket["stockpiles"])) + 1
-        bucket["estimated_kg"] = int(str(bucket["estimated_kg"])) + row_int(pile, "estimated_kg")
-        bucket["volume_m3_x10"] = int(str(bucket["volume_m3_x10"])) + row_int(pile, "volume_m3_x10")
-    return sorted(totals.values(), key=lambda row: int(str(row["material_id"])))
+    """Estimated kilograms by material across live stockpiles, in SQL."""
+    return store.query(
+        "SELECT material_id, COUNT(*) AS stockpiles, "
+        "COALESCE(SUM(estimated_kg), 0) AS estimated_kg, "
+        "COALESCE(SUM(volume_m3_x10), 0) AS volume_m3_x10 "
+        "FROM stockpiles WHERE status NOT IN ('depleted', 'closed') "
+        "GROUP BY material_id ORDER BY material_id"
+    )
 
 
 def count_variance_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -89,7 +88,7 @@ def count_variance_summary(store: Store, registry: SpecRegistry) -> list[dict[st
                 "book_kg": book,
                 "counted_kg": row_int(count, "counted_kg"),
                 "variance_kg": variance,
-                "variance_bp": variance * 10_000 // book if book else 0,
+                "variance_bp": share_bp(variance, book),
                 "variance_cents": row_int(count, "variance_cents"),
             }
         )

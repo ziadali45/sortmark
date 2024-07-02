@@ -10,8 +10,15 @@ domain functions.
 from __future__ import annotations
 
 import argparse
-from typing import TypeAlias
 
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+    values_handler,
+)
 from sortmark.cli_sampling import add_sampling_commands as _add_sampling_commands
 from sortmark.inbound_audits import (
     acknowledge_finding,
@@ -40,205 +47,285 @@ from sortmark.inbound_reports import (
     sampling_compliance,
     supplier_quality,
 )
-
-SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
 
 
 def _add_scorecard_commands(subparsers: SubParsers) -> None:
-    build = subparsers.add_parser("build-scorecard", help="build a supplier scorecard")
-    build.add_argument("--code", required=True)
-    build.add_argument("--party-id", type=int, required=True)
-    build.add_argument("--facility-id", type=int, required=True)
-    build.add_argument("--material-id", type=int, default=None)
-    build.add_argument("--period-start", required=True, help="ISO date")
-    build.add_argument("--period-end", required=True, help="ISO date")
-    build.set_defaults(
-        handler=lambda store, reg, args: build_scorecard(
-            store,
-            reg,
-            code=args.code,
-            party_id=args.party_id,
-            facility_id=args.facility_id,
-            material_id=args.material_id,
-            period_start=args.period_start,
-            period_end=args.period_end,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "build-scorecard",
+        "build a supplier scorecard",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--party-id", kind=int, required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--material-id", kind=int),
+            CommandArg("--period-start", required=True, help_text="ISO date"),
+            CommandArg("--period-end", required=True, help_text="ISO date"),
+        ),
+        call_handler(
+            build_scorecard,
+            "code",
+            "party_id",
+            "facility_id",
+            "material_id",
+            "period_start",
+            "period_end",
+        ),
     )
-    publish = subparsers.add_parser("publish-scorecard", help="publish a draft scorecard")
-    publish.add_argument("--scorecard-id", type=int, required=True)
-    publish.set_defaults(
-        handler=lambda store, reg, args: publish_scorecard(
-            store, reg, args.scorecard_id, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "publish-scorecard",
+        "publish a draft scorecard",
+        (CommandArg("--scorecard-id", kind=int, required=True),),
+        id_handler(publish_scorecard, "scorecard_id"),
     )
 
 
 def _add_audit_commands(subparsers: SubParsers) -> None:
-    for name, func, help_text in (
-        ("start-audit", start_audit, "start a scheduled contamination audit"),
-        ("complete-audit", complete_audit, "complete an audit with no open critical findings"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--audit-id", type=int, required=True)
-        cmd.add_argument("--on", required=True, help="ISO date")
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(
-                store, reg, args.audit_id, on_date=args.on, actor=args.actor
-            )
-        )
-    cancel = subparsers.add_parser("cancel-audit", help="cancel a contamination audit")
-    cancel.add_argument("--audit-id", type=int, required=True)
-    cancel.set_defaults(
-        handler=lambda store, reg, args: cancel_audit(store, reg, args.audit_id, actor=args.actor)
+    add_domain_command(
+        subparsers,
+        "start-audit",
+        "start a scheduled contamination audit",
+        (
+            CommandArg("--audit-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(start_audit, "audit_id", "on_date"),
     )
-    raise_cmd = subparsers.add_parser("raise-finding", help="raise an audit finding")
-    raise_cmd.add_argument("--code", required=True)
-    raise_cmd.add_argument("--audit-id", type=int, required=True)
-    raise_cmd.add_argument("--load-id", type=int, default=None)
-    raise_cmd.add_argument("--sample-id", type=int, default=None)
-    raise_cmd.add_argument("--category", required=True)
-    raise_cmd.add_argument("--severity", default="minor")
-    raise_cmd.add_argument("--title", required=True)
-    raise_cmd.add_argument("--due-on", required=True, help="ISO date")
-    raise_cmd.set_defaults(
-        handler=lambda store, reg, args: raise_finding(
-            store,
-            reg,
-            {
-                "code": args.code,
-                "audit_id": args.audit_id,
-                "load_id": args.load_id,
-                "sample_id": args.sample_id,
-                "category": args.category,
-                "severity": args.severity,
-                "title": args.title,
-                "due_on": args.due_on,
-            },
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "complete-audit",
+        "complete an audit with no open critical findings",
+        (
+            CommandArg("--audit-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(complete_audit, "audit_id", "on_date"),
+    )
+    add_domain_command(
+        subparsers,
+        "cancel-audit",
+        "cancel a contamination audit",
+        (CommandArg("--audit-id", kind=int, required=True),),
+        id_handler(cancel_audit, "audit_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "raise-finding",
+        "raise an audit finding",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--audit-id", kind=int, required=True),
+            CommandArg("--load-id", kind=int),
+            CommandArg("--sample-id", kind=int),
+            CommandArg("--category", required=True),
+            CommandArg("--severity", default="minor"),
+            CommandArg("--title", required=True),
+            CommandArg("--due-on", required=True, help_text="ISO date"),
+        ),
+        values_handler(
+            raise_finding,
+            "code",
+            "audit_id",
+            "load_id",
+            "sample_id",
+            "category",
+            "severity",
+            "title",
+            "due_on",
+        ),
     )
 
 
 def _add_finding_commands(subparsers: SubParsers) -> None:
-    for name, func, help_text in (
-        ("acknowledge-finding", acknowledge_finding, "acknowledge an audit finding"),
-        ("escalate-finding", escalate_finding, "escalate an audit finding"),
-        ("verify-finding", verify_finding, "verify a corrected audit finding"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--finding-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(
-                store, reg, args.finding_id, actor=args.actor
-            )
-        )
-    correct = subparsers.add_parser("correct-finding", help="record corrective action")
-    correct.add_argument("--finding-id", type=int, required=True)
-    correct.add_argument("--corrective-action", required=True)
-    correct.set_defaults(
-        handler=lambda store, reg, args: correct_finding(
-            store,
-            reg,
-            args.finding_id,
-            corrective_action=args.corrective_action,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "acknowledge-finding",
+        "acknowledge an audit finding",
+        (CommandArg("--finding-id", kind=int, required=True),),
+        id_handler(acknowledge_finding, "finding_id"),
     )
-    close = subparsers.add_parser("close-finding", help="close a verified audit finding")
-    close.add_argument("--finding-id", type=int, required=True)
-    close.add_argument("--on", required=True, help="ISO date")
-    close.set_defaults(
-        handler=lambda store, reg, args: close_finding(
-            store, reg, args.finding_id, on_date=args.on, actor=args.actor
-        )
+    add_domain_command(
+        subparsers,
+        "escalate-finding",
+        "escalate an audit finding",
+        (CommandArg("--finding-id", kind=int, required=True),),
+        id_handler(escalate_finding, "finding_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "verify-finding",
+        "verify a corrected audit finding",
+        (CommandArg("--finding-id", kind=int, required=True),),
+        id_handler(verify_finding, "finding_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "correct-finding",
+        "record corrective action",
+        (
+            CommandArg("--finding-id", kind=int, required=True),
+            CommandArg("--corrective-action", required=True),
+        ),
+        id_handler(correct_finding, "finding_id", "corrective_action"),
+    )
+    add_domain_command(
+        subparsers,
+        "close-finding",
+        "close a verified audit finding",
+        (
+            CommandArg("--finding-id", kind=int, required=True),
+            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+        ),
+        id_handler(close_finding, "finding_id", "on_date"),
     )
 
 
 def _add_appeal_commands(subparsers: SubParsers) -> None:
-    lodge = subparsers.add_parser("lodge-appeal", help="appeal a rejected load")
-    lodge.add_argument("--code", required=True)
-    lodge.add_argument("--load-id", type=int, required=True)
-    lodge.add_argument("--grounds", required=True)
-    lodge.add_argument("--lodged-on", required=True, help="ISO date")
-    lodge.add_argument("--fee-cents-per-tonne", type=int, default=0)
-    lodge.add_argument("--flat-fee-cents", type=int, default=0)
-    lodge.set_defaults(
-        handler=lambda store, reg, args: lodge_appeal(
-            store,
-            reg,
-            code=args.code,
-            load_id=args.load_id,
-            grounds=args.grounds,
-            lodged_on=args.lodged_on,
-            fee_cents_per_tonne=args.fee_cents_per_tonne,
-            flat_fee_cents=args.flat_fee_cents,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "lodge-appeal",
+        "appeal a rejected load",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--load-id", kind=int, required=True),
+            CommandArg("--grounds", required=True),
+            CommandArg("--lodged-on", required=True, help_text="ISO date"),
+            CommandArg("--fee-cents-per-tonne", kind=int, default=0),
+            CommandArg("--flat-fee-cents", kind=int, default=0),
+        ),
+        call_handler(
+            lodge_appeal,
+            "code",
+            "load_id",
+            "grounds",
+            "lodged_on",
+            "fee_cents_per_tonne",
+            "flat_fee_cents",
+        ),
     )
-    for name, func, help_text in (
-        ("review-appeal", review_appeal, "move an appeal under review"),
-        ("withdraw-appeal", withdraw_appeal, "withdraw an appeal"),
-    ):
-        cmd = subparsers.add_parser(name, help=help_text)
-        cmd.add_argument("--appeal-id", type=int, required=True)
-        cmd.set_defaults(
-            handler=lambda store, reg, args, f=func: f(store, reg, args.appeal_id, actor=args.actor)
-        )
-    decide = subparsers.add_parser("decide-appeal", help="decide an appeal and reverse its fee")
-    decide.add_argument("--appeal-id", type=int, required=True)
-    decide.add_argument("--outcome", required=True, help="upheld, overturned or partial")
-    decide.add_argument("--decided-on", required=True, help="ISO date")
-    decide.add_argument("--reversal-bp", type=int, default=0)
-    decide.add_argument("--decision-note", default="")
-    decide.set_defaults(
-        handler=lambda store, reg, args: decide_appeal(
-            store,
-            reg,
-            args.appeal_id,
-            outcome=args.outcome,
-            decided_on=args.decided_on,
-            reversal_bp=args.reversal_bp,
-            decision_note=args.decision_note,
-            actor=args.actor,
-        )
+    add_domain_command(
+        subparsers,
+        "review-appeal",
+        "move an appeal under review",
+        (CommandArg("--appeal-id", kind=int, required=True),),
+        id_handler(review_appeal, "appeal_id"),
     )
+    add_domain_command(
+        subparsers,
+        "withdraw-appeal",
+        "withdraw an appeal",
+        (CommandArg("--appeal-id", kind=int, required=True),),
+        id_handler(withdraw_appeal, "appeal_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "decide-appeal",
+        "decide an appeal and reverse its fee",
+        (
+            CommandArg("--appeal-id", kind=int, required=True),
+            CommandArg("--outcome", required=True, help_text="upheld, overturned or partial"),
+            CommandArg("--decided-on", required=True, help_text="ISO date"),
+            CommandArg("--reversal-bp", kind=int, default=0),
+            CommandArg("--decision-note", default=""),
+        ),
+        id_handler(
+            decide_appeal, "appeal_id", "outcome", "decided_on", "reversal_bp", "decision_note"
+        ),
+    )
+
+
+def _supplier_quality(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {
+        "rows": supplier_quality(
+            store,
+            facility_id=args.facility_id,
+            period_start=args.period_start,
+            period_end=args.period_end,
+        )
+    }
+
+
+def _contamination_trend(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"rows": contamination_trend(store, args.facility_id)}
+
+
+def _published_scorecards(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"rows": published_scorecards(store, args.facility_id)}
+
+
+def _findings_summary(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return findings_summary(store, args.on_date)
+
+
+def _appeal_outcomes(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return appeal_outcomes(store)
+
+
+def _sampling_compliance(
+    store: Store, registry: SpecRegistry, args: argparse.Namespace
+) -> dict[str, object]:
+    return {"rows": sampling_compliance(store, args.facility_id)}
 
 
 def _add_report_commands(subparsers: SubParsers) -> None:
-    quality = subparsers.add_parser("supplier-quality", help="supplier quality by party")
-    quality.add_argument("--facility-id", type=int, default=None)
-    quality.add_argument("--period-start", default=None, help="ISO date")
-    quality.add_argument("--period-end", default=None, help="ISO date")
-    quality.set_defaults(
-        handler=lambda store, reg, args: {
-            "rows": supplier_quality(
-                store,
-                facility_id=args.facility_id,
-                period_start=args.period_start,
-                period_end=args.period_end,
-            )
-        }
+    add_domain_command(
+        subparsers,
+        "supplier-quality",
+        "supplier quality by party",
+        (
+            CommandArg("--facility-id", kind=int),
+            CommandArg("--period-start", help_text="ISO date"),
+            CommandArg("--period-end", help_text="ISO date"),
+        ),
+        _supplier_quality,
     )
-    trend = subparsers.add_parser("contamination-trend", help="monthly contamination by material")
-    trend.add_argument("--facility-id", type=int, default=None)
-    trend.set_defaults(
-        handler=lambda store, reg, args: {"rows": contamination_trend(store, args.facility_id)}
+    add_domain_command(
+        subparsers,
+        "contamination-trend",
+        "monthly contamination by material",
+        (CommandArg("--facility-id", kind=int),),
+        _contamination_trend,
     )
-    cards = subparsers.add_parser("published-scorecards", help="published supplier scorecards")
-    cards.add_argument("--facility-id", type=int, default=None)
-    cards.set_defaults(
-        handler=lambda store, reg, args: {"rows": published_scorecards(store, args.facility_id)}
+    add_domain_command(
+        subparsers,
+        "published-scorecards",
+        "published supplier scorecards",
+        (CommandArg("--facility-id", kind=int),),
+        _published_scorecards,
     )
-    findings = subparsers.add_parser("findings-summary", help="open and overdue findings")
-    findings.add_argument("--on", required=True, help="ISO date")
-    findings.set_defaults(handler=lambda store, reg, args: findings_summary(store, args.on))
-    appeals = subparsers.add_parser("appeal-outcomes", help="appeal fees and reversals")
-    appeals.set_defaults(handler=lambda store, reg, args: appeal_outcomes(store))
-    compliance = subparsers.add_parser("sampling-compliance", help="sampling compliance by plan")
-    compliance.add_argument("--facility-id", type=int, default=None)
-    compliance.set_defaults(
-        handler=lambda store, reg, args: {"rows": sampling_compliance(store, args.facility_id)}
+    add_domain_command(
+        subparsers,
+        "findings-summary",
+        "open and overdue findings",
+        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        _findings_summary,
+    )
+    add_domain_command(
+        subparsers,
+        "appeal-outcomes",
+        "appeal fees and reversals",
+        (),
+        _appeal_outcomes,
+    )
+    add_domain_command(
+        subparsers,
+        "sampling-compliance",
+        "sampling compliance by plan",
+        (CommandArg("--facility-id", kind=int),),
+        _sampling_compliance,
     )
 
 

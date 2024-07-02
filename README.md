@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-903 leaf commands in total. Entity groups (each with `add`, `list`,
+1145 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -70,7 +70,19 @@ named volume.
 `vehicle-inspection`, `tyre-record`, `fleet-service`,
 `driver-check`, `storage-bay`, `stockpile`, `stockpile-survey`,
 `inventory-count`, `count-line`, `quarantine-hold`, `bay-movement`,
-`loading-slot`.
+`loading-slot`, `fire-zone`, `extinguisher`, `fire-alarm-test`,
+`hydrant-check`, `thermal-camera`, `thermal-alarm`,
+`hot-load-event`, `fire-watch`, `packaging-item`,
+`packaging-batch`, `packaging-usage`, `pallet-pool`,
+`label-batch`, `wrap-check`, `packaging-count`, `supplier-return`,
+`collection-round`, `collection-stop`, `container-asset`,
+`container-delivery`, `missed-collection`, `collection-crew`,
+`round-weighing`, `service-point`, `accreditation`,
+`evidence-note`, `producer-return`, `return-line`,
+`regulatory-submission`, `permit-return`, `obligation`,
+`regulator-visit`, `water-source`, `water-tank`, `tank-reading`,
+`dust-suppression-run`, `washdown-event`, `water-quality-test`,
+`leak-report`, `water-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -150,7 +162,24 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `record-odometer`, `complete-vehicle-inspection`,
 `complete-fleet-service`, `sweep-driver-checks`, `fleet-report`,
 `move-stock`, `survey-stockpile`, `reconcile-count`,
-`release-quarantine-hold`, `book-loading-slot`, `warehouse-report`.
+`release-quarantine-hold`, `book-loading-slot`, `warehouse-report`,
+`record-alarm-test`, `service-extinguisher`,
+`sweep-extinguishers`, `raise-thermal-alarm`,
+`clear-thermal-alarm`, `contain-hot-load`, `complete-fire-watch`,
+`set-zone-stock`, `fire-report`, `receive-packaging-batch`,
+`issue-packaging`, `reconcile-packaging-count`, `use-labels`,
+`move-pallets`, `record-wrap-check`, `credit-supplier-return`,
+`packaging-report`, `start-round`, `collect-stop`, `miss-stop`,
+`complete-round`, `complete-container-delivery`, `weigh-round`,
+`reschedule-missed`, `complete-crew-shift`,
+`collect-service-point`, `collections-report`,
+`issue-evidence-note`, `redeem-evidence`,
+`submit-producer-return`, `submit-regulatory-submission`,
+`complete-regulator-visit`, `fulfil-obligation`,
+`compliance-report`, `record-tank-reading`, `record-dust-run`,
+`record-washdown`, `record-quality-test`, `refill-tank`,
+`clean-tank`, `repair-leak`, `close-water-target`,
+`water-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
