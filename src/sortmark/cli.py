@@ -49,6 +49,7 @@ from sortmark.cli_services import SERVICES_COMMAND_PERMISSIONS, add_services_com
 from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
 from sortmark.cli_water import WATER_COMMAND_PERMISSIONS, add_water_commands
 from sortmark.errors import SortmarkError
+from sortmark.health_server import serve_health
 from sortmark.loads import process_load, receive_load
 from sortmark.observability import (
     COMMAND_SECONDS,
@@ -67,6 +68,7 @@ from sortmark.transfer import backup_database, read_import, write_export
 COMMAND_PERMISSIONS = {
     "init": "data.admin",
     "health": "report.view",
+    "serve-health": "report.view",
     "metrics": "report.view",
     "receive-load": "load.accept",
     "process-load": "load.accept",
@@ -281,6 +283,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers.add_parser("metrics", help="Prometheus metrics text").set_defaults(
         handler=lambda store, reg, args: {"metrics": render_metrics()}
+    )
+    serve = subparsers.add_parser(
+        "serve-health", help="serve HTTP /health /ready /metrics endpoints"
+    )
+    serve.add_argument("--host", default="127.0.0.1", help="bind host (default 127.0.0.1)")
+    serve.add_argument("--port", type=int, default=8080, help="bind port (default 8080)")
+    serve.set_defaults(
+        handler=lambda store, reg, args: serve_health(store, host=args.host, port=args.port)
     )
 
     receive = subparsers.add_parser("receive-load", help="weigh and accept/reject a load")
