@@ -21,6 +21,13 @@ from sortmark.energy import (
     period_days,
     share_bp_of_weights,
 )
+from sortmark.energy_summaries import (  # noqa: F401 - re-exported summaries
+    allocation_by_cost_centre,
+    bill_status_totals,
+    consumption_by_utility,
+    demand_peaks_by_meter,
+    unpaid_bills,
+)
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
@@ -28,7 +35,7 @@ from sortmark.records import create_record, get_record, list_all_records, row_in
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.validation import require_date, require_month, require_text
+from sortmark.validation import require_date, require_text
 
 
 def approve_bill(
@@ -304,69 +311,6 @@ def replace_meter(
             },
             actor=actor,
         )
-
-
-def consumption_by_utility(store: Store, *, month: str | None = None) -> list[dict[str, object]]:
-    """Verified consumption per facility/utility; optional month."""
-    require_month(month)
-    where = "AND substr(r.read_on, 1, 7) = ?" if month else ""
-    params: tuple[object, ...] = (month,) if month else ()
-    return store.query(
-        "SELECT m.facility_id, m.utility, COUNT(*) AS readings, "
-        "SUM(r.consumption_kwh) AS consumption_kwh, "
-        "SUM(CASE WHEN r.kind = 'estimated' THEN r.consumption_kwh ELSE 0 END) "
-        "AS estimated_kwh "
-        "FROM meter_readings r JOIN energy_meters m ON m.id = r.meter_id "
-        f"WHERE r.status = 'verified' {where} "
-        "GROUP BY m.facility_id, m.utility ORDER BY m.facility_id, m.utility",
-        params,
-    )
-
-
-def bill_status_totals(store: Store) -> list[dict[str, object]]:
-    """Bill count, billed/expected cents and variance per status."""
-    return store.query(
-        "SELECT status, COUNT(*) AS bills, SUM(billed_kwh) AS billed_kwh, "
-        "SUM(metered_kwh) AS metered_kwh, SUM(billed_cents) AS billed_cents, "
-        "SUM(expected_cents) AS expected_cents, "
-        "SUM(variance_cents) AS variance_cents "
-        "FROM utility_bills GROUP BY status ORDER BY status"
-    )
-
-
-def unpaid_bills(store: Store, *, on_date: str) -> list[dict[str, object]]:
-    """Approved bills due on or before ``on_date``, oldest first."""
-    require_date("on_date", on_date)
-    return store.query(
-        "SELECT id AS bill_id, code, meter_id, period_start, period_end, "
-        "due_on, billed_cents, expected_cents, variance_bp "
-        "FROM utility_bills WHERE status = 'approved' "
-        "AND due_on != '' AND due_on <= ? ORDER BY due_on, id",
-        (on_date,),
-    )
-
-
-def allocation_by_cost_centre(store: Store) -> list[dict[str, object]]:
-    """Posted allocated kWh and cents per cost centre."""
-    return store.query(
-        "SELECT cost_centre, COUNT(*) AS allocations, "
-        "SUM(allocated_kwh) AS allocated_kwh, "
-        "SUM(allocated_cents) AS allocated_cents "
-        "FROM energy_allocations WHERE status = 'posted' "
-        "GROUP BY cost_centre ORDER BY allocated_cents DESC, cost_centre"
-    )
-
-
-def demand_peaks_by_meter(store: Store) -> list[dict[str, object]]:
-    """Peak/excess kW and charges per meter; waived/void excluded."""
-    return store.query(
-        "SELECT d.meter_id, m.code AS meter_code, m.utility, "
-        "COUNT(*) AS events, MAX(d.peak_kw) AS peak_kw, "
-        "SUM(d.excess_kw) AS excess_kw, SUM(d.charge_cents) AS charge_cents "
-        "FROM demand_events d JOIN energy_meters m ON m.id = d.meter_id "
-        "WHERE d.status IN ('recorded', 'verified') "
-        "GROUP BY d.meter_id ORDER BY peak_kw DESC, d.meter_id"
-    )
 
 
 def certificate_coverage_by_facility(store: Store) -> list[dict[str, object]]:
