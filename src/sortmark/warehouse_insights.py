@@ -169,29 +169,26 @@ class HoldReasonTotal:
 
 
 def quarantine_by_reason(store: Store, registry: SpecRegistry) -> list[HoldReasonTotal]:
-    """Held quarantine kilograms grouped by reason, largest first."""
-    grouped: dict[str, HoldReasonTotal] = {}
-    holds = list_all_records(store, registry, "quarantine-hold", filters={"status": "held"})
-    for hold in holds:
-        reason = str(hold["reason"])
-        existing = grouped.get(reason)
-        if existing is None:
-            grouped[reason] = HoldReasonTotal(
-                reason=reason,
-                holds=1,
-                quantity_kg=row_int(hold, "quantity_kg"),
-                oldest_held_on=str(hold["held_on"]),
-            )
-        else:
-            grouped[reason] = HoldReasonTotal(
-                reason=reason,
-                holds=existing.holds + 1,
-                quantity_kg=existing.quantity_kg + row_int(hold, "quantity_kg"),
-                oldest_held_on=min(existing.oldest_held_on, str(hold["held_on"])),
-            )
-    totals = list(grouped.values())
-    totals.sort(key=lambda item: (-item.quantity_kg, item.reason))
-    return totals
+    """Held quarantine kilograms grouped by reason, largest first.
+
+    Aggregated in SQL; ``registry`` stays in the signature for the
+    insight-module convention even though no spec lookup is needed.
+    """
+    rows = store.query(
+        "SELECT reason, COUNT(*) AS holds, SUM(quantity_kg) AS quantity_kg, "
+        "MIN(held_on) AS oldest_held_on FROM quarantine_holds "
+        "WHERE status = 'held' GROUP BY reason "
+        "ORDER BY quantity_kg DESC, reason"
+    )
+    return [
+        HoldReasonTotal(
+            reason=str(row["reason"]),
+            holds=row_int(row, "holds"),
+            quantity_kg=row_int(row, "quantity_kg"),
+            oldest_held_on=str(row["oldest_held_on"]),
+        )
+        for row in rows
+    ]
 
 
 @dataclass(frozen=True)
@@ -205,38 +202,29 @@ class SlotUse:
 
 
 def slot_utilisation(store: Store, registry: SpecRegistry) -> list[SlotUse]:
-    """Booked share of loading capacity by day, cancelled excluded."""
-    grouped: dict[str, SlotUse] = {}
-    for slot in list_all_records(store, registry, "loading-slot"):
-        if str(slot["status"]) == "cancelled":
-            continue
-        day = str(slot["slot_on"])
-        existing = grouped.get(day)
-        capacity = row_int(slot, "capacity_kg")
-        booked = row_int(slot, "booked_kg")
-        if existing is None:
-            grouped[day] = SlotUse(day, 1, capacity, booked, capacity - booked, 0)
-        else:
-            grouped[day] = SlotUse(
-                slot_on=day,
-                slots=existing.slots + 1,
-                capacity_kg=existing.capacity_kg + capacity,
-                booked_kg=existing.booked_kg + booked,
-                free_kg=existing.free_kg + capacity - booked,
-                booked_bp=0,
+    """Booked share of loading capacity by day, cancelled excluded.
+
+    Aggregated in SQL; only the basis-point division happens here.
+    """
+    rows = store.query(
+        "SELECT slot_on, COUNT(*) AS slots, SUM(capacity_kg) AS capacity_kg, "
+        "SUM(booked_kg) AS booked_kg FROM loading_slots "
+        "WHERE status != 'cancelled' GROUP BY slot_on ORDER BY slot_on"
+    )
+    uses: list[SlotUse] = []
+    for row in rows:
+        capacity = row_int(row, "capacity_kg")
+        booked = row_int(row, "booked_kg")
+        uses.append(
+            SlotUse(
+                slot_on=str(row["slot_on"]),
+                slots=row_int(row, "slots"),
+                capacity_kg=capacity,
+                booked_kg=booked,
+                free_kg=capacity - booked,
+                booked_bp=ratio_bp(booked, capacity) if capacity else 0,
             )
-    uses = [
-        SlotUse(
-            slot_on=use.slot_on,
-            slots=use.slots,
-            capacity_kg=use.capacity_kg,
-            booked_kg=use.booked_kg,
-            free_kg=use.free_kg,
-            booked_bp=ratio_bp(use.booked_kg, use.capacity_kg) if use.capacity_kg else 0,
         )
-        for use in grouped.values()
-    ]
-    uses.sort(key=lambda item: item.slot_on)
     return uses
 
 
