@@ -39,25 +39,24 @@ def bay_valuations(store: Store, registry: SpecRegistry) -> list[BayValuation]:
     so they report zero value rather than a guessed price; the
     unvalued kilograms stay visible in the yard total below.
     """
-    prices = {
-        row_int(material, "id"): row_int(material, "price_cents_per_tonne")
-        for material in list_all_records(store, registry, "material")
-    }
-    valuations: list[BayValuation] = []
-    for bay in list_all_records(store, registry, "storage-bay"):
-        material_id = bay["material_id"]
-        price = prices.get(material_id, 0) if isinstance(material_id, int) else 0
-        current = row_int(bay, "current_kg")
-        valuations.append(
-            BayValuation(
-                bay_id=row_int(bay, "id"),
-                code=str(bay["code"]),
-                material_id=material_id if isinstance(material_id, int) else None,
-                current_kg=current,
-                price_cents_per_tonne=price,
-                value_cents=div_half_up(current * price, 1000),
-            )
+    rows = store.query(
+        "SELECT b.id AS bay_id, b.code, b.material_id, b.current_kg, "
+        "COALESCE(m.price_cents_per_tonne, 0) AS price_cents_per_tonne "
+        "FROM storage_bays b LEFT JOIN materials m ON m.id = b.material_id"
+    )
+    valuations = [
+        BayValuation(
+            bay_id=row_int(row, "bay_id"),
+            code=str(row["code"]),
+            material_id=row["material_id"] if isinstance(row["material_id"], int) else None,
+            current_kg=row_int(row, "current_kg"),
+            price_cents_per_tonne=row_int(row, "price_cents_per_tonne"),
+            value_cents=div_half_up(
+                row_int(row, "current_kg") * row_int(row, "price_cents_per_tonne"), 1000
+            ),
         )
+        for row in rows
+    ]
     valuations.sort(key=lambda item: (-item.value_cents, item.code))
     return valuations
 
@@ -135,22 +134,27 @@ def survey_drift(store: Store, registry: SpecRegistry) -> list[SurveyDrift]:
     negative drift that stock accounting should investigate.
     Void surveys are excluded; they never restated the pile.
     """
-    grouped: dict[int, list[dict[str, object]]] = {}
-    for survey in list_all_records(store, registry, "stockpile-survey"):
-        if str(survey["status"]) == "void":
-            continue
-        grouped.setdefault(row_int(survey, "stockpile_id"), []).append(survey)
+    rows = store.query(
+        "SELECT s.stockpile_id, COUNT(*) AS surveys, "
+        "SUM(s.variance_kg) AS total_variance_kg, "
+        "(SELECT l.surveyed_on FROM stockpile_surveys l "
+        "WHERE l.stockpile_id = s.stockpile_id AND l.status != 'void' "
+        "ORDER BY l.surveyed_on DESC, l.id DESC LIMIT 1) AS latest_on, "
+        "(SELECT l.estimated_kg FROM stockpile_surveys l "
+        "WHERE l.stockpile_id = s.stockpile_id AND l.status != 'void' "
+        "ORDER BY l.surveyed_on DESC, l.id DESC LIMIT 1) AS latest_estimated_kg "
+        "FROM stockpile_surveys s WHERE s.status != 'void' "
+        "GROUP BY s.stockpile_id"
+    )
     drifts: list[SurveyDrift] = []
-    for stockpile_id, surveys in grouped.items():
-        ordered = sorted(surveys, key=lambda row: (str(row["surveyed_on"]), row_int(row, "id")))
-        latest = ordered[-1]
-        latest_kg = row_int(latest, "estimated_kg")
-        total_variance = sum(row_int(row, "variance_kg") for row in ordered)
+    for row in rows:
+        latest_kg = row_int(row, "latest_estimated_kg")
+        total_variance = row_int(row, "total_variance_kg")
         drifts.append(
             SurveyDrift(
-                stockpile_id=stockpile_id,
-                surveys=len(ordered),
-                latest_on=str(latest["surveyed_on"]),
+                stockpile_id=row_int(row, "stockpile_id"),
+                surveys=row_int(row, "surveys"),
+                latest_on=str(row["latest_on"]),
                 latest_estimated_kg=latest_kg,
                 total_variance_kg=total_variance,
                 drift_bp=total_variance * 10_000 // latest_kg if latest_kg else 0,
