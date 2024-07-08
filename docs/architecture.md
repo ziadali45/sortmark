@@ -23,6 +23,10 @@ backup are the integration surface.
   runtime from specs, plus explicit domain commands.
 - `observability.py` — structlog JSON logging, health check,
   Prometheus metrics.
+- `health_server.py` — read-only HTTP `/health`, `/ready` and
+  `/metrics` probe endpoints over the same health report; each
+  probe opens its own store because SQLite connections are
+  thread-bound.
 - `transfer.py` — JSON Schema-validated export/import, `VACUUM INTO`
   backup.
 
