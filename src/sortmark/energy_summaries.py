@@ -8,6 +8,7 @@ void and waived records never count. Split from
 
 from __future__ import annotations
 
+from sortmark.reports import status_totals
 from sortmark.store import Store
 from sortmark.validation import require_date, require_month
 
@@ -31,12 +32,17 @@ def consumption_by_utility(store: Store, *, month: str | None = None) -> list[di
 
 def bill_status_totals(store: Store) -> list[dict[str, object]]:
     """Bill count, billed/expected cents and variance per status."""
-    return store.query(
-        "SELECT status, COUNT(*) AS bills, SUM(billed_kwh) AS billed_kwh, "
-        "SUM(metered_kwh) AS metered_kwh, SUM(billed_cents) AS billed_cents, "
-        "SUM(expected_cents) AS expected_cents, "
-        "SUM(variance_cents) AS variance_cents "
-        "FROM utility_bills GROUP BY status ORDER BY status"
+    return status_totals(
+        store,
+        "utility_bills",
+        "bills",
+        (
+            ("billed_kwh", "billed_kwh"),
+            ("metered_kwh", "metered_kwh"),
+            ("billed_cents", "billed_cents"),
+            ("expected_cents", "expected_cents"),
+            ("variance_cents", "variance_cents"),
+        ),
     )
 
 
