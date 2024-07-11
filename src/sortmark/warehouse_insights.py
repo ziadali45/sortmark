@@ -258,23 +258,21 @@ def bay_outlook(
     window_days = (date.fromisoformat(until) - date.fromisoformat(since)).days + 1
     if window_days <= 0:
         raise ValidationError("until must not be before since")
-    net: dict[int, int] = {}
-    for movement in list_all_records(store, registry, "bay-movement"):
-        if str(movement["status"]) == "void":
-            continue
-        if not since <= str(movement["moved_on"]) <= until:
-            continue
-        quantity = row_int(movement, "quantity_kg")
-        if movement["to_bay_id"] is not None:
-            bay_id = row_int(movement, "to_bay_id")
-            net[bay_id] = net.get(bay_id, 0) + quantity
-        if movement["from_bay_id"] is not None:
-            bay_id = row_int(movement, "from_bay_id")
-            net[bay_id] = net.get(bay_id, 0) - quantity
+    rows = store.query(
+        "SELECT b.id AS bay_id, b.code, b.capacity_kg, b.current_kg, "
+        "COALESCE((SELECT SUM(quantity_kg) FROM bay_movements "
+        "WHERE to_bay_id = b.id AND status != 'void' "
+        "AND moved_on >= ? AND moved_on <= ?), 0) "
+        "- COALESCE((SELECT SUM(quantity_kg) FROM bay_movements "
+        "WHERE from_bay_id = b.id AND status != 'void' "
+        "AND moved_on >= ? AND moved_on <= ?), 0) AS net_in_kg "
+        "FROM storage_bays b",
+        (since, until, since, until),
+    )
     outlooks: list[BayOutlook] = []
-    for bay in list_all_records(store, registry, "storage-bay"):
+    for bay in rows:
         free = row_int(bay, "capacity_kg") - row_int(bay, "current_kg")
-        net_in = net.get(row_int(bay, "id"), 0)
+        net_in = row_int(bay, "net_in_kg")
         if free <= 0:
             days: int | None = 0
         elif net_in <= 0:
@@ -283,7 +281,7 @@ def bay_outlook(
             days = free * window_days // net_in
         outlooks.append(
             BayOutlook(
-                bay_id=row_int(bay, "id"),
+                bay_id=row_int(bay, "bay_id"),
                 code=str(bay["code"]),
                 free_kg=free,
                 net_in_kg=net_in,
