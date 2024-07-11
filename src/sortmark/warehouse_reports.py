@@ -153,28 +153,27 @@ def movement_totals(
     """Recorded and verified movement kilograms inside a date range."""
     require_date("since", since)
     require_date("until", until)
-    totals: dict[str, object] = {
+    row = store.query_one(
+        "SELECT COUNT(*) AS movements, "
+        "COALESCE(SUM(CASE WHEN from_bay_id IS NULL THEN quantity_kg ELSE 0 END), 0) "
+        "AS in_kg, "
+        "COALESCE(SUM(CASE WHEN from_bay_id IS NOT NULL AND to_bay_id IS NULL "
+        "THEN quantity_kg ELSE 0 END), 0) AS out_kg, "
+        "COALESCE(SUM(CASE WHEN from_bay_id IS NOT NULL AND to_bay_id IS NOT NULL "
+        "THEN quantity_kg ELSE 0 END), 0) AS between_kg "
+        "FROM bay_movements WHERE status != 'void' "
+        "AND moved_on >= ? AND moved_on <= ?",
+        (since, until),
+    )
+    totals = row or {"movements": 0, "in_kg": 0, "out_kg": 0, "between_kg": 0}
+    return {
         "since": since,
         "until": until,
-        "movements": 0,
-        "in_kg": 0,
-        "out_kg": 0,
-        "between_kg": 0,
+        "movements": row_int(totals, "movements"),
+        "in_kg": row_int(totals, "in_kg"),
+        "out_kg": row_int(totals, "out_kg"),
+        "between_kg": row_int(totals, "between_kg"),
     }
-    for movement in list_all_records(store, registry, "bay-movement"):
-        if str(movement["status"]) == "void":
-            continue
-        if not since <= str(movement["moved_on"]) <= until:
-            continue
-        quantity = row_int(movement, "quantity_kg")
-        totals["movements"] = int(str(totals["movements"])) + 1
-        if movement["from_bay_id"] is None:
-            totals["in_kg"] = int(str(totals["in_kg"])) + quantity
-        elif movement["to_bay_id"] is None:
-            totals["out_kg"] = int(str(totals["out_kg"])) + quantity
-        else:
-            totals["between_kg"] = int(str(totals["between_kg"])) + quantity
-    return totals
 
 
 def warehouse_report(store: Store, registry: SpecRegistry, *, as_of: str) -> dict[str, object]:
