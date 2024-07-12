@@ -115,6 +115,8 @@ STATUS_TOTAL_COLUMNS: dict[str, frozenset[str]] = {
     "utility_bills": frozenset(
         {"billed_kwh", "metered_kwh", "billed_cents", "expected_cents", "variance_cents"}
     ),
+    "safety_permits": frozenset(),
+    "dispatch_bookings": frozenset({"booked_kg", "total_cents"}),
 }
 
 
