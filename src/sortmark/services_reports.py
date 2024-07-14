@@ -406,18 +406,13 @@ def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str
     Schedules run by site staff group under a NULL party, so internal
     misses stay visible instead of vanishing from the credit report.
     """
-    schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
-    grouped: dict[object, dict[str, object]] = {}
-    for visit in _all(store, registry, "service-visit", "missed"):
-        party_id = schedules[row_int(visit, "schedule_id")]["party_id"]
-        entry = grouped.setdefault(
-            party_id, {"party_id": party_id, "missed_visits": 0, "credit_cents": 0}
-        )
-        entry["missed_visits"] = row_int(entry, "missed_visits") + 1
-        entry["credit_cents"] = row_int(entry, "credit_cents") + row_int(visit, "credit_cents")
-    rows = list(grouped.values())
-    rows.sort(key=lambda row: (-row_int(row, "credit_cents"), str(row["party_id"])))
-    return rows
+    return store.query(
+        "SELECT s.party_id AS party_id, COUNT(*) AS missed_visits, "
+        "COALESCE(SUM(v.credit_cents), 0) AS credit_cents "
+        "FROM service_visits v JOIN service_schedules s ON s.id = v.schedule_id "
+        "WHERE v.status = 'missed' GROUP BY s.party_id "
+        "ORDER BY credit_cents DESC, CAST(s.party_id AS TEXT)"
+    )
 
 
 def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -427,29 +422,22 @@ def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[s
     completed patrols, floored in basis points — a long route counts
     for more than a short one, unlike a mean of patrol scores.
     """
-    grouped: dict[int, dict[str, object]] = {}
-    for patrol in _all(store, registry, "security-patrol", "completed"):
-        facility_id = row_int(patrol, "facility_id")
-        entry = grouped.setdefault(
-            facility_id,
-            {"facility_id": facility_id, "patrols": 0, "hit": 0, "total": 0},
-        )
-        entry["patrols"] = row_int(entry, "patrols") + 1
-        entry["hit"] = row_int(entry, "hit") + row_int(patrol, "checkpoints_hit")
-        entry["total"] = row_int(entry, "total") + row_int(patrol, "checkpoints_total")
-    rows: list[dict[str, object]] = []
-    for facility_id in sorted(grouped):
-        entry = grouped[facility_id]
-        rows.append(
-            {
-                "facility_id": facility_id,
-                "patrols": row_int(entry, "patrols"),
-                "checkpoints_hit": row_int(entry, "hit"),
-                "checkpoints_total": row_int(entry, "total"),
-                "coverage_bp": ratio_bp(row_int(entry, "hit"), row_int(entry, "total")),
-            }
-        )
-    return rows
+    rows = store.query(
+        "SELECT facility_id, COUNT(*) AS patrols, "
+        "COALESCE(SUM(checkpoints_hit), 0) AS checkpoints_hit, "
+        "COALESCE(SUM(checkpoints_total), 0) AS checkpoints_total "
+        "FROM security_patrols WHERE status = 'completed' "
+        "GROUP BY facility_id ORDER BY facility_id"
+    )
+    return [
+        {
+            **row,
+            "coverage_bp": ratio_bp(
+                row_int(row, "checkpoints_hit"), row_int(row, "checkpoints_total")
+            ),
+        }
+        for row in rows
+    ]
 
 
 def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
