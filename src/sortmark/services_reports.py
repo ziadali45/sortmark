@@ -369,35 +369,46 @@ def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str,
     completed visits rounds half-up once. Waived and cancelled
     visits settle nothing and count in neither rate.
     """
-    by_schedule: dict[int, list[dict[str, object]]] = {}
-    for visit in _all(store, registry, "service-visit"):
-        by_schedule.setdefault(row_int(visit, "schedule_id"), []).append(visit)
-    rows: list[dict[str, object]] = []
-    for schedule in _all(store, registry, "service-schedule"):
-        own = by_schedule.get(row_int(schedule, "id"), [])
-        completed = [v for v in own if str(v["status"]) == "completed"]
-        missed = [v for v in own if str(v["status"]) == "missed"]
-        settled = len(completed) + len(missed)
-        rows.append(
+    rows = store.query(
+        "SELECT s.id AS schedule_id, s.code, s.kind, s.party_id, "
+        "COALESCE(SUM(CASE WHEN v.status = 'scheduled' THEN 1 ELSE 0 END), 0) "
+        "AS scheduled, "
+        "COALESCE(SUM(CASE WHEN v.status = 'completed' THEN 1 ELSE 0 END), 0) "
+        "AS completed, "
+        "COALESCE(SUM(CASE WHEN v.status = 'missed' THEN 1 ELSE 0 END), 0) "
+        "AS missed, "
+        "COALESCE(SUM(CASE WHEN v.status = 'completed' THEN v.score_bp ELSE 0 END), 0) "
+        "AS score_total, "
+        "COALESCE(SUM(CASE WHEN v.status = 'missed' THEN v.credit_cents ELSE 0 END), 0) "
+        "AS credit_cents, "
+        "COALESCE(SUM(CASE WHEN v.status = 'completed' THEN v.collected_kg ELSE 0 END), 0) "
+        "AS collected_kg "
+        "FROM service_schedules s "
+        "LEFT JOIN service_visits v ON v.schedule_id = s.id "
+        "GROUP BY s.id ORDER BY s.id"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        completed = row_int(row, "completed")
+        settled = completed + row_int(row, "missed")
+        result.append(
             {
-                "schedule_id": row_int(schedule, "id"),
-                "code": str(schedule["code"]),
-                "kind": str(schedule["kind"]),
-                "party_id": schedule["party_id"],
-                "scheduled": sum(1 for v in own if str(v["status"]) == "scheduled"),
-                "completed": len(completed),
-                "missed": len(missed),
-                "completion_bp": ratio_bp(len(completed), settled),
+                "schedule_id": row_int(row, "schedule_id"),
+                "code": str(row["code"]),
+                "kind": str(row["kind"]),
+                "party_id": row["party_id"],
+                "scheduled": row_int(row, "scheduled"),
+                "completed": completed,
+                "missed": row_int(row, "missed"),
+                "completion_bp": ratio_bp(completed, settled),
                 "mean_score_bp": (
-                    div_half_up(sum(row_int(v, "score_bp") for v in completed), len(completed))
-                    if completed
-                    else 0
+                    div_half_up(row_int(row, "score_total"), completed) if completed else 0
                 ),
-                "credit_cents": sum(row_int(v, "credit_cents") for v in missed),
-                "collected_kg": sum(row_int(v, "collected_kg") for v in completed),
+                "credit_cents": row_int(row, "credit_cents"),
+                "collected_kg": row_int(row, "collected_kg"),
             }
         )
-    return rows
+    return result
 
 
 def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
