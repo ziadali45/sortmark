@@ -338,13 +338,13 @@ def overdue_visits(
 ) -> list[dict[str, object]]:
     """Scheduled visits past due on a date, with exact days overdue."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
-    for visit in _all(store, registry, "service-visit", "scheduled"):
-        overdue = days_overdue(str(visit["due_on"]), on_date)
-        if overdue > 0:
-            rows.append({**visit, "days_overdue": overdue})
-    rows.sort(key=lambda row: (-row_int(row, "days_overdue"), row_int(row, "id")))
-    return rows
+    return store.query(
+        "SELECT *, CAST(julianday(?) - julianday(due_on) AS INTEGER) "
+        "AS days_overdue FROM service_visits "
+        "WHERE status = 'scheduled' AND due_on < ? "
+        "ORDER BY days_overdue DESC, id",
+        (on_date, on_date),
+    )
 
 
 def overdue_key_loans(
@@ -352,13 +352,13 @@ def overdue_key_loans(
 ) -> list[dict[str, object]]:
     """Key copies still out past their due-back date, most overdue first."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
-    for loan in _all(store, registry, "key-loan", "out"):
-        overdue = days_overdue(str(loan["due_back_on"]), on_date)
-        if overdue > 0:
-            rows.append({**loan, "days_overdue": overdue})
-    rows.sort(key=lambda row: (-row_int(row, "days_overdue"), row_int(row, "id")))
-    return rows
+    return store.query(
+        "SELECT *, CAST(julianday(?) - julianday(due_back_on) AS INTEGER) "
+        "AS days_overdue FROM key_loans "
+        "WHERE status = 'out' AND due_back_on < ? "
+        "ORDER BY days_overdue DESC, id",
+        (on_date, on_date),
+    )
 
 
 def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -488,17 +488,9 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
 
 def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Completed inspections with their letter grades, worst first."""
-    rows: list[dict[str, object]] = []
-    for inspection in _all(store, registry, "facility-inspection", "completed"):
-        rows.append(
-            {
-                "inspection_id": row_int(inspection, "id"),
-                "code": str(inspection["code"]),
-                "facility_id": row_int(inspection, "facility_id"),
-                "area": str(inspection["area"]),
-                "score_bp": row_int(inspection, "score_bp"),
-                "grade": inspection_grade(row_int(inspection, "score_bp")),
-            }
-        )
-    rows.sort(key=lambda row: (row_int(row, "score_bp"), row_int(row, "inspection_id")))
-    return rows
+    rows = store.query(
+        "SELECT id AS inspection_id, code, facility_id, area, score_bp "
+        "FROM facility_inspections WHERE status = 'completed' "
+        "ORDER BY score_bp, id"
+    )
+    return [{**row, "grade": inspection_grade(row_int(row, "score_bp"))} for row in rows]
