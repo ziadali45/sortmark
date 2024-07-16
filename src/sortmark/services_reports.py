@@ -459,16 +459,15 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     active items at or below their reorder level, and the shelf
     value is stock on hand at unit cost in exact cents.
     """
-    outstanding_by_item: dict[int, int] = {}
-    for status in ("issued", "partially_returned"):
-        for issue in _all(store, registry, "uniform-issue", status):
-            item_id = row_int(issue, "item_id")
-            outstanding_by_item[item_id] = outstanding_by_item.get(item_id, 0) + (
-                row_int(issue, "quantity") - row_int(issue, "returned_quantity")
-            )
+    items = store.query(
+        "SELECT i.*, COALESCE((SELECT SUM(quantity - returned_quantity) "
+        "FROM uniform_issues WHERE item_id = i.id "
+        "AND status IN ('issued', 'partially_returned')), 0) AS outstanding "
+        "FROM uniform_items i ORDER BY i.id"
+    )
     rows: list[dict[str, object]] = []
-    for item in _all(store, registry, "uniform-item"):
-        outstanding = outstanding_by_item.get(row_int(item, "id"), 0)
+    for item in items:
+        outstanding = row_int(item, "outstanding")
         stock = row_int(item, "stock_on_hand")
         rows.append(
             {
