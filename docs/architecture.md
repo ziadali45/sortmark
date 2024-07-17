@@ -18,7 +18,13 @@ backup are the integration surface.
   contamination acceptance, bale grading bands, shipment pricing in
   integer cents.
 - `reports.py` — SQL aggregate reports (mass balance, status counts,
-  equipment service due).
+  equipment service due) plus the shared allowlisted
+  `status_totals` helper every area report uses for per-status
+  counts and sums, so identifiers never come from callers.
+- Pure rule modules (`procurement_pricing.py`,
+  `energy_allocation.py`) hold pricing, allocation and carbon
+  arithmetic with no database access; the matching operations
+  modules re-export them.
 - `cli_common.py` / `cli.py` — entity command groups generated at
   runtime from specs, plus explicit domain commands.
 - `observability.py` — structlog JSON logging, health check,
