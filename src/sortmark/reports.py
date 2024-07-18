@@ -103,6 +103,51 @@ def status_counts(store: Store, table: str) -> list[dict[str, object]]:
     )
 
 
+# Tables and integer columns the shared status-totals helper may
+# aggregate. Identifiers come only from this allowlist in code,
+# never from caller input; values are always bound parameters.
+STATUS_TOTAL_COLUMNS: dict[str, frozenset[str]] = {
+    "lab_samples": frozenset({"weight_grams"}),
+    "quality_certificates": frozenset(
+        {"result_count", "pass_count", "marginal_count", "fail_count"}
+    ),
+    "buyer_claims": frozenset({"claimed_kg", "claimed_cents", "assessed_cents", "approved_cents"}),
+    "utility_bills": frozenset(
+        {"billed_kwh", "metered_kwh", "billed_cents", "expected_cents", "variance_cents"}
+    ),
+    "safety_permits": frozenset(),
+    "dispatch_bookings": frozenset({"booked_kg", "total_cents"}),
+}
+
+
+def status_totals(
+    store: Store,
+    table: str,
+    count_alias: str,
+    sum_columns: tuple[tuple[str, str], ...] = (),
+) -> list[dict[str, object]]:
+    """Count and integer sums per status for an allowlisted table.
+
+    ``sum_columns`` pairs a column with its output alias; both the
+    table and every column must be allowlisted above, and aliases
+    must be plain identifiers, so no caller text reaches the SQL.
+    """
+    allowed = STATUS_TOTAL_COLUMNS.get(table)
+    if allowed is None:
+        raise ValidationError(f"unknown status totals table {table}")
+    if not count_alias.isidentifier():
+        raise ValidationError(f"invalid count alias {count_alias}")
+    sums = []
+    for column, alias in sum_columns:
+        if column not in allowed:
+            raise ValidationError(f"column {column} not allowlisted for {table}")
+        if not alias.isidentifier():
+            raise ValidationError(f"invalid sum alias {alias}")
+        sums.append(f"SUM({column}) AS {alias}")
+    select = ", ".join([f"COUNT(*) AS {count_alias}", *sums])
+    return store.query(f"SELECT status, {select} FROM {table} GROUP BY status ORDER BY status")
+
+
 def equipment_due(store: Store, on_date: str) -> list[dict[str, object]]:
     """Equipment whose service interval has elapsed by ``on_date``."""
     return store.query(

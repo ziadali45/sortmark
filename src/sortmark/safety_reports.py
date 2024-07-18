@@ -16,6 +16,7 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative
 from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -291,9 +292,7 @@ def expire_trainings(
 
 def permit_status_totals(store: Store) -> list[dict[str, object]]:
     """Permit count per lifecycle status."""
-    return store.query(
-        "SELECT status, COUNT(*) AS permits FROM safety_permits GROUP BY status ORDER BY status"
-    )
+    return status_totals(store, "safety_permits", "permits")
 
 
 def permits_expiring(

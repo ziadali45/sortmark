@@ -15,6 +15,7 @@ from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import row_int
+from sortmark.reports import status_totals
 from sortmark.store import Store
 from sortmark.validation import add_days, require_date
 
@@ -23,10 +24,7 @@ OPEN_SAMPLE_STATUSES = "('collected', 'sealed', 'in_transit', 'received', 'in_an
 
 def sample_status_totals(store: Store) -> list[dict[str, object]]:
     """Sample counts and total grams per custody status."""
-    return store.query(
-        "SELECT status, COUNT(*) AS samples, SUM(weight_grams) AS weight_grams "
-        "FROM lab_samples GROUP BY status ORDER BY status"
-    )
+    return status_totals(store, "lab_samples", "samples", (("weight_grams", "weight_grams"),))
 
 
 TURNAROUND_COLUMNS = frozenset({"material_id", "facility_id"})
@@ -119,11 +117,16 @@ def test_status_totals(store: Store) -> list[dict[str, object]]:
 
 def certificate_status_totals(store: Store) -> list[dict[str, object]]:
     """Certificate counts and snapshotted verdict totals per status."""
-    return store.query(
-        "SELECT status, COUNT(*) AS certificates, SUM(result_count) AS results, "
-        "SUM(pass_count) AS passes, SUM(marginal_count) AS marginals, "
-        "SUM(fail_count) AS fails FROM quality_certificates "
-        "GROUP BY status ORDER BY status"
+    return status_totals(
+        store,
+        "quality_certificates",
+        "certificates",
+        (
+            ("result_count", "results"),
+            ("pass_count", "passes"),
+            ("marginal_count", "marginals"),
+            ("fail_count", "fails"),
+        ),
     )
 
 
@@ -145,11 +148,16 @@ def expiring_certificates(
 
 def claim_status_totals(store: Store) -> list[dict[str, object]]:
     """Claim counts and exact cent totals per workflow status."""
-    return store.query(
-        "SELECT status, COUNT(*) AS claims, SUM(claimed_kg) AS claimed_kg, "
-        "SUM(claimed_cents) AS claimed_cents, SUM(assessed_cents) AS assessed_cents, "
-        "SUM(approved_cents) AS approved_cents FROM buyer_claims "
-        "GROUP BY status ORDER BY status"
+    return status_totals(
+        store,
+        "buyer_claims",
+        "claims",
+        (
+            ("claimed_kg", "claimed_kg"),
+            ("claimed_cents", "claimed_cents"),
+            ("assessed_cents", "assessed_cents"),
+            ("approved_cents", "approved_cents"),
+        ),
     )
 
 

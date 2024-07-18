@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1145 leaf commands. Every command prints JSON to
+`sortmark` has 1146 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -426,3 +426,5 @@ sortmark --db plant.db bale list --limit 50
 - `init` — create or migrate the database; prints applied versions.
 - `health` — integrity, foreign-key and migration health check.
 - `metrics` — Prometheus metrics text.
+- `serve-health` — serve HTTP `/health`, `/ready` and `/metrics`
+  probe endpoints (`--host`, `--port`; read-only, GET only).
