@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1145 leaf commands in total. Entity groups (each with `add`, `list`,
+1146 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -99,6 +99,7 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `equipment-due`,
 `status-counts`,
 `audit`, `export`, `import`, `backup`, `init`, `health`, `metrics`,
+`serve-health`,
 `open-work-order`, `start-work-order`, `hold-work-order`,
 `resume-work-order`, `cancel-work-order`, `complete-work-order`,
 `generate-due-work`, `escalate-work-orders`, `complete-schedule`,

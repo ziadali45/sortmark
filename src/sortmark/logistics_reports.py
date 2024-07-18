@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from sortmark.errors import ValidationError
 from sortmark.logistics import cost_per_tonne_cents, utilisation_bp
+from sortmark.reports import status_totals
 from sortmark.store import Store
 from sortmark.validation import require_date
 
@@ -71,10 +72,11 @@ def haulage_cost_by_destination(store: Store) -> list[dict[str, object]]:
 
 def booking_status_totals(store: Store) -> list[dict[str, object]]:
     """Booking count, kg and quoted cents per lifecycle status."""
-    return store.query(
-        "SELECT status, COUNT(*) AS bookings, SUM(booked_kg) AS booked_kg, "
-        "SUM(total_cents) AS total_cents FROM dispatch_bookings "
-        "GROUP BY status ORDER BY status"
+    return status_totals(
+        store,
+        "dispatch_bookings",
+        "bookings",
+        (("booked_kg", "booked_kg"), ("total_cents", "total_cents")),
     )
 
 

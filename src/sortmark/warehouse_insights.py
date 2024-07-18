@@ -39,25 +39,24 @@ def bay_valuations(store: Store, registry: SpecRegistry) -> list[BayValuation]:
     so they report zero value rather than a guessed price; the
     unvalued kilograms stay visible in the yard total below.
     """
-    prices = {
-        row_int(material, "id"): row_int(material, "price_cents_per_tonne")
-        for material in list_all_records(store, registry, "material")
-    }
-    valuations: list[BayValuation] = []
-    for bay in list_all_records(store, registry, "storage-bay"):
-        material_id = bay["material_id"]
-        price = prices.get(material_id, 0) if isinstance(material_id, int) else 0
-        current = row_int(bay, "current_kg")
-        valuations.append(
-            BayValuation(
-                bay_id=row_int(bay, "id"),
-                code=str(bay["code"]),
-                material_id=material_id if isinstance(material_id, int) else None,
-                current_kg=current,
-                price_cents_per_tonne=price,
-                value_cents=div_half_up(current * price, 1000),
-            )
+    rows = store.query(
+        "SELECT b.id AS bay_id, b.code, b.material_id, b.current_kg, "
+        "COALESCE(m.price_cents_per_tonne, 0) AS price_cents_per_tonne "
+        "FROM storage_bays b LEFT JOIN materials m ON m.id = b.material_id"
+    )
+    valuations = [
+        BayValuation(
+            bay_id=row_int(row, "bay_id"),
+            code=str(row["code"]),
+            material_id=row["material_id"] if isinstance(row["material_id"], int) else None,
+            current_kg=row_int(row, "current_kg"),
+            price_cents_per_tonne=row_int(row, "price_cents_per_tonne"),
+            value_cents=div_half_up(
+                row_int(row, "current_kg") * row_int(row, "price_cents_per_tonne"), 1000
+            ),
         )
+        for row in rows
+    ]
     valuations.sort(key=lambda item: (-item.value_cents, item.code))
     return valuations
 
@@ -135,22 +134,27 @@ def survey_drift(store: Store, registry: SpecRegistry) -> list[SurveyDrift]:
     negative drift that stock accounting should investigate.
     Void surveys are excluded; they never restated the pile.
     """
-    grouped: dict[int, list[dict[str, object]]] = {}
-    for survey in list_all_records(store, registry, "stockpile-survey"):
-        if str(survey["status"]) == "void":
-            continue
-        grouped.setdefault(row_int(survey, "stockpile_id"), []).append(survey)
+    rows = store.query(
+        "SELECT s.stockpile_id, COUNT(*) AS surveys, "
+        "SUM(s.variance_kg) AS total_variance_kg, "
+        "(SELECT l.surveyed_on FROM stockpile_surveys l "
+        "WHERE l.stockpile_id = s.stockpile_id AND l.status != 'void' "
+        "ORDER BY l.surveyed_on DESC, l.id DESC LIMIT 1) AS latest_on, "
+        "(SELECT l.estimated_kg FROM stockpile_surveys l "
+        "WHERE l.stockpile_id = s.stockpile_id AND l.status != 'void' "
+        "ORDER BY l.surveyed_on DESC, l.id DESC LIMIT 1) AS latest_estimated_kg "
+        "FROM stockpile_surveys s WHERE s.status != 'void' "
+        "GROUP BY s.stockpile_id"
+    )
     drifts: list[SurveyDrift] = []
-    for stockpile_id, surveys in grouped.items():
-        ordered = sorted(surveys, key=lambda row: (str(row["surveyed_on"]), row_int(row, "id")))
-        latest = ordered[-1]
-        latest_kg = row_int(latest, "estimated_kg")
-        total_variance = sum(row_int(row, "variance_kg") for row in ordered)
+    for row in rows:
+        latest_kg = row_int(row, "latest_estimated_kg")
+        total_variance = row_int(row, "total_variance_kg")
         drifts.append(
             SurveyDrift(
-                stockpile_id=stockpile_id,
-                surveys=len(ordered),
-                latest_on=str(latest["surveyed_on"]),
+                stockpile_id=row_int(row, "stockpile_id"),
+                surveys=row_int(row, "surveys"),
+                latest_on=str(row["latest_on"]),
                 latest_estimated_kg=latest_kg,
                 total_variance_kg=total_variance,
                 drift_bp=total_variance * 10_000 // latest_kg if latest_kg else 0,
@@ -169,29 +173,26 @@ class HoldReasonTotal:
 
 
 def quarantine_by_reason(store: Store, registry: SpecRegistry) -> list[HoldReasonTotal]:
-    """Held quarantine kilograms grouped by reason, largest first."""
-    grouped: dict[str, HoldReasonTotal] = {}
-    holds = list_all_records(store, registry, "quarantine-hold", filters={"status": "held"})
-    for hold in holds:
-        reason = str(hold["reason"])
-        existing = grouped.get(reason)
-        if existing is None:
-            grouped[reason] = HoldReasonTotal(
-                reason=reason,
-                holds=1,
-                quantity_kg=row_int(hold, "quantity_kg"),
-                oldest_held_on=str(hold["held_on"]),
-            )
-        else:
-            grouped[reason] = HoldReasonTotal(
-                reason=reason,
-                holds=existing.holds + 1,
-                quantity_kg=existing.quantity_kg + row_int(hold, "quantity_kg"),
-                oldest_held_on=min(existing.oldest_held_on, str(hold["held_on"])),
-            )
-    totals = list(grouped.values())
-    totals.sort(key=lambda item: (-item.quantity_kg, item.reason))
-    return totals
+    """Held quarantine kilograms grouped by reason, largest first.
+
+    Aggregated in SQL; ``registry`` stays in the signature for the
+    insight-module convention even though no spec lookup is needed.
+    """
+    rows = store.query(
+        "SELECT reason, COUNT(*) AS holds, SUM(quantity_kg) AS quantity_kg, "
+        "MIN(held_on) AS oldest_held_on FROM quarantine_holds "
+        "WHERE status = 'held' GROUP BY reason "
+        "ORDER BY quantity_kg DESC, reason"
+    )
+    return [
+        HoldReasonTotal(
+            reason=str(row["reason"]),
+            holds=row_int(row, "holds"),
+            quantity_kg=row_int(row, "quantity_kg"),
+            oldest_held_on=str(row["oldest_held_on"]),
+        )
+        for row in rows
+    ]
 
 
 @dataclass(frozen=True)
@@ -205,38 +206,29 @@ class SlotUse:
 
 
 def slot_utilisation(store: Store, registry: SpecRegistry) -> list[SlotUse]:
-    """Booked share of loading capacity by day, cancelled excluded."""
-    grouped: dict[str, SlotUse] = {}
-    for slot in list_all_records(store, registry, "loading-slot"):
-        if str(slot["status"]) == "cancelled":
-            continue
-        day = str(slot["slot_on"])
-        existing = grouped.get(day)
-        capacity = row_int(slot, "capacity_kg")
-        booked = row_int(slot, "booked_kg")
-        if existing is None:
-            grouped[day] = SlotUse(day, 1, capacity, booked, capacity - booked, 0)
-        else:
-            grouped[day] = SlotUse(
-                slot_on=day,
-                slots=existing.slots + 1,
-                capacity_kg=existing.capacity_kg + capacity,
-                booked_kg=existing.booked_kg + booked,
-                free_kg=existing.free_kg + capacity - booked,
-                booked_bp=0,
+    """Booked share of loading capacity by day, cancelled excluded.
+
+    Aggregated in SQL; only the basis-point division happens here.
+    """
+    rows = store.query(
+        "SELECT slot_on, COUNT(*) AS slots, SUM(capacity_kg) AS capacity_kg, "
+        "SUM(booked_kg) AS booked_kg FROM loading_slots "
+        "WHERE status != 'cancelled' GROUP BY slot_on ORDER BY slot_on"
+    )
+    uses: list[SlotUse] = []
+    for row in rows:
+        capacity = row_int(row, "capacity_kg")
+        booked = row_int(row, "booked_kg")
+        uses.append(
+            SlotUse(
+                slot_on=str(row["slot_on"]),
+                slots=row_int(row, "slots"),
+                capacity_kg=capacity,
+                booked_kg=booked,
+                free_kg=capacity - booked,
+                booked_bp=ratio_bp(booked, capacity) if capacity else 0,
             )
-    uses = [
-        SlotUse(
-            slot_on=use.slot_on,
-            slots=use.slots,
-            capacity_kg=use.capacity_kg,
-            booked_kg=use.booked_kg,
-            free_kg=use.free_kg,
-            booked_bp=ratio_bp(use.booked_kg, use.capacity_kg) if use.capacity_kg else 0,
         )
-        for use in grouped.values()
-    ]
-    uses.sort(key=lambda item: item.slot_on)
     return uses
 
 
@@ -266,23 +258,21 @@ def bay_outlook(
     window_days = (date.fromisoformat(until) - date.fromisoformat(since)).days + 1
     if window_days <= 0:
         raise ValidationError("until must not be before since")
-    net: dict[int, int] = {}
-    for movement in list_all_records(store, registry, "bay-movement"):
-        if str(movement["status"]) == "void":
-            continue
-        if not since <= str(movement["moved_on"]) <= until:
-            continue
-        quantity = row_int(movement, "quantity_kg")
-        if movement["to_bay_id"] is not None:
-            bay_id = row_int(movement, "to_bay_id")
-            net[bay_id] = net.get(bay_id, 0) + quantity
-        if movement["from_bay_id"] is not None:
-            bay_id = row_int(movement, "from_bay_id")
-            net[bay_id] = net.get(bay_id, 0) - quantity
+    rows = store.query(
+        "SELECT b.id AS bay_id, b.code, b.capacity_kg, b.current_kg, "
+        "COALESCE((SELECT SUM(quantity_kg) FROM bay_movements "
+        "WHERE to_bay_id = b.id AND status != 'void' "
+        "AND moved_on >= ? AND moved_on <= ?), 0) "
+        "- COALESCE((SELECT SUM(quantity_kg) FROM bay_movements "
+        "WHERE from_bay_id = b.id AND status != 'void' "
+        "AND moved_on >= ? AND moved_on <= ?), 0) AS net_in_kg "
+        "FROM storage_bays b",
+        (since, until, since, until),
+    )
     outlooks: list[BayOutlook] = []
-    for bay in list_all_records(store, registry, "storage-bay"):
+    for bay in rows:
         free = row_int(bay, "capacity_kg") - row_int(bay, "current_kg")
-        net_in = net.get(row_int(bay, "id"), 0)
+        net_in = row_int(bay, "net_in_kg")
         if free <= 0:
             days: int | None = 0
         elif net_in <= 0:
@@ -291,7 +281,7 @@ def bay_outlook(
             days = free * window_days // net_in
         outlooks.append(
             BayOutlook(
-                bay_id=row_int(bay, "id"),
+                bay_id=row_int(bay, "bay_id"),
                 code=str(bay["code"]),
                 free_kg=free,
                 net_in_kg=net_in,
