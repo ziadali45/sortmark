@@ -38,6 +38,12 @@
 - `health` exits non-zero when integrity or foreign-key checks
   fail; the Docker image and compose service use it as their
   healthcheck.
+- `serve-health --host 127.0.0.1 --port 8080` serves read-only
+  HTTP probes for orchestrators: `GET /health` (200 only when
+  integrity and foreign keys are clean, else 503), `GET /ready`
+  (same gate, migration state included) and `GET /metrics`
+  (Prometheus text). Unknown paths return 404, non-GET methods
+  405; no record data is exposed and nothing is written.
 - Unhandled exceptions are reported to Sentry when `SENTRY_DSN`
   is set (see `.env.example`); typed domain errors are logged
   with their stable code and never reported.

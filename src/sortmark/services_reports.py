@@ -338,13 +338,13 @@ def overdue_visits(
 ) -> list[dict[str, object]]:
     """Scheduled visits past due on a date, with exact days overdue."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
-    for visit in _all(store, registry, "service-visit", "scheduled"):
-        overdue = days_overdue(str(visit["due_on"]), on_date)
-        if overdue > 0:
-            rows.append({**visit, "days_overdue": overdue})
-    rows.sort(key=lambda row: (-row_int(row, "days_overdue"), row_int(row, "id")))
-    return rows
+    return store.query(
+        "SELECT *, CAST(julianday(?) - julianday(due_on) AS INTEGER) "
+        "AS days_overdue FROM service_visits "
+        "WHERE status = 'scheduled' AND due_on < ? "
+        "ORDER BY days_overdue DESC, id",
+        (on_date, on_date),
+    )
 
 
 def overdue_key_loans(
@@ -352,13 +352,13 @@ def overdue_key_loans(
 ) -> list[dict[str, object]]:
     """Key copies still out past their due-back date, most overdue first."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
-    for loan in _all(store, registry, "key-loan", "out"):
-        overdue = days_overdue(str(loan["due_back_on"]), on_date)
-        if overdue > 0:
-            rows.append({**loan, "days_overdue": overdue})
-    rows.sort(key=lambda row: (-row_int(row, "days_overdue"), row_int(row, "id")))
-    return rows
+    return store.query(
+        "SELECT *, CAST(julianday(?) - julianday(due_back_on) AS INTEGER) "
+        "AS days_overdue FROM key_loans "
+        "WHERE status = 'out' AND due_back_on < ? "
+        "ORDER BY days_overdue DESC, id",
+        (on_date, on_date),
+    )
 
 
 def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -369,35 +369,46 @@ def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str,
     completed visits rounds half-up once. Waived and cancelled
     visits settle nothing and count in neither rate.
     """
-    by_schedule: dict[int, list[dict[str, object]]] = {}
-    for visit in _all(store, registry, "service-visit"):
-        by_schedule.setdefault(row_int(visit, "schedule_id"), []).append(visit)
-    rows: list[dict[str, object]] = []
-    for schedule in _all(store, registry, "service-schedule"):
-        own = by_schedule.get(row_int(schedule, "id"), [])
-        completed = [v for v in own if str(v["status"]) == "completed"]
-        missed = [v for v in own if str(v["status"]) == "missed"]
-        settled = len(completed) + len(missed)
-        rows.append(
+    rows = store.query(
+        "SELECT s.id AS schedule_id, s.code, s.kind, s.party_id, "
+        "COALESCE(SUM(CASE WHEN v.status = 'scheduled' THEN 1 ELSE 0 END), 0) "
+        "AS scheduled, "
+        "COALESCE(SUM(CASE WHEN v.status = 'completed' THEN 1 ELSE 0 END), 0) "
+        "AS completed, "
+        "COALESCE(SUM(CASE WHEN v.status = 'missed' THEN 1 ELSE 0 END), 0) "
+        "AS missed, "
+        "COALESCE(SUM(CASE WHEN v.status = 'completed' THEN v.score_bp ELSE 0 END), 0) "
+        "AS score_total, "
+        "COALESCE(SUM(CASE WHEN v.status = 'missed' THEN v.credit_cents ELSE 0 END), 0) "
+        "AS credit_cents, "
+        "COALESCE(SUM(CASE WHEN v.status = 'completed' THEN v.collected_kg ELSE 0 END), 0) "
+        "AS collected_kg "
+        "FROM service_schedules s "
+        "LEFT JOIN service_visits v ON v.schedule_id = s.id "
+        "GROUP BY s.id ORDER BY s.id"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        completed = row_int(row, "completed")
+        settled = completed + row_int(row, "missed")
+        result.append(
             {
-                "schedule_id": row_int(schedule, "id"),
-                "code": str(schedule["code"]),
-                "kind": str(schedule["kind"]),
-                "party_id": schedule["party_id"],
-                "scheduled": sum(1 for v in own if str(v["status"]) == "scheduled"),
-                "completed": len(completed),
-                "missed": len(missed),
-                "completion_bp": ratio_bp(len(completed), settled),
+                "schedule_id": row_int(row, "schedule_id"),
+                "code": str(row["code"]),
+                "kind": str(row["kind"]),
+                "party_id": row["party_id"],
+                "scheduled": row_int(row, "scheduled"),
+                "completed": completed,
+                "missed": row_int(row, "missed"),
+                "completion_bp": ratio_bp(completed, settled),
                 "mean_score_bp": (
-                    div_half_up(sum(row_int(v, "score_bp") for v in completed), len(completed))
-                    if completed
-                    else 0
+                    div_half_up(row_int(row, "score_total"), completed) if completed else 0
                 ),
-                "credit_cents": sum(row_int(v, "credit_cents") for v in missed),
-                "collected_kg": sum(row_int(v, "collected_kg") for v in completed),
+                "credit_cents": row_int(row, "credit_cents"),
+                "collected_kg": row_int(row, "collected_kg"),
             }
         )
-    return rows
+    return result
 
 
 def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -406,18 +417,13 @@ def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str
     Schedules run by site staff group under a NULL party, so internal
     misses stay visible instead of vanishing from the credit report.
     """
-    schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
-    grouped: dict[object, dict[str, object]] = {}
-    for visit in _all(store, registry, "service-visit", "missed"):
-        party_id = schedules[row_int(visit, "schedule_id")]["party_id"]
-        entry = grouped.setdefault(
-            party_id, {"party_id": party_id, "missed_visits": 0, "credit_cents": 0}
-        )
-        entry["missed_visits"] = row_int(entry, "missed_visits") + 1
-        entry["credit_cents"] = row_int(entry, "credit_cents") + row_int(visit, "credit_cents")
-    rows = list(grouped.values())
-    rows.sort(key=lambda row: (-row_int(row, "credit_cents"), str(row["party_id"])))
-    return rows
+    return store.query(
+        "SELECT s.party_id AS party_id, COUNT(*) AS missed_visits, "
+        "COALESCE(SUM(v.credit_cents), 0) AS credit_cents "
+        "FROM service_visits v JOIN service_schedules s ON s.id = v.schedule_id "
+        "WHERE v.status = 'missed' GROUP BY s.party_id "
+        "ORDER BY credit_cents DESC, CAST(s.party_id AS TEXT)"
+    )
 
 
 def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -427,29 +433,22 @@ def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[s
     completed patrols, floored in basis points — a long route counts
     for more than a short one, unlike a mean of patrol scores.
     """
-    grouped: dict[int, dict[str, object]] = {}
-    for patrol in _all(store, registry, "security-patrol", "completed"):
-        facility_id = row_int(patrol, "facility_id")
-        entry = grouped.setdefault(
-            facility_id,
-            {"facility_id": facility_id, "patrols": 0, "hit": 0, "total": 0},
-        )
-        entry["patrols"] = row_int(entry, "patrols") + 1
-        entry["hit"] = row_int(entry, "hit") + row_int(patrol, "checkpoints_hit")
-        entry["total"] = row_int(entry, "total") + row_int(patrol, "checkpoints_total")
-    rows: list[dict[str, object]] = []
-    for facility_id in sorted(grouped):
-        entry = grouped[facility_id]
-        rows.append(
-            {
-                "facility_id": facility_id,
-                "patrols": row_int(entry, "patrols"),
-                "checkpoints_hit": row_int(entry, "hit"),
-                "checkpoints_total": row_int(entry, "total"),
-                "coverage_bp": ratio_bp(row_int(entry, "hit"), row_int(entry, "total")),
-            }
-        )
-    return rows
+    rows = store.query(
+        "SELECT facility_id, COUNT(*) AS patrols, "
+        "COALESCE(SUM(checkpoints_hit), 0) AS checkpoints_hit, "
+        "COALESCE(SUM(checkpoints_total), 0) AS checkpoints_total "
+        "FROM security_patrols WHERE status = 'completed' "
+        "GROUP BY facility_id ORDER BY facility_id"
+    )
+    return [
+        {
+            **row,
+            "coverage_bp": ratio_bp(
+                row_int(row, "checkpoints_hit"), row_int(row, "checkpoints_total")
+            ),
+        }
+        for row in rows
+    ]
 
 
 def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -460,16 +459,15 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     active items at or below their reorder level, and the shelf
     value is stock on hand at unit cost in exact cents.
     """
-    outstanding_by_item: dict[int, int] = {}
-    for status in ("issued", "partially_returned"):
-        for issue in _all(store, registry, "uniform-issue", status):
-            item_id = row_int(issue, "item_id")
-            outstanding_by_item[item_id] = outstanding_by_item.get(item_id, 0) + (
-                row_int(issue, "quantity") - row_int(issue, "returned_quantity")
-            )
+    items = store.query(
+        "SELECT i.*, COALESCE((SELECT SUM(quantity - returned_quantity) "
+        "FROM uniform_issues WHERE item_id = i.id "
+        "AND status IN ('issued', 'partially_returned')), 0) AS outstanding "
+        "FROM uniform_items i ORDER BY i.id"
+    )
     rows: list[dict[str, object]] = []
-    for item in _all(store, registry, "uniform-item"):
-        outstanding = outstanding_by_item.get(row_int(item, "id"), 0)
+    for item in items:
+        outstanding = row_int(item, "outstanding")
         stock = row_int(item, "stock_on_hand")
         rows.append(
             {
@@ -490,17 +488,9 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
 
 def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Completed inspections with their letter grades, worst first."""
-    rows: list[dict[str, object]] = []
-    for inspection in _all(store, registry, "facility-inspection", "completed"):
-        rows.append(
-            {
-                "inspection_id": row_int(inspection, "id"),
-                "code": str(inspection["code"]),
-                "facility_id": row_int(inspection, "facility_id"),
-                "area": str(inspection["area"]),
-                "score_bp": row_int(inspection, "score_bp"),
-                "grade": inspection_grade(row_int(inspection, "score_bp")),
-            }
-        )
-    rows.sort(key=lambda row: (row_int(row, "score_bp"), row_int(row, "inspection_id")))
-    return rows
+    rows = store.query(
+        "SELECT id AS inspection_id, code, facility_id, area, score_bp "
+        "FROM facility_inspections WHERE status = 'completed' "
+        "ORDER BY score_bp, id"
+    )
+    return [{**row, "grade": inspection_grade(row_int(row, "score_bp"))} for row in rows]
