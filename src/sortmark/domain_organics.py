@@ -14,6 +14,7 @@ from __future__ import annotations
 from sortmark.spec_helpers import (
     RECORDED_TRANSITIONS,
     bp_field,
+    cents_field,
     choice_field,
     code_field,
     date_field,
@@ -21,12 +22,14 @@ from sortmark.spec_helpers import (
     int_field,
     kg_field,
     optional_party_ref,
+    optional_ref_field,
+    party_ref,
     recorded_status_field,
     ref_field,
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 FEEDSTOCK_KINDS = ("food_waste", "green_waste", "manure", "woodchip", "sludge", "mixed")
 FEEDSTOCK_STATUSES = ("received", "accepted", "quarantined", "rejected", "consumed")
@@ -120,3 +123,111 @@ COMPOST_SCREENING_SPEC = EntitySpec(
     transitions=dict(RECORDED_TRANSITIONS),
     order_by="screened_on, id",
 )
+
+PATHOGEN_RESULTS = ("pass", "fail", "pending")
+
+COMPOST_QUALITY_SPEC = EntitySpec(
+    name="compost-quality-test",
+    table="compost_quality_tests",
+    fields=(
+        code_field(),
+        ref_field("windrow_id", "windrow"),
+        date_field("tested_on"),
+        text_field("tester"),
+        bp_field("moisture_bp"),
+        bp_field("organic_matter_bp"),
+        bp_field("germination_bp"),
+        int_field("stability_index", minimum=0, default=0),
+        choice_field("pathogen_result", PATHOGEN_RESULTS, default="pending"),
+        recorded_status_field(),
+    ),
+    transitions=dict(RECORDED_TRANSITIONS),
+    order_by="tested_on, id",
+)
+
+DIGESTATE_TANK_STATUSES = ("in_service", "cleaning", "repair", "retired")
+
+DIGESTATE_TANK_SPEC = EntitySpec(
+    name="digestate-tank",
+    table="digestate_tanks",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("label"),
+        int_field("capacity_litres", minimum=1, default=50000),
+        int_field("current_litres", minimum=0, default=0),
+        bp_field("solids_bp"),
+        date_field("emptied_on"),
+        status_field(DIGESTATE_TANK_STATUSES, "in_service"),
+    ),
+    transitions={
+        "in_service": ("cleaning", "repair", "retired"),
+        "cleaning": ("in_service", "repair", "retired"),
+        "repair": ("in_service", "retired"),
+        "retired": (),
+    },
+    order_by="label, id",
+)
+
+BIOGAS_READING_SPEC = EntitySpec(
+    name="biogas-reading",
+    table="biogas_readings",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("digestate_tank_id", "digestate-tank"),
+        date_field("read_on"),
+        text_field("reader"),
+        bp_field("methane_bp"),
+        bp_field("co2_bp"),
+        int_field("flow_m3", minimum=0, default=0),
+        int_field("pressure_mbar", minimum=0, default=0),
+        recorded_status_field(),
+    ),
+    transitions=dict(RECORDED_TRANSITIONS),
+    order_by="read_on, id",
+)
+
+COMPOST_GRADES = ("premium", "standard", "soil_conditioner", "mulch")
+DISPATCH_STATUSES = ("planned", "loaded", "dispatched", "delivered", "cancelled")
+
+COMPOST_DISPATCH_SPEC = EntitySpec(
+    name="compost-dispatch",
+    table="compost_dispatches",
+    fields=(
+        code_field(),
+        facility_ref(),
+        party_ref(),
+        optional_ref_field("windrow_id", "windrow"),
+        date_field("dispatched_on"),
+        kg_field("kg", default=0),
+        choice_field("grade", COMPOST_GRADES, default="standard"),
+        int_field("price_cents_per_tonne", minimum=0, default=0),
+        cents_field("total_cents"),
+        status_field(DISPATCH_STATUSES, "planned"),
+    ),
+    transitions={
+        "planned": ("loaded", "cancelled"),
+        "loaded": ("dispatched", "cancelled"),
+        "dispatched": ("delivered",),
+        "delivered": (),
+        "cancelled": (),
+    },
+    order_by="dispatched_on, id",
+)
+
+ORGANICS_SPECS = (
+    FEEDSTOCK_BATCH_SPEC,
+    WINDROW_SPEC,
+    WINDROW_TURNING_SPEC,
+    COMPOST_SCREENING_SPEC,
+    COMPOST_QUALITY_SPEC,
+    DIGESTATE_TANK_SPEC,
+    BIOGAS_READING_SPEC,
+    COMPOST_DISPATCH_SPEC,
+)
+
+
+def register_organics(registry: SpecRegistry) -> None:
+    for spec in ORGANICS_SPECS:
+        registry.register(spec)
