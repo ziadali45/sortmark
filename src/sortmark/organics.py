@@ -417,11 +417,16 @@ def digestate_headroom_litres(capacity_litres: int, current_litres: int) -> int:
     return capacity_litres - current_litres
 
 
+def _litres_share_kg(current_litres: int, share_bp: int, name: str) -> int:
+    """Mass of one share of digestate, one litre weighing one kg."""
+    require_non_negative("current_litres", current_litres)
+    _require_bp(name, share_bp)
+    return div_half_up(current_litres * share_bp, 10000)
+
+
 def digestate_solids_kg(current_litres: int, solids_bp: int) -> int:
     """Dry solids held in digestate, one litre weighing one kg."""
-    require_non_negative("current_litres", current_litres)
-    _require_bp("solids_bp", solids_bp)
-    return div_half_up(current_litres * solids_bp, 10000)
+    return _litres_share_kg(current_litres, solids_bp, "solids_bp")
 
 
 def days_to_full(capacity_litres: int, current_litres: int, daily_inflow_litres: int) -> int:
@@ -471,6 +476,4 @@ def flare_required(methane_bp: int, pressure_mbar: int) -> bool:
 
 def nutrient_kg(current_litres: int, nutrient_bp: int) -> int:
     """Nutrient mass in digestate at a stated share, half up."""
-    require_non_negative("current_litres", current_litres)
-    _require_bp("nutrient_bp", nutrient_bp)
-    return div_half_up(current_litres * nutrient_bp, 10000)
+    return _litres_share_kg(current_litres, nutrient_bp, "nutrient_bp")
