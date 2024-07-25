@@ -11,7 +11,7 @@ of a degree Celsius and money integer cents. Reports live in
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import (
     bp_share_cents,
     div_half_up,
@@ -20,7 +20,11 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
-from sortmark.validation import days_between
+from sortmark.records import create_record, get_record, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
+from sortmark.validation import days_between, require_date
 
 MOISTURE_IDEAL_MIN_BP = 4500
 MOISTURE_IDEAL_MAX_BP = 6000
@@ -477,3 +481,121 @@ def flare_required(methane_bp: int, pressure_mbar: int) -> bool:
 def nutrient_kg(current_litres: int, nutrient_bp: int) -> int:
     """Nutrient mass in digestate at a stated share, half up."""
     return _litres_share_kg(current_litres, nutrient_bp, "nutrient_bp")
+
+
+def accept_feedstock(
+    store: Store, registry: SpecRegistry, batch_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Gate a received batch: accept, quarantine or reject it.
+
+    The verdict comes from the batch's own contamination and
+    moisture, so the gate decision can always be reproduced
+    from the stored figures.
+    """
+    with store.transaction():
+        batch = get_record(store, registry, "feedstock-batch", batch_id)
+        if str(batch["status"]) not in ("received", "quarantined"):
+            raise ConflictError(f"feedstock batch {batch['code']} is {batch['status']}")
+        verdict = feedstock_verdict(
+            row_int(batch, "contamination_bp"), row_int(batch, "moisture_bp")
+        )
+        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
+        if target == str(batch["status"]):
+            updated = batch
+        else:
+            updated = transition_record(
+                store, registry, "feedstock-batch", batch_id, target, actor=actor
+            )
+    return {
+        "batch": updated,
+        "verdict": verdict,
+        "dry_matter_kg": dry_matter_kg(row_int(batch, "wet_kg"), row_int(batch, "moisture_bp")),
+        "cn_ratio_x100": (
+            cn_ratio_x100(row_int(batch, "carbon_bp"), row_int(batch, "nitrogen_bp"))
+            if row_int(batch, "nitrogen_bp")
+            else 0
+        ),
+    }
+
+
+def form_windrow(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    label: str,
+    formed_on: str,
+    batch_ids: tuple[int, ...],
+    length_m: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Form a windrow from accepted batches in one transaction.
+
+    Every batch must be accepted and at the same facility; the
+    windrow starts at the summed wet weight with the blend
+    moisture and C:N reported, and each batch is consumed in
+    the same transaction, so a refused batch leaves no
+    half-formed windrow behind.
+    """
+    require_date("formed_on", formed_on)
+    if not batch_ids:
+        raise ValidationError("batch_ids must name at least one batch")
+    if len(set(batch_ids)) != len(batch_ids):
+        raise ValidationError("batch_ids must not repeat a batch")
+    with store.transaction():
+        batches = [get_record(store, registry, "feedstock-batch", bid) for bid in batch_ids]
+        for batch in batches:
+            if str(batch["status"]) != "accepted":
+                raise ConflictError(f"feedstock batch {batch['code']} is {batch['status']}")
+            if row_int(batch, "facility_id") != facility_id:
+                raise ConflictError(f"feedstock batch {batch['code']} is at another facility")
+        total_kg = sum(row_int(batch, "wet_kg") for batch in batches)
+        require_positive("total_kg", total_kg)
+        windrow = create_record(
+            store,
+            registry,
+            "windrow",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "label": label,
+                "formed_on": formed_on,
+                "initial_kg": total_kg,
+                "current_kg": total_kg,
+                "length_m": length_m,
+            },
+            actor=actor,
+        )
+        for batch in batches:
+            transition_record(
+                store,
+                registry,
+                "feedstock-batch",
+                row_int(batch, "id"),
+                "consumed",
+                actor=actor,
+            )
+        moisture = blend_moisture_bp(
+            tuple((row_int(b, "wet_kg"), row_int(b, "moisture_bp")) for b in batches)
+        )
+        nitrogen = sum(row_int(b, "wet_kg") * row_int(b, "nitrogen_bp") for b in batches)
+        ratio = (
+            blend_cn_x100(
+                tuple(
+                    (row_int(b, "wet_kg"), row_int(b, "carbon_bp"), row_int(b, "nitrogen_bp"))
+                    for b in batches
+                )
+            )
+            if nitrogen
+            else 0
+        )
+    return {
+        "windrow": windrow,
+        "batches_consumed": len(batches),
+        "initial_kg": total_kg,
+        "blend_moisture_bp": moisture,
+        "moisture_verdict": moisture_verdict(moisture),
+        "blend_cn_x100": ratio,
+        "cn_verdict": cn_verdict(ratio) if ratio else "unknown",
+    }
