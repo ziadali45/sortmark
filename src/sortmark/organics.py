@@ -599,3 +599,95 @@ def form_windrow(
         "blend_cn_x100": ratio,
         "cn_verdict": cn_verdict(ratio) if ratio else "unknown",
     }
+
+
+def activate_windrow(
+    store: Store, registry: SpecRegistry, windrow_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Move a forming windrow into its active heating phase."""
+    with store.transaction():
+        windrow = get_record(store, registry, "windrow", windrow_id)
+        if str(windrow["status"]) != "forming":
+            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+        return transition_record(store, registry, "windrow", windrow_id, "active", actor=actor)
+
+
+def record_turning(
+    store: Store,
+    registry: SpecRegistry,
+    windrow_id: int,
+    *,
+    code: str,
+    turned_on: str,
+    operator: str,
+    temp_before_c_x10: int,
+    temp_after_c_x10: int,
+    moisture_bp: int,
+    water_added_litres: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a windrow turning, watering it in the same step.
+
+    Only an active or curing windrow is turned. Water added
+    lands on the windrow weight at one kilogram per litre, so
+    mass loss stays honest after a dry pile is wetted.
+    """
+    require_date("turned_on", turned_on)
+    _require_bp("moisture_bp", moisture_bp)
+    require_non_negative("water_added_litres", water_added_litres)
+    before_verdict = temperature_verdict(temp_before_c_x10)
+    with store.transaction():
+        windrow = get_record(store, registry, "windrow", windrow_id)
+        if str(windrow["status"]) not in ("active", "curing"):
+            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+        if turned_on < str(windrow["formed_on"]):
+            raise ValidationError("turned_on must not be before formed_on")
+        turning = create_record(
+            store,
+            registry,
+            "windrow-turning",
+            {
+                "code": code,
+                "windrow_id": windrow_id,
+                "turned_on": turned_on,
+                "operator": operator,
+                "temp_before_c_x10": temp_before_c_x10,
+                "temp_after_c_x10": temp_after_c_x10,
+                "moisture_bp": moisture_bp,
+                "water_added_litres": water_added_litres,
+            },
+            actor=actor,
+        )
+        current_kg = row_int(windrow, "current_kg") + water_added_litres
+        updated = update_record(
+            store, registry, "windrow", windrow_id, {"current_kg": current_kg}, actor=actor
+        )
+    return {
+        "turning": turning,
+        "windrow": updated,
+        "temperature_verdict": before_verdict,
+        "compliant": temperature_compliant(temp_before_c_x10),
+        "moisture_verdict": moisture_verdict(moisture_bp),
+        "mass_loss_bp": mass_loss_bp(row_int(windrow, "initial_kg"), current_kg),
+    }
+
+
+def start_curing(
+    store: Store, registry: SpecRegistry, windrow_id: int, *, on_date: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Move an active windrow to curing once it is old enough.
+
+    Curing before four weeks risks dispatching immature
+    compost, so the age gate is part of the operation, not
+    advice beside it.
+    """
+    require_date("on_date", on_date)
+    with store.transaction():
+        windrow = get_record(store, registry, "windrow", windrow_id)
+        if str(windrow["status"]) != "active":
+            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+        age = windrow_age_days(str(windrow["formed_on"]), on_date)
+        if age < 28:
+            raise ConflictError(f"windrow {windrow['code']} is {age} days old, curing at 28")
+        updated = transition_record(store, registry, "windrow", windrow_id, "curing", actor=actor)
+    return {"windrow": updated, "age_days": age, "expected_phase": expected_phase(age)}
