@@ -944,3 +944,116 @@ def record_biogas_reading(
         "energy_kwh": biogas_energy_kwh(flow_m3, methane_bp),
         "flare_required": flare_required(methane_bp, pressure_mbar),
     }
+
+
+def book_dispatch(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    party_id: int,
+    dispatched_on: str,
+    kg: int,
+    grade: str,
+    price_cents_per_tonne: int,
+    windrow_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Book a compost dispatch, drawing its windrow down.
+
+    The total is priced from weight, per-tonne rate and grade
+    band at booking, so the invoice figure is fixed before the
+    lorry is loaded. A windrow that does not hold the weight,
+    or is not yet screened, refuses the whole booking.
+    """
+    require_date("dispatched_on", dispatched_on)
+    require_positive("kg", kg)
+    total = dispatch_total_cents(kg, price_cents_per_tonne, grade)
+    with store.transaction():
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "party_id": party_id,
+            "dispatched_on": dispatched_on,
+            "kg": kg,
+            "grade": grade,
+            "price_cents_per_tonne": price_cents_per_tonne,
+            "total_cents": total,
+        }
+        windrow: dict[str, object] | None = None
+        if windrow_id is not None:
+            windrow = get_record(store, registry, "windrow", windrow_id)
+            if str(windrow["status"]) != "screened":
+                raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+            if row_int(windrow, "facility_id") != facility_id:
+                raise ConflictError(f"windrow {windrow['code']} is at another facility")
+            current_kg = row_int(windrow, "current_kg")
+            if kg > current_kg:
+                raise ConflictError(
+                    f"windrow {windrow['code']} holds {current_kg} kg, cannot dispatch {kg}"
+                )
+            windrow = update_record(
+                store,
+                registry,
+                "windrow",
+                windrow_id,
+                {"current_kg": current_kg - kg},
+                actor=actor,
+            )
+            values["windrow_id"] = windrow_id
+        dispatch = create_record(store, registry, "compost-dispatch", values, actor=actor)
+    return {"dispatch": dispatch, "windrow": windrow, "total_cents": total}
+
+
+def advance_dispatch(
+    store: Store,
+    registry: SpecRegistry,
+    dispatch_id: int,
+    *,
+    to_status: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Load, dispatch or deliver a booked compost dispatch.
+
+    Cancelling is its own operation because it restores the
+    windrow weight; every other step is a plain transition.
+    """
+    if to_status not in ("loaded", "dispatched", "delivered"):
+        raise ValidationError(f"cannot advance a dispatch to {to_status}")
+    with store.transaction():
+        updated = transition_record(
+            store, registry, "compost-dispatch", dispatch_id, to_status, actor=actor
+        )
+    return {"dispatch": updated, "total_cents": row_int(updated, "total_cents")}
+
+
+def cancel_dispatch(
+    store: Store, registry: SpecRegistry, dispatch_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Cancel a planned or loaded dispatch, restoring its windrow.
+
+    The weight booked against the windrow returns in the same
+    transaction, so cancelled compost is sellable again at
+    once and never double-counted.
+    """
+    with store.transaction():
+        dispatch = get_record(store, registry, "compost-dispatch", dispatch_id)
+        if str(dispatch["status"]) not in ("planned", "loaded"):
+            raise ConflictError(f"dispatch {dispatch['code']} is {dispatch['status']}")
+        windrow: dict[str, object] | None = None
+        windrow_id = dispatch.get("windrow_id")
+        if isinstance(windrow_id, int):
+            row = get_record(store, registry, "windrow", windrow_id)
+            windrow = update_record(
+                store,
+                registry,
+                "windrow",
+                windrow_id,
+                {"current_kg": row_int(row, "current_kg") + row_int(dispatch, "kg")},
+                actor=actor,
+            )
+        cancelled = transition_record(
+            store, registry, "compost-dispatch", dispatch_id, "cancelled", actor=actor
+        )
+    return {"dispatch": cancelled, "windrow": windrow}
