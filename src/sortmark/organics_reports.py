@@ -198,3 +198,47 @@ def biogas_summary(store: Store) -> dict[str, object]:
         if row["flare_readings"] is not None
         else 0,
     }
+
+
+def dispatch_by_grade(store: Store) -> list[dict[str, object]]:
+    """Dispatch weight and value by grade, cancelled excluded."""
+    rows = store.query(
+        "SELECT grade, COUNT(*) AS dispatches, SUM(kg) AS kg, "
+        "SUM(total_cents) AS total_cents FROM compost_dispatches "
+        "WHERE status != 'cancelled' GROUP BY grade ORDER BY grade"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        kg = row_int(row, "kg")
+        total = row_int(row, "total_cents")
+        result.append(
+            {
+                "grade": str(row["grade"]),
+                "dispatches": row_int(row, "dispatches"),
+                "kg": kg,
+                "total_cents": total,
+                "mean_cents_per_tonne": div_half_up(total * 1000, kg) if kg else 0,
+            }
+        )
+    return result
+
+
+def organics_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined organics report for the pad, tanks and dispatch."""
+    require_date("on_date", on_date)
+    windrows = windrow_standings(store, registry, on_date=on_date)
+    tanks = digestate_standings(store)
+    return {
+        "on_date": on_date,
+        "feedstock_by_kind": feedstock_by_kind(store),
+        "windrows": windrows,
+        "live_windrows": len(windrows),
+        "windrow_kg": sum(row_int(row, "current_kg") for row in windrows),
+        "turning": turning_compliance(store),
+        "screening": screening_summary(store),
+        "quality": quality_summary(store),
+        "digestate_tanks": tanks,
+        "digestate_litres": sum(row_int(row, "current_litres") for row in tanks),
+        "biogas": biogas_summary(store),
+        "dispatch_by_grade": dispatch_by_grade(store),
+    }
