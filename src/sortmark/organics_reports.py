@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.organics import (
+    digestate_fill_bp,
+    digestate_standing,
     expected_phase,
     mass_loss_bp,
     windrow_age_days,
@@ -98,4 +100,101 @@ def turning_compliance(store: Store) -> dict[str, object]:
         "overheating": overheating,
         "water_added_litres": water,
         "compliance_bp": ratio_bp(sanitising, turnings),
+    }
+
+
+def screening_summary(store: Store) -> dict[str, object]:
+    """Screening totals and fine yield across recorded screenings."""
+    row = store.query_one(
+        "SELECT COUNT(*) AS screenings, SUM(input_kg) AS input_kg, "
+        "SUM(fine_kg) AS fine_kg, SUM(oversize_kg) AS oversize_kg, "
+        "SUM(reject_kg) AS reject_kg FROM compost_screenings WHERE status = 'recorded'"
+    )
+    if row is None or row["input_kg"] is None:
+        return {"screenings": 0, "input_kg": 0, "fine_kg": 0, "fine_yield_bp": 0}
+    input_kg = row_int(row, "input_kg")
+    fine_kg = row_int(row, "fine_kg")
+    return {
+        "screenings": row_int(row, "screenings"),
+        "input_kg": input_kg,
+        "fine_kg": fine_kg,
+        "oversize_kg": row_int(row, "oversize_kg"),
+        "reject_kg": row_int(row, "reject_kg"),
+        "loss_kg": input_kg - fine_kg - row_int(row, "oversize_kg") - row_int(row, "reject_kg"),
+        "fine_yield_bp": ratio_bp(fine_kg, input_kg),
+    }
+
+
+def quality_summary(store: Store) -> dict[str, object]:
+    """Quality test counts by pathogen result, mean germination."""
+    rows = store.query(
+        "SELECT pathogen_result, COUNT(*) AS tests, SUM(germination_bp) AS germination_sum "
+        "FROM compost_quality_tests WHERE status = 'recorded' "
+        "GROUP BY pathogen_result ORDER BY pathogen_result"
+    )
+    by_result: dict[str, int] = {}
+    tests = 0
+    germination_sum = 0
+    for row in rows:
+        by_result[str(row["pathogen_result"])] = row_int(row, "tests")
+        tests += row_int(row, "tests")
+        germination_sum += row_int(row, "germination_sum")
+    return {
+        "tests": tests,
+        "by_pathogen_result": by_result,
+        "mean_germination_bp": div_half_up(germination_sum, tests) if tests else 0,
+    }
+
+
+def digestate_standings(store: Store) -> list[dict[str, object]]:
+    """Live digestate tanks by fill share, fullest first."""
+    rows = store.query(
+        "SELECT id, code, label, facility_id, capacity_litres, current_litres, "
+        "solids_bp, status FROM digestate_tanks WHERE status != 'retired' "
+        "ORDER BY code, id"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        capacity = row_int(row, "capacity_litres")
+        current = row_int(row, "current_litres")
+        result.append(
+            {
+                "tank_id": row_int(row, "id"),
+                "code": str(row["code"]),
+                "label": str(row["label"]),
+                "facility_id": row_int(row, "facility_id"),
+                "status": str(row["status"]),
+                "capacity_litres": capacity,
+                "current_litres": current,
+                "headroom_litres": capacity - current,
+                "fill_bp": digestate_fill_bp(capacity, current),
+                "standing": digestate_standing(capacity, current),
+                "solids_bp": row_int(row, "solids_bp"),
+            }
+        )
+    result.sort(key=lambda item: (-row_int(item, "fill_bp"), str(item["code"])))
+    return result
+
+
+def biogas_summary(store: Store) -> dict[str, object]:
+    """Biogas flow, methane and energy across recorded readings."""
+    row = store.query_one(
+        "SELECT COUNT(*) AS readings, SUM(flow_m3) AS flow_m3, "
+        "SUM(flow_m3 * methane_bp) AS methane_weighted, "
+        "SUM(CASE WHEN methane_bp < 3500 THEN 1 ELSE 0 END) AS flare_readings "
+        "FROM biogas_readings WHERE status = 'recorded'"
+    )
+    if row is None or row["flow_m3"] is None:
+        return {"readings": 0, "flow_m3": 0, "methane_m3": 0, "energy_kwh": 0}
+    flow_m3 = row_int(row, "flow_m3")
+    methane_m3 = div_half_up(row_int(row, "methane_weighted"), 10000)
+    return {
+        "readings": row_int(row, "readings"),
+        "flow_m3": flow_m3,
+        "methane_m3": methane_m3,
+        "mean_methane_bp": div_half_up(row_int(row, "methane_weighted"), flow_m3) if flow_m3 else 0,
+        "energy_kwh": methane_m3 * 10,
+        "flare_readings": row_int(row, "flare_readings")
+        if row["flare_readings"] is not None
+        else 0,
     }
