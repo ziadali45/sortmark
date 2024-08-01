@@ -14,15 +14,20 @@ from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    call_handler,
     id_handler,
 )
 from sortmark.organics import (
     accept_feedstock,
     activate_windrow,
+    advance_dispatch,
+    book_dispatch,
+    cancel_dispatch,
     empty_digestate,
     fill_digestate,
     form_windrow,
     mature_windrow,
+    record_biogas_reading,
     record_quality_test,
     record_screening,
     record_turning,
@@ -227,4 +232,90 @@ def add_organics_commands(subparsers: SubParsers) -> None:
             CommandArg("--litres", kind=int),
         ),
         id_handler(empty_digestate, "tank_id", "emptied_on", "litres"),
+    )
+    add_domain_command(
+        subparsers,
+        "record-biogas",
+        "record a biogas reading with energy and flare standing",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--read-on", required=True, help_text="ISO date"),
+            CommandArg("--reader", required=True),
+            CommandArg("--methane-bp", kind=int, required=True),
+            CommandArg("--co2-bp", kind=int, required=True),
+            CommandArg("--flow-m3", kind=int, required=True),
+            CommandArg("--pressure-mbar", kind=int, default=0),
+            CommandArg("--digestate-tank-id", kind=int),
+        ),
+        call_handler(
+            record_biogas_reading,
+            "code",
+            "facility_id",
+            "read_on",
+            "reader",
+            "methane_bp",
+            "co2_bp",
+            "flow_m3",
+            "pressure_mbar",
+            "digestate_tank_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "book-compost-dispatch",
+        "book a compost dispatch against a screened windrow",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--party-id", kind=int, required=True),
+            CommandArg("--dispatched-on", required=True, help_text="ISO date"),
+            CommandArg("--kg", kind=int, required=True),
+            CommandArg(
+                "--grade",
+                required=True,
+                choices=("premium", "standard", "soil_conditioner", "mulch"),
+            ),
+            CommandArg("--price-cents-per-tonne", kind=int, required=True),
+            CommandArg("--windrow-id", kind=int),
+        ),
+        call_handler(
+            book_dispatch,
+            "code",
+            "facility_id",
+            "party_id",
+            "dispatched_on",
+            "kg",
+            "grade",
+            "price_cents_per_tonne",
+            "windrow_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "advance-compost-dispatch",
+        "load, dispatch or deliver a compost dispatch",
+        (
+            CommandArg("--dispatch-id", kind=int, required=True),
+            CommandArg(
+                "--to-status",
+                required=True,
+                choices=("loaded", "dispatched", "delivered"),
+            ),
+        ),
+        id_handler(advance_dispatch, "dispatch_id", "to_status"),
+    )
+    add_domain_command(
+        subparsers,
+        "cancel-compost-dispatch",
+        "cancel a dispatch and restore its windrow weight",
+        (CommandArg("--dispatch-id", kind=int, required=True),),
+        id_handler(cancel_dispatch, "dispatch_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "organics-report",
+        "organics and composting report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _organics_report,
     )
