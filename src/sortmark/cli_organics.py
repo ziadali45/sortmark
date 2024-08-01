@@ -19,7 +19,12 @@ from sortmark.cli_common import (
 from sortmark.organics import (
     accept_feedstock,
     activate_windrow,
+    empty_digestate,
+    fill_digestate,
     form_windrow,
+    mature_windrow,
+    record_quality_test,
+    record_screening,
     record_turning,
     start_curing,
 )
@@ -131,4 +136,95 @@ def add_organics_commands(subparsers: SubParsers) -> None:
             CommandArg("--on-date", required=True, help_text="ISO date"),
         ),
         id_handler(start_curing, "windrow_id", "on_date"),
+    )
+    add_domain_command(
+        subparsers,
+        "record-compost-quality",
+        "record a compost quality test against a windrow",
+        (
+            CommandArg("--windrow-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--tested-on", required=True, help_text="ISO date"),
+            CommandArg("--tester", required=True),
+            CommandArg("--moisture-bp", kind=int, required=True),
+            CommandArg("--organic-matter-bp", kind=int, required=True),
+            CommandArg("--germination-bp", kind=int, required=True),
+            CommandArg("--stability-index", kind=int, required=True),
+            CommandArg(
+                "--pathogen-result",
+                default="pending",
+                choices=("pass", "fail", "pending"),
+            ),
+        ),
+        id_handler(
+            record_quality_test,
+            "windrow_id",
+            "code",
+            "tested_on",
+            "tester",
+            "moisture_bp",
+            "organic_matter_bp",
+            "germination_bp",
+            "stability_index",
+            "pathogen_result",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "mature-windrow",
+        "mark a curing windrow mature at eight weeks",
+        (
+            CommandArg("--windrow-id", kind=int, required=True),
+            CommandArg("--on-date", required=True, help_text="ISO date"),
+        ),
+        id_handler(mature_windrow, "windrow_id", "on_date"),
+    )
+    add_domain_command(
+        subparsers,
+        "record-screening",
+        "screen a mature windrow into fine and oversize",
+        (
+            CommandArg("--windrow-id", kind=int, required=True),
+            CommandArg("--code", required=True),
+            CommandArg("--screened-on", required=True, help_text="ISO date"),
+            CommandArg("--operator", required=True),
+            CommandArg("--input-kg", kind=int, required=True),
+            CommandArg("--fine-kg", kind=int, required=True),
+            CommandArg("--oversize-kg", kind=int, required=True),
+            CommandArg("--reject-kg", kind=int, required=True),
+            CommandArg("--screen-mm", kind=int, default=10),
+        ),
+        id_handler(
+            record_screening,
+            "windrow_id",
+            "code",
+            "screened_on",
+            "operator",
+            "input_kg",
+            "fine_kg",
+            "oversize_kg",
+            "reject_kg",
+            "screen_mm",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "fill-digestate",
+        "add digestate to a tank",
+        (
+            CommandArg("--tank-id", kind=int, required=True),
+            CommandArg("--litres", kind=int, required=True),
+        ),
+        id_handler(fill_digestate, "tank_id", "litres"),
+    )
+    add_domain_command(
+        subparsers,
+        "empty-digestate",
+        "draw digestate down for land spreading",
+        (
+            CommandArg("--tank-id", kind=int, required=True),
+            CommandArg("--emptied-on", required=True, help_text="ISO date"),
+            CommandArg("--litres", kind=int),
+        ),
+        id_handler(empty_digestate, "tank_id", "emptied_on", "litres"),
     )
