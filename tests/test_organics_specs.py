@@ -148,3 +148,122 @@ def test_windrow_lifecycle_and_lookup(store: Store, registry: SpecRegistry) -> N
                 "initial_kg": -5,
             },
         )
+
+
+def test_turning_screening_and_quality_records(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
+    turning = create_record(
+        store,
+        registry,
+        "windrow-turning",
+        {
+            "code": "T-1",
+            "windrow_id": windrow_id,
+            "turned_on": "2026-03-06",
+            "operator": "Jo",
+            "temp_before_c_x10": 620,
+            "temp_after_c_x10": 540,
+            "moisture_bp": 5600,
+            "water_added_litres": 800,
+        },
+    )
+    assert turning["status"] == "recorded"
+    verified = transition_record(
+        store, registry, "windrow-turning", row_int(turning, "id"), "verified"
+    )
+    assert verified["status"] == "verified"
+    screening = create_record(
+        store,
+        registry,
+        "compost-screening",
+        {
+            "code": "S-1",
+            "windrow_id": windrow_id,
+            "screened_on": "2026-05-01",
+            "operator": "Jo",
+            "input_kg": 20000,
+            "fine_kg": 13000,
+            "oversize_kg": 5000,
+            "reject_kg": 1200,
+        },
+    )
+    assert row_int(screening, "screen_mm") == 10
+    quality = create_record(
+        store,
+        registry,
+        "compost-quality-test",
+        {
+            "code": "Q-1",
+            "windrow_id": windrow_id,
+            "tested_on": "2026-04-28",
+            "tester": "Lab",
+            "moisture_bp": 4000,
+            "organic_matter_bp": 3500,
+            "germination_bp": 8500,
+            "stability_index": 8,
+        },
+    )
+    assert quality["pathogen_result"] == "pending"
+    assert row_int(quality, "germination_bp") == 8500
+
+
+def test_digestate_biogas_and_dispatch_records(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    party_id = seed_party(store, registry)
+    tank = create_record(
+        store,
+        registry,
+        "digestate-tank",
+        {
+            "code": "DT-1",
+            "facility_id": facility_id,
+            "label": "Digestate store",
+            "capacity_litres": 50000,
+            "current_litres": 38000,
+            "solids_bp": 450,
+            "emptied_on": "2026-02-15",
+        },
+    )
+    assert tank["status"] == "in_service"
+    reading = create_record(
+        store,
+        registry,
+        "biogas-reading",
+        {
+            "code": "BG-1",
+            "facility_id": facility_id,
+            "digestate_tank_id": row_int(tank, "id"),
+            "read_on": "2026-03-06",
+            "reader": "Jo",
+            "methane_bp": 5800,
+            "co2_bp": 3900,
+            "flow_m3": 1200,
+            "pressure_mbar": 12,
+        },
+    )
+    assert row_int(reading, "methane_bp") == 5800
+    dispatch = create_record(
+        store,
+        registry,
+        "compost-dispatch",
+        {
+            "code": "CD-1",
+            "facility_id": facility_id,
+            "party_id": party_id,
+            "dispatched_on": "2026-05-03",
+            "kg": 12500,
+            "grade": "premium",
+            "price_cents_per_tonne": 2400,
+            "total_cents": 37500,
+        },
+    )
+    assert dispatch["status"] == "planned"
+    assert dispatch["windrow_id"] is None
+    for target in ("loaded", "dispatched", "delivered"):
+        moved = transition_record(
+            store, registry, "compost-dispatch", row_int(dispatch, "id"), target
+        )
+        assert moved["status"] == target
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "compost-dispatch", row_int(dispatch, "id"), "cancelled")
