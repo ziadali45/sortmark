@@ -12,10 +12,24 @@ from sortmark.organics import (
     blend_moisture_bp,
     cn_ratio_x100,
     cn_verdict,
+    dispatch_net_cents,
+    dispatch_total_cents,
     dry_matter_kg,
+    expected_phase,
     feedstock_verdict,
+    mass_loss_bp,
+    mass_loss_kg,
+    maturity_grade,
+    maturity_points,
     moisture_verdict,
+    screening_balance_kg,
+    screening_shares_bp,
+    temperature_compliant,
+    temperature_verdict,
+    turning_standing,
     water_kg,
+    water_to_add_litres,
+    windrow_age_days,
     woodchip_needed_kg,
 )
 from sortmark.records import create_record, row_int
@@ -141,3 +155,79 @@ def test_feedstock_verdict_and_woodchip() -> None:
     assert woodchip_needed_kg(12000, 7200) == 8160
     assert woodchip_needed_kg(12000, 5500) == 0
     assert woodchip_needed_kg(12000, 4000) == 0
+
+
+def test_temperature_bands_and_compliance() -> None:
+    assert temperature_verdict(349) == "cold"
+    assert temperature_verdict(350) == "warming"
+    assert temperature_verdict(449) == "warming"
+    assert temperature_verdict(450) == "active"
+    assert temperature_verdict(549) == "active"
+    assert temperature_verdict(550) == "sanitising"
+    assert temperature_verdict(700) == "sanitising"
+    assert temperature_verdict(701) == "hot"
+    assert temperature_verdict(750) == "hot"
+    assert temperature_verdict(751) == "overheating"
+    assert temperature_compliant(620) is True
+    assert temperature_compliant(549) is False
+    assert temperature_compliant(720) is False
+
+
+def test_turning_age_phase_and_mass_loss() -> None:
+    assert turning_standing("2026-03-03", "2026-03-05") == "ok"
+    assert turning_standing("2026-03-03", "2026-03-06") == "due"
+    assert turning_standing("2026-03-03", "2026-03-07") == "overdue"
+    assert windrow_age_days("2026-03-03", "2026-03-31") == 28
+    assert windrow_age_days("2026-03-03", "2026-04-28") == 56
+    assert expected_phase(2) == "forming"
+    assert expected_phase(3) == "active"
+    assert expected_phase(27) == "active"
+    assert expected_phase(28) == "curing"
+    assert expected_phase(55) == "curing"
+    assert expected_phase(56) == "mature"
+    assert mass_loss_kg(40000, 26000) == 14000
+    assert mass_loss_bp(40000, 26000) == 3500
+    assert mass_loss_bp(40000, 42000) == -500
+    assert water_to_add_litres(10000, 4000) == 3333
+    assert water_to_add_litres(10000, 5500) == 0
+    assert water_to_add_litres(26000, 3500) == 11556
+
+
+def test_screening_shares_exact() -> None:
+    assert screening_balance_kg(20000, 13000, 5000, 1200) == 800
+    assert screening_shares_bp(20000, 13000, 5000, 1200) == {
+        "fine_bp": 6500,
+        "oversize_bp": 2500,
+        "reject_bp": 600,
+        "loss_bp": 400,
+        "loss_kg": 800,
+    }
+    assert screening_shares_bp(10000, 10000, 0, 0)["fine_bp"] == 10000
+    with pytest.raises(ValidationError):
+        screening_shares_bp(10000, 8000, 3000, 0)
+
+
+def test_maturity_points_and_grades() -> None:
+    assert maturity_points(4000, 3500, 8500, 8) == 6
+    assert maturity_points(4000, 3500, 6500, 6) == 4
+    assert maturity_points(6000, 2000, 5000, 4) == 0
+    assert maturity_grade(4000, 3500, 8500, 8, "pass") == "premium"
+    assert maturity_grade(4000, 3500, 6500, 6, "pass") == "standard"
+    assert maturity_grade(4500, 2000, 5000, 4, "pass") == "soil_conditioner"
+    assert maturity_grade(6000, 2000, 5000, 4, "pass") == "mulch"
+    assert maturity_grade(4000, 3500, 8500, 8, "fail") == "reject"
+    assert maturity_grade(4000, 3500, 8500, 8, "pending") == "untested"
+    with pytest.raises(ValidationError):
+        maturity_points(4000, 3500, 8500, 11)
+
+
+def test_dispatch_pricing_exact() -> None:
+    assert dispatch_total_cents(12500, 2400, "premium") == 37500
+    assert dispatch_total_cents(10000, 2400, "standard") == 24000
+    assert dispatch_total_cents(10000, 2400, "soil_conditioner") == 18000
+    assert dispatch_total_cents(10000, 2400, "mulch") == 12000
+    assert dispatch_total_cents(333, 2400, "standard") == 799
+    assert dispatch_net_cents(37500, 4200, 200) == 32550
+    assert dispatch_net_cents(24000, 0, 0) == 24000
+    with pytest.raises(ValidationError):
+        dispatch_total_cents(10000, 2400, "gold")
