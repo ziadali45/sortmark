@@ -6,22 +6,35 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import all_migrations, build_registry
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.organics import (
+    accept_feedstock,
+    activate_windrow,
+    biogas_energy_kwh,
+    biogas_verdict,
     blend_cn_x100,
     blend_moisture_bp,
     cn_ratio_x100,
     cn_verdict,
+    days_to_full,
+    digestate_fill_bp,
+    digestate_headroom_litres,
+    digestate_solids_kg,
+    digestate_standing,
     dispatch_net_cents,
     dispatch_total_cents,
     dry_matter_kg,
     expected_phase,
     feedstock_verdict,
+    flare_required,
+    form_windrow,
     mass_loss_bp,
     mass_loss_kg,
     maturity_grade,
     maturity_points,
+    methane_m3,
     moisture_verdict,
+    nutrient_kg,
     screening_balance_kg,
     screening_shares_bp,
     temperature_compliant,
@@ -32,7 +45,7 @@ from sortmark.organics import (
     windrow_age_days,
     woodchip_needed_kg,
 )
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -231,3 +244,117 @@ def test_dispatch_pricing_exact() -> None:
     assert dispatch_net_cents(24000, 0, 0) == 24000
     with pytest.raises(ValidationError):
         dispatch_total_cents(10000, 2400, "gold")
+
+
+def test_digestate_and_biogas_rules() -> None:
+    assert digestate_fill_bp(50000, 38000) == 7600
+    assert digestate_standing(50000, 0) == "empty"
+    assert digestate_standing(50000, 5000) == "low"
+    assert digestate_standing(50000, 38000) == "ok"
+    assert digestate_standing(50000, 47500) == "full"
+    assert digestate_headroom_litres(50000, 38000) == 12000
+    assert digestate_solids_kg(38000, 450) == 1710
+    assert nutrient_kg(38000, 80) == 304
+    assert days_to_full(50000, 38000, 1500) == 8
+    assert methane_m3(1200, 5800) == 696
+    assert biogas_energy_kwh(1200, 5800) == 6960
+    assert biogas_verdict(5800, 3900) == "good"
+    assert biogas_verdict(5499, 4000) == "fair"
+    assert biogas_verdict(4499, 5000) == "poor"
+    assert biogas_verdict(3499, 6000) == "flare_only"
+    assert flare_required(3400, 12) is True
+    assert flare_required(5800, 31) is True
+    assert flare_required(5800, 30) is False
+    with pytest.raises(ValidationError):
+        biogas_verdict(6000, 4001)
+
+
+def test_accept_feedstock_gate_outcomes(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    good = seed_batch(store, registry, facility_id, "FB-1")
+    result = accept_feedstock(store, registry, row_int(good, "id"))
+    assert result["verdict"] == "accept"
+    assert result["dry_matter_kg"] == 3360
+    assert result["cn_ratio_x100"] == 2000
+    batch = result["batch"]
+    assert isinstance(batch, dict)
+    assert batch["status"] == "accepted"
+    dirty = seed_batch(store, registry, facility_id, "FB-2", contamination_bp=900)
+    rejected = accept_feedstock(store, registry, row_int(dirty, "id"))
+    assert rejected["verdict"] == "reject"
+    wet = seed_batch(store, registry, facility_id, "FB-3", moisture_bp=7800)
+    held = accept_feedstock(store, registry, row_int(wet, "id"))
+    assert held["verdict"] == "quarantine"
+    with pytest.raises(ConflictError):
+        accept_feedstock(store, registry, row_int(good, "id"))
+
+
+def test_form_windrow_consumes_accepted_batches(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    first = seed_batch(store, registry, facility_id, "FB-1")
+    second = seed_batch(
+        store,
+        registry,
+        facility_id,
+        "FB-2",
+        wet_kg=8000,
+        moisture_bp=3200,
+        carbon_bp=4800,
+        nitrogen_bp=80,
+    )
+    for batch in (first, second):
+        accept_feedstock(store, registry, row_int(batch, "id"))
+    result = form_windrow(
+        store,
+        registry,
+        code="W-1",
+        facility_id=facility_id,
+        label="Pad A row 1",
+        formed_on="2026-03-03",
+        batch_ids=(row_int(first, "id"), row_int(second, "id")),
+        length_m=60,
+    )
+    assert result["initial_kg"] == 20000
+    assert result["blend_moisture_bp"] == 5600
+    assert result["moisture_verdict"] == "ideal"
+    assert result["blend_cn_x100"] == 2810
+    assert result["cn_verdict"] == "ideal"
+    assert result["batches_consumed"] == 2
+    for batch in (first, second):
+        stored = get_record(store, registry, "feedstock-batch", row_int(batch, "id"))
+        assert stored["status"] == "consumed"
+    windrow = result["windrow"]
+    assert isinstance(windrow, dict)
+    assert windrow["status"] == "forming"
+    active = activate_windrow(store, registry, row_int(windrow, "id"))
+    assert active["status"] == "active"
+
+
+def test_form_windrow_rolls_back_on_unaccepted_batch(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    accepted = seed_batch(store, registry, facility_id, "FB-1")
+    pending = seed_batch(store, registry, facility_id, "FB-2", wet_kg=8000)
+    accept_feedstock(store, registry, row_int(accepted, "id"))
+    with pytest.raises(ConflictError):
+        form_windrow(
+            store,
+            registry,
+            code="W-9",
+            facility_id=facility_id,
+            label="Pad A row 9",
+            formed_on="2026-03-03",
+            batch_ids=(row_int(accepted, "id"), row_int(pending, "id")),
+        )
+    assert list_records(store, registry, "windrow") == []
+    stored = get_record(store, registry, "feedstock-batch", row_int(accepted, "id"))
+    assert stored["status"] == "accepted"
+    with pytest.raises(ValidationError):
+        form_windrow(
+            store,
+            registry,
+            code="W-10",
+            facility_id=facility_id,
+            label="Empty row",
+            formed_on="2026-03-03",
+            batch_ids=(),
+        )
