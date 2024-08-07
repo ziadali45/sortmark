@@ -30,13 +30,18 @@ from sortmark.organics import (
     form_windrow,
     mass_loss_bp,
     mass_loss_kg,
+    mature_windrow,
     maturity_grade,
     maturity_points,
     methane_m3,
     moisture_verdict,
     nutrient_kg,
+    record_quality_test,
+    record_screening,
+    record_turning,
     screening_balance_kg,
     screening_shares_bp,
+    start_curing,
     temperature_compliant,
     temperature_verdict,
     turning_standing,
@@ -48,6 +53,7 @@ from sortmark.organics import (
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
@@ -358,3 +364,158 @@ def test_form_windrow_rolls_back_on_unaccepted_batch(store: Store, registry: Spe
             formed_on="2026-03-03",
             batch_ids=(),
         )
+
+
+def seed_windrow(
+    store: Store, registry: SpecRegistry, facility_id: int, code: str = "W-1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "windrow",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": "Pad A row 1",
+            "formed_on": "2026-03-03",
+            "initial_kg": 40000,
+            "current_kg": 40000,
+            "length_m": 60,
+        },
+    )
+
+
+def advance_windrow(store: Store, registry: SpecRegistry, windrow_id: int, *targets: str) -> None:
+    for target in targets:
+        transition_record(store, registry, "windrow", windrow_id, target)
+
+
+def test_record_turning_waters_and_reports(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
+    with pytest.raises(ConflictError):
+        record_turning(
+            store,
+            registry,
+            windrow_id,
+            code="T-0",
+            turned_on="2026-03-06",
+            operator="Jo",
+            temp_before_c_x10=620,
+            temp_after_c_x10=540,
+            moisture_bp=5600,
+        )
+    advance_windrow(store, registry, windrow_id, "active")
+    result = record_turning(
+        store,
+        registry,
+        windrow_id,
+        code="T-1",
+        turned_on="2026-03-06",
+        operator="Jo",
+        temp_before_c_x10=620,
+        temp_after_c_x10=540,
+        moisture_bp=5600,
+        water_added_litres=800,
+    )
+    assert result["temperature_verdict"] == "sanitising"
+    assert result["compliant"] is True
+    assert result["moisture_verdict"] == "ideal"
+    assert result["mass_loss_bp"] == -200
+    stored = get_record(store, registry, "windrow", windrow_id)
+    assert row_int(stored, "current_kg") == 40800
+
+
+def test_curing_and_maturity_age_gates(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
+    advance_windrow(store, registry, windrow_id, "active")
+    with pytest.raises(ConflictError):
+        start_curing(store, registry, windrow_id, on_date="2026-03-30")
+    curing = start_curing(store, registry, windrow_id, on_date="2026-03-31")
+    assert curing["age_days"] == 28
+    assert curing["expected_phase"] == "curing"
+    with pytest.raises(ConflictError):
+        mature_windrow(store, registry, windrow_id, on_date="2026-04-27")
+    mature = mature_windrow(store, registry, windrow_id, on_date="2026-04-28")
+    assert mature["age_days"] == 56
+    windrow = mature["windrow"]
+    assert isinstance(windrow, dict)
+    assert windrow["status"] == "mature"
+
+
+def test_quality_test_grades_and_pathogen_return(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
+    advance_windrow(store, registry, windrow_id, "active", "curing", "mature")
+    passed = record_quality_test(
+        store,
+        registry,
+        windrow_id,
+        code="Q-1",
+        tested_on="2026-04-28",
+        tester="Lab",
+        moisture_bp=4000,
+        organic_matter_bp=3500,
+        germination_bp=8500,
+        stability_index=8,
+        pathogen_result="pass",
+    )
+    assert passed["grade"] == "premium"
+    assert passed["points"] == 6
+    assert passed["windrow_status"] == "mature"
+    failed = record_quality_test(
+        store,
+        registry,
+        windrow_id,
+        code="Q-2",
+        tested_on="2026-04-29",
+        tester="Lab",
+        moisture_bp=4000,
+        organic_matter_bp=3500,
+        germination_bp=8500,
+        stability_index=8,
+        pathogen_result="fail",
+    )
+    assert failed["grade"] == "reject"
+    assert failed["windrow_status"] == "curing"
+    stored = get_record(store, registry, "windrow", windrow_id)
+    assert stored["status"] == "curing"
+
+
+def test_record_screening_restates_windrow(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
+    advance_windrow(store, registry, windrow_id, "active", "curing", "mature")
+    with pytest.raises(ConflictError):
+        record_screening(
+            store,
+            registry,
+            windrow_id,
+            code="S-0",
+            screened_on="2026-05-01",
+            operator="Jo",
+            input_kg=41000,
+            fine_kg=30000,
+            oversize_kg=8000,
+            reject_kg=1000,
+        )
+    result = record_screening(
+        store,
+        registry,
+        windrow_id,
+        code="S-1",
+        screened_on="2026-05-01",
+        operator="Jo",
+        input_kg=20000,
+        fine_kg=13000,
+        oversize_kg=5000,
+        reject_kg=1200,
+    )
+    assert result["remaining_kg"] == 38000
+    shares = result["shares"]
+    assert isinstance(shares, dict)
+    assert shares["fine_bp"] == 6500
+    stored = get_record(store, registry, "windrow", windrow_id)
+    assert stored["status"] == "screened"
+    assert row_int(stored, "current_kg") == 38000
