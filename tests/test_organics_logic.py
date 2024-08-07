@@ -10,10 +10,13 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.organics import (
     accept_feedstock,
     activate_windrow,
+    advance_dispatch,
     biogas_energy_kwh,
     biogas_verdict,
     blend_cn_x100,
     blend_moisture_bp,
+    book_dispatch,
+    cancel_dispatch,
     cn_ratio_x100,
     cn_verdict,
     days_to_full,
@@ -24,8 +27,10 @@ from sortmark.organics import (
     dispatch_net_cents,
     dispatch_total_cents,
     dry_matter_kg,
+    empty_digestate,
     expected_phase,
     feedstock_verdict,
+    fill_digestate,
     flare_required,
     form_windrow,
     mass_loss_bp,
@@ -36,6 +41,7 @@ from sortmark.organics import (
     methane_m3,
     moisture_verdict,
     nutrient_kg,
+    record_biogas_reading,
     record_quality_test,
     record_screening,
     record_turning,
@@ -519,3 +525,124 @@ def test_record_screening_restates_windrow(store: Store, registry: SpecRegistry)
     stored = get_record(store, registry, "windrow", windrow_id)
     assert stored["status"] == "screened"
     assert row_int(stored, "current_kg") == 38000
+
+
+def seed_digestate_tank(
+    store: Store, registry: SpecRegistry, facility_id: int
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "digestate-tank",
+        {
+            "code": "DT-1",
+            "facility_id": facility_id,
+            "label": "Digestate store",
+            "capacity_litres": 50000,
+            "current_litres": 38000,
+            "solids_bp": 450,
+            "emptied_on": "2026-02-15",
+        },
+    )
+
+
+def test_digestate_fill_and_empty(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    tank_id = row_int(seed_digestate_tank(store, registry, facility_id), "id")
+    filled = fill_digestate(store, registry, tank_id, litres=2000)
+    assert filled["fill_bp"] == 8000
+    assert filled["standing"] == "ok"
+    with pytest.raises(ConflictError):
+        fill_digestate(store, registry, tank_id, litres=10001)
+    emptied = empty_digestate(store, registry, tank_id, emptied_on="2026-03-10", litres=10000)
+    assert emptied["drawn_litres"] == 10000
+    assert emptied["solids_kg"] == 450
+    stored = get_record(store, registry, "digestate-tank", tank_id)
+    assert row_int(stored, "current_litres") == 30000
+    assert stored["emptied_on"] == "2026-03-10"
+    whole = empty_digestate(store, registry, tank_id, emptied_on="2026-03-12")
+    assert whole["drawn_litres"] == 30000
+    assert whole["solids_kg"] == 1350
+
+
+def test_record_biogas_reading_energy(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    tank_id = row_int(seed_digestate_tank(store, registry, facility_id), "id")
+    result = record_biogas_reading(
+        store,
+        registry,
+        code="BG-1",
+        facility_id=facility_id,
+        read_on="2026-03-06",
+        reader="Jo",
+        methane_bp=5800,
+        co2_bp=3900,
+        flow_m3=1200,
+        pressure_mbar=12,
+        digestate_tank_id=tank_id,
+    )
+    assert result["verdict"] == "good"
+    assert result["methane_m3"] == 696
+    assert result["energy_kwh"] == 6960
+    assert result["flare_required"] is False
+    weak = record_biogas_reading(
+        store,
+        registry,
+        code="BG-2",
+        facility_id=facility_id,
+        read_on="2026-03-07",
+        reader="Jo",
+        methane_bp=3200,
+        co2_bp=6100,
+        flow_m3=800,
+    )
+    assert weak["verdict"] == "flare_only"
+    assert weak["flare_required"] is True
+    assert weak["energy_kwh"] == 2560
+
+
+def test_book_advance_and_cancel_dispatch(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    party_id = seed_party(store, registry)
+    windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
+    advance_windrow(store, registry, windrow_id, "active", "curing", "mature", "screened")
+    booked = book_dispatch(
+        store,
+        registry,
+        code="CD-1",
+        facility_id=facility_id,
+        party_id=party_id,
+        dispatched_on="2026-05-03",
+        kg=12500,
+        grade="premium",
+        price_cents_per_tonne=2400,
+        windrow_id=windrow_id,
+    )
+    assert booked["total_cents"] == 37500
+    stored = get_record(store, registry, "windrow", windrow_id)
+    assert row_int(stored, "current_kg") == 27500
+    dispatch = booked["dispatch"]
+    assert isinstance(dispatch, dict)
+    dispatch_id = row_int(dispatch, "id")
+    loaded = advance_dispatch(store, registry, dispatch_id, to_status="loaded")
+    assert loaded["total_cents"] == 37500
+    cancelled = cancel_dispatch(store, registry, dispatch_id)
+    restored = get_record(store, registry, "windrow", windrow_id)
+    assert row_int(restored, "current_kg") == 40000
+    cancelled_row = cancelled["dispatch"]
+    assert isinstance(cancelled_row, dict)
+    assert cancelled_row["status"] == "cancelled"
+    with pytest.raises(ConflictError):
+        book_dispatch(
+            store,
+            registry,
+            code="CD-2",
+            facility_id=facility_id,
+            party_id=party_id,
+            dispatched_on="2026-05-04",
+            kg=40001,
+            grade="standard",
+            price_cents_per_tonne=2400,
+            windrow_id=windrow_id,
+        )
+    assert [row["code"] for row in list_records(store, registry, "compost-dispatch")] == ["CD-1"]
