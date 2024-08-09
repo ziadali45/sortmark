@@ -7,8 +7,11 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.organics_reports import (
+    biogas_summary,
     digestate_standings,
+    dispatch_by_grade,
     feedstock_by_kind,
+    organics_report,
     quality_summary,
     screening_summary,
     turning_compliance,
@@ -269,3 +272,96 @@ def test_digestate_standings_exact(store: Store, registry: SpecRegistry) -> None
             "solids_bp": 450,
         }
     ]
+
+
+def seed_biogas_and_dispatch(
+    store: Store, registry: SpecRegistry, facility_id: int, party_id: int
+) -> None:
+    for code, methane, co2, flow in (("BG-1", 5800, 3900, 1200), ("BG-2", 3200, 6100, 800)):
+        create_record(
+            store,
+            registry,
+            "biogas-reading",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "read_on": "2026-03-06",
+                "reader": "Jo",
+                "methane_bp": methane,
+                "co2_bp": co2,
+                "flow_m3": flow,
+                "pressure_mbar": 12,
+            },
+        )
+    for code, grade, kg, total, cancel in (
+        ("CD-1", "premium", 12500, 37500, False),
+        ("CD-2", "standard", 10000, 24000, False),
+        ("CD-3", "premium", 5000, 15000, True),
+    ):
+        dispatch = create_record(
+            store,
+            registry,
+            "compost-dispatch",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "party_id": party_id,
+                "dispatched_on": "2026-05-03",
+                "kg": kg,
+                "grade": grade,
+                "price_cents_per_tonne": 2400,
+                "total_cents": total,
+            },
+        )
+        if cancel:
+            transition_record(
+                store, registry, "compost-dispatch", row_int(dispatch, "id"), "cancelled"
+            )
+
+
+def test_biogas_and_dispatch_summaries(store: Store, registry: SpecRegistry) -> None:
+    facility_id, party_id, _ = seed_pad(store, registry)
+    assert biogas_summary(store)["readings"] == 0
+    seed_biogas_and_dispatch(store, registry, facility_id, party_id)
+    assert biogas_summary(store) == {
+        "readings": 2,
+        "flow_m3": 2000,
+        "methane_m3": 952,
+        "mean_methane_bp": 4760,
+        "energy_kwh": 9520,
+        "flare_readings": 1,
+    }
+    assert dispatch_by_grade(store) == [
+        {
+            "grade": "premium",
+            "dispatches": 1,
+            "kg": 12500,
+            "total_cents": 37500,
+            "mean_cents_per_tonne": 3000,
+        },
+        {
+            "grade": "standard",
+            "dispatches": 1,
+            "kg": 10000,
+            "total_cents": 24000,
+            "mean_cents_per_tonne": 2400,
+        },
+    ]
+
+
+def test_combined_organics_report(store: Store, registry: SpecRegistry) -> None:
+    facility_id, party_id, windrow_id = seed_pad(store, registry)
+    seed_batch(store, registry, facility_id, "FB-1", "food_waste", 12000, 7200, accept=True)
+    seed_turning(store, registry, windrow_id, "T-1", 620, 800)
+    seed_biogas_and_dispatch(store, registry, facility_id, party_id)
+    report = organics_report(store, registry, on_date="2026-03-31")
+    assert report["on_date"] == "2026-03-31"
+    assert report["live_windrows"] == 1
+    assert report["windrow_kg"] == 26000
+    assert report["digestate_litres"] == 0
+    turning = report["turning"]
+    assert isinstance(turning, dict)
+    assert turning["compliance_bp"] == 10000
+    biogas = report["biogas"]
+    assert isinstance(biogas, dict)
+    assert biogas["energy_kwh"] == 9520
