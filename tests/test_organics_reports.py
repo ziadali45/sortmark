@@ -7,7 +7,11 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.organics_reports import (
+    digestate_standings,
     feedstock_by_kind,
+    quality_summary,
+    screening_summary,
+    turning_compliance,
     windrow_standings,
 )
 from sortmark.records import create_record, row_int
@@ -146,3 +150,122 @@ def test_windrow_standings_exact(store: Store, registry: SpecRegistry) -> None:
     ]
     update_record(store, registry, "windrow", windrow_id, {"current_kg": 20000})
     assert windrow_standings(store, registry, on_date="2026-03-31")[0]["mass_loss_bp"] == 5000
+
+
+def seed_turning(
+    store: Store, registry: SpecRegistry, windrow_id: int, code: str, temp: int, water: int
+) -> None:
+    create_record(
+        store,
+        registry,
+        "windrow-turning",
+        {
+            "code": code,
+            "windrow_id": windrow_id,
+            "turned_on": "2026-03-06",
+            "operator": "Jo",
+            "temp_before_c_x10": temp,
+            "temp_after_c_x10": temp - 80,
+            "moisture_bp": 5600,
+            "water_added_litres": water,
+        },
+    )
+
+
+def test_turning_compliance_exact(store: Store, registry: SpecRegistry) -> None:
+    _, _, windrow_id = seed_pad(store, registry)
+    assert turning_compliance(store)["turnings"] == 0
+    seed_turning(store, registry, windrow_id, "T-1", 620, 800)
+    seed_turning(store, registry, windrow_id, "T-2", 760, 0)
+    seed_turning(store, registry, windrow_id, "T-3", 500, 400)
+    assert turning_compliance(store) == {
+        "turnings": 3,
+        "sanitising": 1,
+        "overheating": 1,
+        "water_added_litres": 1200,
+        "compliance_bp": 3333,
+    }
+
+
+def test_screening_and_quality_summaries(store: Store, registry: SpecRegistry) -> None:
+    _, _, windrow_id = seed_pad(store, registry)
+    assert screening_summary(store)["screenings"] == 0
+    create_record(
+        store,
+        registry,
+        "compost-screening",
+        {
+            "code": "S-1",
+            "windrow_id": windrow_id,
+            "screened_on": "2026-05-01",
+            "operator": "Jo",
+            "input_kg": 20000,
+            "fine_kg": 13000,
+            "oversize_kg": 5000,
+            "reject_kg": 1200,
+        },
+    )
+    assert screening_summary(store) == {
+        "screenings": 1,
+        "input_kg": 20000,
+        "fine_kg": 13000,
+        "oversize_kg": 5000,
+        "reject_kg": 1200,
+        "loss_kg": 800,
+        "fine_yield_bp": 6500,
+    }
+    for code, germination, result in (("Q-1", 8500, "pass"), ("Q-2", 6500, "fail")):
+        create_record(
+            store,
+            registry,
+            "compost-quality-test",
+            {
+                "code": code,
+                "windrow_id": windrow_id,
+                "tested_on": "2026-04-28",
+                "tester": "Lab",
+                "moisture_bp": 4000,
+                "organic_matter_bp": 3500,
+                "germination_bp": germination,
+                "stability_index": 8,
+                "pathogen_result": result,
+            },
+        )
+    assert quality_summary(store) == {
+        "tests": 2,
+        "by_pathogen_result": {"fail": 1, "pass": 1},
+        "mean_germination_bp": 7500,
+    }
+
+
+def test_digestate_standings_exact(store: Store, registry: SpecRegistry) -> None:
+    facility_id, _, _ = seed_pad(store, registry)
+    tank = create_record(
+        store,
+        registry,
+        "digestate-tank",
+        {
+            "code": "DT-1",
+            "facility_id": facility_id,
+            "label": "Digestate store",
+            "capacity_litres": 50000,
+            "current_litres": 38000,
+            "solids_bp": 450,
+            "emptied_on": "2026-02-15",
+        },
+    )
+    assert digestate_standings(store) == [
+        {
+            "tank_id": row_int(tank, "id"),
+            "code": "DT-1",
+            "label": "Digestate store",
+            "facility_id": facility_id,
+            "status": "in_service",
+            "capacity_litres": 50000,
+            "current_litres": 38000,
+            "headroom_litres": 12000,
+            "fill_bp": 7600,
+            "standing": "ok",
+            "solids_bp": 450,
+        }
+    ]
