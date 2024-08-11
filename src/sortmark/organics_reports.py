@@ -78,6 +78,11 @@ def windrow_standings(
     return result
 
 
+def _sum_int(row: dict[str, object], field: str) -> int:
+    """SQL SUM column as an int; an empty sum reads as zero."""
+    return row_int(row, field) if row[field] is not None else 0
+
+
 def turning_compliance(store: Store) -> dict[str, object]:
     """Turning counts and sanitising share across recorded turns."""
     row = store.query_one(
@@ -91,9 +96,9 @@ def turning_compliance(store: Store) -> dict[str, object]:
     if row is None:
         return {"turnings": 0, "sanitising": 0, "overheating": 0, "compliance_bp": 0}
     turnings = row_int(row, "turnings")
-    sanitising = row_int(row, "sanitising") if row["sanitising"] is not None else 0
-    overheating = row_int(row, "overheating") if row["overheating"] is not None else 0
-    water = row_int(row, "water_added_litres") if row["water_added_litres"] is not None else 0
+    sanitising = _sum_int(row, "sanitising")
+    overheating = _sum_int(row, "overheating")
+    water = _sum_int(row, "water_added_litres")
     return {
         "turnings": turnings,
         "sanitising": sanitising,
@@ -194,9 +199,7 @@ def biogas_summary(store: Store) -> dict[str, object]:
         "methane_m3": methane_m3,
         "mean_methane_bp": div_half_up(row_int(row, "methane_weighted"), flow_m3) if flow_m3 else 0,
         "energy_kwh": methane_m3 * 10,
-        "flare_readings": row_int(row, "flare_readings")
-        if row["flare_readings"] is not None
-        else 0,
+        "flare_readings": _sum_int(row, "flare_readings"),
     }
 
 
