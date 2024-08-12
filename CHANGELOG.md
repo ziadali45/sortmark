@@ -3,6 +3,16 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Organics and composting: feedstock gate verdicts, windrows
+  formed from accepted batches, turning temperature compliance,
+  screening shares, maturity grading, digestate tanks, biogas
+  readings with energy and flare standing, and grade-priced
+  compost dispatch (1200 leaf commands).
+
 ## [0.7.0] - 2023-12-26
 
 ### Added
