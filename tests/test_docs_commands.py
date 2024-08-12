@@ -33,10 +33,12 @@ def top_level_commands() -> list[str]:
 
 def test_leaf_command_count_is_pinned() -> None:
     leaves = leaf_commands(build_parser())
-    assert len(leaves) == 1145
+    assert len(leaves) == 1200
     assert "facility add" in leaves
     assert "water-tank transition" in leaves
     assert "water-report" in leaves
+    assert "windrow transition" in leaves
+    assert "organics-report" in leaves
     assert "deduction transition" in leaves
     assert "movement transition" not in leaves  # movement has no status
     assert "accreditation transition" in leaves
@@ -60,7 +62,7 @@ def leaf_parsers(
 
 def test_every_leaf_command_formats_help() -> None:
     leaves = leaf_parsers(build_parser())
-    assert len(leaves) == 1145
+    assert len(leaves) == 1200
     for name, parser in leaves:
         help_text = parser.format_help()
         assert name.split()[-1] in help_text, name
@@ -80,11 +82,11 @@ def test_readme_mentions_every_top_level_command() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     missing = [name for name in top_level_commands() if f"`{name}`" not in readme]
     assert missing == []
-    assert "1145 leaf commands" in readme
+    assert "1200 leaf commands" in readme
 
 
 def test_commands_doc_mentions_every_top_level_command() -> None:
     doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
     missing = [name for name in top_level_commands() if f"`{name}`" not in doc]
     assert missing == []
-    assert "1145 leaf commands" in doc
+    assert "1200 leaf commands" in doc
