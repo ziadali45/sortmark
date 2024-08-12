@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1146 leaf commands. Every command prints JSON to
+`sortmark` has 1201 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -78,6 +78,9 @@ Compliance: `accreditation`, `evidence-note`, `producer-return`,
 Water: `water-source`, `water-tank`, `tank-reading`,
 `dust-suppression-run`, `washdown-event`, `water-quality-test`,
 `leak-report`, `water-target`.
+Organics: `feedstock-batch`, `windrow`, `windrow-turning`,
+`compost-screening`, `compost-quality-test`, `digestate-tank`,
+`biogas-reading`, `compost-dispatch`.
 
 Example:
 
@@ -412,6 +415,29 @@ sortmark --db plant.db bale list --limit 50
 - `close-water-target` — close a target met or missed on actual.
 - `water-report` — tanks, use by area, sources, open leaks,
   quality verdicts and targets.
+- `accept-feedstock` — gate a batch on contamination and
+  moisture: accept, quarantine or reject.
+- `form-windrow` — form a windrow from accepted batches,
+  consuming them in one transaction.
+- `activate-windrow` — move a forming windrow to active.
+- `record-turning` — turning with temperature compliance and
+  any watering landed on the windrow weight.
+- `start-curing` — active to curing at four weeks.
+- `record-compost-quality` — quality test grading maturity; a
+  pathogen failure returns a mature windrow to curing.
+- `mature-windrow` — curing to mature at eight weeks.
+- `record-screening` — screen a mature windrow into fine,
+  oversize and reject with exact shares.
+- `fill-digestate` — add digestate, past-capacity refused.
+- `empty-digestate` — draw digestate down with solids stated.
+- `record-biogas` — biogas reading with methane, energy and
+  flare standing.
+- `book-compost-dispatch` — price and book a dispatch against
+  a screened windrow.
+- `advance-compost-dispatch` — load, dispatch or deliver.
+- `cancel-compost-dispatch` — cancel and restore windrow kg.
+- `organics-report` — feedstock, windrows, turning compliance,
+  screening, quality, digestate, biogas and dispatch by grade.
 
 ## Reports and administration
 
