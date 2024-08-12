@@ -20,6 +20,7 @@ from sortmark.domain_lab import register_lab
 from sortmark.domain_logistics import register_logistics
 from sortmark.domain_maintenance import register_maintenance
 from sortmark.domain_ops import register_ops
+from sortmark.domain_organics import register_organics
 from sortmark.domain_packaging import register_packaging
 from sortmark.domain_people import register_people
 from sortmark.domain_planning import register_planning
@@ -45,6 +46,7 @@ from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.schema_logistics import LOGISTICS_MIGRATIONS
 from sortmark.schema_maintenance import MAINTENANCE_MIGRATIONS
 from sortmark.schema_ops import OPS_MIGRATIONS
+from sortmark.schema_organics import ORGANICS_MIGRATIONS
 from sortmark.schema_packaging import PACKAGING_MIGRATIONS
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.schema_planning import PLANNING_MIGRATIONS
@@ -86,6 +88,7 @@ def build_registry() -> SpecRegistry:
     register_collections(registry)
     register_compliance(registry)
     register_water(registry)
+    register_organics(registry)
     return registry
 
 
@@ -117,6 +120,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *COLLECTIONS_MIGRATIONS,
         *COMPLIANCE_MIGRATIONS,
         *WATER_MIGRATIONS,
+        *ORGANICS_MIGRATIONS,
     )
 
 
