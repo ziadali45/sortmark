@@ -55,4 +55,42 @@ RESIDUAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_landfill_cells_facility ON landfill_cells (facility_id, status)",
         ],
     ),
+    (
+        73,
+        [
+            "CREATE TABLE disposal_loads ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "stream_id INTEGER NOT NULL REFERENCES residual_streams(id), "
+            "contractor_id INTEGER NOT NULL REFERENCES disposal_contractors(id), "
+            "cell_id INTEGER REFERENCES landfill_cells(id), "
+            "dispatched_on TEXT NOT NULL, "
+            "net_kg INTEGER NOT NULL DEFAULT 0, "
+            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
+            "gate_fee_cents INTEGER NOT NULL DEFAULT 0, "
+            "haul_cents INTEGER NOT NULL DEFAULT 0, "
+            "tax_cents INTEGER NOT NULL DEFAULT 0, "
+            "surcharge_cents INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'dispatched')",
+            "CREATE TABLE diversion_credits ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "stream_id INTEGER REFERENCES residual_streams(id), "
+            "scheme TEXT NOT NULL, "
+            "credited_on TEXT NOT NULL, "
+            "diverted_kg INTEGER NOT NULL DEFAULT 0, "
+            "rate_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "value_cents INTEGER NOT NULL DEFAULT 0, "
+            "expires_on TEXT NOT NULL DEFAULT '', "
+            "status TEXT NOT NULL DEFAULT 'issued')",
+            "CREATE INDEX idx_disposal_loads_facility "
+            "ON disposal_loads (facility_id, dispatched_on)",
+            "CREATE INDEX idx_disposal_loads_cell ON disposal_loads (cell_id, status)",
+            "CREATE INDEX idx_diversion_credits_facility "
+            "ON diversion_credits (facility_id, status)",
+        ],
+    ),
 )
