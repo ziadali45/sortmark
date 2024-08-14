@@ -13,6 +13,8 @@ from sortmark.store import (
     CODE_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    PERIOD_START_COLUMN,
+    RECORDED_STATUS,
     Migration,
 )
 
@@ -91,6 +93,45 @@ RESIDUAL_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_disposal_loads_cell ON disposal_loads (cell_id, status)",
             "CREATE INDEX idx_diversion_credits_facility "
             "ON diversion_credits (facility_id, status)",
+        ],
+    ),
+    (
+        74,
+        [
+            "CREATE TABLE leachate_samples ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "cell_id INTEGER NOT NULL REFERENCES landfill_cells(id), "
+            "sampled_on TEXT NOT NULL, "
+            "sampler TEXT NOT NULL, "
+            "ph_x10 INTEGER NOT NULL DEFAULT 70, "
+            "ammonia_mg_l_x10 INTEGER NOT NULL DEFAULT 0, "
+            "cod_mg_l INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE TABLE gas_flare_readings ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "cell_id INTEGER NOT NULL REFERENCES landfill_cells(id), "
+            "read_on TEXT NOT NULL, "
+            "operator TEXT NOT NULL, "
+            "methane_bp INTEGER NOT NULL DEFAULT 0, "
+            "flow_m3_per_hour INTEGER NOT NULL DEFAULT 0, "
+            "flare_temp_c INTEGER NOT NULL DEFAULT 0, "
+            "uptime_minutes INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE TABLE diversion_targets ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + PERIOD_START_COLUMN
+            + "period_days INTEGER NOT NULL DEFAULT 30, "
+            "target_bp INTEGER NOT NULL DEFAULT 0, "
+            "inbound_kg INTEGER NOT NULL DEFAULT 0, "
+            "diverted_kg INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
+            "CREATE INDEX idx_leachate_samples_cell ON leachate_samples (cell_id, sampled_on)",
+            "CREATE INDEX idx_gas_flare_cell ON gas_flare_readings (cell_id, read_on)",
+            "CREATE INDEX idx_diversion_targets_facility "
+            "ON diversion_targets (facility_id, period_start)",
         ],
     ),
 )
