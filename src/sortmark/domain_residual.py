@@ -20,6 +20,8 @@ from sortmark.spec_helpers import (
     facility_ref,
     kg_field,
     optional_ref_field,
+    optional_text_field,
+    ref_field,
     status_field,
     text_field,
 )
@@ -101,4 +103,60 @@ LANDFILL_CELL_SPEC = EntitySpec(
         "closed": (),
     },
     order_by="label, id",
+)
+
+LOAD_STATUSES = ("dispatched", "accepted", "rejected", "void")
+
+DISPOSAL_LOAD_SPEC = EntitySpec(
+    name="disposal-load",
+    table="disposal_loads",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("stream_id", "residual-stream"),
+        ref_field("contractor_id", "disposal-contractor"),
+        optional_ref_field("cell_id", "landfill-cell"),
+        date_field("dispatched_on"),
+        kg_field("net_kg", default=0),
+        bp_field("contamination_bp", default=0),
+        cents_field("gate_fee_cents"),
+        cents_field("haul_cents"),
+        cents_field("tax_cents"),
+        cents_field("surcharge_cents"),
+        cents_field("total_cents"),
+        status_field(LOAD_STATUSES, "dispatched"),
+    ),
+    transitions={
+        "dispatched": ("accepted", "rejected", "void"),
+        "accepted": ("void",),
+        "rejected": ("void",),
+        "void": (),
+    },
+    order_by="dispatched_on, id",
+)
+
+CREDIT_STATUSES = ("issued", "redeemed", "expired", "void")
+
+DIVERSION_CREDIT_SPEC = EntitySpec(
+    name="diversion-credit",
+    table="diversion_credits",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("stream_id", "residual-stream"),
+        text_field("scheme"),
+        date_field("credited_on"),
+        kg_field("diverted_kg", default=0),
+        cents_field("rate_cents_per_tonne"),
+        cents_field("value_cents"),
+        optional_text_field("expires_on"),
+        status_field(CREDIT_STATUSES, "issued"),
+    ),
+    transitions={
+        "issued": ("redeemed", "expired", "void"),
+        "redeemed": (),
+        "expired": ("void",),
+        "void": (),
+    },
+    order_by="credited_on, id",
 )
