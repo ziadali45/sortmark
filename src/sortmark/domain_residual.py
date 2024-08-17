@@ -12,6 +12,7 @@ cents and shares integer basis points throughout.
 from __future__ import annotations
 
 from sortmark.spec_helpers import (
+    RECORDED_TRANSITIONS,
     bp_field,
     cents_field,
     choice_field,
@@ -177,11 +178,7 @@ LEACHATE_SAMPLE_SPEC = EntitySpec(
         int_field("cod_mg_l", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=dict(RECORDED_TRANSITIONS),
     order_by="sampled_on, id",
 )
 
@@ -200,11 +197,7 @@ GAS_FLARE_SPEC = EntitySpec(
         int_field("uptime_minutes", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=dict(RECORDED_TRANSITIONS),
     order_by="read_on, id",
 )
 
