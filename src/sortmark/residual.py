@@ -14,6 +14,7 @@ from __future__ import annotations
 from sortmark.errors import ValidationError
 from sortmark.money import (
     bp_share_cents,
+    div_half_up,
     kg_value_cents,
     ratio_bp,
     require_non_negative,
@@ -128,3 +129,132 @@ def price_disposal_load(
         "surcharge_cents": surcharge,
         "total_cents": gate_fee + haul + tax + surcharge,
     }
+
+
+LEACHATE_PH_MIN_X10 = 60
+LEACHATE_PH_MAX_X10 = 90
+LEACHATE_AMMONIA_MAX_X10 = 500
+LEACHATE_COD_MAX_MG_L = 2000
+FLARE_MIN_TEMP_C = 850
+FLARE_MARGINAL_TEMP_C = 950
+FLARE_MIN_METHANE_BP = 2500
+FLARE_MARGINAL_METHANE_BP = 3500
+FLARE_MIN_UPTIME_MINUTES = 1200
+
+
+def cell_remaining_kg(capacity_kg: int, filled_kg: int) -> int:
+    """Permitted cell capacity still unfilled, in kilograms."""
+    require_positive("capacity_kg", capacity_kg)
+    require_non_negative("filled_kg", filled_kg)
+    if filled_kg > capacity_kg:
+        raise ValidationError("filled_kg cannot exceed capacity_kg")
+    return capacity_kg - filled_kg
+
+
+def cell_fill_bp(capacity_kg: int, filled_kg: int) -> int:
+    """Filled share of a landfill cell in basis points, floored."""
+    cell_remaining_kg(capacity_kg, filled_kg)
+    return ratio_bp(filled_kg, capacity_kg)
+
+
+def cell_standing(capacity_kg: int, filled_kg: int) -> str:
+    """Cell standing: empty, filling, near_full or full."""
+    fill = cell_fill_bp(capacity_kg, filled_kg)
+    if filled_kg == 0:
+        return "empty"
+    if filled_kg == capacity_kg:
+        return "full"
+    if fill >= 9000:
+        return "near_full"
+    return "filling"
+
+
+def cell_days_to_full(capacity_kg: int, filled_kg: int, daily_kg: int) -> int:
+    """Whole days until a cell fills at a daily rate, floored."""
+    require_positive("daily_kg", daily_kg)
+    return cell_remaining_kg(capacity_kg, filled_kg) // daily_kg
+
+
+def divertible_kg(expected_kg: int, divertible_bp: int) -> int:
+    """Divertible share of an expected residual weight, half up."""
+    require_non_negative("expected_kg", expected_kg)
+    _require_bp("divertible_bp", divertible_bp)
+    return div_half_up(expected_kg * divertible_bp, 10000)
+
+
+def remaining_residual_kg(expected_kg: int, divertible_bp: int) -> int:
+    """Residual left after diverting the divertible share."""
+    return expected_kg - divertible_kg(expected_kg, divertible_bp)
+
+
+def credit_value_cents(diverted_kg: int, rate_cents_per_tonne: int, bonus_bp: int = 0) -> int:
+    """Value of a diversion credit, with an optional scheme bonus.
+
+    The base value rounds half up once at credit level; a bonus
+    is a basis-point share of that rounded base, also half up,
+    so the stored value reproduces from its inputs exactly.
+    """
+    _require_bp("bonus_bp", bonus_bp)
+    base = kg_value_cents(diverted_kg, rate_cents_per_tonne)
+    return base + bp_share_cents(base, bonus_bp)
+
+
+def diversion_shortfall_kg(inbound_kg: int, target_bp: int, diverted_kg: int) -> int:
+    """Extra diverted weight needed to hit a diversion target.
+
+    The target weight rounds half up once; a target already met
+    or passed has a shortfall of exactly zero.
+    """
+    require_non_negative("inbound_kg", inbound_kg)
+    _require_bp("target_bp", target_bp)
+    require_non_negative("diverted_kg", diverted_kg)
+    needed = div_half_up(inbound_kg * target_bp, 10000)
+    return max(needed - diverted_kg, 0)
+
+
+def leachate_verdict(ph_x10: int, ammonia_mg_l_x10: int, cod_mg_l: int) -> str:
+    """Leachate verdict: pass, marginal or fail.
+
+    Fail is any reading past its discharge limit; marginal is a
+    pass within ten percent of a limit, so a cell drifting toward
+    the edge is visible before it breaches.
+    """
+    require_non_negative("ph_x10", ph_x10)
+    require_non_negative("ammonia_mg_l_x10", ammonia_mg_l_x10)
+    require_non_negative("cod_mg_l", cod_mg_l)
+    if ph_x10 < LEACHATE_PH_MIN_X10 or ph_x10 > LEACHATE_PH_MAX_X10:
+        return "fail"
+    if ammonia_mg_l_x10 > LEACHATE_AMMONIA_MAX_X10:
+        return "fail"
+    if cod_mg_l > LEACHATE_COD_MAX_MG_L:
+        return "fail"
+    if ph_x10 <= LEACHATE_PH_MIN_X10 + 3 or ph_x10 >= LEACHATE_PH_MAX_X10 - 3:
+        return "marginal"
+    if ammonia_mg_l_x10 * 10 >= LEACHATE_AMMONIA_MAX_X10 * 9:
+        return "marginal"
+    if cod_mg_l * 10 >= LEACHATE_COD_MAX_MG_L * 9:
+        return "marginal"
+    return "pass"
+
+
+def flare_verdict(methane_bp: int, flare_temp_c: int, uptime_minutes: int) -> str:
+    """Gas flare verdict: pass, marginal or fail.
+
+    A flare below its destruction temperature or starved of
+    methane fails; a hot flare with short uptime is marginal,
+    because gas burned for half the day is half the capture.
+    """
+    _require_bp("methane_bp", methane_bp)
+    require_non_negative("flare_temp_c", flare_temp_c)
+    require_non_negative("uptime_minutes", uptime_minutes)
+    if uptime_minutes > 1440:
+        raise ValidationError("uptime_minutes cannot exceed 1440")
+    if flare_temp_c < FLARE_MIN_TEMP_C or methane_bp < FLARE_MIN_METHANE_BP:
+        return "fail"
+    if flare_temp_c < FLARE_MARGINAL_TEMP_C:
+        return "marginal"
+    if methane_bp < FLARE_MARGINAL_METHANE_BP:
+        return "marginal"
+    if uptime_minutes < FLARE_MIN_UPTIME_MINUTES:
+        return "marginal"
+    return "pass"
