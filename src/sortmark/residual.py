@@ -384,3 +384,103 @@ def accept_disposal_load(
             store, registry, "disposal-load", load_id, "accepted", actor=actor
         )
     return {"load": accepted, "cell": cell}
+
+
+def reject_disposal_load(
+    store: Store,
+    registry: SpecRegistry,
+    load_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Reject a dispatched load at the gate; the cell never fills."""
+    with store.transaction():
+        load = get_record(store, registry, "disposal-load", load_id)
+        if str(load["status"]) != "dispatched":
+            raise ConflictError(f"load {load['code']} is {load['status']}")
+        rejected = transition_record(
+            store, registry, "disposal-load", load_id, "rejected", actor=actor
+        )
+    return {"load": rejected}
+
+
+def void_disposal_load(
+    store: Store,
+    registry: SpecRegistry,
+    load_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a load, returning its weight to the cell if accepted.
+
+    Voiding is the correction path for a load recorded in error:
+    an accepted load gives its kilograms back to the cell in the
+    same transaction, so filled weight always equals the sum of
+    live accepted loads.
+    """
+    with store.transaction():
+        load = get_record(store, registry, "disposal-load", load_id)
+        if str(load["status"]) == "void":
+            raise ConflictError(f"load {load['code']} is already void")
+        cell: dict[str, object] | None = None
+        cell_id = load.get("cell_id")
+        if str(load["status"]) == "accepted" and isinstance(cell_id, int):
+            cell = get_record(store, registry, "landfill-cell", cell_id)
+            filled = row_int(cell, "filled_kg") - row_int(load, "net_kg")
+            if filled < 0:
+                raise ConflictError(f"cell {cell['code']} filled weight would go negative")
+            cell = update_record(
+                store, registry, "landfill-cell", cell_id, {"filled_kg": filled}, actor=actor
+            )
+        voided = transition_record(store, registry, "disposal-load", load_id, "void", actor=actor)
+    return {"load": voided, "cell": cell}
+
+
+def issue_diversion_credit(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    scheme: str,
+    credited_on: str,
+    diverted_kg: int,
+    rate_cents_per_tonne: int,
+    bonus_bp: int = 0,
+    expires_on: str = "",
+    stream_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue a diversion credit priced from its diverted weight.
+
+    A named stream must belong to the facility and not be
+    retired; an expiry before the credit date is refused. The
+    value is computed once here and stored, so redemption never
+    reprices history.
+    """
+    require_date("credited_on", credited_on)
+    require_positive("diverted_kg", diverted_kg)
+    if expires_on:
+        require_date("expires_on", expires_on)
+        if expires_on < credited_on:
+            raise ValidationError("expires_on must not be before credited_on")
+    value = credit_value_cents(diverted_kg, rate_cents_per_tonne, bonus_bp)
+    with store.transaction():
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "scheme": scheme,
+            "credited_on": credited_on,
+            "diverted_kg": diverted_kg,
+            "rate_cents_per_tonne": rate_cents_per_tonne,
+            "value_cents": value,
+            "expires_on": expires_on,
+        }
+        if stream_id is not None:
+            stream = get_record(store, registry, "residual-stream", stream_id)
+            _check_facility(stream, facility_id, "stream")
+            if str(stream["status"]) == "retired":
+                raise ConflictError(f"stream {stream['code']} is retired")
+            values["stream_id"] = stream_id
+        credit = create_record(store, registry, "diversion-credit", values, actor=actor)
+    return {"credit": credit, "value_cents": value}
