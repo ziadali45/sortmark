@@ -484,3 +484,109 @@ def issue_diversion_credit(
             values["stream_id"] = stream_id
         credit = create_record(store, registry, "diversion-credit", values, actor=actor)
     return {"credit": credit, "value_cents": value}
+
+
+def redeem_diversion_credit(
+    store: Store,
+    registry: SpecRegistry,
+    credit_id: int,
+    *,
+    redeemed_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Redeem an issued credit before its expiry date.
+
+    Redemption is final: a redeemed credit cannot move again, and
+    a credit past expiry must be expired, never quietly redeemed
+    late. The stored value is reported unchanged.
+    """
+    require_date("redeemed_on", redeemed_on)
+    with store.transaction():
+        credit = get_record(store, registry, "diversion-credit", credit_id)
+        if str(credit["status"]) != "issued":
+            raise ConflictError(f"credit {credit['code']} is {credit['status']}")
+        if redeemed_on < str(credit["credited_on"]):
+            raise ValidationError("redeemed_on must not be before credited_on")
+        expires_on = str(credit["expires_on"])
+        if expires_on and redeemed_on > expires_on:
+            raise ConflictError(f"credit {credit['code']} expired on {expires_on}")
+        redeemed = transition_record(
+            store, registry, "diversion-credit", credit_id, "redeemed", actor=actor
+        )
+    return {"credit": redeemed, "value_cents": row_int(credit, "value_cents")}
+
+
+def expire_diversion_credit(
+    store: Store,
+    registry: SpecRegistry,
+    credit_id: int,
+    *,
+    on_date: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Expire an issued credit whose expiry date has passed."""
+    require_date("on_date", on_date)
+    with store.transaction():
+        credit = get_record(store, registry, "diversion-credit", credit_id)
+        if str(credit["status"]) != "issued":
+            raise ConflictError(f"credit {credit['code']} is {credit['status']}")
+        expires_on = str(credit["expires_on"])
+        if not expires_on:
+            raise ConflictError(f"credit {credit['code']} has no expiry date")
+        if on_date <= expires_on:
+            raise ConflictError(f"credit {credit['code']} runs until {expires_on}")
+        expired = transition_record(
+            store, registry, "diversion-credit", credit_id, "expired", actor=actor
+        )
+    return {"credit": expired}
+
+
+def record_leachate_sample(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    cell_id: int,
+    sampled_on: str,
+    sampler: str,
+    ph_x10: int,
+    ammonia_mg_l_x10: int,
+    cod_mg_l: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a leachate sample, capping a cell that fails.
+
+    A failing sample means the cell leachate is past discharge
+    limits, so a cell still taking waste moves to capping in the
+    same transaction; no further loads are accepted into it
+    until the failure is dealt with outside this record.
+    """
+    require_date("sampled_on", sampled_on)
+    verdict = leachate_verdict(ph_x10, ammonia_mg_l_x10, cod_mg_l)
+    with store.transaction():
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        _check_facility(cell, facility_id, "cell")
+        sample = create_record(
+            store,
+            registry,
+            "leachate-sample",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "cell_id": cell_id,
+                "sampled_on": sampled_on,
+                "sampler": sampler,
+                "ph_x10": ph_x10,
+                "ammonia_mg_l_x10": ammonia_mg_l_x10,
+                "cod_mg_l": cod_mg_l,
+            },
+            actor=actor,
+        )
+        cell_status = str(cell["status"])
+        if verdict == "fail" and cell_status in ("open", "filling"):
+            cell = transition_record(
+                store, registry, "landfill-cell", cell_id, "capping", actor=actor
+            )
+            cell_status = str(cell["status"])
+    return {"sample": sample, "verdict": verdict, "cell_status": cell_status}
