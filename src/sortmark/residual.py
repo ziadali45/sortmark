@@ -590,3 +590,127 @@ def record_leachate_sample(
             )
             cell_status = str(cell["status"])
     return {"sample": sample, "verdict": verdict, "cell_status": cell_status}
+
+
+def record_gas_flare_reading(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    cell_id: int,
+    read_on: str,
+    operator: str,
+    methane_bp: int,
+    flow_m3_per_hour: int,
+    flare_temp_c: int,
+    uptime_minutes: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a landfill gas flare reading with its verdict.
+
+    The cell must belong to the facility; a closed cell has no
+    flare to read. The verdict is computed from the reading and
+    returned, never stored, so limits can be restated without
+    rewriting history.
+    """
+    require_date("read_on", read_on)
+    require_non_negative("flow_m3_per_hour", flow_m3_per_hour)
+    verdict = flare_verdict(methane_bp, flare_temp_c, uptime_minutes)
+    with store.transaction():
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        _check_facility(cell, facility_id, "cell")
+        if str(cell["status"]) == "closed":
+            raise ConflictError(f"cell {cell['code']} is closed")
+        reading = create_record(
+            store,
+            registry,
+            "gas-flare-reading",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "cell_id": cell_id,
+                "read_on": read_on,
+                "operator": operator,
+                "methane_bp": methane_bp,
+                "flow_m3_per_hour": flow_m3_per_hour,
+                "flare_temp_c": flare_temp_c,
+                "uptime_minutes": uptime_minutes,
+            },
+            actor=actor,
+        )
+    return {"reading": reading, "verdict": verdict}
+
+
+def close_diversion_target(
+    store: Store,
+    registry: SpecRegistry,
+    target_id: int,
+    *,
+    inbound_kg: int,
+    diverted_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Close a diversion target met or missed on its actuals.
+
+    Meeting a diversion target means diverting at least the
+    target share of inbound weight; the shortfall in kilograms
+    is reported either way so a miss is sized, not just named.
+    """
+    require_non_negative("inbound_kg", inbound_kg)
+    require_non_negative("diverted_kg", diverted_kg)
+    rate = diversion_rate_bp(diverted_kg, inbound_kg)
+    with store.transaction():
+        target = get_record(store, registry, "diversion-target", target_id)
+        if str(target["status"]) != "active":
+            raise ConflictError(f"diversion target {target['code']} is {target['status']}")
+        update_record(
+            store,
+            registry,
+            "diversion-target",
+            target_id,
+            {"inbound_kg": inbound_kg, "diverted_kg": diverted_kg},
+            actor=actor,
+        )
+        outcome = "met" if rate >= row_int(target, "target_bp") else "missed"
+        closed = transition_record(
+            store, registry, "diversion-target", target_id, outcome, actor=actor
+        )
+    return {
+        "target": closed,
+        "outcome": outcome,
+        "diversion_bp": rate,
+        "shortfall_kg": diversion_shortfall_kg(
+            inbound_kg, row_int(target, "target_bp"), diverted_kg
+        ),
+    }
+
+
+def cap_landfill_cell(
+    store: Store,
+    registry: SpecRegistry,
+    cell_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Cap a cell that is full or no longer taking waste.
+
+    Capping reports the final fill share and remaining capacity
+    so the closure record carries its own evidence; a closed
+    cell cannot be capped again.
+    """
+    with store.transaction():
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        if str(cell["status"]) not in ("open", "filling"):
+            raise ConflictError(f"cell {cell['code']} is {cell['status']}")
+        capped = transition_record(
+            store, registry, "landfill-cell", cell_id, "capping", actor=actor
+        )
+    capacity = row_int(cell, "capacity_kg")
+    filled = row_int(cell, "filled_kg")
+    return {
+        "cell": capped,
+        "fill_bp": cell_fill_bp(capacity, filled),
+        "remaining_kg": cell_remaining_kg(capacity, filled),
+        "standing": cell_standing(capacity, filled),
+    }
