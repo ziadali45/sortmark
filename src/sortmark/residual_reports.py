@@ -8,6 +8,17 @@ Python rules cannot drift apart silently.
 
 from __future__ import annotations
 
+from sortmark.residual import (
+    FLARE_MARGINAL_METHANE_BP,
+    FLARE_MARGINAL_TEMP_C,
+    FLARE_MIN_METHANE_BP,
+    FLARE_MIN_TEMP_C,
+    FLARE_MIN_UPTIME_MINUTES,
+    LEACHATE_AMMONIA_MAX_X10,
+    LEACHATE_COD_MAX_MG_L,
+    LEACHATE_PH_MAX_X10,
+    LEACHATE_PH_MIN_X10,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
@@ -154,3 +165,116 @@ def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
         "ELSE -target_bp END AS gap_bp "
         "FROM diversion_targets ORDER BY period_start, code"
     )
+
+
+def leachate_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Leachate verdict counts across live samples, in SQL."""
+    row = store.query_one(
+        "SELECT COUNT(*) AS samples, "
+        "COALESCE(SUM(CASE WHEN ph_x10 < ? OR ph_x10 > ? "
+        "OR ammonia_mg_l_x10 > ? OR cod_mg_l > ? THEN 1 ELSE 0 END), 0) "
+        "AS fail, "
+        "COALESCE(SUM(CASE WHEN ph_x10 BETWEEN ? AND ? "
+        "AND ammonia_mg_l_x10 <= ? AND cod_mg_l <= ? AND ("
+        "ph_x10 <= ? + 3 OR ph_x10 >= ? - 3 "
+        "OR ammonia_mg_l_x10 * 10 >= ? * 9 "
+        "OR cod_mg_l * 10 >= ? * 9) THEN 1 ELSE 0 END), 0) "
+        "AS marginal "
+        "FROM leachate_samples WHERE status != 'void'",
+        (
+            LEACHATE_PH_MIN_X10,
+            LEACHATE_PH_MAX_X10,
+            LEACHATE_AMMONIA_MAX_X10,
+            LEACHATE_COD_MAX_MG_L,
+            LEACHATE_PH_MIN_X10,
+            LEACHATE_PH_MAX_X10,
+            LEACHATE_AMMONIA_MAX_X10,
+            LEACHATE_COD_MAX_MG_L,
+            LEACHATE_PH_MIN_X10,
+            LEACHATE_PH_MAX_X10,
+            LEACHATE_AMMONIA_MAX_X10,
+            LEACHATE_COD_MAX_MG_L,
+        ),
+    )
+    samples = int(str(row["samples"])) if row else 0
+    fail = int(str(row["fail"])) if row else 0
+    marginal = int(str(row["marginal"])) if row else 0
+    return {
+        "samples": samples,
+        "pass": samples - fail - marginal,
+        "marginal": marginal,
+        "fail": fail,
+    }
+
+
+def flare_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Gas flare verdict counts and mean methane, in SQL."""
+    row = store.query_one(
+        "SELECT COUNT(*) AS readings, "
+        "CAST(COALESCE(AVG(methane_bp), 0) AS INTEGER) AS avg_methane_bp, "
+        "CAST(COALESCE(AVG(uptime_minutes), 0) AS INTEGER) "
+        "AS avg_uptime_minutes, "
+        "COALESCE(SUM(CASE WHEN flare_temp_c < ? OR methane_bp < ? "
+        "THEN 1 ELSE 0 END), 0) AS fail, "
+        "COALESCE(SUM(CASE WHEN flare_temp_c >= ? AND methane_bp >= ? AND ("
+        "flare_temp_c < ? OR methane_bp < ? OR uptime_minutes < ?) "
+        "THEN 1 ELSE 0 END), 0) AS marginal "
+        "FROM gas_flare_readings WHERE status != 'void'",
+        (
+            FLARE_MIN_TEMP_C,
+            FLARE_MIN_METHANE_BP,
+            FLARE_MIN_TEMP_C,
+            FLARE_MIN_METHANE_BP,
+            FLARE_MARGINAL_TEMP_C,
+            FLARE_MARGINAL_METHANE_BP,
+            FLARE_MIN_UPTIME_MINUTES,
+        ),
+    )
+    readings = int(str(row["readings"])) if row else 0
+    fail = int(str(row["fail"])) if row else 0
+    marginal = int(str(row["marginal"])) if row else 0
+    return {
+        "readings": readings,
+        "pass": readings - fail - marginal,
+        "marginal": marginal,
+        "fail": fail,
+        "avg_methane_bp": int(str(row["avg_methane_bp"])) if row else 0,
+        "avg_uptime_minutes": int(str(row["avg_uptime_minutes"])) if row else 0,
+    }
+
+
+def residual_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined residual report: cells, cost, credits, verdicts."""
+    require_date("on_date", on_date)
+    totals = store.query_one(
+        "SELECT "
+        "(SELECT COALESCE(SUM(net_kg), 0) FROM disposal_loads "
+        "WHERE status = 'accepted') AS accepted_kg, "
+        "(SELECT COALESCE(SUM(total_cents), 0) FROM disposal_loads "
+        "WHERE status = 'accepted') AS accepted_total_cents, "
+        "(SELECT COALESCE(SUM(tax_cents), 0) FROM disposal_loads "
+        "WHERE status = 'accepted') AS accepted_tax_cents, "
+        "(SELECT COALESCE(SUM(value_cents), 0) FROM diversion_credits "
+        "WHERE status = 'issued') AS outstanding_credit_cents, "
+        "(SELECT COALESCE(SUM(capacity_kg - filled_kg), 0) "
+        "FROM landfill_cells WHERE status IN ('open', 'filling')) "
+        "AS remaining_capacity_kg"
+    )
+    return {
+        "on_date": on_date,
+        "accepted_kg": int(str(totals["accepted_kg"])) if totals else 0,
+        "accepted_total_cents": int(str(totals["accepted_total_cents"])) if totals else 0,
+        "accepted_tax_cents": int(str(totals["accepted_tax_cents"])) if totals else 0,
+        "outstanding_credit_cents": (int(str(totals["outstanding_credit_cents"])) if totals else 0),
+        "remaining_capacity_kg": int(str(totals["remaining_capacity_kg"])) if totals else 0,
+        "cells": cell_standings(store, registry),
+        "by_contractor": disposal_by_contractor(store, registry),
+        "by_stream": disposal_by_stream(store, registry),
+        "monthly": monthly_disposal(store, registry),
+        "load_statuses": load_status_counts(store, registry),
+        "credits": credit_summary(store, registry),
+        "outstanding_credits": outstanding_credits(store, registry, on_date=on_date),
+        "leachate": leachate_summary(store, registry),
+        "flare": flare_summary(store, registry),
+        "targets": target_standings(store, registry),
+    }
