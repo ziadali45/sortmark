@@ -8,6 +8,7 @@ Python rules cannot drift apart silently.
 
 from __future__ import annotations
 
+from sortmark.records import row_int
 from sortmark.residual import (
     FLARE_MARGINAL_METHANE_BP,
     FLARE_MARGINAL_TEMP_C,
@@ -22,6 +23,18 @@ from sortmark.residual import (
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
+
+
+def _summary_int(row: dict[str, object] | None, field: str) -> int:
+    """One aggregate column as an int; a missing row reads zero."""
+    return row_int(row, field) if row is not None else 0
+
+
+def _facility_clause(facility_id: int | None, column: str) -> tuple[str, tuple[object, ...]]:
+    """Optional facility filter clause with its bound parameter."""
+    if facility_id is None:
+        return "", ()
+    return f"AND {column} = ?", (facility_id,)
 
 
 def cell_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
@@ -44,8 +57,7 @@ def disposal_by_contractor(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
 ) -> list[dict[str, object]]:
     """Accepted disposal weight and cost grouped by contractor."""
-    clause = "AND l.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    clause, params = _facility_clause(facility_id, "l.facility_id")
     return store.query(
         "SELECT c.id AS contractor_id, c.code, c.label, c.status, "
         "COUNT(l.id) AS loads, COALESCE(SUM(l.net_kg), 0) AS net_kg, "
@@ -70,8 +82,7 @@ def disposal_by_stream(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
 ) -> list[dict[str, object]]:
     """Accepted disposal weight and cost grouped by residual stream."""
-    clause = "AND l.facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    clause, params = _facility_clause(facility_id, "l.facility_id")
     return store.query(
         "SELECT s.id AS stream_id, s.code, s.label, s.kind, s.status, "
         "s.contamination_limit_bp, s.divertible_bp, "
@@ -98,8 +109,7 @@ def monthly_disposal(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
 ) -> list[dict[str, object]]:
     """Accepted disposal by month: weight, tax and total cost."""
-    clause = "AND facility_id = ?" if facility_id is not None else ""
-    params: tuple[object, ...] = (facility_id,) if facility_id is not None else ()
+    clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
         "SELECT substr(dispatched_on, 1, 7) AS month, COUNT(*) AS loads, "
         "SUM(net_kg) AS net_kg, SUM(gate_fee_cents) AS gate_fee_cents, "
@@ -196,9 +206,9 @@ def leachate_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
             LEACHATE_COD_MAX_MG_L,
         ),
     )
-    samples = int(str(row["samples"])) if row else 0
-    fail = int(str(row["fail"])) if row else 0
-    marginal = int(str(row["marginal"])) if row else 0
+    samples = _summary_int(row, "samples")
+    fail = _summary_int(row, "fail")
+    marginal = _summary_int(row, "marginal")
     return {
         "samples": samples,
         "pass": samples - fail - marginal,
@@ -230,16 +240,16 @@ def flare_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
             FLARE_MIN_UPTIME_MINUTES,
         ),
     )
-    readings = int(str(row["readings"])) if row else 0
-    fail = int(str(row["fail"])) if row else 0
-    marginal = int(str(row["marginal"])) if row else 0
+    readings = _summary_int(row, "readings")
+    fail = _summary_int(row, "fail")
+    marginal = _summary_int(row, "marginal")
     return {
         "readings": readings,
         "pass": readings - fail - marginal,
         "marginal": marginal,
         "fail": fail,
-        "avg_methane_bp": int(str(row["avg_methane_bp"])) if row else 0,
-        "avg_uptime_minutes": int(str(row["avg_uptime_minutes"])) if row else 0,
+        "avg_methane_bp": _summary_int(row, "avg_methane_bp"),
+        "avg_uptime_minutes": _summary_int(row, "avg_uptime_minutes"),
     }
 
 
@@ -262,11 +272,11 @@ def residual_report(store: Store, registry: SpecRegistry, *, on_date: str) -> di
     )
     return {
         "on_date": on_date,
-        "accepted_kg": int(str(totals["accepted_kg"])) if totals else 0,
-        "accepted_total_cents": int(str(totals["accepted_total_cents"])) if totals else 0,
-        "accepted_tax_cents": int(str(totals["accepted_tax_cents"])) if totals else 0,
-        "outstanding_credit_cents": (int(str(totals["outstanding_credit_cents"])) if totals else 0),
-        "remaining_capacity_kg": int(str(totals["remaining_capacity_kg"])) if totals else 0,
+        "accepted_kg": _summary_int(totals, "accepted_kg"),
+        "accepted_total_cents": _summary_int(totals, "accepted_total_cents"),
+        "accepted_tax_cents": _summary_int(totals, "accepted_tax_cents"),
+        "outstanding_credit_cents": _summary_int(totals, "outstanding_credit_cents"),
+        "remaining_capacity_kg": _summary_int(totals, "remaining_capacity_kg"),
         "cells": cell_standings(store, registry),
         "by_contractor": disposal_by_contractor(store, registry),
         "by_stream": disposal_by_stream(store, registry),
