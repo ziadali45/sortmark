@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1145 leaf commands. Every command prints JSON to
+`sortmark` has 1197 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -78,6 +78,9 @@ Compliance: `accreditation`, `evidence-note`, `producer-return`,
 Water: `water-source`, `water-tank`, `tank-reading`,
 `dust-suppression-run`, `washdown-event`, `water-quality-test`,
 `leak-report`, `water-target`.
+Residual: `residual-stream`, `disposal-contractor`,
+`landfill-cell`, `disposal-load`, `diversion-credit`,
+`leachate-sample`, `gas-flare-reading`, `diversion-target`.
 
 Example:
 
@@ -412,6 +415,19 @@ sortmark --db plant.db bale list --limit 50
 - `close-water-target` — close a target met or missed on actual.
 - `water-report` — tanks, use by area, sources, open leaks,
   quality verdicts and targets.
+- `dispatch-disposal-load` — price and dispatch a residual load.
+- `accept-disposal-load` — accept a load, filling its cell.
+- `reject-disposal-load` — reject a dispatched load at the gate.
+- `void-disposal-load` — void a load, returning its cell weight.
+- `issue-diversion-credit` — issue a priced diversion credit.
+- `redeem-diversion-credit` — redeem an issued credit in date.
+- `expire-diversion-credit` — expire a credit past its date.
+- `record-leachate-sample` — leachate sample; a fail caps the cell.
+- `record-gas-flare-reading` — flare reading with its verdict.
+- `close-diversion-target` — close a target met or missed.
+- `cap-landfill-cell` — cap a cell, reporting final fill.
+- `residual-report` — cells, disposal cost, credits, leachate and
+  flare verdicts, targets.
 
 ## Reports and administration
 

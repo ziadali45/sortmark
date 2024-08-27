@@ -88,7 +88,7 @@ def test_water_specs_registered_with_migrations() -> None:
     assert [version for version, _ in WATER_MIGRATIONS] == [66, 67, 68]
     versions = [version for version, _ in all_migrations()]
     assert versions == sorted(versions)
-    assert versions[-1] == 68
+    assert versions[-1] == 74
 
 
 def test_source_and_tank_defaults_and_refs(store: Store, registry: SpecRegistry) -> None:
