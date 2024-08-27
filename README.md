@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1145 leaf commands in total. Entity groups (each with `add`, `list`,
+1197 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -82,7 +82,10 @@ named volume.
 `regulatory-submission`, `permit-return`, `obligation`,
 `regulator-visit`, `water-source`, `water-tank`, `tank-reading`,
 `dust-suppression-run`, `washdown-event`, `water-quality-test`,
-`leak-report`, `water-target`.
+`leak-report`, `water-target`, `residual-stream`,
+`disposal-contractor`, `landfill-cell`, `disposal-load`,
+`diversion-credit`, `leachate-sample`, `gas-flare-reading`,
+`diversion-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -179,7 +182,12 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `compliance-report`, `record-tank-reading`, `record-dust-run`,
 `record-washdown`, `record-quality-test`, `refill-tank`,
 `clean-tank`, `repair-leak`, `close-water-target`,
-`water-report`.
+`water-report`, `dispatch-disposal-load`, `accept-disposal-load`,
+`reject-disposal-load`, `void-disposal-load`,
+`issue-diversion-credit`, `redeem-diversion-credit`,
+`expire-diversion-credit`, `record-leachate-sample`,
+`record-gas-flare-reading`, `close-diversion-target`,
+`cap-landfill-cell`, `residual-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
