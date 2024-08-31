@@ -3,7 +3,7 @@
 import pytest
 
 from sortmark.errors import ConflictError
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, list_records, row_int
 from sortmark.residual import (
     accept_disposal_load,
     dispatch_disposal_load,
@@ -12,6 +12,7 @@ from sortmark.residual import (
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record
 from test_residual_specs import seed_base
 
 
@@ -102,3 +103,53 @@ def test_void_accepted_load_returns_cell_weight(store: Store, registry: SpecRegi
     assert cell["filled_kg"] == 0
     with pytest.raises(ConflictError):
         void_disposal_load(store, registry, load_id)
+
+
+def test_dispatch_refused_for_paused_stream_and_suspended_contractor(
+    store: Store, registry: SpecRegistry
+) -> None:
+    base = seed_base(store, registry)
+    transition_record(store, registry, "residual-stream", base[1], "paused")
+    with pytest.raises(ConflictError):
+        dispatch(store, registry, base)
+    transition_record(store, registry, "residual-stream", base[1], "active")
+    transition_record(store, registry, "disposal-contractor", base[2], "suspended")
+    with pytest.raises(ConflictError):
+        dispatch(store, registry, base)
+    assert list_records(store, registry, "disposal-load") == []
+
+
+def test_dispatch_over_cell_capacity_rolls_back(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    with pytest.raises(ConflictError):
+        dispatch(store, registry, base, net_kg=100001)
+    assert list_records(store, registry, "disposal-load") == []
+    cell = get_record(store, registry, "landfill-cell", base[3])
+    assert cell["filled_kg"] == 0
+    assert cell["status"] == "open"
+
+
+def test_accept_over_capacity_rolls_back_whole_operation(
+    store: Store, registry: SpecRegistry
+) -> None:
+    base = seed_base(store, registry)
+    first = dispatch(store, registry, base, code="LOAD-1", net_kg=60000)["load"]
+    second = dispatch(store, registry, base, code="LOAD-2", net_kg=50000)["load"]
+    assert isinstance(first, dict)
+    assert isinstance(second, dict)
+    accept_disposal_load(store, registry, row_int(first, "id"))
+    with pytest.raises(ConflictError):
+        accept_disposal_load(store, registry, row_int(second, "id"))
+    load = get_record(store, registry, "disposal-load", row_int(second, "id"))
+    assert load["status"] == "dispatched"
+    cell = get_record(store, registry, "landfill-cell", base[3])
+    assert cell["filled_kg"] == 60000
+    assert cell["status"] == "filling"
+
+
+def test_dispatch_to_capping_cell_refused(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    transition_record(store, registry, "landfill-cell", base[3], "capping")
+    with pytest.raises(ConflictError):
+        dispatch(store, registry, base)
+    assert list_records(store, registry, "disposal-load") == []
