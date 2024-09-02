@@ -3,11 +3,16 @@
 import pytest
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record
-from sortmark.residual import record_gas_flare_reading, record_leachate_sample
+from sortmark.records import create_record, get_record, row_int
+from sortmark.residual import (
+    cap_landfill_cell,
+    close_diversion_target,
+    record_gas_flare_reading,
+    record_leachate_sample,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 from test_residual_specs import seed_base
 
 
@@ -113,3 +118,64 @@ def test_flare_reading_on_closed_cell_refused(store: Store, registry: SpecRegist
             flare_temp_c=1000,
             uptime_minutes=1400,
         )
+
+
+def seed_target(store: Store, registry: SpecRegistry, facility_id: int, code: str) -> int:
+    target = create_record(
+        store,
+        registry,
+        "diversion-target",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "period_start": "2026-02-01",
+            "period_days": 28,
+            "target_bp": 7000,
+        },
+    )
+    return row_int(target, "id")
+
+
+def test_close_target_met_at_exact_rate(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    target_id = seed_target(store, registry, base[0], "TGT-1")
+    result = close_diversion_target(
+        store, registry, target_id, inbound_kg=100000, diverted_kg=70000
+    )
+    assert result["outcome"] == "met"
+    assert result["diversion_bp"] == 7000
+    assert result["shortfall_kg"] == 0
+    target = result["target"]
+    assert isinstance(target, dict)
+    assert target["status"] == "met"
+    assert target["inbound_kg"] == 100000
+    with pytest.raises(ConflictError):
+        close_diversion_target(store, registry, target_id, inbound_kg=100000, diverted_kg=70000)
+
+
+def test_close_target_missed_reports_shortfall(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    target_id = seed_target(store, registry, base[0], "TGT-2")
+    result = close_diversion_target(
+        store, registry, target_id, inbound_kg=100000, diverted_kg=65000
+    )
+    assert result["outcome"] == "missed"
+    assert result["diversion_bp"] == 6500
+    assert result["shortfall_kg"] == 5000
+    target = get_record(store, registry, "diversion-target", target_id)
+    assert target["status"] == "missed"
+    assert target["diverted_kg"] == 65000
+
+
+def test_cap_cell_reports_final_fill(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    update_record(store, registry, "landfill-cell", base[3], {"filled_kg": 92500})
+    result = cap_landfill_cell(store, registry, base[3])
+    assert result["fill_bp"] == 9250
+    assert result["remaining_kg"] == 7500
+    assert result["standing"] == "near_full"
+    cell = result["cell"]
+    assert isinstance(cell, dict)
+    assert cell["status"] == "capping"
+    with pytest.raises(ConflictError):
+        cap_landfill_cell(store, registry, base[3])
