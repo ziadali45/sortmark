@@ -1,6 +1,6 @@
 """Residual reports: SQL aggregates with exact values."""
 
-from sortmark.records import row_int
+from sortmark.records import create_record, row_int
 from sortmark.residual import (
     accept_disposal_load,
     dispatch_disposal_load,
@@ -13,9 +13,13 @@ from sortmark.residual_reports import (
     credit_summary,
     disposal_by_contractor,
     disposal_by_stream,
+    flare_summary,
+    leachate_summary,
     load_status_counts,
     monthly_disposal,
     outstanding_credits,
+    residual_report,
+    target_standings,
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -191,3 +195,104 @@ def test_credit_summary_and_outstanding_exact(store: Store, registry: SpecRegist
     assert outstanding[0]["standing"] == "overdue"
     live = outstanding_credits(store, registry, on_date="2026-06-01")
     assert live[0]["standing"] == "live"
+
+
+def seed_samples(store: Store, registry: SpecRegistry, base: tuple[int, int, int, int]) -> None:
+    """One pass, one marginal and one fail of each verdict kind."""
+    leachate = ((72, 100, 500), (72, 450, 500), (72, 501, 500))
+    for index, (ph_x10, ammonia, cod) in enumerate(leachate, start=1):
+        create_record(
+            store,
+            registry,
+            "leachate-sample",
+            {
+                "code": f"LEA-{index}",
+                "facility_id": base[0],
+                "cell_id": base[3],
+                "sampled_on": "2026-02-10",
+                "sampler": "Ruth",
+                "ph_x10": ph_x10,
+                "ammonia_mg_l_x10": ammonia,
+                "cod_mg_l": cod,
+            },
+        )
+    flare = ((5000, 1000, 1400), (5000, 900, 1400), (5000, 800, 1400))
+    for index, (methane_bp, temp_c, uptime) in enumerate(flare, start=1):
+        create_record(
+            store,
+            registry,
+            "gas-flare-reading",
+            {
+                "code": f"FLR-{index}",
+                "facility_id": base[0],
+                "cell_id": base[3],
+                "read_on": "2026-02-10",
+                "operator": "Sam",
+                "methane_bp": methane_bp,
+                "flow_m3_per_hour": 240,
+                "flare_temp_c": temp_c,
+                "uptime_minutes": uptime,
+            },
+        )
+
+
+def test_leachate_and_flare_summaries_exact(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    seed_samples(store, registry, base)
+    assert leachate_summary(store, registry) == {
+        "samples": 3,
+        "pass": 1,
+        "marginal": 1,
+        "fail": 1,
+    }
+    assert flare_summary(store, registry) == {
+        "readings": 3,
+        "pass": 1,
+        "marginal": 1,
+        "fail": 1,
+        "avg_methane_bp": 5000,
+        "avg_uptime_minutes": 1400,
+    }
+
+
+def test_target_standings_exact(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    create_record(
+        store,
+        registry,
+        "diversion-target",
+        {
+            "code": "TGT-1",
+            "facility_id": base[0],
+            "period_start": "2026-02-01",
+            "period_days": 28,
+            "target_bp": 7000,
+            "inbound_kg": 100000,
+            "diverted_kg": 65000,
+        },
+    )
+    rows = target_standings(store, registry)
+    assert len(rows) == 1
+    assert rows[0]["diversion_bp"] == 6500
+    assert rows[0]["gap_bp"] == -500
+    assert rows[0]["status"] == "active"
+
+
+def test_combined_residual_report_exact(store: Store, registry: SpecRegistry) -> None:
+    base = seed_base(store, registry)
+    seed_loads(store, registry, base)
+    seed_credits(store, registry, base)
+    seed_samples(store, registry, base)
+    report = residual_report(store, registry, on_date="2026-03-15")
+    assert report["on_date"] == "2026-03-15"
+    assert report["accepted_kg"] == 22500
+    assert report["accepted_total_cents"] == 354150
+    assert report["accepted_tax_cents"] == 216000
+    assert report["outstanding_credit_cents"] == 32000
+    assert report["remaining_capacity_kg"] == 77500
+    leachate = report["leachate"]
+    assert isinstance(leachate, dict)
+    assert leachate["fail"] == 1
+    cells = report["cells"]
+    assert isinstance(cells, list)
+    assert len(cells) == 1
