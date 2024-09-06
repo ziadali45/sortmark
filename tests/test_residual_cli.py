@@ -1,10 +1,11 @@
 """Residual CLI commands end to end through the real parser."""
 
+import json
 from pathlib import Path
 
 import pytest
 
-from sortmark.cli import COMMAND_PERMISSIONS
+from sortmark.cli import COMMAND_PERMISSIONS, main
 from test_cli_ops import invoke
 
 
@@ -113,3 +114,95 @@ def test_cli_dispatch_and_accept_load(capsys: pytest.CaptureFixture[str], tmp_pa
     shown = invoke(capsys, db, "disposal-load", "show", "1")
     assert shown["status"] == "accepted"
     assert shown["surcharge_cents"] == 3150
+
+
+def test_cli_credit_leachate_and_report(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    db = tmp_path / "plant.db"
+    seed_cli(capsys, db)
+    issued = invoke(
+        capsys,
+        db,
+        "issue-diversion-credit",
+        "--code",
+        "CR-1",
+        "--facility-id",
+        "1",
+        "--scheme",
+        "diversion-plus",
+        "--credited-on",
+        "2026-02-01",
+        "--diverted-kg",
+        "25000",
+        "--rate-cents-per-tonne",
+        "3200",
+        "--bonus-bp",
+        "500",
+        "--expires-on",
+        "2026-12-31",
+        "--stream-id",
+        "1",
+    )
+    assert issued["value_cents"] == 84000
+    sample = invoke(
+        capsys,
+        db,
+        "record-leachate-sample",
+        "--code",
+        "LEA-1",
+        "--facility-id",
+        "1",
+        "--cell-id",
+        "1",
+        "--sampled-on",
+        "2026-02-10",
+        "--sampler",
+        "Ruth",
+        "--ph-x10",
+        "72",
+        "--ammonia-mg-l-x10",
+        "100",
+        "--cod-mg-l",
+        "500",
+    )
+    assert sample["verdict"] == "pass"
+    assert sample["cell_status"] == "open"
+    report = invoke(capsys, db, "residual-report", "--on", "2026-03-15")
+    assert report["accepted_kg"] == 0
+    assert report["outstanding_credit_cents"] == 84000
+    assert report["remaining_capacity_kg"] == 100000
+    leachate = report["leachate"]
+    assert isinstance(leachate, dict)
+    assert leachate["pass"] == 1
+
+
+def test_cli_dispatch_over_capacity_exits_one(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    db = tmp_path / "plant.db"
+    seed_cli(capsys, db)
+    code = main(
+        [
+            "--db",
+            str(db),
+            "dispatch-disposal-load",
+            "--code",
+            "LOAD-9",
+            "--facility-id",
+            "1",
+            "--stream-id",
+            "1",
+            "--contractor-id",
+            "1",
+            "--dispatched-on",
+            "2026-02-03",
+            "--net-kg",
+            "100001",
+            "--cell-id",
+            "1",
+        ]
+    )
+    assert code == 1
+    error = json.loads(capsys.readouterr().err)
+    assert error["code"] == "conflict"
+    listed = invoke(capsys, db, "disposal-load", "list")
+    assert listed["count"] == 0
