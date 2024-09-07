@@ -203,6 +203,6 @@ def test_cli_dispatch_over_capacity_exits_one(
     )
     assert code == 1
     error = json.loads(capsys.readouterr().err)
-    assert error["code"] == "conflict"
+    assert error["error"] == "conflict"
     listed = invoke(capsys, db, "disposal-load", "list")
     assert listed["count"] == 0
