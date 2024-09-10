@@ -21,6 +21,22 @@
 8. Book dispatches against compliant carriers, allocate bales,
    complete the export checklist, then dispatch and deliver; watch
    `logistics-report` for cost per tonne.
+9. Dispatch residual loads with `dispatch-disposal-load` so gate
+   fee, haul, landfill tax and any contamination surcharge are
+   priced before the vehicle leaves; `accept-disposal-load` at the
+   gate fills the named landfill cell, `reject-disposal-load`
+   leaves it untouched, and `void-disposal-load` is the correction
+   path that returns an accepted load's weight to the cell.
+10. Issue diversion credits for diverted weight, redeem them inside
+    their expiry window, and expire the rest; close each
+    `diversion-target` on its actuals so a miss carries its
+    shortfall in kilograms.
+11. Record leachate samples and gas flare readings per cell. A
+    failing leachate sample caps the cell automatically, so treat a
+    `capping` cell as closed to new loads until the failure is
+    dealt with. Watch `residual-report` for remaining cell
+    capacity, disposal cost by contractor and stream, outstanding
+    credit value and verdict counts.
 
 ## Backup and recovery
 
