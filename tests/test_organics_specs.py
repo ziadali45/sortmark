@@ -99,7 +99,7 @@ def test_organics_specs_registered_with_migrations() -> None:
         assert registry.get(spec.name).table == spec.table
     assert [version for version, _ in ORGANICS_MIGRATIONS] == [69, 70, 71]
     versions = [version for version, _ in all_migrations()]
-    assert versions[-3:] == [69, 70, 71]
+    assert versions[-6:] == [69, 70, 71, 72, 73, 74]
     assert versions == sorted(set(versions))
 
 

@@ -21,7 +21,7 @@ from sortmark.energy import (
     period_days,
     share_bp_of_weights,
 )
-from sortmark.energy_summaries import (  # noqa: F401 - re-exported summaries
+from sortmark.energy_summaries import (
     allocation_by_cost_centre,
     bill_status_totals,
     consumption_by_utility,
@@ -36,6 +36,14 @@ from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date, require_text
+
+__all__ = [
+    "allocation_by_cost_centre",
+    "bill_status_totals",
+    "consumption_by_utility",
+    "demand_peaks_by_meter",
+    "unpaid_bills",
+]
 
 
 def approve_bill(
