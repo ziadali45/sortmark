@@ -104,6 +104,41 @@ below hold for every entity without per-entity code.
   full load and export checklist completeness, and moves booking,
   shipment, bales and unit in one transaction.
 
+## Residual disposal and landfill diversion
+
+- `residual-stream` — what sorting cannot sell (fines, rejects,
+  glass fines, organics residue, mixed residual, hazardous), with
+  expected kilograms per day, the contamination limit its disposal
+  route tolerates and the share that could still be diverted, both
+  in basis points (`active`, `paused`, `retired`).
+- `disposal-contractor` — a permitted disposal operator with gate
+  fee, haul rate and landfill tax, each in cents per tonne
+  (`active`, `suspended`, `retired`). A suspended contractor cannot
+  take new loads.
+- `landfill-cell` — a permitted cell with capacity and filled
+  weight in kilograms (`open -> filling -> capping -> closed`).
+  Filled weight only moves when a disposal load is accepted or an
+  accepted load is voided, in the same transaction.
+- `disposal-load` — one priced residual load
+  (`dispatched -> accepted` or `rejected`, either can be `void`).
+  Gate fee, haul, landfill tax and the contamination surcharge are
+  stored as separate cent components that sum to the total; the
+  surcharge charges the contamination past the stream limit again
+  at the gate fee, capped at half the gate fee.
+- `diversion-credit` — diverted weight priced at a scheme rate in
+  cents per tonne, with an optional bonus in basis points of the
+  base value (`issued -> redeemed` or `expired`, either can be
+  `void` except redeemed, which is final).
+- `leachate-sample` / `gas-flare-reading` — cell monitoring records
+  (`recorded -> verified`, either can be `void`). A leachate sample
+  past discharge limits caps a cell still taking waste; flare
+  verdicts judge methane share, destruction temperature and daily
+  uptime.
+- `diversion-target` — a period goal for the diverted share of
+  inbound weight in basis points, closed `met` or `missed` on its
+  actual inbound and diverted kilograms, with the shortfall in
+  kilograms reported either way.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per
