@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from sortmark.audit import AUDIT_MIGRATION
+from sortmark.domain_carbon import register_carbon
 from sortmark.domain_collections import register_collections
 from sortmark.domain_commercial import register_commercial
 from sortmark.domain_compliance import register_compliance
@@ -30,6 +31,7 @@ from sortmark.domain_services import register_services
 from sortmark.domain_stock import register_stock
 from sortmark.domain_warehouse import register_warehouse
 from sortmark.domain_water import register_water
+from sortmark.schema_carbon import CARBON_MIGRATIONS
 from sortmark.schema_collections import COLLECTIONS_MIGRATIONS
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.schema_compliance import COMPLIANCE_MIGRATIONS
@@ -86,6 +88,7 @@ def build_registry() -> SpecRegistry:
     register_collections(registry)
     register_compliance(registry)
     register_water(registry)
+    register_carbon(registry)
     return registry
 
 
@@ -117,6 +120,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *COLLECTIONS_MIGRATIONS,
         *COMPLIANCE_MIGRATIONS,
         *WATER_MIGRATIONS,
+        *CARBON_MIGRATIONS,
     )
 
 
