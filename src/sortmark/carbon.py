@@ -533,3 +533,119 @@ def retire_offsets(
             quantity_kg, row_int(credit, "price_cents_per_tonne")
         ),
     }
+
+
+def void_offset_retirement(
+    store: Store,
+    registry: SpecRegistry,
+    retirement_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a retirement, restoring the credit balance it took.
+
+    The void, the restored retired total and the credit's
+    standing transition land together, so a credit can never
+    show kilograms retired by a retirement that no longer
+    counts. An expired or cancelled credit keeps its standing;
+    only its arithmetic is restored.
+    """
+    with store.transaction():
+        retirement = get_record(store, registry, "offset-retirement", retirement_id)
+        if str(retirement["status"]) == "void":
+            raise ConflictError(f"retirement {retirement['code']} is already void")
+        credit_id = row_int(retirement, "credit_id")
+        credit = get_record(store, registry, "offset-credit", credit_id)
+        restored = row_int(credit, "retired_kg") - row_int(retirement, "quantity_kg")
+        if restored < 0:
+            raise ConflictError(f"offset credit {credit['code']} balance would go negative")
+        voided = transition_record(
+            store, registry, "offset-retirement", retirement_id, "void", actor=actor
+        )
+        update_record(
+            store,
+            registry,
+            "offset-credit",
+            credit_id,
+            {"retired_kg": restored},
+            actor=actor,
+        )
+        standing = credit_standing(row_int(credit, "quantity_kg"), restored)
+        if str(credit["status"]) in ("held", "partially_retired", "fully_retired"):
+            if standing != str(credit["status"]):
+                credit = transition_record(
+                    store, registry, "offset-credit", credit_id, standing, actor=actor
+                )
+            else:
+                credit = get_record(store, registry, "offset-credit", credit_id)
+        else:
+            credit = get_record(store, registry, "offset-credit", credit_id)
+    return {
+        "retirement": voided,
+        "credit": credit,
+        "retired_kg": restored,
+        "balance_kg": row_int(credit, "quantity_kg") - restored,
+    }
+
+
+def record_project_saving(
+    store: Store,
+    registry: SpecRegistry,
+    project_id: int,
+    *,
+    saving_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record realised saving against an active reduction project.
+
+    Savings accumulate on the project; reaching the expected
+    annual saving completes it in the same transaction, so a
+    completed project always shows the saving that completed
+    it and an active one never quietly passes its expectation.
+    """
+    require_positive("saving_kg", saving_kg)
+    with store.transaction():
+        project = get_record(store, registry, "reduction-project", project_id)
+        if str(project["status"]) != "active":
+            raise ConflictError(f"reduction project {project['code']} is {project['status']}")
+        expected = row_int(project, "expected_annual_saving_kg")
+        realised = row_int(project, "realised_saving_kg") + saving_kg
+        update_record(
+            store,
+            registry,
+            "reduction-project",
+            project_id,
+            {"realised_saving_kg": realised},
+            actor=actor,
+        )
+        completed = expected > 0 and realised >= expected
+        if completed:
+            project = transition_record(
+                store, registry, "reduction-project", project_id, "completed", actor=actor
+            )
+        else:
+            project = get_record(store, registry, "reduction-project", project_id)
+    return {
+        "project": project,
+        "realised_saving_kg": realised,
+        "expected_annual_saving_kg": expected,
+        "saving_share_bp": saving_share_bp(realised, expected) if expected else 0,
+        "completed": completed,
+        "payback_months": (
+            project_payback_months(
+                row_int(project, "capex_cents"), row_int(project, "annual_saving_cents")
+            )
+            if row_int(project, "annual_saving_cents")
+            else 0
+        ),
+        "abatement_cost_cents_per_tonne": (
+            abatement_cost_cents_per_tonne(
+                row_int(project, "capex_cents"),
+                row_int(project, "annual_saving_cents"),
+                expected,
+                row_int(project, "lifetime_years"),
+            )
+            if expected
+            else 0
+        ),
+    }
