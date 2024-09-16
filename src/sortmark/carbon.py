@@ -402,3 +402,134 @@ def close_ghg_inventory(
         "scope3_share_bp": scope_share_bp(totals["scope3"], total),
         "annualised_kg": annualised_kg(total, row_int(inventory, "period_days")),
     }
+
+
+def purchase_offset_credit(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    label: str,
+    registry_name: str,
+    vintage_year: int,
+    quantity_kg: int,
+    price_cents_per_tonne: int,
+    purchased_on: str,
+    expires_on: str = "",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Buy an offset credit, pricing the whole quantity in cents.
+
+    The total cost is computed from quantity and per-tonne
+    price at purchase and stored, so later price moves never
+    restate what the credit cost. An expiry before purchase is
+    refused rather than stored as a dead credit.
+    """
+    require_date("purchased_on", purchased_on)
+    require_positive("quantity_kg", quantity_kg)
+    require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
+    if expires_on:
+        require_date("expires_on", expires_on)
+        if expires_on < purchased_on:
+            raise ValidationError("expires_on must not be before purchased_on")
+    total_cost = credit_cost_cents(quantity_kg, price_cents_per_tonne)
+    credit = create_record(
+        store,
+        registry,
+        "offset-credit",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": label,
+            "registry": registry_name,
+            "vintage_year": vintage_year,
+            "quantity_kg": quantity_kg,
+            "retired_kg": 0,
+            "price_cents_per_tonne": price_cents_per_tonne,
+            "total_cost_cents": total_cost,
+            "purchased_on": purchased_on,
+            "expires_on": expires_on,
+        },
+        actor=actor,
+    )
+    return {"credit": credit, "total_cost_cents": total_cost, "balance_kg": quantity_kg}
+
+
+def retire_offsets(
+    store: Store,
+    registry: SpecRegistry,
+    credit_id: int,
+    *,
+    code: str,
+    retired_on: str,
+    quantity_kg: int,
+    beneficiary: str,
+    reason: str,
+    inventory_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Retire part or all of a credit against an inventory.
+
+    Retirement, the credit's retired total and its standing
+    transition land in one transaction: retiring past the
+    balance, after expiry, or from a spent credit is refused
+    whole and leaves no retirement row behind.
+    """
+    require_date("retired_on", retired_on)
+    require_positive("quantity_kg", quantity_kg)
+    with store.transaction():
+        credit = get_record(store, registry, "offset-credit", credit_id)
+        if str(credit["status"]) not in ("held", "partially_retired"):
+            raise ConflictError(f"offset credit {credit['code']} is {credit['status']}")
+        expires_on = str(credit["expires_on"])
+        if expires_on and retired_on > expires_on:
+            raise ConflictError(f"offset credit {credit['code']} expired on {expires_on}")
+        held = row_int(credit, "quantity_kg")
+        already = row_int(credit, "retired_kg")
+        balance = offset_balance_kg(held, already)
+        if quantity_kg > balance:
+            raise ConflictError(
+                f"offset credit {credit['code']} holds {balance} kg, cannot retire {quantity_kg}"
+            )
+        if inventory_id is not None:
+            inventory = get_record(store, registry, "ghg-inventory", inventory_id)
+            if row_int(inventory, "facility_id") != row_int(credit, "facility_id"):
+                raise ConflictError(f"inventory {inventory['code']} is at another facility")
+        values: dict[str, object] = {
+            "code": code,
+            "credit_id": credit_id,
+            "retired_on": retired_on,
+            "quantity_kg": quantity_kg,
+            "beneficiary": beneficiary,
+            "reason": reason,
+        }
+        if inventory_id is not None:
+            values["inventory_id"] = inventory_id
+        retirement = create_record(store, registry, "offset-retirement", values, actor=actor)
+        new_retired = already + quantity_kg
+        update_record(
+            store,
+            registry,
+            "offset-credit",
+            credit_id,
+            {"retired_kg": new_retired},
+            actor=actor,
+        )
+        standing = credit_standing(held, new_retired)
+        if standing != str(credit["status"]):
+            credit = transition_record(
+                store, registry, "offset-credit", credit_id, standing, actor=actor
+            )
+        else:
+            credit = get_record(store, registry, "offset-credit", credit_id)
+    return {
+        "retirement": retirement,
+        "credit": credit,
+        "retired_kg": new_retired,
+        "balance_kg": held - new_retired,
+        "retirement_share_bp": retirement_share_bp(held, new_retired),
+        "retired_value_cents": credit_cost_cents(
+            quantity_kg, row_int(credit, "price_cents_per_tonne")
+        ),
+    }
