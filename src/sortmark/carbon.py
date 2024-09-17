@@ -649,3 +649,141 @@ def record_project_saving(
             else 0
         ),
     }
+
+
+def issue_verification(
+    store: Store,
+    registry: SpecRegistry,
+    statement_id: int,
+    *,
+    verified_kg: int,
+    opinion: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Issue a verification statement against a closed inventory.
+
+    The discrepancy against the inventory total is computed
+    and stored with the opinion; an unqualified or qualified
+    opinion verifies the inventory in the same transaction,
+    while adverse or disclaimer leaves it merely closed, so a
+    verified inventory always carries the statement that
+    verified it.
+    """
+    require_non_negative("verified_kg", verified_kg)
+    if opinion not in ("unqualified", "qualified", "adverse", "disclaimer"):
+        raise ValidationError(f"unknown verification opinion {opinion}")
+    with store.transaction():
+        statement = get_record(store, registry, "verification-statement", statement_id)
+        if str(statement["status"]) != "draft":
+            raise ConflictError(f"verification {statement['code']} is {statement['status']}")
+        inventory_id = row_int(statement, "inventory_id")
+        inventory = get_record(store, registry, "ghg-inventory", inventory_id)
+        if str(inventory["status"]) != "closed":
+            raise ConflictError(f"inventory {inventory['code']} is {inventory['status']}")
+        reported = row_int(inventory, "total_kg")
+        gap = discrepancy_kg(reported, verified_kg)
+        update_record(
+            store,
+            registry,
+            "verification-statement",
+            statement_id,
+            {"verified_kg": verified_kg, "discrepancy_kg": gap, "opinion": opinion},
+            actor=actor,
+        )
+        issued = transition_record(
+            store, registry, "verification-statement", statement_id, "issued", actor=actor
+        )
+        inventory_status = str(inventory["status"])
+        if opinion in ("unqualified", "qualified"):
+            inventory = transition_record(
+                store, registry, "ghg-inventory", inventory_id, "verified", actor=actor
+            )
+            inventory_status = str(inventory["status"])
+    materiality = row_int(statement, "materiality_bp")
+    return {
+        "statement": issued,
+        "inventory_status": inventory_status,
+        "reported_kg": reported,
+        "verified_kg": verified_kg,
+        "discrepancy_kg": gap,
+        "discrepancy_bp": discrepancy_bp(reported, verified_kg) if reported else 0,
+        "materiality_threshold_kg": materiality_threshold_kg(reported, materiality),
+        "suggested_opinion": (
+            suggested_opinion(reported, verified_kg, materiality) if reported else opinion
+        ),
+    }
+
+
+def set_carbon_target(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    label: str,
+    base_year: int,
+    base_kg: int,
+    target_year: int,
+    reduction_bp: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Set a reduction target, deriving its kilogram ceiling.
+
+    The ceiling is computed once from base and reduction share
+    and stored, so progress is always measured against the
+    number that was set, not a recomputation that could drift.
+    """
+    require_positive("base_kg", base_kg)
+    if target_year <= base_year:
+        raise ValidationError("target_year must be after base_year")
+    target_kg = target_kg_from_reduction(base_kg, reduction_bp)
+    target = create_record(
+        store,
+        registry,
+        "carbon-target",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": label,
+            "base_year": base_year,
+            "base_kg": base_kg,
+            "target_year": target_year,
+            "reduction_bp": reduction_bp,
+            "target_kg": target_kg,
+            "current_kg": base_kg,
+        },
+        actor=actor,
+    )
+    return {"target": target, "target_kg": target_kg, "required_reduction_kg": base_kg - target_kg}
+
+
+def close_carbon_target(
+    store: Store,
+    registry: SpecRegistry,
+    target_id: int,
+    *,
+    current_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Close a target met or missed on its current emissions."""
+    require_non_negative("current_kg", current_kg)
+    with store.transaction():
+        target = get_record(store, registry, "carbon-target", target_id)
+        if str(target["status"]) != "active":
+            raise ConflictError(f"carbon target {target['code']} is {target['status']}")
+        update_record(
+            store, registry, "carbon-target", target_id, {"current_kg": current_kg}, actor=actor
+        )
+        outcome = "met" if current_kg <= row_int(target, "target_kg") else "missed"
+        closed = transition_record(
+            store, registry, "carbon-target", target_id, outcome, actor=actor
+        )
+    base_kg = row_int(target, "base_kg")
+    target_kg = row_int(target, "target_kg")
+    return {
+        "target": closed,
+        "outcome": outcome,
+        "reduction_achieved_bp": reduction_achieved_bp(base_kg, current_kg),
+        "progress_bp": target_progress_bp(base_kg, target_kg, current_kg),
+        "standing": target_standing(base_kg, target_kg, current_kg),
+    }
