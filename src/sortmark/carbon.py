@@ -286,6 +286,45 @@ def suggested_opinion(reported_kg: int, verified_kg: int, materiality_bp: int) -
     return "adverse"
 
 
+def _record_in_status(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    record_id: int,
+    allowed: tuple[str, ...],
+    noun: str,
+) -> dict[str, object]:
+    """Fetch a record, refusing when its status forbids the operation."""
+    record = get_record(store, registry, entity, record_id)
+    if str(record["status"]) not in allowed:
+        raise ConflictError(f"{noun} {record['code']} is {record['status']}")
+    return record
+
+
+def _restate_credit(
+    store: Store,
+    registry: SpecRegistry,
+    credit: dict[str, object],
+    retired_kg: int,
+    *,
+    actor: str,
+) -> dict[str, object]:
+    """Store a credit's retired total and move its standing to match.
+
+    Expired and cancelled credits keep their standing; only
+    their arithmetic is restated.
+    """
+    credit_id = row_int(credit, "id")
+    update_record(
+        store, registry, "offset-credit", credit_id, {"retired_kg": retired_kg}, actor=actor
+    )
+    standing = credit_standing(row_int(credit, "quantity_kg"), retired_kg)
+    live = ("held", "partially_retired", "fully_retired")
+    if str(credit["status"]) in live and standing != str(credit["status"]):
+        return transition_record(store, registry, "offset-credit", credit_id, standing, actor=actor)
+    return get_record(store, registry, "offset-credit", credit_id)
+
+
 def record_carbon_activity(
     store: Store,
     registry: SpecRegistry,
@@ -370,9 +409,9 @@ def close_ghg_inventory(
     Void activities are excluded; verified ones count.
     """
     with store.transaction():
-        inventory = get_record(store, registry, "ghg-inventory", inventory_id)
-        if str(inventory["status"]) != "open":
-            raise ConflictError(f"inventory {inventory['code']} is {inventory['status']}")
+        inventory = _record_in_status(
+            store, registry, "ghg-inventory", inventory_id, ("open",), "inventory"
+        )
         totals = inventory_scope_totals(store, inventory_id)
         total = scope_total_kg(totals["scope1"], totals["scope2"], totals["scope3"])
         update_record(
@@ -479,9 +518,14 @@ def retire_offsets(
     require_date("retired_on", retired_on)
     require_positive("quantity_kg", quantity_kg)
     with store.transaction():
-        credit = get_record(store, registry, "offset-credit", credit_id)
-        if str(credit["status"]) not in ("held", "partially_retired"):
-            raise ConflictError(f"offset credit {credit['code']} is {credit['status']}")
+        credit = _record_in_status(
+            store,
+            registry,
+            "offset-credit",
+            credit_id,
+            ("held", "partially_retired"),
+            "offset credit",
+        )
         expires_on = str(credit["expires_on"])
         if expires_on and retired_on > expires_on:
             raise ConflictError(f"offset credit {credit['code']} expired on {expires_on}")
@@ -508,21 +552,7 @@ def retire_offsets(
             values["inventory_id"] = inventory_id
         retirement = create_record(store, registry, "offset-retirement", values, actor=actor)
         new_retired = already + quantity_kg
-        update_record(
-            store,
-            registry,
-            "offset-credit",
-            credit_id,
-            {"retired_kg": new_retired},
-            actor=actor,
-        )
-        standing = credit_standing(held, new_retired)
-        if standing != str(credit["status"]):
-            credit = transition_record(
-                store, registry, "offset-credit", credit_id, standing, actor=actor
-            )
-        else:
-            credit = get_record(store, registry, "offset-credit", credit_id)
+        credit = _restate_credit(store, registry, credit, new_retired, actor=actor)
     return {
         "retirement": retirement,
         "credit": credit,
@@ -562,24 +592,7 @@ def void_offset_retirement(
         voided = transition_record(
             store, registry, "offset-retirement", retirement_id, "void", actor=actor
         )
-        update_record(
-            store,
-            registry,
-            "offset-credit",
-            credit_id,
-            {"retired_kg": restored},
-            actor=actor,
-        )
-        standing = credit_standing(row_int(credit, "quantity_kg"), restored)
-        if str(credit["status"]) in ("held", "partially_retired", "fully_retired"):
-            if standing != str(credit["status"]):
-                credit = transition_record(
-                    store, registry, "offset-credit", credit_id, standing, actor=actor
-                )
-            else:
-                credit = get_record(store, registry, "offset-credit", credit_id)
-        else:
-            credit = get_record(store, registry, "offset-credit", credit_id)
+        credit = _restate_credit(store, registry, credit, restored, actor=actor)
     return {
         "retirement": voided,
         "credit": credit,
@@ -605,9 +618,9 @@ def record_project_saving(
     """
     require_positive("saving_kg", saving_kg)
     with store.transaction():
-        project = get_record(store, registry, "reduction-project", project_id)
-        if str(project["status"]) != "active":
-            raise ConflictError(f"reduction project {project['code']} is {project['status']}")
+        project = _record_in_status(
+            store, registry, "reduction-project", project_id, ("active",), "reduction project"
+        )
         expected = row_int(project, "expected_annual_saving_kg")
         realised = row_int(project, "realised_saving_kg") + saving_kg
         update_record(
@@ -673,13 +686,13 @@ def issue_verification(
     if opinion not in ("unqualified", "qualified", "adverse", "disclaimer"):
         raise ValidationError(f"unknown verification opinion {opinion}")
     with store.transaction():
-        statement = get_record(store, registry, "verification-statement", statement_id)
-        if str(statement["status"]) != "draft":
-            raise ConflictError(f"verification {statement['code']} is {statement['status']}")
+        statement = _record_in_status(
+            store, registry, "verification-statement", statement_id, ("draft",), "verification"
+        )
         inventory_id = row_int(statement, "inventory_id")
-        inventory = get_record(store, registry, "ghg-inventory", inventory_id)
-        if str(inventory["status"]) != "closed":
-            raise ConflictError(f"inventory {inventory['code']} is {inventory['status']}")
+        inventory = _record_in_status(
+            store, registry, "ghg-inventory", inventory_id, ("closed",), "inventory"
+        )
         reported = row_int(inventory, "total_kg")
         gap = discrepancy_kg(reported, verified_kg)
         update_record(
@@ -768,9 +781,9 @@ def close_carbon_target(
     """Close a target met or missed on its current emissions."""
     require_non_negative("current_kg", current_kg)
     with store.transaction():
-        target = get_record(store, registry, "carbon-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"carbon target {target['code']} is {target['status']}")
+        target = _record_in_status(
+            store, registry, "carbon-target", target_id, ("active",), "carbon target"
+        )
         update_record(
             store, registry, "carbon-target", target_id, {"current_kg": current_kg}, actor=actor
         )
