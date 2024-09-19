@@ -10,7 +10,15 @@ and retirements never count toward a total.
 
 from __future__ import annotations
 
-from sortmark.carbon import annualised_kg, scope_share_bp
+from sortmark.carbon import (
+    annualised_kg,
+    net_emissions_kg,
+    offset_balance_kg,
+    offset_coverage_bp,
+    retirement_share_bp,
+    saving_share_bp,
+    scope_share_bp,
+)
 from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store, filter_params
@@ -139,3 +147,121 @@ def inventory_standings(store: Store, registry: SpecRegistry) -> list[dict[str, 
             }
         )
     return standings
+
+
+def offset_portfolio(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Offset credits by standing, with balance and coverage.
+
+    Credit quantities, retirements and cost are summed in SQL
+    by status; the live retirement total is a second SQL sum,
+    so void retirements never inflate coverage of gross.
+    """
+    rows = store.query(
+        "SELECT status, COUNT(*) AS credits, "
+        "COALESCE(SUM(quantity_kg), 0) AS quantity_kg, "
+        "COALESCE(SUM(retired_kg), 0) AS retired_kg, "
+        "COALESCE(SUM(total_cost_cents), 0) AS total_cost_cents "
+        "FROM offset_credits GROUP BY status ORDER BY status"
+    )
+    by_status: list[dict[str, object]] = []
+    for row in rows:
+        quantity = row_int(row, "quantity_kg")
+        retired = row_int(row, "retired_kg")
+        by_status.append(
+            {
+                "status": str(row["status"]),
+                "credits": row_int(row, "credits"),
+                "quantity_kg": quantity,
+                "retired_kg": retired,
+                "balance_kg": offset_balance_kg(quantity, retired),
+                "total_cost_cents": row_int(row, "total_cost_cents"),
+            }
+        )
+    totals = store.query_one(
+        "SELECT COALESCE(SUM(quantity_kg), 0) AS quantity_kg, "
+        "COALESCE(SUM(retired_kg), 0) AS retired_kg, "
+        "COALESCE(SUM(total_cost_cents), 0) AS total_cost_cents FROM offset_credits "
+        "WHERE status IN ('held', 'partially_retired', 'fully_retired')"
+    )
+    live_retired = store.query_one(
+        "SELECT COALESCE(SUM(quantity_kg), 0) AS kg, COUNT(*) AS retirements "
+        "FROM offset_retirements WHERE status IN ('recorded', 'verified')"
+    )
+    quantity = row_int(totals, "quantity_kg") if totals else 0
+    retired = row_int(totals, "retired_kg") if totals else 0
+    gross = row_int(scope_totals(store, registry), "gross_kg")
+    return {
+        "by_status": by_status,
+        "quantity_kg": quantity,
+        "retired_kg": retired,
+        "balance_kg": offset_balance_kg(quantity, retired),
+        "retirement_share_bp": retirement_share_bp(quantity, retired) if quantity else 0,
+        "total_cost_cents": row_int(totals, "total_cost_cents") if totals else 0,
+        "live_retirements": row_int(live_retired, "retirements") if live_retired else 0,
+        "live_retired_kg": row_int(live_retired, "kg") if live_retired else 0,
+        "gross_kg": gross,
+        "net_kg": net_emissions_kg(gross, retired),
+        "offset_coverage_bp": offset_coverage_bp(gross, retired),
+    }
+
+
+def retirements_by_year(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Live retirements grouped by retirement year, oldest first."""
+    rows = store.query(
+        "SELECT substr(retired_on, 1, 4) AS year, COUNT(*) AS retirements, "
+        "COALESCE(SUM(quantity_kg), 0) AS kg FROM offset_retirements "
+        "WHERE status IN ('recorded', 'verified') "
+        "GROUP BY year ORDER BY year"
+    )
+    return [
+        {
+            "year": str(row["year"]),
+            "retirements": row_int(row, "retirements"),
+            "kg": row_int(row, "kg"),
+        }
+        for row in rows
+    ]
+
+
+def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Reduction projects by status and kind, summed in SQL."""
+    status_rows = store.query(
+        "SELECT status, COUNT(*) AS projects, "
+        "COALESCE(SUM(expected_annual_saving_kg), 0) AS expected_kg, "
+        "COALESCE(SUM(realised_saving_kg), 0) AS realised_kg, "
+        "COALESCE(SUM(capex_cents), 0) AS capex_cents, "
+        "COALESCE(SUM(annual_saving_cents), 0) AS annual_saving_cents "
+        "FROM reduction_projects GROUP BY status ORDER BY status"
+    )
+    by_status: list[dict[str, object]] = []
+    for row in status_rows:
+        expected = row_int(row, "expected_kg")
+        realised = row_int(row, "realised_kg")
+        by_status.append(
+            {
+                "status": str(row["status"]),
+                "projects": row_int(row, "projects"),
+                "expected_annual_saving_kg": expected,
+                "realised_saving_kg": realised,
+                "saving_share_bp": saving_share_bp(realised, expected) if expected else 0,
+                "capex_cents": row_int(row, "capex_cents"),
+                "annual_saving_cents": row_int(row, "annual_saving_cents"),
+            }
+        )
+    kind_rows = store.query(
+        "SELECT kind, COUNT(*) AS projects, "
+        "COALESCE(SUM(expected_annual_saving_kg), 0) AS expected_kg, "
+        "COALESCE(SUM(realised_saving_kg), 0) AS realised_kg "
+        "FROM reduction_projects WHERE status IN ('approved', 'active', 'completed') "
+        "GROUP BY kind ORDER BY expected_kg DESC, kind"
+    )
+    by_kind = [
+        {
+            "kind": str(row["kind"]),
+            "projects": row_int(row, "projects"),
+            "expected_annual_saving_kg": row_int(row, "expected_kg"),
+            "realised_saving_kg": row_int(row, "realised_kg"),
+        }
+        for row in kind_rows
+    ]
+    return {"by_status": by_status, "by_kind": by_kind}
