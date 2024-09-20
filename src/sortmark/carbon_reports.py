@@ -18,6 +18,8 @@ from sortmark.carbon import (
     retirement_share_bp,
     saving_share_bp,
     scope_share_bp,
+    target_progress_bp,
+    target_standing,
 )
 from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
@@ -265,3 +267,105 @@ def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
         for row in kind_rows
     ]
     return {"by_status": by_status, "by_kind": by_kind}
+
+
+def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Carbon targets with progress against each ceiling."""
+    rows = store.query(
+        "SELECT id, code, facility_id, label, base_year, base_kg, target_year, "
+        "reduction_bp, target_kg, current_kg, status FROM carbon_targets "
+        "ORDER BY target_year, code"
+    )
+    standings: list[dict[str, object]] = []
+    for row in rows:
+        base = row_int(row, "base_kg")
+        target = row_int(row, "target_kg")
+        current = row_int(row, "current_kg")
+        standings.append(
+            {
+                "target_id": row_int(row, "id"),
+                "code": str(row["code"]),
+                "facility_id": row_int(row, "facility_id"),
+                "label": str(row["label"]),
+                "base_year": row_int(row, "base_year"),
+                "base_kg": base,
+                "target_year": row_int(row, "target_year"),
+                "reduction_bp": row_int(row, "reduction_bp"),
+                "target_kg": target,
+                "current_kg": current,
+                "headroom_kg": target - current,
+                "progress_bp": target_progress_bp(base, target, current) if base > target else 0,
+                "standing": target_standing(base, target, current) if base > target else "behind",
+                "status": str(row["status"]),
+            }
+        )
+    return standings
+
+
+def verification_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Issued verification opinions and discrepancies, summed in SQL."""
+    rows = store.query(
+        "SELECT opinion, COUNT(*) AS statements, "
+        "COALESCE(SUM(verified_kg), 0) AS verified_kg, "
+        "COALESCE(SUM(discrepancy_kg), 0) AS discrepancy_kg "
+        "FROM verification_statements WHERE status = 'issued' "
+        "GROUP BY opinion ORDER BY opinion"
+    )
+    by_opinion = [
+        {
+            "opinion": str(row["opinion"]),
+            "statements": row_int(row, "statements"),
+            "verified_kg": row_int(row, "verified_kg"),
+            "discrepancy_kg": row_int(row, "discrepancy_kg"),
+        }
+        for row in rows
+    ]
+    totals = store.query_one(
+        "SELECT COUNT(*) AS statements, "
+        "COALESCE(SUM(discrepancy_kg), 0) AS discrepancy_kg "
+        "FROM verification_statements WHERE status = 'issued'"
+    )
+    return {
+        "by_opinion": by_opinion,
+        "issued": row_int(totals, "statements") if totals else 0,
+        "discrepancy_kg": row_int(totals, "discrepancy_kg") if totals else 0,
+    }
+
+
+def factor_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Emission factors counted by scope and standing, in SQL."""
+    rows = store.query(
+        "SELECT scope, status, COUNT(*) AS factors FROM emission_factors "
+        "GROUP BY scope, status ORDER BY scope, status"
+    )
+    return [
+        {
+            "scope": str(row["scope"]),
+            "status": str(row["status"]),
+            "factors": row_int(row, "factors"),
+        }
+        for row in rows
+    ]
+
+
+def carbon_report(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> dict[str, object]:
+    """Combined carbon report: scopes, offsets, projects, targets."""
+    scopes = scope_totals(store, registry, facility_id=facility_id)
+    portfolio = offset_portfolio(store, registry)
+    return {
+        "facility_id": facility_id,
+        "gross_kg": scopes["gross_kg"],
+        "scopes": scopes["scopes"],
+        "by_category": emissions_by_category(store, registry, facility_id=facility_id),
+        "by_facility": emissions_by_facility(store, registry),
+        "inventories": inventory_standings(store, registry),
+        "offsets": portfolio,
+        "net_kg": portfolio["net_kg"],
+        "retirements_by_year": retirements_by_year(store, registry),
+        "projects": project_pipeline(store, registry),
+        "targets": target_standings(store, registry),
+        "verification": verification_summary(store, registry),
+        "factors": factor_catalogue(store, registry),
+    }
