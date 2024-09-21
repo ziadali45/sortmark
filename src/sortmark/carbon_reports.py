@@ -28,6 +28,24 @@ from sortmark.store import Store, filter_params
 LIVE_ACTIVITY = "status IN ('recorded', 'verified')"
 
 
+def _grouped_rows(
+    store: Store, sql: str, fields: tuple[str, ...], text_fields: tuple[str, ...]
+) -> list[dict[str, object]]:
+    """Shape a SQL GROUP BY result into typed report rows.
+
+    Grouped aggregates come back as untyped dicts; this spells
+    the text/integer conversion once for every grouped report
+    instead of a comprehension per query.
+    """
+    return [
+        {
+            field: str(row[field]) if field in text_fields else row_int(row, field)
+            for field in fields
+        }
+        for row in store.query(sql)
+    ]
+
+
 def scope_totals(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
 ) -> dict[str, object]:
@@ -209,20 +227,15 @@ def offset_portfolio(store: Store, registry: SpecRegistry) -> dict[str, object]:
 
 def retirements_by_year(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Live retirements grouped by retirement year, oldest first."""
-    rows = store.query(
+    return _grouped_rows(
+        store,
         "SELECT substr(retired_on, 1, 4) AS year, COUNT(*) AS retirements, "
         "COALESCE(SUM(quantity_kg), 0) AS kg FROM offset_retirements "
         "WHERE status IN ('recorded', 'verified') "
-        "GROUP BY year ORDER BY year"
+        "GROUP BY year ORDER BY year",
+        ("year", "retirements", "kg"),
+        ("year",),
     )
-    return [
-        {
-            "year": str(row["year"]),
-            "retirements": row_int(row, "retirements"),
-            "kg": row_int(row, "kg"),
-        }
-        for row in rows
-    ]
 
 
 def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
@@ -250,22 +263,16 @@ def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
                 "annual_saving_cents": row_int(row, "annual_saving_cents"),
             }
         )
-    kind_rows = store.query(
+    by_kind = _grouped_rows(
+        store,
         "SELECT kind, COUNT(*) AS projects, "
-        "COALESCE(SUM(expected_annual_saving_kg), 0) AS expected_kg, "
-        "COALESCE(SUM(realised_saving_kg), 0) AS realised_kg "
+        "COALESCE(SUM(expected_annual_saving_kg), 0) AS expected_annual_saving_kg, "
+        "COALESCE(SUM(realised_saving_kg), 0) AS realised_saving_kg "
         "FROM reduction_projects WHERE status IN ('approved', 'active', 'completed') "
-        "GROUP BY kind ORDER BY expected_kg DESC, kind"
+        "GROUP BY kind ORDER BY expected_annual_saving_kg DESC, kind",
+        ("kind", "projects", "expected_annual_saving_kg", "realised_saving_kg"),
+        ("kind",),
     )
-    by_kind = [
-        {
-            "kind": str(row["kind"]),
-            "projects": row_int(row, "projects"),
-            "expected_annual_saving_kg": row_int(row, "expected_kg"),
-            "realised_saving_kg": row_int(row, "realised_kg"),
-        }
-        for row in kind_rows
-    ]
     return {"by_status": by_status, "by_kind": by_kind}
 
 
@@ -304,22 +311,16 @@ def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
 
 def verification_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
     """Issued verification opinions and discrepancies, summed in SQL."""
-    rows = store.query(
+    by_opinion = _grouped_rows(
+        store,
         "SELECT opinion, COUNT(*) AS statements, "
         "COALESCE(SUM(verified_kg), 0) AS verified_kg, "
         "COALESCE(SUM(discrepancy_kg), 0) AS discrepancy_kg "
         "FROM verification_statements WHERE status = 'issued' "
-        "GROUP BY opinion ORDER BY opinion"
+        "GROUP BY opinion ORDER BY opinion",
+        ("opinion", "statements", "verified_kg", "discrepancy_kg"),
+        ("opinion",),
     )
-    by_opinion = [
-        {
-            "opinion": str(row["opinion"]),
-            "statements": row_int(row, "statements"),
-            "verified_kg": row_int(row, "verified_kg"),
-            "discrepancy_kg": row_int(row, "discrepancy_kg"),
-        }
-        for row in rows
-    ]
     totals = store.query_one(
         "SELECT COUNT(*) AS statements, "
         "COALESCE(SUM(discrepancy_kg), 0) AS discrepancy_kg "
@@ -334,18 +335,13 @@ def verification_summary(store: Store, registry: SpecRegistry) -> dict[str, obje
 
 def factor_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Emission factors counted by scope and standing, in SQL."""
-    rows = store.query(
+    return _grouped_rows(
+        store,
         "SELECT scope, status, COUNT(*) AS factors FROM emission_factors "
-        "GROUP BY scope, status ORDER BY scope, status"
+        "GROUP BY scope, status ORDER BY scope, status",
+        ("scope", "status", "factors"),
+        ("scope", "status"),
     )
-    return [
-        {
-            "scope": str(row["scope"]),
-            "status": str(row["status"]),
-            "factors": row_int(row, "factors"),
-        }
-        for row in rows
-    ]
 
 
 def carbon_report(
