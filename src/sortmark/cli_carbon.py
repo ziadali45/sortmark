@@ -11,10 +11,14 @@ from __future__ import annotations
 import argparse
 
 from sortmark.carbon import (
+    close_carbon_target,
     close_ghg_inventory,
+    issue_verification,
     purchase_offset_credit,
     record_carbon_activity,
+    record_project_saving,
     retire_offsets,
+    set_carbon_target,
     void_offset_retirement,
 )
 from sortmark.carbon_reports import carbon_report
@@ -135,4 +139,70 @@ def add_carbon_commands(subparsers: SubParsers) -> None:
         "void a retirement and restore the credit balance",
         (CommandArg("--retirement-id", kind=int, required=True),),
         id_handler(void_offset_retirement, "retirement_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "record-project-saving",
+        "record realised saving on a reduction project",
+        (
+            CommandArg("--project-id", kind=int, required=True),
+            CommandArg("--saving-kg", kind=int, required=True),
+        ),
+        id_handler(record_project_saving, "project_id", "saving_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "issue-verification",
+        "issue a verification statement on a closed inventory",
+        (
+            CommandArg("--statement-id", kind=int, required=True),
+            CommandArg("--verified-kg", kind=int, required=True),
+            CommandArg(
+                "--opinion",
+                required=True,
+                choices=("unqualified", "qualified", "adverse", "disclaimer"),
+            ),
+        ),
+        id_handler(issue_verification, "statement_id", "verified_kg", "opinion"),
+    )
+    add_domain_command(
+        subparsers,
+        "set-carbon-target",
+        "set a reduction target from a base year",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--label", required=True),
+            CommandArg("--base-year", kind=int, required=True),
+            CommandArg("--base-kg", kind=int, required=True),
+            CommandArg("--target-year", kind=int, required=True),
+            CommandArg("--reduction-bp", kind=int, required=True),
+        ),
+        call_handler(
+            set_carbon_target,
+            "code",
+            "facility_id",
+            "label",
+            "base_year",
+            "base_kg",
+            "target_year",
+            "reduction_bp",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "close-carbon-target",
+        "close a carbon target met or missed",
+        (
+            CommandArg("--target-id", kind=int, required=True),
+            CommandArg("--current-kg", kind=int, required=True),
+        ),
+        id_handler(close_carbon_target, "target_id", "current_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "carbon-report",
+        "carbon accounting report",
+        (CommandArg("--facility-id", kind=int),),
+        _carbon_report,
     )
