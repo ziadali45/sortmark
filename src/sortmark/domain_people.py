@@ -60,6 +60,7 @@ PERMISSIONS = (
     "collections.write",
     "compliance.write",
     "water.write",
+    "carbon.write",
     "record.read",
     "record.write",
     "data.admin",
