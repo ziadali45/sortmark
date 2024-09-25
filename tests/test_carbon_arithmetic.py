@@ -3,19 +3,31 @@
 import pytest
 
 from sortmark.carbon import (
+    abatement_cost_cents_per_tonne,
     annualised_kg,
     credit_cost_cents,
     credit_standing,
+    discrepancy_bp,
+    discrepancy_kg,
     emissions_kg,
     factor_valid_on,
     implied_price_cents_per_tonne,
     intensity_kg_per_tonne,
+    materiality_threshold_kg,
     net_emissions_kg,
     offset_balance_kg,
     offset_coverage_bp,
+    project_lifetime_saving_kg,
+    project_payback_months,
+    reduction_achieved_bp,
     retirement_share_bp,
+    saving_share_bp,
     scope_share_bp,
     scope_total_kg,
+    suggested_opinion,
+    target_kg_from_reduction,
+    target_progress_bp,
+    target_standing,
 )
 from sortmark.errors import ValidationError
 
@@ -118,3 +130,78 @@ def test_credit_pricing_in_cents() -> None:
     assert implied_price_cents_per_tonne(5000, 1500) == 3333
     with pytest.raises(ValidationError):
         implied_price_cents_per_tonne(5000, 0)
+
+
+def test_target_ceiling_from_reduction_share() -> None:
+    assert target_kg_from_reduction(1_000_000, 4200) == 580000
+    # 58 percent of 1,000,001 is 580000.58, half up.
+    assert target_kg_from_reduction(1_000_001, 4200) == 580001
+    assert target_kg_from_reduction(1_000_000, 0) == 1_000_000
+    assert target_kg_from_reduction(1_000_000, 10000) == 0
+    with pytest.raises(ValidationError):
+        target_kg_from_reduction(1_000_000, 10001)
+
+
+def test_reduction_achieved_and_target_progress() -> None:
+    assert reduction_achieved_bp(1_000_000, 580000) == 4200
+    assert reduction_achieved_bp(1_000_000, 1_000_000) == 0
+    assert reduction_achieved_bp(1_000_000, 1_100_000) == -1000
+    assert reduction_achieved_bp(1_000_000, 333333) == 6666
+    # Half the required 420,000 kg cut is 5000 bp of progress.
+    assert target_progress_bp(1_000_000, 580000, 790000) == 5000
+    assert target_progress_bp(1_000_000, 580000, 580000) == 10000
+    assert target_progress_bp(1_000_000, 580000, 370000) == 15000
+    assert target_progress_bp(1_000_000, 580000, 1_210_000) == -5000
+    with pytest.raises(ValidationError):
+        target_progress_bp(580000, 580000, 500000)
+
+
+def test_target_standing_bands() -> None:
+    assert target_standing(1_000_000, 580000, 580000) == "met"
+    assert target_standing(1_000_000, 580000, 500000) == "met"
+    assert target_standing(1_000_000, 580000, 790000) == "on_track"
+    assert target_standing(1_000_000, 580000, 900000) == "behind"
+    assert target_standing(1_000_000, 580000, 1_000_000) == "behind"
+    assert target_standing(1_000_000, 580000, 1_100_000) == "grown"
+
+
+def test_project_payback_lifetime_and_abatement_cost() -> None:
+    assert project_payback_months(1_200_000, 400000) == 36
+    assert project_payback_months(1_000_001, 400000) == 31
+    assert project_payback_months(0, 400000) == 0
+    with pytest.raises(ValidationError):
+        project_payback_months(1_200_000, 0)
+    assert project_lifetime_saving_kg(50000, 10) == 500000
+    # Savings repay capex many times over: cost floors at zero.
+    assert abatement_cost_cents_per_tonne(1_200_000, 400000, 50000, 10) == 0
+    # Net 4,000,000 cents over 500 lifetime tonnes is 8000/t.
+    assert abatement_cost_cents_per_tonne(5_000_000, 100000, 50000, 10) == 8000
+    assert abatement_cost_cents_per_tonne(2500, 0, 1000, 1) == 2500
+    assert saving_share_bp(25000, 50000) == 5000
+    assert saving_share_bp(10000, 30000) == 3333
+    assert saving_share_bp(60000, 50000) == 12000
+
+
+def test_materiality_and_discrepancy() -> None:
+    assert materiality_threshold_kg(58600, 500) == 2930
+    assert materiality_threshold_kg(100001, 500) == 5000
+    # Exactly half a kilogram at the threshold rounds up.
+    assert materiality_threshold_kg(100010, 500) == 5001
+    with pytest.raises(ValidationError):
+        materiality_threshold_kg(58600, 10001)
+    assert discrepancy_kg(58600, 57000) == 1600
+    assert discrepancy_kg(57000, 58600) == 1600
+    assert discrepancy_kg(58600, 58600) == 0
+    # 1600/58600 = 273.04 bp floored.
+    assert discrepancy_bp(58600, 57000) == 273
+
+
+def test_suggested_opinion_bands() -> None:
+    assert suggested_opinion(100000, 100000, 500) == "unqualified"
+    # Gap exactly at materiality is still unqualified.
+    assert suggested_opinion(100000, 95000, 500) == "unqualified"
+    assert suggested_opinion(100000, 94000, 500) == "qualified"
+    # Gap at twice materiality is still qualified.
+    assert suggested_opinion(100000, 90000, 500) == "qualified"
+    assert suggested_opinion(100000, 89000, 500) == "adverse"
+    assert suggested_opinion(58600, 50000, 500) == "adverse"
