@@ -1,11 +1,15 @@
 """Carbon entity specs, migrations and record-engine behaviour."""
 
+import pytest
+
 from carbon_seed import seed_credit, seed_facility, seed_factor, seed_inventory, seed_project
 from sortmark.domain_carbon import CARBON_SPECS
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, get_record, list_records, row_int
 from sortmark.schema_carbon import CARBON_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.transitions import transition_record, update_record
 
 
 def test_carbon_specs_registered_with_migrations(store: Store, registry: SpecRegistry) -> None:
@@ -140,3 +144,112 @@ def test_project_statement_and_target_records(store: Store, registry: SpecRegist
     assert target["target_kg"] == 580000
     listed = list_records(store, registry, "carbon-target", filters={"status": "active"})
     assert [row["code"] for row in listed] == ["TGT2030"]
+
+
+def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+    factor_id = seed_factor(store, registry, activate=False)
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "emission-factor", factor_id, {"status": "active"})
+    active = transition_record(store, registry, "emission-factor", factor_id, "active")
+    assert active["status"] == "active"
+    superseded = transition_record(store, registry, "emission-factor", factor_id, "superseded")
+    assert superseded["status"] == "superseded"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "emission-factor", factor_id, "active")
+    retired = transition_record(store, registry, "emission-factor", factor_id, "retired")
+    assert retired["status"] == "retired"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "emission-factor", factor_id, "active")
+
+
+def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(TransitionError):
+        create_record(
+            store,
+            registry,
+            "ghg-inventory",
+            {
+                "code": "INVX",
+                "facility_id": facility_id,
+                "label": "Skipped",
+                "period_start": "2026-01-01",
+                "status": "closed",
+            },
+        )
+    assert list_records(store, registry, "ghg-inventory") == []
+
+
+def test_inventory_and_credit_transition_paths(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    inventory_id = seed_inventory(store, registry, facility_id, open_it=False)
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "ghg-inventory", inventory_id, "closed")
+    transition_record(store, registry, "ghg-inventory", inventory_id, "open")
+    closed = transition_record(store, registry, "ghg-inventory", inventory_id, "closed")
+    assert closed["status"] == "closed"
+    reopened = transition_record(store, registry, "ghg-inventory", inventory_id, "open")
+    assert reopened["status"] == "open"
+    credit_id = seed_credit(store, registry, facility_id)
+    partial = transition_record(store, registry, "offset-credit", credit_id, "partially_retired")
+    assert partial["status"] == "partially_retired"
+    held = transition_record(store, registry, "offset-credit", credit_id, "held")
+    assert held["status"] == "held"
+    cancelled = transition_record(store, registry, "offset-credit", credit_id, "cancelled")
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "offset-credit", credit_id, "held")
+
+
+def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(ValidationError):
+        seed_factor(store, registry, code="BAD1", scope="scope4")
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "carbon-target",
+            {
+                "code": "TGTBAD",
+                "facility_id": facility_id,
+                "label": "Too much",
+                "base_kg": 1000,
+                "reduction_bp": 10001,
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "offset-credit",
+            {
+                "code": "OFFBAD",
+                "facility_id": facility_id,
+                "label": "Negative",
+                "registry": "Registry A",
+                "quantity_kg": -5,
+                "purchased_on": "2026-02-01",
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "carbon-activity",
+            {
+                "code": "ACTBAD",
+                "facility_id": facility_id,
+                "factor_id": 9999,
+                "activity_on": "2026-02-10",
+                "category": "diesel",
+            },
+        )
+
+
+def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+    seed_factor(store, registry)
+    with pytest.raises(ConflictError):
+        seed_factor(store, registry)
+    factors = list_records(store, registry, "emission-factor")
+    assert [row["code"] for row in factors] == ["DIESEL"]
