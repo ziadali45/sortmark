@@ -3,9 +3,9 @@
 import pytest
 
 from carbon_seed import seed_credit, seed_facility, seed_inventory
-from sortmark.carbon import purchase_offset_credit, retire_offsets
+from sortmark.carbon import purchase_offset_credit, retire_offsets, void_offset_retirement
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, list_records
+from sortmark.records import get_record, list_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -167,3 +167,118 @@ def test_retire_after_expiry_refused(store: Store, registry: SpecRegistry) -> No
         )
     credit = get_record(store, registry, "offset-credit", credit_id)
     assert credit["retired_kg"] == 10000
+
+
+def test_void_retirement_restores_balance(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    credit_id = seed_credit(store, registry, facility_id)
+    retired = retire_offsets(
+        store,
+        registry,
+        credit_id,
+        code="RET1",
+        retired_on="2026-03-01",
+        quantity_kg=100000,
+        beneficiary="North Plant",
+        reason="all of it",
+    )
+    retirement = retired["retirement"]
+    assert isinstance(retirement, dict)
+    credit = get_record(store, registry, "offset-credit", credit_id)
+    assert credit["status"] == "fully_retired"
+    voided = void_offset_retirement(store, registry, row_int(retirement, "id"))
+    assert voided["retired_kg"] == 0
+    assert voided["balance_kg"] == 100000
+    credit = get_record(store, registry, "offset-credit", credit_id)
+    assert credit["status"] == "held"
+    assert credit["retired_kg"] == 0
+    stored = get_record(store, registry, "offset-retirement", row_int(retirement, "id"))
+    assert stored["status"] == "void"
+    with pytest.raises(ConflictError):
+        void_offset_retirement(store, registry, row_int(retirement, "id"))
+
+
+def test_void_one_of_two_retirements(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    credit_id = seed_credit(store, registry, facility_id)
+    retire_offsets(
+        store,
+        registry,
+        credit_id,
+        code="RET1",
+        retired_on="2026-03-01",
+        quantity_kg=40000,
+        beneficiary="North Plant",
+        reason="first",
+    )
+    second = retire_offsets(
+        store,
+        registry,
+        credit_id,
+        code="RET2",
+        retired_on="2026-04-01",
+        quantity_kg=60000,
+        beneficiary="North Plant",
+        reason="second",
+    )
+    retirement = second["retirement"]
+    assert isinstance(retirement, dict)
+    voided = void_offset_retirement(store, registry, row_int(retirement, "id"))
+    assert voided["retired_kg"] == 40000
+    assert voided["balance_kg"] == 60000
+    credit = get_record(store, registry, "offset-credit", credit_id)
+    assert credit["status"] == "partially_retired"
+
+
+def test_duplicate_retirement_code_rolls_back(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    credit_id = seed_credit(store, registry, facility_id)
+    retire_offsets(
+        store,
+        registry,
+        credit_id,
+        code="RET1",
+        retired_on="2026-03-01",
+        quantity_kg=40000,
+        beneficiary="North Plant",
+        reason="first",
+    )
+    with pytest.raises(ConflictError):
+        retire_offsets(
+            store,
+            registry,
+            credit_id,
+            code="RET1",
+            retired_on="2026-04-01",
+            quantity_kg=10000,
+            beneficiary="North Plant",
+            reason="duplicate code",
+        )
+    credit = get_record(store, registry, "offset-credit", credit_id)
+    assert credit["retired_kg"] == 40000
+    assert credit["status"] == "partially_retired"
+    retirements = list_records(store, registry, "offset-retirement")
+    assert [row["code"] for row in retirements] == ["RET1"]
+
+
+def test_retire_against_foreign_inventory_refused(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    foreign_inventory = seed_inventory(store, registry, other_id, code="INV2")
+    credit_id = seed_credit(store, registry, facility_id)
+    with pytest.raises(ConflictError):
+        retire_offsets(
+            store,
+            registry,
+            credit_id,
+            code="RET1",
+            retired_on="2026-03-01",
+            quantity_kg=10000,
+            beneficiary="Other Plant",
+            reason="wrong site",
+            inventory_id=foreign_inventory,
+        )
+    assert list_records(store, registry, "offset-retirement") == []
+    credit = get_record(store, registry, "offset-credit", credit_id)
+    assert credit["retired_kg"] == 0
+    assert credit["status"] == "held"
