@@ -4,10 +4,12 @@ import pytest
 
 from carbon_seed import seed_facility, seed_factor, seed_inventory, seed_project
 from sortmark.carbon import (
+    close_carbon_target,
     close_ghg_inventory,
     issue_verification,
     record_carbon_activity,
     record_project_saving,
+    set_carbon_target,
 )
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
@@ -166,3 +168,98 @@ def test_issue_verification_refuses_open_inventory_and_bad_opinion(
     assert statement["status"] == "draft"
     assert statement["verified_kg"] == 0
     assert statement["discrepancy_kg"] == 0
+
+
+def test_set_and_close_carbon_target_met(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    result = set_carbon_target(
+        store,
+        registry,
+        code="TGT2030",
+        facility_id=facility_id,
+        label="42 percent cut",
+        base_year=2025,
+        base_kg=1_000_000,
+        target_year=2030,
+        reduction_bp=4200,
+    )
+    assert result["target_kg"] == 580000
+    assert result["required_reduction_kg"] == 420000
+    target = result["target"]
+    assert isinstance(target, dict)
+    assert target["current_kg"] == 1_000_000
+    assert target["status"] == "active"
+    closed = close_carbon_target(store, registry, row_int(target, "id"), current_kg=580000)
+    assert closed["outcome"] == "met"
+    assert closed["reduction_achieved_bp"] == 4200
+    assert closed["progress_bp"] == 10000
+    assert closed["standing"] == "met"
+    stored = get_record(store, registry, "carbon-target", row_int(target, "id"))
+    assert stored["status"] == "met"
+    assert stored["current_kg"] == 580000
+    with pytest.raises(ConflictError):
+        close_carbon_target(store, registry, row_int(target, "id"), current_kg=500000)
+
+
+def test_close_carbon_target_missed(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    result = set_carbon_target(
+        store,
+        registry,
+        code="TGT2030",
+        facility_id=facility_id,
+        label="42 percent cut",
+        base_year=2025,
+        base_kg=1_000_000,
+        target_year=2030,
+        reduction_bp=4200,
+    )
+    target = result["target"]
+    assert isinstance(target, dict)
+    closed = close_carbon_target(store, registry, row_int(target, "id"), current_kg=790000)
+    assert closed["outcome"] == "missed"
+    assert closed["reduction_achieved_bp"] == 2100
+    assert closed["progress_bp"] == 5000
+    assert closed["standing"] == "on_track"
+    stored = get_record(store, registry, "carbon-target", row_int(target, "id"))
+    assert stored["status"] == "missed"
+
+
+def test_set_carbon_target_refuses_bad_years(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(ValidationError):
+        set_carbon_target(
+            store,
+            registry,
+            code="TGT1",
+            facility_id=facility_id,
+            label="Backwards",
+            base_year=2030,
+            base_kg=1_000_000,
+            target_year=2025,
+            reduction_bp=4200,
+        )
+    with pytest.raises(ValidationError):
+        set_carbon_target(
+            store,
+            registry,
+            code="TGT2",
+            facility_id=facility_id,
+            label="Empty base",
+            base_year=2025,
+            base_kg=0,
+            target_year=2030,
+            reduction_bp=4200,
+        )
+    with pytest.raises(ValidationError):
+        set_carbon_target(
+            store,
+            registry,
+            code="TGT3",
+            facility_id=facility_id,
+            label="Too much",
+            base_year=2025,
+            base_kg=1_000_000,
+            target_year=2030,
+            reduction_bp=10001,
+        )
