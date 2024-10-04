@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1145 leaf commands. Every command prints JSON to
+`sortmark` has 1195 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -78,6 +78,9 @@ Compliance: `accreditation`, `evidence-note`, `producer-return`,
 Water: `water-source`, `water-tank`, `tank-reading`,
 `dust-suppression-run`, `washdown-event`, `water-quality-test`,
 `leak-report`, `water-target`.
+Carbon: `emission-factor`, `ghg-inventory`, `carbon-activity`,
+`offset-credit`, `offset-retirement`, `reduction-project`,
+`verification-statement`, `carbon-target`.
 
 Example:
 
@@ -412,6 +415,23 @@ sortmark --db plant.db bale list --limit 50
 - `close-water-target` — close a target met or missed on actual.
 - `water-report` — tanks, use by area, sources, open leaks,
   quality verdicts and targets.
+- `record-carbon-activity` — activity priced by an active factor,
+  kilograms of CO2e snapshotted with scope and category.
+- `close-ghg-inventory` — close an inventory on SQL scope totals.
+- `purchase-offset-credit` — buy credits at a per-tonne price.
+- `retire-offsets` — retire credit kilograms against an inventory,
+  past-balance and after-expiry refused.
+- `void-offset-retirement` — void a retirement, restoring balance.
+- `record-project-saving` — realised saving on a reduction
+  project, completing it at its expected saving.
+- `issue-verification` — verification opinion and discrepancy on a
+  closed inventory; unqualified or qualified verifies it.
+- `set-carbon-target` — reduction target with derived kilogram
+  ceiling from base year and reduction share.
+- `close-carbon-target` — close a target met or missed.
+- `carbon-report` — scope totals, categories, facilities,
+  inventories, offset portfolio and net, projects, targets,
+  verification and factors.
 
 ## Reports and administration
 
