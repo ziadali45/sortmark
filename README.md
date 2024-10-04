@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1145 leaf commands in total. Entity groups (each with `add`, `list`,
+1195 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -82,7 +82,9 @@ named volume.
 `regulatory-submission`, `permit-return`, `obligation`,
 `regulator-visit`, `water-source`, `water-tank`, `tank-reading`,
 `dust-suppression-run`, `washdown-event`, `water-quality-test`,
-`leak-report`, `water-target`.
+`leak-report`, `water-target`, `emission-factor`, `ghg-inventory`,
+`carbon-activity`, `offset-credit`, `offset-retirement`,
+`reduction-project`, `verification-statement`, `carbon-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -179,7 +181,11 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `compliance-report`, `record-tank-reading`, `record-dust-run`,
 `record-washdown`, `record-quality-test`, `refill-tank`,
 `clean-tank`, `repair-leak`, `close-water-target`,
-`water-report`.
+`water-report`, `record-carbon-activity`, `close-ghg-inventory`,
+`purchase-offset-credit`, `retire-offsets`,
+`void-offset-retirement`, `record-project-saving`,
+`issue-verification`, `set-carbon-target`, `close-carbon-target`,
+`carbon-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
