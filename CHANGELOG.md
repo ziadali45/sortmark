@@ -3,6 +3,15 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Carbon accounting: emission factors, GHG inventories closing on
+  scope totals, carbon activity with snapshotted factors, offset
+  credits and retirements, reduction projects, verification
+  statements and carbon targets (1195 leaf commands).
+
 ## [0.7.0] - 2023-12-26
 
 ### Added
