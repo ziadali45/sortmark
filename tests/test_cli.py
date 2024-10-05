@@ -14,7 +14,7 @@ def invoke(capsys: pytest.CaptureFixture[str], db: Path, *argv: str) -> object:
 def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "plant.db"
     init = invoke(capsys, db, "init")
-    assert init == {"migrations": list(range(1, 69))}
+    assert init == {"migrations": [*range(1, 69), 75, 76, 77]}
     facility = invoke(
         capsys,
         db,
@@ -120,7 +120,7 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert health["status"] == "ok"
     assert health["integrity"] == "ok"
     assert health["foreign_key_violations"] == 0
-    assert health["migrations_applied"] == list(range(1, 69))
+    assert health["migrations_applied"] == [*range(1, 69), 75, 76, 77]
     balance = invoke(capsys, db, "mass-balance")
     assert balance == {
         "inbound": [{"material_id": 1, "kg": 12000, "loads": 1}],
