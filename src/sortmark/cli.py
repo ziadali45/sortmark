@@ -24,6 +24,7 @@ from sortmark import __version__
 from sortmark.app import build_registry, open_store
 from sortmark.audit import audit_counts, audit_trail
 from sortmark.bales import grade_bale, price_shipment
+from sortmark.cli_carbon import CARBON_COMMAND_PERMISSIONS, add_carbon_commands
 from sortmark.cli_collections import COLLECTIONS_COMMAND_PERMISSIONS, add_collections_commands
 from sortmark.cli_common import add_entity_group, emit
 from sortmark.cli_compliance import COMPLIANCE_COMMAND_PERMISSIONS, add_compliance_commands
@@ -242,6 +243,7 @@ COMMAND_PERMISSIONS = {
     **WATER_COMMAND_PERMISSIONS,
     **ORGANICS_COMMAND_PERMISSIONS,
     **RESIDUAL_COMMAND_PERMISSIONS,
+    **CARBON_COMMAND_PERMISSIONS,
 }
 
 
@@ -405,6 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_water_commands(subparsers)
     add_organics_commands(subparsers)
     add_residual_commands(subparsers)
+    add_carbon_commands(subparsers)
     return parser
 
 

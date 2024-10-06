@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1253 leaf commands in total. Entity groups (each with `add`, `list`,
+1303 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -87,7 +87,10 @@ named volume.
 `digestate-tank`, `biogas-reading`, `compost-dispatch`,
 `residual-stream`, `disposal-contractor`, `landfill-cell`,
 `disposal-load`, `diversion-credit`, `leachate-sample`,
-`gas-flare-reading`, `diversion-target`.
+`gas-flare-reading`, `diversion-target`, `emission-factor`,
+`ghg-inventory`, `carbon-activity`, `offset-credit`,
+`offset-retirement`, `reduction-project`,
+`verification-statement`, `carbon-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -196,7 +199,12 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `issue-diversion-credit`, `redeem-diversion-credit`,
 `expire-diversion-credit`, `record-leachate-sample`,
 `record-gas-flare-reading`, `close-diversion-target`,
-`cap-landfill-cell`, `residual-report`.
+`cap-landfill-cell`, `residual-report`,
+`record-carbon-activity`, `close-ghg-inventory`,
+`purchase-offset-credit`, `retire-offsets`,
+`void-offset-retirement`, `record-project-saving`,
+`issue-verification`, `set-carbon-target`, `close-carbon-target`,
+`carbon-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
