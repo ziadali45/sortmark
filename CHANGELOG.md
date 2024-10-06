@@ -11,7 +11,23 @@ Keep a Changelog; versions follow semantic versioning.
   formed from accepted batches, turning temperature compliance,
   screening shares, maturity grading, digestate tanks, biogas
   readings with energy and flare standing, and grade-priced
-  compost dispatch (1200 leaf commands).
+  compost dispatch.
+- Residual disposal: residual streams, disposal contractors,
+  landfill cells with fill standing, priced disposal loads,
+  diversion credits, leachate samples capping failing cells,
+  gas flare readings and diversion targets.
+- Carbon accounting: emission factors, GHG inventories closing on
+  scope totals, carbon activity with snapshotted factors, offset
+  credits and retirements, reduction projects, verification
+  statements and carbon targets (1303 leaf commands).
+- Read-only HTTP health probe endpoints (`/health`, `/ready`,
+  `/metrics`) via `serve-health`.
+
+### Changed
+
+- Status totals across lab, energy, safety and logistics reports
+  go through one shared allowlisted helper; warehouse and
+  services aggregates moved from Python into SQL.
 
 ## [0.7.0] - 2023-12-26
 
