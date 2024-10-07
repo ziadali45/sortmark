@@ -54,25 +54,18 @@ def tank_standings(
 
 def use_by_area(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     """Dust and washdown litres grouped by area, heaviest first."""
-    totals: dict[str, dict[str, int]] = {}
-    for entity, key in (("dust-suppression-run", "dust_litres"), ("washdown-event", "wash_litres")):
-        for row in list_all_records(store, registry, entity, filters={"status": "recorded"}):
-            area = str(row["area"])
-            bucket = totals.setdefault(area, {"dust_litres": 0, "wash_litres": 0, "events": 0})
-            bucket[key] += row_int(row, "litres_used")
-            bucket["events"] += 1
-    rows: list[dict[str, object]] = [
-        {
-            "area": area,
-            "dust_litres": bucket["dust_litres"],
-            "wash_litres": bucket["wash_litres"],
-            "total_litres": bucket["dust_litres"] + bucket["wash_litres"],
-            "events": bucket["events"],
-        }
-        for area, bucket in totals.items()
-    ]
-    rows.sort(key=lambda row: (-row_int(row, "total_litres"), str(row["area"])))
-    return rows
+    return store.query(
+        "SELECT area, SUM(dust_litres) AS dust_litres, "
+        "SUM(wash_litres) AS wash_litres, "
+        "SUM(dust_litres + wash_litres) AS total_litres, "
+        "SUM(events) AS events FROM ("
+        "SELECT area, litres_used AS dust_litres, 0 AS wash_litres, "
+        "1 AS events FROM dust_suppression_runs WHERE status = 'recorded' "
+        "UNION ALL "
+        "SELECT area, 0, litres_used, 1 FROM washdown_events "
+        "WHERE status = 'recorded') "
+        "GROUP BY area ORDER BY total_litres DESC, area"
+    )
 
 
 def source_use(store: Store, registry: SpecRegistry, *, on_date: str) -> list[dict[str, object]]:
