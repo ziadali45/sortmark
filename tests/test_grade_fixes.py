@@ -114,6 +114,27 @@ def test_import_runs_field_validators(store: Store, registry: SpecRegistry) -> N
     assert row == {"code": "MRF7", "name": "South"}
 
 
+def test_import_rejects_unvalidated_created_at(store: Store, registry: SpecRegistry) -> None:
+    payload: dict[str, object] = {
+        "format": "sortmark-export-1",
+        "tables": {
+            "facilities": [
+                {
+                    "id": 3,
+                    "code": "MRF3",
+                    "name": "East",
+                    "city": "York",
+                    "status": "active",
+                    "created_at": "yesterday-ish",
+                }
+            ]
+        },
+    }
+    with pytest.raises(ValidationError, match="created_at"):
+        import_data(store, registry, payload)
+    assert store.query("SELECT id FROM facilities") == []
+
+
 def test_import_fk_violation_rolls_back(store: Store, registry: SpecRegistry) -> None:
     create_record(store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"})
     payload: dict[str, object] = {

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 import jsonschema
@@ -89,8 +90,14 @@ def import_data(store: Store, registry: SpecRegistry, payload: dict[str, object]
                             raise ValidationError(f"{table}.id must be a positive integer")
                         cleaned[name] = value
                     elif name == "created_at":
-                        if not isinstance(value, str) or not value.strip():
+                        if not isinstance(value, str):
                             raise ValidationError(f"{table}.created_at must be text")
+                        try:
+                            datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
+                        except ValueError:
+                            raise ValidationError(
+                                f"{table}.created_at must be 'YYYY-MM-DD HH:MM:SS'"
+                            ) from None
                         cleaned[name] = value
                     elif value is None:
                         field_spec = spec.field(name)
