@@ -25,6 +25,7 @@ from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import days_between, require_date
+from sortmark.validation import require_percent_bp as _require_bp
 
 MOISTURE_IDEAL_MIN_BP = 4500
 MOISTURE_IDEAL_MAX_BP = 6000
@@ -39,13 +40,6 @@ GRADE_MULTIPLIER_BP = {
     "soil_conditioner": 7500,
     "mulch": 5000,
 }
-
-
-def _require_bp(name: str, value: int) -> int:
-    require_non_negative(name, value)
-    if value > 10000:
-        raise ValidationError(f"{name} must be between 0 and 10000")
-    return value
 
 
 def dry_matter_kg(wet_kg: int, moisture_bp: int) -> int:
