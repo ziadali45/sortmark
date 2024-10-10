@@ -16,7 +16,7 @@ from datetime import date
 
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
-from sortmark.records import list_all_records, row_int
+from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
@@ -94,26 +94,27 @@ class PileAge:
 def stockpile_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> list[PileAge]:
     """Live stockpiles by age, oldest first, for rotation checks."""
     require_date("as_of", as_of)
-    as_of_date = date.fromisoformat(as_of)
-    aged: list[PileAge] = []
-    for pile in list_all_records(store, registry, "stockpile"):
-        if str(pile["status"]) in ("depleted", "closed"):
-            continue
-        formed = date.fromisoformat(str(pile["formed_on"]))
-        aged.append(
-            PileAge(
-                stockpile_id=row_int(pile, "id"),
-                code=str(pile["code"]),
-                bay_id=row_int(pile, "bay_id"),
-                material_id=row_int(pile, "material_id"),
-                formed_on=str(pile["formed_on"]),
-                age_days=(as_of_date - formed).days,
-                estimated_kg=row_int(pile, "estimated_kg"),
-                status=str(pile["status"]),
-            )
+    rows = store.query(
+        "SELECT id, code, bay_id, material_id, formed_on, "
+        "CAST(julianday(?) - julianday(formed_on) AS INTEGER) AS age_days, "
+        "estimated_kg, status FROM stockpiles "
+        "WHERE status NOT IN ('depleted', 'closed') "
+        "ORDER BY age_days DESC, code",
+        (as_of,),
+    )
+    return [
+        PileAge(
+            stockpile_id=row_int(pile, "id"),
+            code=str(pile["code"]),
+            bay_id=row_int(pile, "bay_id"),
+            material_id=row_int(pile, "material_id"),
+            formed_on=str(pile["formed_on"]),
+            age_days=row_int(pile, "age_days"),
+            estimated_kg=row_int(pile, "estimated_kg"),
+            status=str(pile["status"]),
         )
-    aged.sort(key=lambda item: (-item.age_days, item.code))
-    return aged
+        for pile in rows
+    ]
 
 
 @dataclass(frozen=True)
@@ -318,7 +319,11 @@ def warehouse_alerts(
     require_date("as_of", as_of)
     as_of_date = date.fromisoformat(as_of)
     alerts: list[WarehouseAlert] = []
-    for bay in list_all_records(store, registry, "storage-bay"):
+    bays = store.query(
+        "SELECT code, capacity_kg, current_kg FROM storage_bays "
+        "WHERE capacity_kg > 0 AND current_kg * 10000 >= capacity_kg * 9000"
+    )
+    for bay in bays:
         capacity = row_int(bay, "capacity_kg")
         current = row_int(bay, "current_kg")
         if capacity and current >= capacity:
@@ -332,7 +337,11 @@ def warehouse_alerts(
                     current,
                 )
             )
-    held = list_all_records(store, registry, "quarantine-hold", filters={"status": "held"})
+    held = store.query(
+        "SELECT code, held_on, reason, quantity_kg FROM quarantine_holds "
+        "WHERE status = 'held' AND julianday(?) - julianday(held_on) > ?",
+        (as_of, hold_days),
+    )
     for hold in held:
         age = (as_of_date - date.fromisoformat(str(hold["held_on"]))).days
         if age > hold_days:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sortmark.energy_allocation import allocate_largest_remainder
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
@@ -66,16 +67,9 @@ def allocation_shares(total_cents: int, weights_bp: tuple[int, ...]) -> tuple[in
         require_percent_bp(f"weights_bp[{index}]", weight)
         for index, weight in enumerate(weights_bp)
     )
-    weight_total = sum(weights)
-    if weight_total == 0:
+    if sum(weights) == 0:
         raise ValidationError("weights_bp must sum to a positive total")
-    floors = [total_cents * weight // weight_total for weight in weights]
-    remainders = [total_cents * weight % weight_total for weight in weights]
-    leftover = total_cents - sum(floors)
-    ranked = sorted(range(len(weights)), key=lambda i: (-remainders[i], i))
-    for index in ranked[:leftover]:
-        floors[index] += 1
-    return tuple(floors)
+    return allocate_largest_remainder(total_cents, weights)
 
 
 def forecast_delta_cents(previous_cents: int, new_cents: int) -> int:
