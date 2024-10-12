@@ -3,7 +3,7 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-26
 
 ### Added
 
