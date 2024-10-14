@@ -11,7 +11,8 @@ their write transaction.
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
-from sortmark.money import div_half_up, require_non_negative, require_positive
+from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.validation import days_between
 from sortmark.validation import require_percent_bp as _require_bp
 
 MOISTURE_IDEAL_MIN_BP = 4500
@@ -189,3 +190,99 @@ def temperature_verdict(temp_c_x10: int) -> str:
 def temperature_compliant(temp_c_x10: int) -> bool:
     """True when a reading sits in the sanitising band."""
     return temperature_verdict(temp_c_x10) == "sanitising"
+
+
+def turning_standing(last_turned_on: str, on_date: str) -> str:
+    """Turning standing: overdue, due or ok at a three-day rhythm."""
+    days = days_between("last_turned_on", last_turned_on, "on_date", on_date)
+    if days < 0:
+        raise ValidationError("on_date must not be before last_turned_on")
+    if days > TURNING_INTERVAL_DAYS:
+        return "overdue"
+    if days == TURNING_INTERVAL_DAYS:
+        return "due"
+    return "ok"
+
+
+def windrow_age_days(formed_on: str, on_date: str) -> int:
+    """Whole days since a windrow was formed."""
+    days = days_between("formed_on", formed_on, "on_date", on_date)
+    if days < 0:
+        raise ValidationError("on_date must not be before formed_on")
+    return days
+
+
+def expected_phase(age_days: int) -> str:
+    """Phase a windrow of this age should have reached."""
+    require_non_negative("age_days", age_days)
+    if age_days < 3:
+        return "forming"
+    if age_days < 28:
+        return "active"
+    if age_days < 56:
+        return "curing"
+    return "mature"
+
+
+def mass_loss_kg(initial_kg: int, current_kg: int) -> int:
+    """Mass lost since forming; negative after heavy watering."""
+    require_non_negative("initial_kg", initial_kg)
+    require_non_negative("current_kg", current_kg)
+    return initial_kg - current_kg
+
+
+def mass_loss_bp(initial_kg: int, current_kg: int) -> int:
+    """Mass loss as basis points of the formed weight, floored."""
+    require_positive("initial_kg", initial_kg)
+    loss = mass_loss_kg(initial_kg, current_kg)
+    if loss >= 0:
+        return ratio_bp(loss, initial_kg)
+    return -ratio_bp(-loss, initial_kg)
+
+
+def water_to_add_litres(current_kg: int, moisture_bp: int, *, target_bp: int = 5500) -> int:
+    """Litres to water a dry windrow up to target moisture.
+
+    One litre weighs one kilogram, so the same blend equation
+    as woodchip runs in reverse against pure water.
+    """
+    require_non_negative("current_kg", current_kg)
+    _require_bp("moisture_bp", moisture_bp)
+    _require_bp("target_bp", target_bp)
+    if moisture_bp >= target_bp:
+        return 0
+    return div_half_up(current_kg * (target_bp - moisture_bp), 10000 - target_bp)
+
+
+def screening_balance_kg(input_kg: int, fine_kg: int, oversize_kg: int, reject_kg: int) -> int:
+    """Unaccounted screening mass: input less the three outputs.
+
+    Dust and moisture loss make a small positive balance
+    normal; a negative balance means more came off the screen
+    than went on and is refused by callers.
+    """
+    for name, value in (
+        ("input_kg", input_kg),
+        ("fine_kg", fine_kg),
+        ("oversize_kg", oversize_kg),
+        ("reject_kg", reject_kg),
+    ):
+        require_non_negative(name, value)
+    return input_kg - fine_kg - oversize_kg - reject_kg
+
+
+def screening_shares_bp(
+    input_kg: int, fine_kg: int, oversize_kg: int, reject_kg: int
+) -> dict[str, int]:
+    """Fine, oversize, reject and loss shares of screening input."""
+    require_positive("input_kg", input_kg)
+    balance = screening_balance_kg(input_kg, fine_kg, oversize_kg, reject_kg)
+    if balance < 0:
+        raise ValidationError("screening outputs exceed input_kg")
+    return {
+        "fine_bp": ratio_bp(fine_kg, input_kg),
+        "oversize_bp": ratio_bp(oversize_kg, input_kg),
+        "reject_bp": ratio_bp(reject_kg, input_kg),
+        "loss_bp": ratio_bp(balance, input_kg),
+        "loss_kg": balance,
+    }
