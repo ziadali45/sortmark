@@ -12,7 +12,7 @@ of a degree Celsius and money integer cents. Reports live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.money import require_non_negative, require_positive
 from sortmark.organics_rules import (
     CONTAMINATION_QUARANTINE_BP,
     CONTAMINATION_REJECT_BP,
@@ -22,21 +22,31 @@ from sortmark.organics_rules import (
     OVERHEATING_C_X10,
     SANITISING_MIN_C_X10,
     TURNING_INTERVAL_DAYS,
+    biogas_energy_kwh,
+    biogas_verdict,
     blend_cn_x100,
     blend_moisture_bp,
     cn_ratio_x100,
     cn_verdict,
+    days_to_full,
+    digestate_fill_bp,
+    digestate_headroom_litres,
+    digestate_solids_kg,
+    digestate_standing,
     dispatch_net_cents,
     dispatch_total_cents,
     dry_matter_kg,
     expected_phase,
     feedstock_verdict,
+    flare_required,
     grade_multiplier_bp,
     mass_loss_bp,
     mass_loss_kg,
     maturity_grade,
     maturity_points,
+    methane_m3,
     moisture_verdict,
+    nutrient_kg,
     screening_balance_kg,
     screening_shares_bp,
     temperature_compliant,
@@ -63,21 +73,31 @@ __all__ = [
     "OVERHEATING_C_X10",
     "SANITISING_MIN_C_X10",
     "TURNING_INTERVAL_DAYS",
+    "biogas_energy_kwh",
+    "biogas_verdict",
     "blend_cn_x100",
     "blend_moisture_bp",
     "cn_ratio_x100",
     "cn_verdict",
+    "days_to_full",
+    "digestate_fill_bp",
+    "digestate_headroom_litres",
+    "digestate_solids_kg",
+    "digestate_standing",
     "dispatch_net_cents",
     "dispatch_total_cents",
     "dry_matter_kg",
     "expected_phase",
     "feedstock_verdict",
+    "flare_required",
     "grade_multiplier_bp",
     "mass_loss_bp",
     "mass_loss_kg",
     "maturity_grade",
     "maturity_points",
+    "methane_m3",
     "moisture_verdict",
+    "nutrient_kg",
     "screening_balance_kg",
     "screening_shares_bp",
     "temperature_compliant",
@@ -88,95 +108,6 @@ __all__ = [
     "windrow_age_days",
     "woodchip_needed_kg",
 ]
-
-
-def digestate_fill_bp(capacity_litres: int, current_litres: int) -> int:
-    """Digestate tank fill share in basis points, floored."""
-    require_positive("capacity_litres", capacity_litres)
-    require_non_negative("current_litres", current_litres)
-    if current_litres > capacity_litres:
-        raise ValidationError("current_litres cannot exceed capacity_litres")
-    return ratio_bp(current_litres, capacity_litres)
-
-
-def digestate_standing(capacity_litres: int, current_litres: int) -> str:
-    """Digestate standing: empty, low, ok or full."""
-    fill = digestate_fill_bp(capacity_litres, current_litres)
-    if current_litres == 0:
-        return "empty"
-    if fill <= 1000:
-        return "low"
-    if fill >= 9500:
-        return "full"
-    return "ok"
-
-
-def digestate_headroom_litres(capacity_litres: int, current_litres: int) -> int:
-    """Litres a digestate tank can still take."""
-    digestate_fill_bp(capacity_litres, current_litres)
-    return capacity_litres - current_litres
-
-
-def _litres_share_kg(current_litres: int, share_bp: int, name: str) -> int:
-    """Mass of one share of digestate, one litre weighing one kg."""
-    require_non_negative("current_litres", current_litres)
-    _require_bp(name, share_bp)
-    return div_half_up(current_litres * share_bp, 10000)
-
-
-def digestate_solids_kg(current_litres: int, solids_bp: int) -> int:
-    """Dry solids held in digestate, one litre weighing one kg."""
-    return _litres_share_kg(current_litres, solids_bp, "solids_bp")
-
-
-def days_to_full(capacity_litres: int, current_litres: int, daily_inflow_litres: int) -> int:
-    """Whole days until a digestate tank fills, floored."""
-    require_positive("daily_inflow_litres", daily_inflow_litres)
-    return digestate_headroom_litres(capacity_litres, current_litres) // daily_inflow_litres
-
-
-def methane_m3(flow_m3: int, methane_bp: int) -> int:
-    """Methane volume in a biogas flow, rounded half up."""
-    require_non_negative("flow_m3", flow_m3)
-    _require_bp("methane_bp", methane_bp)
-    return div_half_up(flow_m3 * methane_bp, 10000)
-
-
-def biogas_energy_kwh(flow_m3: int, methane_bp: int) -> int:
-    """Gross energy in a biogas flow at ten kWh per methane m3."""
-    return methane_m3(flow_m3, methane_bp) * 10
-
-
-def biogas_verdict(methane_bp: int, co2_bp: int) -> str:
-    """Biogas quality standing from its methane share.
-
-    Past 55 percent methane the gas runs the engine well;
-    under 35 percent it will not sustain combustion and goes
-    to flare until the digester recovers.
-    """
-    _require_bp("methane_bp", methane_bp)
-    _require_bp("co2_bp", co2_bp)
-    if methane_bp + co2_bp > 10000:
-        raise ValidationError("methane_bp and co2_bp cannot exceed 10000 together")
-    if methane_bp >= 5500:
-        return "good"
-    if methane_bp >= 4500:
-        return "fair"
-    if methane_bp >= 3500:
-        return "poor"
-    return "flare_only"
-
-
-def flare_required(methane_bp: int, pressure_mbar: int) -> bool:
-    """True when gas must flare: too weak to burn or over pressure."""
-    _require_bp("methane_bp", methane_bp)
-    require_non_negative("pressure_mbar", pressure_mbar)
-    return methane_bp < 3500 or pressure_mbar > 30
-
-
-def nutrient_kg(current_litres: int, nutrient_bp: int) -> int:
-    """Nutrient mass in digestate at a stated share, half up."""
-    return _litres_share_kg(current_litres, nutrient_bp, "nutrient_bp")
 
 
 def accept_feedstock(
