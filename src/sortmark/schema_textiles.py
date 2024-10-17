@@ -16,6 +16,7 @@ from sortmark.store import (
     FACILITY_ID_COLUMN,
     ID_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
+    RECORDED_STATUS,
     Migration,
 )
 
@@ -55,6 +56,57 @@ TEXTILES_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_textile_lots_facility ON textile_lots (facility_id, received_on)",
             "CREATE INDEX idx_textile_lots_source ON textile_lots (source_id, status)",
             "CREATE INDEX idx_fibre_grades_fibre ON fibre_grades (fibre, status)",
+        ],
+    ),
+    (
+        79,
+        [
+            "CREATE TABLE sorting_line_runs ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "lot_id INTEGER NOT NULL REFERENCES textile_lots(id), "
+            "run_on TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "reuse_kg INTEGER NOT NULL DEFAULT 0, "
+            "rag_kg INTEGER NOT NULL DEFAULT 0, "
+            "fibre_kg INTEGER NOT NULL DEFAULT 0, "
+            "residue_kg INTEGER NOT NULL DEFAULT 0, "
+            "minutes INTEGER NOT NULL DEFAULT 0, "
+            "yield_bp INTEGER NOT NULL DEFAULT 0, "
+            "throughput_kg_per_hour INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE TABLE garment_reuse_batches ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "lot_id INTEGER NOT NULL REFERENCES textile_lots(id), "
+            "graded_on TEXT NOT NULL, "
+            "reuse_grade TEXT NOT NULL DEFAULT 'standard', "
+            "wear_score_bp INTEGER NOT NULL DEFAULT 0, "
+            "item_count INTEGER NOT NULL DEFAULT 0, "
+            "weight_kg INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'graded')",
+            "CREATE TABLE rag_cutting_orders ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "lot_id INTEGER NOT NULL REFERENCES textile_lots(id), "
+            "ordered_on TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "output_kg INTEGER NOT NULL DEFAULT 0, "
+            "waste_kg INTEGER NOT NULL DEFAULT 0, "
+            "yield_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'planned')",
+            "CREATE INDEX idx_sorting_runs_facility ON sorting_line_runs (facility_id, run_on)",
+            "CREATE INDEX idx_sorting_runs_lot ON sorting_line_runs (lot_id, status)",
+            "CREATE INDEX idx_reuse_batches_lot ON garment_reuse_batches (lot_id, status)",
+            "CREATE INDEX idx_reuse_batches_grade ON garment_reuse_batches (reuse_grade, status)",
+            "CREATE INDEX idx_rag_orders_facility ON rag_cutting_orders (facility_id, status)",
+            "CREATE INDEX idx_rag_orders_lot ON rag_cutting_orders (lot_id, status)",
         ],
     ),
 )
