@@ -109,4 +109,34 @@ TEXTILES_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_rag_orders_lot ON rag_cutting_orders (lot_id, status)",
         ],
     ),
+    (
+        80,
+        [
+            "CREATE TABLE fibre_bales ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "grade_id INTEGER NOT NULL REFERENCES fibre_grades(id), "
+            "lot_id INTEGER REFERENCES textile_lots(id), "
+            "produced_on TEXT NOT NULL, "
+            "weight_kg INTEGER NOT NULL DEFAULT 0, "
+            "purity_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'pressed')",
+            "CREATE TABLE textile_targets ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "label TEXT NOT NULL, "
+            "period_start TEXT NOT NULL, "
+            "period_days INTEGER NOT NULL DEFAULT 365, "
+            "target_kg INTEGER NOT NULL DEFAULT 0, "
+            "current_kg INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
+            "CREATE INDEX idx_fibre_bales_facility ON fibre_bales (facility_id, status)",
+            "CREATE INDEX idx_fibre_bales_grade ON fibre_bales (grade_id, status)",
+            "CREATE INDEX idx_fibre_bales_lot ON fibre_bales (lot_id, status)",
+            "CREATE INDEX idx_textile_targets_facility ON textile_targets (facility_id, status)",
+        ],
+    ),
 )
