@@ -12,14 +12,17 @@ Kilograms, cents and basis points are integers throughout.
 from __future__ import annotations
 
 from sortmark.spec_helpers import (
+    RECORDED_TRANSITIONS,
     bp_field,
     cents_field,
     choice_field,
     code_field,
     date_field,
     facility_ref,
+    int_field,
     kg_field,
     optional_party_ref,
+    recorded_status_field,
     ref_field,
     status_field,
     text_field,
@@ -104,4 +107,81 @@ FIBRE_GRADE_SPEC = EntitySpec(
         "retired": (),
     },
     order_by="fibre, id",
+)
+
+SORTING_RUN_SPEC = EntitySpec(
+    name="sorting-line-run",
+    table="sorting_line_runs",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("lot_id", "textile-lot"),
+        date_field("run_on"),
+        kg_field("input_kg", default=0),
+        kg_field("reuse_kg", default=0),
+        kg_field("rag_kg", default=0),
+        kg_field("fibre_kg", default=0),
+        kg_field("residue_kg", default=0),
+        int_field("minutes", minimum=0, default=0),
+        bp_field("yield_bp"),
+        kg_field("throughput_kg_per_hour", default=0),
+        recorded_status_field(),
+    ),
+    transitions=dict(RECORDED_TRANSITIONS),
+    order_by="run_on, id",
+)
+
+REUSE_GRADES = ("premium", "standard", "export", "downgrade")
+REUSE_STATUSES = ("graded", "listed", "sold", "downgraded")
+
+GARMENT_REUSE_SPEC = EntitySpec(
+    name="garment-reuse-batch",
+    table="garment_reuse_batches",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("lot_id", "textile-lot"),
+        date_field("graded_on"),
+        choice_field("reuse_grade", REUSE_GRADES, default="standard"),
+        bp_field("wear_score_bp"),
+        int_field("item_count", minimum=0, default=0),
+        kg_field("weight_kg", default=0),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(REUSE_STATUSES, "graded"),
+    ),
+    transitions={
+        "graded": ("listed", "downgraded"),
+        "listed": ("sold", "downgraded"),
+        "sold": (),
+        "downgraded": (),
+    },
+    order_by="graded_on, id",
+)
+
+RAG_STATUSES = ("planned", "cutting", "completed", "cancelled")
+
+RAG_ORDER_SPEC = EntitySpec(
+    name="rag-cutting-order",
+    table="rag_cutting_orders",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("lot_id", "textile-lot"),
+        date_field("ordered_on"),
+        kg_field("input_kg", default=0),
+        kg_field("output_kg", default=0),
+        kg_field("waste_kg", default=0),
+        bp_field("yield_bp"),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(RAG_STATUSES, "planned"),
+    ),
+    transitions={
+        "planned": ("cutting", "cancelled"),
+        "cutting": ("completed", "cancelled"),
+        "completed": (),
+        "cancelled": (),
+    },
+    order_by="ordered_on, id",
 )
