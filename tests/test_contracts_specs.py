@@ -119,7 +119,7 @@ def test_contract_migrations_apply_once(store: Store) -> None:
     assert [version for version, _ in CONTRACT_MIGRATIONS] == [30, 31, 32]
     applied = store.applied_migrations()
     assert applied[29:32] == [30, 31, 32]
-    assert applied[-1] == 77
+    assert applied[-1] == 80
     assert store.migrate(CONTRACT_MIGRATIONS) == []
     tables = store.table_names()
     for table in (
