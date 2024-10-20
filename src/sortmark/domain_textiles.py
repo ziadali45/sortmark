@@ -22,12 +22,13 @@ from sortmark.spec_helpers import (
     int_field,
     kg_field,
     optional_party_ref,
+    optional_ref_field,
     recorded_status_field,
     ref_field,
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 SOURCE_KINDS = (
     "charity_bank",
@@ -185,3 +186,69 @@ RAG_ORDER_SPEC = EntitySpec(
     },
     order_by="ordered_on, id",
 )
+
+BALE_STATUSES = ("pressed", "stored", "sold", "rejected")
+
+FIBRE_BALE_SPEC = EntitySpec(
+    name="fibre-bale",
+    table="fibre_bales",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("grade_id", "fibre-grade"),
+        optional_ref_field("lot_id", "textile-lot"),
+        date_field("produced_on"),
+        kg_field("weight_kg", default=0),
+        bp_field("purity_bp"),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(BALE_STATUSES, "pressed"),
+    ),
+    transitions={
+        "pressed": ("stored", "rejected"),
+        "stored": ("sold", "rejected"),
+        "sold": (),
+        "rejected": (),
+    },
+    order_by="produced_on, id",
+)
+
+TARGET_STATUSES = ("active", "met", "missed", "closed")
+
+TEXTILE_TARGET_SPEC = EntitySpec(
+    name="textile-target",
+    table="textile_targets",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("label"),
+        date_field("period_start"),
+        int_field("period_days", minimum=1, default=365),
+        kg_field("target_kg", default=0),
+        kg_field("current_kg", default=0),
+        status_field(TARGET_STATUSES, "active"),
+    ),
+    transitions={
+        "active": ("met", "missed", "closed"),
+        "met": ("closed",),
+        "missed": ("closed",),
+        "closed": (),
+    },
+    order_by="period_start, id",
+)
+
+TEXTILES_SPECS = (
+    TEXTILE_SOURCE_SPEC,
+    TEXTILE_LOT_SPEC,
+    FIBRE_GRADE_SPEC,
+    SORTING_RUN_SPEC,
+    GARMENT_REUSE_SPEC,
+    RAG_ORDER_SPEC,
+    FIBRE_BALE_SPEC,
+    TEXTILE_TARGET_SPEC,
+)
+
+
+def register_textiles(registry: SpecRegistry) -> None:
+    for spec in TEXTILES_SPECS:
+        registry.register(spec)
