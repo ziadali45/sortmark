@@ -381,3 +381,96 @@ def receive_textile_lot(
         "cotton_kg": fibre_kg(net_kg, cotton_bp),
         "rejected": rejected,
     }
+
+
+def record_sorting_run(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    lot_id: int,
+    run_on: str,
+    input_kg: int,
+    reuse_kg: int,
+    rag_kg: int,
+    fibre_kg: int,
+    minutes: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Sort a received lot into reuse, rag and fibre outputs.
+
+    Input cannot pass the lot net weight, outputs cannot pass
+    the input, and the lot moves to sorted in the same
+    transaction, so a lot is sorted exactly once and its
+    residue is the remainder nobody claimed.
+    """
+    require_date("run_on", run_on)
+    require_positive("input_kg", input_kg)
+    require_positive("minutes", minutes)
+    residue_kg = sorting_residue_kg(input_kg, reuse_kg, rag_kg, fibre_kg)
+    yield_bp = sorting_yield_bp(input_kg, reuse_kg, rag_kg, fibre_kg)
+    throughput = throughput_kg_per_hour(input_kg, minutes)
+    with store.transaction():
+        lot = _lot_at_facility(store, registry, lot_id, facility_id)
+        if str(lot["status"]) != "received":
+            raise ConflictError(f"textile lot {lot['code']} is {lot['status']}")
+        if input_kg > row_int(lot, "net_kg"):
+            raise ConflictError(
+                f"textile lot {lot['code']} nets {row_int(lot, 'net_kg')} kg, "
+                f"cannot sort {input_kg}"
+            )
+        run = create_record(
+            store,
+            registry,
+            "sorting-line-run",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "lot_id": lot_id,
+                "run_on": run_on,
+                "input_kg": input_kg,
+                "reuse_kg": reuse_kg,
+                "rag_kg": rag_kg,
+                "fibre_kg": fibre_kg,
+                "residue_kg": residue_kg,
+                "minutes": minutes,
+                "yield_bp": yield_bp,
+                "throughput_kg_per_hour": throughput,
+            },
+            actor=actor,
+        )
+        lot = transition_record(store, registry, "textile-lot", lot_id, "sorted", actor=actor)
+    return {
+        "run": run,
+        "lot": lot,
+        "recovered_kg": recovered_kg(reuse_kg, rag_kg, fibre_kg),
+        "residue_kg": residue_kg,
+        "yield_bp": yield_bp,
+        "reuse_share_bp": output_share_bp(reuse_kg, input_kg),
+        "throughput_kg_per_hour": throughput,
+    }
+
+
+def void_sorting_run(
+    store: Store,
+    registry: SpecRegistry,
+    run_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a sorting run, returning its lot to received.
+
+    The void and the lot transition land together, so a lot
+    never stays sorted by a run that no longer counts. A lot
+    already processed cannot be reopened by voiding.
+    """
+    with store.transaction():
+        run = get_record(store, registry, "sorting-line-run", run_id)
+        if str(run["status"]) == "void":
+            raise ConflictError(f"sorting run {run['code']} is already void")
+        lot_id = row_int(run, "lot_id")
+        lot = _record_in_status(store, registry, "textile-lot", lot_id, ("sorted",), "textile lot")
+        voided = transition_record(store, registry, "sorting-line-run", run_id, "void", actor=actor)
+        lot = transition_record(store, registry, "textile-lot", lot_id, "received", actor=actor)
+    return {"run": voided, "lot": lot, "input_kg": row_int(run, "input_kg")}
