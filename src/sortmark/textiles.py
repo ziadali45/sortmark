@@ -12,7 +12,7 @@ recovery is never overstated. Reports live in
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import (
     BP_WHOLE,
     div_half_up,
@@ -20,7 +20,11 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
-from sortmark.validation import require_percent_bp
+from sortmark.records import create_record, get_record, row_int
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
+from sortmark.validation import require_date, require_percent_bp
 
 REUSE_PRICES_CENTS_PER_KG = {
     "premium": 180,
@@ -281,3 +285,99 @@ def weekly_rate_kg(period_kg: int, period_days: int) -> int:
     require_non_negative("period_kg", period_kg)
     require_positive("period_days", period_days)
     return div_half_up(period_kg * 7, period_days)
+
+
+def _record_in_status(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    record_id: int,
+    allowed: tuple[str, ...],
+    noun: str,
+) -> dict[str, object]:
+    """Fetch a record, refusing when its status forbids the operation."""
+    record = get_record(store, registry, entity, record_id)
+    if str(record["status"]) not in allowed:
+        raise ConflictError(f"{noun} {record['code']} is {record['status']}")
+    return record
+
+
+def _lot_at_facility(
+    store: Store, registry: SpecRegistry, lot_id: int, facility_id: int
+) -> dict[str, object]:
+    """Fetch a lot, refusing one received at another facility."""
+    lot = get_record(store, registry, "textile-lot", lot_id)
+    if row_int(lot, "facility_id") != facility_id:
+        raise ConflictError(f"textile lot {lot['code']} is at another facility")
+    return lot
+
+
+def receive_textile_lot(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    source_id: int,
+    received_on: str,
+    gross_kg: int,
+    contamination_bp: int,
+    cotton_bp: int,
+    polyester_bp: int,
+    wool_bp: int,
+    other_bp: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Receive a textile lot against an active source.
+
+    Composition must sum to the whole lot and net kilograms
+    are derived from contamination at the gate. A lot past
+    its source contamination limit is still recorded, then
+    rejected in the same transaction, so the gate decision
+    and the kilograms behind it are never separated.
+    """
+    require_date("received_on", received_on)
+    require_positive("gross_kg", gross_kg)
+    require_percent_bp("contamination_bp", contamination_bp)
+    require_composition(cotton_bp, polyester_bp, wool_bp, other_bp)
+    net_kg = net_kg_after_contamination(gross_kg, contamination_bp)
+    with store.transaction():
+        source = _record_in_status(
+            store, registry, "textile-source", source_id, ("active",), "textile source"
+        )
+        if row_int(source, "facility_id") != facility_id:
+            raise ConflictError(f"textile source {source['code']} is at another facility")
+        lot = create_record(
+            store,
+            registry,
+            "textile-lot",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "source_id": source_id,
+                "received_on": received_on,
+                "gross_kg": gross_kg,
+                "contamination_bp": contamination_bp,
+                "net_kg": net_kg,
+                "cotton_bp": cotton_bp,
+                "polyester_bp": polyester_bp,
+                "wool_bp": wool_bp,
+                "other_bp": other_bp,
+            },
+            actor=actor,
+        )
+        rejected = over_contamination_limit(
+            contamination_bp, row_int(source, "contamination_limit_bp")
+        )
+        if rejected:
+            lot = transition_record(
+                store, registry, "textile-lot", row_int(lot, "id"), "rejected", actor=actor
+            )
+    return {
+        "lot": lot,
+        "net_kg": net_kg,
+        "contamination_kg": gross_kg - net_kg,
+        "dominant_fibre": dominant_fibre(cotton_bp, polyester_bp, wool_bp, other_bp),
+        "cotton_kg": fibre_kg(net_kg, cotton_bp),
+        "rejected": rejected,
+    }
