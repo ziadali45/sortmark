@@ -11,17 +11,21 @@ active when it was pressed. Pure rules live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError
-from sortmark.money import require_positive
+from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.textiles import (
     average_item_grams,
     garment_batch_value_cents,
+    rag_value_cents,
+    rag_waste_kg,
+    rag_yield_bp,
     reuse_grade_for_wear,
     reuse_price_cents_per_kg,
     value_per_item_cents,
 )
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date, require_percent_bp
 
 
@@ -90,4 +94,97 @@ def grade_garment_batch(
         "total_cents": total,
         "average_item_grams": average_item_grams(weight_kg, item_count),
         "value_per_item_cents": value_per_item_cents(total, item_count),
+    }
+
+
+def plan_rag_cutting(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    lot_id: int,
+    ordered_on: str,
+    input_kg: int,
+    price_cents_per_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Plan a rag cutting order against a sorted lot.
+
+    The order price is fixed at planning; completion values
+    the cut output at that price, not whatever the rag
+    market is doing on the day the cutting finishes.
+    """
+    require_date("ordered_on", ordered_on)
+    require_positive("input_kg", input_kg)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    with store.transaction():
+        _sorted_lot(store, registry, lot_id, facility_id)
+        order = create_record(
+            store,
+            registry,
+            "rag-cutting-order",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "lot_id": lot_id,
+                "ordered_on": ordered_on,
+                "input_kg": input_kg,
+                "price_cents_per_kg": price_cents_per_kg,
+            },
+            actor=actor,
+        )
+    return {"order": order, "input_kg": input_kg, "price_cents_per_kg": price_cents_per_kg}
+
+
+def complete_rag_cutting(
+    store: Store,
+    registry: SpecRegistry,
+    order_id: int,
+    *,
+    output_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Complete a rag order on its cut output kilograms.
+
+    A planned order passes through cutting to completed in
+    one transaction with its yield, waste and value stored,
+    so a completed order always shows the figures that
+    completed it. Output past the input is refused whole.
+    """
+    require_non_negative("output_kg", output_kg)
+    with store.transaction():
+        order = get_record(store, registry, "rag-cutting-order", order_id)
+        if str(order["status"]) not in ("planned", "cutting"):
+            raise ConflictError(f"rag order {order['code']} is {order['status']}")
+        input_kg = row_int(order, "input_kg")
+        waste_kg = rag_waste_kg(input_kg, output_kg)
+        yield_bp = rag_yield_bp(input_kg, output_kg)
+        total = rag_value_cents(output_kg, row_int(order, "price_cents_per_kg"))
+        if str(order["status"]) == "planned":
+            transition_record(
+                store, registry, "rag-cutting-order", order_id, "cutting", actor=actor
+            )
+        update_record(
+            store,
+            registry,
+            "rag-cutting-order",
+            order_id,
+            {
+                "output_kg": output_kg,
+                "waste_kg": waste_kg,
+                "yield_bp": yield_bp,
+                "total_cents": total,
+            },
+            actor=actor,
+        )
+        order = transition_record(
+            store, registry, "rag-cutting-order", order_id, "completed", actor=actor
+        )
+    return {
+        "order": order,
+        "output_kg": output_kg,
+        "waste_kg": waste_kg,
+        "yield_bp": yield_bp,
+        "total_cents": total,
     }
