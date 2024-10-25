@@ -17,6 +17,9 @@ from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.textiles import (
     average_item_grams,
+    bale_purity_band_bp,
+    bale_value_cents,
+    effective_price_cents_per_kg,
     garment_batch_value_cents,
     rag_value_cents,
     rag_waste_kg,
@@ -186,5 +189,64 @@ def complete_rag_cutting(
         "output_kg": output_kg,
         "waste_kg": waste_kg,
         "yield_bp": yield_bp,
+        "total_cents": total,
+    }
+
+
+def press_fibre_bale(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    grade_id: int,
+    produced_on: str,
+    weight_kg: int,
+    purity_bp: int,
+    lot_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Press a fibre bale priced by an active grade.
+
+    Purity below the grade minimum is refused rather than
+    discounted into a grade the fibre does not meet; at or
+    above it, the purity band shares the grade price and
+    the snapshot price and total are stored on the bale.
+    A named lot must be sorted at the same facility.
+    """
+    require_date("produced_on", produced_on)
+    require_positive("weight_kg", weight_kg)
+    require_percent_bp("purity_bp", purity_bp)
+    with store.transaction():
+        grade = get_record(store, registry, "fibre-grade", grade_id)
+        if str(grade["status"]) != "active":
+            raise ConflictError(f"fibre grade {grade['code']} is {grade['status']}")
+        if purity_bp < row_int(grade, "min_purity_bp"):
+            raise ConflictError(
+                f"fibre grade {grade['code']} needs {row_int(grade, 'min_purity_bp')} bp "
+                f"purity, got {purity_bp}"
+            )
+        if lot_id is not None:
+            _sorted_lot(store, registry, lot_id, facility_id)
+        price = row_int(grade, "price_cents_per_kg")
+        total = bale_value_cents(weight_kg, price, purity_bp)
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "grade_id": grade_id,
+            "produced_on": produced_on,
+            "weight_kg": weight_kg,
+            "purity_bp": purity_bp,
+            "price_cents_per_kg": price,
+            "total_cents": total,
+        }
+        if lot_id is not None:
+            values["lot_id"] = lot_id
+        bale = create_record(store, registry, "fibre-bale", values, actor=actor)
+    return {
+        "bale": bale,
+        "price_cents_per_kg": price,
+        "purity_band_bp": bale_purity_band_bp(purity_bp),
+        "effective_price_cents_per_kg": effective_price_cents_per_kg(price, purity_bp),
         "total_cents": total,
     }
