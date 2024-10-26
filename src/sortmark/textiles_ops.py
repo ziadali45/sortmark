@@ -26,7 +26,11 @@ from sortmark.textiles import (
     rag_yield_bp,
     reuse_grade_for_wear,
     reuse_price_cents_per_kg,
+    target_attainment_bp,
+    target_shortfall_kg,
+    target_standing,
     value_per_item_cents,
+    weekly_rate_kg,
 )
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date, require_percent_bp
@@ -249,4 +253,78 @@ def press_fibre_bale(
         "purity_band_bp": bale_purity_band_bp(purity_bp),
         "effective_price_cents_per_kg": effective_price_cents_per_kg(price, purity_bp),
         "total_cents": total,
+    }
+
+
+def set_textile_target(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    label: str,
+    period_start: str,
+    period_days: int,
+    target_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Set a recovered-kilogram target for a period.
+
+    The weekly rate the target implies is reported with it,
+    so a period goal is set against the collection rhythm
+    the sources actually deliver.
+    """
+    require_date("period_start", period_start)
+    require_positive("period_days", period_days)
+    require_positive("target_kg", target_kg)
+    target = create_record(
+        store,
+        registry,
+        "textile-target",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": label,
+            "period_start": period_start,
+            "period_days": period_days,
+            "target_kg": target_kg,
+            "current_kg": 0,
+        },
+        actor=actor,
+    )
+    return {
+        "target": target,
+        "target_kg": target_kg,
+        "weekly_rate_kg": weekly_rate_kg(target_kg, period_days),
+    }
+
+
+def close_textile_target(
+    store: Store,
+    registry: SpecRegistry,
+    target_id: int,
+    *,
+    current_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Close a target met or missed on recovered kilograms."""
+    require_non_negative("current_kg", current_kg)
+    with store.transaction():
+        target = get_record(store, registry, "textile-target", target_id)
+        if str(target["status"]) != "active":
+            raise ConflictError(f"textile target {target['code']} is {target['status']}")
+        update_record(
+            store, registry, "textile-target", target_id, {"current_kg": current_kg}, actor=actor
+        )
+        outcome = "met" if current_kg >= row_int(target, "target_kg") else "missed"
+        closed = transition_record(
+            store, registry, "textile-target", target_id, outcome, actor=actor
+        )
+    target_kg = row_int(target, "target_kg")
+    return {
+        "target": closed,
+        "outcome": outcome,
+        "attainment_bp": target_attainment_bp(current_kg, target_kg),
+        "shortfall_kg": target_shortfall_kg(current_kg, target_kg),
+        "standing": target_standing(current_kg, target_kg),
     }
