@@ -17,7 +17,12 @@ from sortmark.records import row_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store, filter_params
-from sortmark.textiles import throughput_kg_per_hour
+from sortmark.textiles import (
+    target_attainment_bp,
+    target_shortfall_kg,
+    target_standing,
+    throughput_kg_per_hour,
+)
 
 LIVE_RUN = "status IN ('recorded', 'verified')"
 
@@ -191,4 +196,95 @@ def rag_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
         "completed_output_kg": completed["output_kg"] if completed else 0,
         "completed_yield_bp": completed["yield_bp"] if completed else 0,
         "completed_total_cents": completed["total_cents"] if completed else 0,
+    }
+
+
+def bales_by_grade(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Live bales grouped by fibre grade, most valuable first."""
+    rows = store.query(
+        "SELECT g.code AS grade_code, g.fibre AS fibre, COUNT(b.id) AS bales, "
+        "COALESCE(SUM(b.weight_kg), 0) AS weight_kg, "
+        "COALESCE(SUM(b.total_cents), 0) AS total_cents "
+        "FROM fibre_grades g JOIN fibre_bales b ON b.grade_id = g.id "
+        "WHERE b.status IN ('pressed', 'stored', 'sold') "
+        "GROUP BY g.id ORDER BY total_cents DESC, g.code"
+    )
+    return [
+        {
+            "grade_code": str(row["grade_code"]),
+            "fibre": str(row["fibre"]),
+            "bales": row_int(row, "bales"),
+            "weight_kg": row_int(row, "weight_kg"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+
+
+def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Textile targets with attainment against each goal."""
+    rows = store.query(
+        "SELECT id, code, facility_id, label, period_start, period_days, "
+        "target_kg, current_kg, status FROM textile_targets "
+        "ORDER BY period_start, code"
+    )
+    standings: list[dict[str, object]] = []
+    for row in rows:
+        target = row_int(row, "target_kg")
+        current = row_int(row, "current_kg")
+        standings.append(
+            {
+                "target_id": row_int(row, "id"),
+                "code": str(row["code"]),
+                "facility_id": row_int(row, "facility_id"),
+                "label": str(row["label"]),
+                "period_start": str(row["period_start"]),
+                "period_days": row_int(row, "period_days"),
+                "target_kg": target,
+                "current_kg": current,
+                "attainment_bp": target_attainment_bp(current, target) if target else 0,
+                "shortfall_kg": target_shortfall_kg(current, target),
+                "standing": target_standing(current, target) if target else "behind",
+                "status": str(row["status"]),
+            }
+        )
+    return standings
+
+
+def source_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Textile sources counted by kind and standing, in SQL."""
+    rows = store.query(
+        "SELECT kind, status, COUNT(*) AS sources, "
+        "COALESCE(SUM(expected_kg_per_week), 0) AS expected_kg_per_week "
+        "FROM textile_sources GROUP BY kind, status ORDER BY kind, status"
+    )
+    return [
+        {
+            "kind": str(row["kind"]),
+            "status": str(row["status"]),
+            "sources": row_int(row, "sources"),
+            "expected_kg_per_week": row_int(row, "expected_kg_per_week"),
+        }
+        for row in rows
+    ]
+
+
+def textiles_report(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> dict[str, object]:
+    """Combined textile report: lots, sorting, reuse, rags, bales."""
+    sorting = sorting_totals(store, registry, facility_id=facility_id)
+    return {
+        "facility_id": facility_id,
+        "lot_status": lot_status_totals(store),
+        "lots_by_source": lots_by_source(store, registry, facility_id=facility_id),
+        "lots_by_kind": lots_by_kind(store, registry),
+        "sorting": sorting,
+        "recovered_kg": sorting["recovered_kg"],
+        "reuse_by_grade": reuse_by_grade(store, registry),
+        "rags": rag_summary(store, registry),
+        "bale_status": bale_status_totals(store),
+        "bales_by_grade": bales_by_grade(store, registry),
+        "targets": target_standings(store, registry),
+        "sources": source_catalogue(store, registry),
     }
