@@ -20,7 +20,14 @@ from sortmark.cli_common import (
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.textiles import receive_textile_lot, record_sorting_run, void_sorting_run
-from sortmark.textiles_ops import grade_garment_batch
+from sortmark.textiles_ops import (
+    close_textile_target,
+    complete_rag_cutting,
+    grade_garment_batch,
+    plan_rag_cutting,
+    press_fibre_bale,
+    set_textile_target,
+)
 from sortmark.textiles_reports import textiles_report
 
 TEXTILES_COMMAND_PERMISSIONS = {
@@ -133,4 +140,99 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
             "item_count",
             "weight_kg",
         ),
+    )
+    add_domain_command(
+        subparsers,
+        "plan-rag-cutting",
+        "plan a rag cutting order against a sorted lot",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--lot-id", kind=int, required=True),
+            CommandArg("--ordered-on", required=True, help_text="ISO date"),
+            CommandArg("--input-kg", kind=int, required=True),
+            CommandArg("--price-cents-per-kg", kind=int, required=True),
+        ),
+        call_handler(
+            plan_rag_cutting,
+            "code",
+            "facility_id",
+            "lot_id",
+            "ordered_on",
+            "input_kg",
+            "price_cents_per_kg",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "complete-rag-cutting",
+        "complete a rag order on its cut output",
+        (
+            CommandArg("--order-id", kind=int, required=True),
+            CommandArg("--output-kg", kind=int, required=True),
+        ),
+        id_handler(complete_rag_cutting, "order_id", "output_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "press-fibre-bale",
+        "press a fibre bale priced by an active grade",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--grade-id", kind=int, required=True),
+            CommandArg("--produced-on", required=True, help_text="ISO date"),
+            CommandArg("--weight-kg", kind=int, required=True),
+            CommandArg("--purity-bp", kind=int, required=True),
+            CommandArg("--lot-id", kind=int),
+        ),
+        call_handler(
+            press_fibre_bale,
+            "code",
+            "facility_id",
+            "grade_id",
+            "produced_on",
+            "weight_kg",
+            "purity_bp",
+            "lot_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "set-textile-target",
+        "set a recovered kilogram target for a period",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--label", required=True),
+            CommandArg("--period-start", required=True, help_text="ISO date"),
+            CommandArg("--period-days", kind=int, required=True),
+            CommandArg("--target-kg", kind=int, required=True),
+        ),
+        call_handler(
+            set_textile_target,
+            "code",
+            "facility_id",
+            "label",
+            "period_start",
+            "period_days",
+            "target_kg",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "close-textile-target",
+        "close a textile target met or missed",
+        (
+            CommandArg("--target-id", kind=int, required=True),
+            CommandArg("--current-kg", kind=int, required=True),
+        ),
+        id_handler(close_textile_target, "target_id", "current_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "textiles-report",
+        "textile and fibre recovery report",
+        (CommandArg("--facility-id", kind=int),),
+        _textiles_report,
     )
