@@ -49,6 +49,7 @@ from sortmark.cli_procurement import (
 from sortmark.cli_residual import RESIDUAL_COMMAND_PERMISSIONS, add_residual_commands
 from sortmark.cli_safety import add_safety_commands
 from sortmark.cli_services import SERVICES_COMMAND_PERMISSIONS, add_services_commands
+from sortmark.cli_textiles import TEXTILES_COMMAND_PERMISSIONS, add_textiles_commands
 from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
 from sortmark.cli_water import WATER_COMMAND_PERMISSIONS, add_water_commands
 from sortmark.errors import SortmarkError
@@ -244,6 +245,7 @@ COMMAND_PERMISSIONS = {
     **ORGANICS_COMMAND_PERMISSIONS,
     **RESIDUAL_COMMAND_PERMISSIONS,
     **CARBON_COMMAND_PERMISSIONS,
+    **TEXTILES_COMMAND_PERMISSIONS,
 }
 
 
@@ -408,6 +410,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_organics_commands(subparsers)
     add_residual_commands(subparsers)
     add_carbon_commands(subparsers)
+    add_textiles_commands(subparsers)
     return parser
 
 
