@@ -6,8 +6,8 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.textiles import receive_textile_lot, record_sorting_run
-from textiles_seed import seed_facility, seed_lot, seed_source
+from sortmark.textiles import receive_textile_lot, record_sorting_run, void_sorting_run
+from textiles_seed import seed_facility, seed_lot, seed_sorted_lot, seed_source
 
 
 def receive(
@@ -122,3 +122,44 @@ def test_sorting_run_derives_yield_and_sorts_lot(store: Store, registry: SpecReg
             fibre_kg=25,
             minutes=30,
         )
+
+
+def test_sorting_run_refuses_input_past_net(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry, facility_id)
+    lot_id = seed_lot(store, registry, facility_id, source_id)
+    with pytest.raises(ConflictError):
+        record_sorting_run(
+            store,
+            registry,
+            code="RUN1",
+            facility_id=facility_id,
+            lot_id=lot_id,
+            run_on="2026-03-03",
+            input_kg=1801,
+            reuse_kg=600,
+            rag_kg=500,
+            fibre_kg=400,
+            minutes=240,
+        )
+    assert list_records(store, registry, "sorting-line-run") == []
+    lot = get_record(store, registry, "textile-lot", lot_id)
+    assert lot["status"] == "received"
+
+
+def test_void_sorting_run_reopens_lot(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry, facility_id)
+    lot_id = seed_sorted_lot(store, registry, facility_id, source_id)
+    runs = list_records(store, registry, "sorting-line-run")
+    assert len(runs) == 1
+    run_id = runs[0]["id"]
+    assert isinstance(run_id, int)
+    result = void_sorting_run(store, registry, run_id)
+    assert result["input_kg"] == 1700
+    run = get_record(store, registry, "sorting-line-run", run_id)
+    assert run["status"] == "void"
+    lot = get_record(store, registry, "textile-lot", lot_id)
+    assert lot["status"] == "received"
+    with pytest.raises(ConflictError):
+        void_sorting_run(store, registry, run_id)
