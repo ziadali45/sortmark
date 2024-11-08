@@ -11,10 +11,17 @@ from sortmark.textiles_ops import (
     set_textile_target,
 )
 from sortmark.textiles_reports import (
+    bale_status_totals,
+    bales_by_grade,
     lot_status_totals,
     lots_by_kind,
     lots_by_source,
+    rag_summary,
+    reuse_by_grade,
     sorting_totals,
+    source_catalogue,
+    target_standings,
+    textiles_report,
 )
 from textiles_seed import (
     seed_facility,
@@ -129,3 +136,72 @@ def test_sorting_totals_exclude_nothing_live(store: Store, registry: SpecRegistr
     assert totals["reuse_share_bp"] == 3529
     assert totals["residue_share_bp"] == 1176
     assert totals["throughput_kg_per_hour"] == 425
+
+
+def test_reuse_rag_and_bale_reports(store: Store, registry: SpecRegistry) -> None:
+    seed_plant(store, registry)
+    assert reuse_by_grade(store, registry) == [
+        {
+            "reuse_grade": "premium",
+            "batches": 1,
+            "item_count": 1200,
+            "weight_kg": 480,
+            "total_cents": 86400,
+        }
+    ]
+    rags = rag_summary(store, registry)
+    assert rags["completed_orders"] == 1
+    assert rags["completed_output_kg"] == 430
+    assert rags["completed_yield_bp"] == 8600
+    assert rags["completed_total_cents"] == 7740
+    assert bale_status_totals(store) == [
+        {"status": "pressed", "bales": 1, "weight_kg": 333, "total_cents": 12288}
+    ]
+    assert bales_by_grade(store, registry) == [
+        {
+            "grade_code": "COTTON-A",
+            "fibre": "cotton",
+            "bales": 1,
+            "weight_kg": 333,
+            "total_cents": 12288,
+        }
+    ]
+
+
+def test_target_and_source_reports(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_plant(store, registry)
+    standings = target_standings(store, registry)
+    assert len(standings) == 1
+    assert standings[0]["code"] == "TGT2026"
+    assert standings[0]["facility_id"] == facility_id
+    assert standings[0]["target_kg"] == 500000
+    assert standings[0]["current_kg"] == 0
+    assert standings[0]["attainment_bp"] == 0
+    assert standings[0]["shortfall_kg"] == 500000
+    assert standings[0]["standing"] == "not_started"
+    assert standings[0]["status"] == "active"
+    assert source_catalogue(store, registry) == [
+        {
+            "kind": "charity_bank",
+            "status": "active",
+            "sources": 1,
+            "expected_kg_per_week": 4000,
+        }
+    ]
+
+
+def test_combined_report_and_empty_plant(store: Store, registry: SpecRegistry) -> None:
+    empty = textiles_report(store, registry)
+    assert empty["recovered_kg"] == 0
+    assert empty["lot_status"] == []
+    assert empty["targets"] == []
+    facility_id = seed_plant(store, registry)
+    report = textiles_report(store, registry, facility_id=facility_id)
+    assert report["facility_id"] == facility_id
+    assert report["recovered_kg"] == 1500
+    sorting = report["sorting"]
+    assert isinstance(sorting, dict)
+    assert sorting["yield_bp"] == 8823
+    lots = report["lots_by_source"]
+    assert isinstance(lots, list)
+    assert lots[0]["net_kg"] == 2600
