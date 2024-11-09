@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1303 leaf commands. Every command prints JSON to
+`sortmark` has 1353 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -87,6 +87,9 @@ Residual: `residual-stream`, `disposal-contractor`,
 Carbon: `emission-factor`, `ghg-inventory`, `carbon-activity`,
 `offset-credit`, `offset-retirement`, `reduction-project`,
 `verification-statement`, `carbon-target`.
+Textiles: `textile-source`, `textile-lot`, `fibre-grade`,
+`sorting-line-run`, `garment-reuse-batch`, `rag-cutting-order`,
+`fibre-bale`, `textile-target`.
 
 Example:
 
@@ -474,6 +477,22 @@ sortmark --db plant.db bale list --limit 50
 - `carbon-report` — scope totals, categories, facilities,
   inventories, offset portfolio and net, projects, targets,
   verification and factors.
+- `receive-textile-lot` — lot against an active source;
+  composition must sum to 10000 bp, net kilograms derived,
+  past-limit lots recorded then rejected.
+- `record-sorting-run` — sort a received lot into reuse, rag
+  and fibre, with residue, yield and throughput.
+- `void-sorting-run` — void a run and reopen its lot.
+- `grade-garment-batch` — wearable garments graded and priced
+  by wear-score band.
+- `plan-rag-cutting` / `complete-rag-cutting` — rag order at a
+  fixed price, completed on cut output with yield and waste.
+- `press-fibre-bale` — bale priced by an active grade, purity
+  band sharing the grade price.
+- `set-textile-target` / `close-textile-target` — recovered
+  kilogram target closed met or missed with attainment.
+- `textiles-report` — lots by source, sorting yield, reuse by
+  grade, rag orders, bales by grade and targets.
 
 ## Reports and administration
 
