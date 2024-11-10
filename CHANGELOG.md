@@ -3,6 +3,16 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Textile and fibre recovery: textile sources and lots with
+  fibre composition in basis points, sorting line runs with
+  yield and throughput, garment reuse batches graded by wear,
+  rag cutting orders, fibre bales priced by grade and purity
+  band, and textile recovery targets (1353 leaf commands).
+
 ## [0.8.0] - 2023-12-26
 
 ### Added
