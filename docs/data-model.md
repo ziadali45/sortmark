@@ -139,6 +139,38 @@ below hold for every entity without per-entity code.
   actual inbound and diverted kilograms, with the shortfall in
   kilograms reported either way.
 
+## Textile and fibre recovery
+
+- `textile-source` — where collected clothing comes from
+  (charity bank, kerbside, retail take-back, commercial,
+  municipal), with expected kilograms per week and the
+  contamination limit in basis points its lots must meet
+  (`active`, `paused`, `retired`).
+- `textile-lot` — one received lot (`received -> sorted ->
+  processed`, or `rejected` past the source limit). Gross and
+  net kilograms and the cotton/polyester/wool/other
+  composition in basis points are stored as received; the
+  composition sums to 10000.
+- `fibre-grade` — a recovered fibre grade (`draft -> active
+  -> retired`) with minimum purity in basis points and price
+  in cents per kilogram.
+- `sorting-line-run` — one lot sorted into reuse, rag and
+  fibre kilograms (`recorded -> verified`, either can be
+  `void`); residue, yield in basis points and throughput in
+  kilograms per hour are derived and stored.
+- `garment-reuse-batch` — wearable garments graded by wear
+  score (`graded -> listed -> sold`, or `downgraded`), priced
+  per kilogram by wear band with the total in cents stored.
+- `rag-cutting-order` — rag feedstock cut to order
+  (`planned -> cutting -> completed`, or `cancelled`), with
+  output, waste, yield and total cents stored at completion.
+- `fibre-bale` — pressed recovered fibre (`pressed -> stored
+  -> sold`, or `rejected`); the grade price is snapshotted
+  and the purity band shares it in the stored total.
+- `textile-target` — a period goal for recovered kilograms,
+  closed `met` or `missed` with attainment in basis points
+  and the shortfall reported either way.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per
