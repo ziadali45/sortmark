@@ -196,3 +196,84 @@ def target_standing(base_kg: int, target_kg: int, current_kg: int) -> str:
     if progress >= 5000:
         return "on_track"
     return "behind"
+
+
+def project_payback_months(capex_cents: int, annual_saving_cents: int) -> int:
+    """Whole months for savings to repay capex, rounded up."""
+    require_non_negative("capex_cents", capex_cents)
+    require_positive("annual_saving_cents", annual_saving_cents)
+    return -(-capex_cents * 12 // annual_saving_cents)
+
+
+def project_lifetime_saving_kg(annual_saving_kg: int, lifetime_years: int) -> int:
+    """Lifetime saving of a project at its annual rate."""
+    require_non_negative("annual_saving_kg", annual_saving_kg)
+    require_positive("lifetime_years", lifetime_years)
+    return annual_saving_kg * lifetime_years
+
+
+def abatement_cost_cents_per_tonne(
+    capex_cents: int,
+    annual_saving_cents: int,
+    annual_saving_kg: int,
+    lifetime_years: int,
+) -> int:
+    """Net cost per tonne abated over the project life.
+
+    Capex less lifetime cash savings, over lifetime kilograms;
+    a project that pays for itself reports zero, never a
+    negative cost that would flatter the ranking.
+    """
+    require_non_negative("capex_cents", capex_cents)
+    require_non_negative("annual_saving_cents", annual_saving_cents)
+    require_positive("annual_saving_kg", annual_saving_kg)
+    lifetime_kg = project_lifetime_saving_kg(annual_saving_kg, lifetime_years)
+    net_cents = capex_cents - annual_saving_cents * lifetime_years
+    if net_cents <= 0:
+        return 0
+    return div_half_up(net_cents * MILLI, lifetime_kg)
+
+
+def saving_share_bp(realised_kg: int, expected_kg: int) -> int:
+    """Realised saving as a floored bp share of expected."""
+    require_non_negative("realised_kg", realised_kg)
+    require_positive("expected_kg", expected_kg)
+    return ratio_bp(realised_kg, expected_kg)
+
+
+def materiality_threshold_kg(total_kg: int, materiality_bp: int) -> int:
+    """Kilograms at the materiality share of a total, half up."""
+    require_non_negative("total_kg", total_kg)
+    require_non_negative("materiality_bp", materiality_bp)
+    if materiality_bp > BP_WHOLE:
+        raise ValidationError("materiality_bp must be between 0 and 10000")
+    return div_half_up(total_kg * materiality_bp, BP_WHOLE)
+
+
+def discrepancy_kg(reported_kg: int, verified_kg: int) -> int:
+    """Absolute gap between reported and verified totals."""
+    require_non_negative("reported_kg", reported_kg)
+    require_non_negative("verified_kg", verified_kg)
+    return abs(reported_kg - verified_kg)
+
+
+def discrepancy_bp(reported_kg: int, verified_kg: int) -> int:
+    """Discrepancy as floored bp of the reported total."""
+    require_positive("reported_kg", reported_kg)
+    return ratio_bp(discrepancy_kg(reported_kg, verified_kg), reported_kg)
+
+
+def suggested_opinion(reported_kg: int, verified_kg: int, materiality_bp: int) -> str:
+    """Opinion the numbers suggest: unqualified, qualified, adverse.
+
+    Within materiality is unqualified; past it but within twice
+    materiality is qualified; beyond that the inventory does
+    not fairly state emissions and the opinion is adverse.
+    """
+    require_non_negative("materiality_bp", materiality_bp)
+    gap_bp = discrepancy_bp(reported_kg, verified_kg)
+    if gap_bp <= materiality_bp:
+        return "unqualified"
+    if gap_bp <= materiality_bp * 2:
+        return "qualified"
+    return "adverse"
