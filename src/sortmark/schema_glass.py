@@ -14,6 +14,7 @@ from sortmark.store import (
     CODE_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    RECORDED_STATUS,
     Migration,
 )
 
@@ -59,6 +60,53 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_cullet_lots_facility ON cullet_lots (facility_id, received_on)",
             "CREATE INDEX idx_cullet_lots_source ON cullet_lots (source_id, status)",
             "CREATE INDEX idx_cullet_bunkers_facility ON cullet_bunkers (facility_id, colour)",
+        ],
+    ),
+    (
+        82,
+        [
+            "CREATE TABLE colour_sort_runs ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "lot_id INTEGER NOT NULL REFERENCES cullet_lots(id), "
+            "bunker_id INTEGER NOT NULL REFERENCES cullet_bunkers(id), "
+            "run_on TEXT NOT NULL, "
+            "operator TEXT NOT NULL, "
+            "target_colour TEXT NOT NULL DEFAULT 'clear', "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "accepted_kg INTEGER NOT NULL DEFAULT 0, "
+            "reject_kg INTEGER NOT NULL DEFAULT 0, "
+            "fines_kg INTEGER NOT NULL DEFAULT 0, "
+            "purity_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'completed')",
+            "CREATE TABLE cullet_checks ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "lot_id INTEGER REFERENCES cullet_lots(id), "
+            "bunker_id INTEGER REFERENCES cullet_bunkers(id), "
+            "checked_on TEXT NOT NULL, "
+            "checker TEXT NOT NULL, "
+            "grade TEXT NOT NULL DEFAULT 'mixed_melt', "
+            "ceramic_bp INTEGER NOT NULL DEFAULT 0, "
+            "metal_bp INTEGER NOT NULL DEFAULT 0, "
+            "organic_bp INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE TABLE furnace_feed_batches ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "bunker_id INTEGER NOT NULL REFERENCES cullet_bunkers(id), "
+            "fed_on TEXT NOT NULL, "
+            "grade TEXT NOT NULL DEFAULT 'mixed_melt', "
+            "net_kg INTEGER NOT NULL DEFAULT 0, "
+            "cullet_share_bp INTEGER NOT NULL DEFAULT 10000, "
+            "status TEXT NOT NULL DEFAULT 'fed')",
+            "CREATE INDEX idx_colour_sort_runs_lot ON colour_sort_runs (lot_id, run_on)",
+            "CREATE INDEX idx_colour_sort_runs_bunker ON colour_sort_runs (bunker_id, run_on)",
+            "CREATE INDEX idx_cullet_checks_lot ON cullet_checks (lot_id, checked_on)",
+            "CREATE INDEX idx_furnace_feed_bunker ON furnace_feed_batches (bunker_id, fed_on)",
         ],
     ),
 )
