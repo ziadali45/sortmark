@@ -14,6 +14,7 @@ from sortmark.store import (
     CODE_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    PERIOD_START_COLUMN,
     RECORDED_STATUS,
     Migration,
 )
@@ -107,6 +108,40 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_colour_sort_runs_bunker ON colour_sort_runs (bunker_id, run_on)",
             "CREATE INDEX idx_cullet_checks_lot ON cullet_checks (lot_id, checked_on)",
             "CREATE INDEX idx_furnace_feed_bunker ON furnace_feed_batches (bunker_id, fed_on)",
+        ],
+    ),
+    (
+        83,
+        [
+            "CREATE TABLE cullet_shipments ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "bunker_id INTEGER NOT NULL REFERENCES cullet_bunkers(id), "
+            "buyer TEXT NOT NULL, "
+            "grade TEXT NOT NULL DEFAULT 'mixed_melt', "
+            "shipped_on TEXT NOT NULL, "
+            "net_kg INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
+            "gross_cents INTEGER NOT NULL DEFAULT 0, "
+            "deduction_cents INTEGER NOT NULL DEFAULT 0, "
+            "haul_cents INTEGER NOT NULL DEFAULT 0, "
+            "net_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'dispatched')",
+            "CREATE TABLE glass_targets ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + PERIOD_START_COLUMN
+            + "period_days INTEGER NOT NULL DEFAULT 30, "
+            "target_bp INTEGER NOT NULL DEFAULT 0, "
+            "inbound_kg INTEGER NOT NULL DEFAULT 0, "
+            "recovered_kg INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
+            "CREATE INDEX idx_cullet_shipments_facility "
+            "ON cullet_shipments (facility_id, shipped_on)",
+            "CREATE INDEX idx_cullet_shipments_bunker ON cullet_shipments (bunker_id, status)",
+            "CREATE INDEX idx_glass_targets_facility ON glass_targets (facility_id, period_start)",
         ],
     ),
 )
