@@ -19,6 +19,7 @@ from sortmark.spec_helpers import (
     code_field,
     date_field,
     facility_ref,
+    int_field,
     kg_field,
     optional_ref_field,
     recorded_status_field,
@@ -26,7 +27,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 CULLET_COLOURS = ("clear", "green", "amber", "mixed")
 SOURCE_KINDS = (
@@ -184,3 +185,72 @@ FURNACE_FEED_SPEC = EntitySpec(
     transitions={"fed": ("void",), "void": ()},
     order_by="fed_on, id",
 )
+
+SHIPMENT_STATUSES = ("dispatched", "delivered", "void")
+
+CULLET_SHIPMENT_SPEC = EntitySpec(
+    name="cullet-shipment",
+    table="cullet_shipments",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("bunker_id", "cullet-bunker"),
+        text_field("buyer"),
+        choice_field("grade", FURNACE_GRADES, default="mixed_melt"),
+        date_field("shipped_on"),
+        kg_field("net_kg", default=0),
+        cents_field("price_cents_per_tonne"),
+        bp_field("contamination_bp", default=0),
+        cents_field("gross_cents"),
+        cents_field("deduction_cents"),
+        cents_field("haul_cents"),
+        cents_field("net_cents"),
+        status_field(SHIPMENT_STATUSES, "dispatched"),
+    ),
+    transitions={
+        "dispatched": ("delivered", "void"),
+        "delivered": (),
+        "void": (),
+    },
+    order_by="shipped_on, id",
+)
+
+TARGET_STATUSES = ("active", "met", "missed", "closed")
+
+GLASS_TARGET_SPEC = EntitySpec(
+    name="glass-target",
+    table="glass_targets",
+    fields=(
+        code_field(),
+        facility_ref(),
+        date_field("period_start"),
+        int_field("period_days", minimum=1, default=30),
+        bp_field("target_bp", default=0),
+        kg_field("inbound_kg", default=0),
+        kg_field("recovered_kg", default=0),
+        status_field(TARGET_STATUSES, "active"),
+    ),
+    transitions={
+        "active": ("met", "missed", "closed"),
+        "met": ("closed",),
+        "missed": ("closed",),
+        "closed": (),
+    },
+    order_by="period_start, id",
+)
+
+GLASS_SPECS = (
+    CULLET_SOURCE_SPEC,
+    CULLET_LOT_SPEC,
+    CULLET_BUNKER_SPEC,
+    COLOUR_SORT_RUN_SPEC,
+    CULLET_CHECK_SPEC,
+    FURNACE_FEED_SPEC,
+    CULLET_SHIPMENT_SPEC,
+    GLASS_TARGET_SPEC,
+)
+
+
+def register_glass(registry: SpecRegistry) -> None:
+    for spec in GLASS_SPECS:
+        registry.register(spec)
