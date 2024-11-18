@@ -16,6 +16,7 @@ from sortmark.domain_env import register_env
 from sortmark.domain_finance import register_finance
 from sortmark.domain_fire import register_fire
 from sortmark.domain_fleet import register_fleet
+from sortmark.domain_glass import register_glass
 from sortmark.domain_inbound import register_inbound
 from sortmark.domain_lab import register_lab
 from sortmark.domain_logistics import register_logistics
@@ -44,6 +45,7 @@ from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.schema_finance import FINANCE_MIGRATIONS
 from sortmark.schema_fire import FIRE_MIGRATIONS
 from sortmark.schema_fleet import FLEET_MIGRATIONS
+from sortmark.schema_glass import GLASS_MIGRATIONS
 from sortmark.schema_inbound import INBOUND_MIGRATIONS
 from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.schema_logistics import LOGISTICS_MIGRATIONS
@@ -95,6 +97,7 @@ def build_registry() -> SpecRegistry:
     register_organics(registry)
     register_residual(registry)
     register_carbon(registry)
+    register_glass(registry)
     return registry
 
 
@@ -129,6 +132,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *ORGANICS_MIGRATIONS,
         *RESIDUAL_MIGRATIONS,
         *CARBON_MIGRATIONS,
+        *GLASS_MIGRATIONS,
     )
 
 
