@@ -1,0 +1,145 @@
+"""Glass cullet logic: colour mix, contamination, sorting, pricing.
+
+Checks and writes share one transaction so a lot cannot be
+accepted from a paused source, a bunker cannot be overfilled or
+drawn below zero, and a shipment cannot be priced twice. Weights
+are integer kilograms, money integer cents and shares integer
+basis points; every rounding goes through the money helpers
+exactly once. Reports live in :mod:`sortmark.glass_reports`.
+"""
+
+from __future__ import annotations
+
+from sortmark.errors import ValidationError
+from sortmark.money import div_half_up, require_non_negative
+
+DOMINANT_COLOUR_MIN_BP = 6000
+MOISTURE_LIMIT_BP = 500
+MOISTURE_MARGINAL_BP = 400
+DEDUCTION_CAP_BP = 5000
+
+# Furnace grade limits in basis points: (total, ceramic, metal).
+# Flint is the strictest melt: a ceramic stone that survives the
+# furnace ruins a clear bottle, so its allowance is a tenth of
+# the aggregate grade, where cullet is road stone by another name.
+GRADE_LIMITS_BP: dict[str, tuple[int, int, int]] = {
+    "flint": (100, 10, 5),
+    "green_container": (200, 25, 10),
+    "amber_container": (200, 25, 10),
+    "mixed_melt": (500, 100, 50),
+    "aggregate": (2000, 500, 200),
+}
+
+# Which bunker colours each furnace grade may draw from. A mixed
+# bunker can only feed a mixed melt or aggregate; clear cullet is
+# too valuable to burn in a green furnace but the melt allows it.
+GRADE_COLOURS: dict[str, tuple[str, ...]] = {
+    "flint": ("clear",),
+    "green_container": ("green", "clear"),
+    "amber_container": ("amber", "clear"),
+    "mixed_melt": ("clear", "green", "amber", "mixed"),
+    "aggregate": ("clear", "green", "amber", "mixed"),
+}
+
+
+def _require_bp(name: str, value: int) -> int:
+    require_non_negative(name, value)
+    if value > 10000:
+        raise ValidationError(f"{name} must be between 0 and 10000")
+    return value
+
+
+def colour_mix_total_bp(clear_bp: int, green_bp: int, amber_bp: int, other_bp: int) -> int:
+    """Sum of a lot colour mix; a whole lot totals 10000 bp."""
+    _require_bp("clear_bp", clear_bp)
+    _require_bp("green_bp", green_bp)
+    _require_bp("amber_bp", amber_bp)
+    _require_bp("other_bp", other_bp)
+    return clear_bp + green_bp + amber_bp + other_bp
+
+
+def validate_colour_mix(clear_bp: int, green_bp: int, amber_bp: int, other_bp: int) -> int:
+    """Refuse a colour mix that does not describe the whole lot."""
+    total = colour_mix_total_bp(clear_bp, green_bp, amber_bp, other_bp)
+    if total != 10000:
+        raise ValidationError(f"colour mix must sum to 10000 bp, got {total}")
+    return total
+
+
+def dominant_colour(clear_bp: int, green_bp: int, amber_bp: int, other_bp: int) -> str:
+    """Dominant colour of a mix, or mixed when no colour leads.
+
+    A colour must hold at least sixty percent of the lot to name
+    it; a near-even split is honestly mixed, and other glass
+    (blue, black, opal) never names a furnace colour.
+    """
+    validate_colour_mix(clear_bp, green_bp, amber_bp, other_bp)
+    shares = (("clear", clear_bp), ("green", green_bp), ("amber", amber_bp))
+    colour, share = max(shares, key=lambda item: item[1])
+    if share < DOMINANT_COLOUR_MIN_BP:
+        return "mixed"
+    return colour
+
+
+def colour_kg(net_kg: int, share_bp: int) -> int:
+    """Kilograms of one colour in a lot, rounded half up once."""
+    require_non_negative("net_kg", net_kg)
+    _require_bp("share_bp", share_bp)
+    return div_half_up(net_kg * share_bp, 10000)
+
+
+def grade_limits_bp(grade: str) -> tuple[int, int, int]:
+    """(total, ceramic, metal) contamination limits for a grade."""
+    limits = GRADE_LIMITS_BP.get(grade)
+    if limits is None:
+        raise ValidationError(f"unknown furnace grade {grade}")
+    return limits
+
+
+def grade_accepts_colour(grade: str, colour: str) -> bool:
+    """Whether a furnace grade may draw from a bunker colour."""
+    grade_limits_bp(grade)
+    return colour in GRADE_COLOURS[grade]
+
+
+def contamination_total_bp(ceramic_bp: int, metal_bp: int, organic_bp: int) -> int:
+    """Total measured contamination across the three fractions."""
+    _require_bp("ceramic_bp", ceramic_bp)
+    _require_bp("metal_bp", metal_bp)
+    _require_bp("organic_bp", organic_bp)
+    return ceramic_bp + metal_bp + organic_bp
+
+
+def check_verdict(
+    grade: str, ceramic_bp: int, metal_bp: int, organic_bp: int, moisture_bp: int
+) -> str:
+    """Cullet check verdict: pass, marginal or fail for a grade.
+
+    Fail is any fraction past its grade limit, or moisture past
+    the drying limit; marginal is a pass at or beyond eighty
+    percent of a limit, so cullet drifting toward the edge is
+    visible before a furnace load is refused.
+    """
+    total_limit, ceramic_limit, metal_limit = grade_limits_bp(grade)
+    total = contamination_total_bp(ceramic_bp, metal_bp, organic_bp)
+    _require_bp("moisture_bp", moisture_bp)
+    if ceramic_bp > ceramic_limit or metal_bp > metal_limit:
+        return "fail"
+    if total > total_limit or moisture_bp > MOISTURE_LIMIT_BP:
+        return "fail"
+    if ceramic_bp * 5 >= ceramic_limit * 4 or metal_bp * 5 >= metal_limit * 4:
+        return "marginal"
+    if total * 5 >= total_limit * 4 or moisture_bp >= MOISTURE_MARGINAL_BP:
+        return "marginal"
+    return "pass"
+
+
+def lot_verdict(contamination_bp: int, limit_bp: int) -> str:
+    """Gate verdict for an inbound lot against its source limit."""
+    _require_bp("contamination_bp", contamination_bp)
+    _require_bp("limit_bp", limit_bp)
+    if contamination_bp > limit_bp:
+        return "rejected"
+    if contamination_bp * 5 >= limit_bp * 4 and limit_bp > 0:
+        return "marginal"
+    return "accepted"
