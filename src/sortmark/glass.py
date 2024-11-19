@@ -11,7 +11,7 @@ exactly once. Reports live in :mod:`sortmark.glass_reports`.
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
-from sortmark.money import div_half_up, require_non_negative
+from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 
 DOMINANT_COLOUR_MIN_BP = 6000
 MOISTURE_LIMIT_BP = 500
@@ -143,3 +143,84 @@ def lot_verdict(contamination_bp: int, limit_bp: int) -> str:
     if contamination_bp * 5 >= limit_bp * 4 and limit_bp > 0:
         return "marginal"
     return "accepted"
+
+
+def sorter_yield_bp(accepted_kg: int, input_kg: int) -> int:
+    """Accepted share of sorter input in bp, floored."""
+    require_non_negative("accepted_kg", accepted_kg)
+    require_non_negative("input_kg", input_kg)
+    if accepted_kg > input_kg:
+        raise ValidationError("accepted_kg cannot exceed input_kg")
+    return ratio_bp(accepted_kg, input_kg)
+
+
+def sorter_reject_bp(reject_kg: int, fines_kg: int, input_kg: int) -> int:
+    """Reject plus fines share of sorter input in bp, floored."""
+    require_non_negative("reject_kg", reject_kg)
+    require_non_negative("fines_kg", fines_kg)
+    require_non_negative("input_kg", input_kg)
+    if reject_kg + fines_kg > input_kg:
+        raise ValidationError("reject_kg plus fines_kg cannot exceed input_kg")
+    return ratio_bp(reject_kg + fines_kg, input_kg)
+
+
+def validate_sort_balance(input_kg: int, accepted_kg: int, reject_kg: int, fines_kg: int) -> int:
+    """Refuse a sort run whose outputs do not sum to its input."""
+    require_positive("input_kg", input_kg)
+    require_non_negative("accepted_kg", accepted_kg)
+    require_non_negative("reject_kg", reject_kg)
+    require_non_negative("fines_kg", fines_kg)
+    total = accepted_kg + reject_kg + fines_kg
+    if total != input_kg:
+        raise ValidationError(f"sort outputs must sum to input_kg {input_kg}, got {total}")
+    return total
+
+
+def purity_standing(purity_bp: int) -> str:
+    """Sorted cullet standing from its measured colour purity."""
+    _require_bp("purity_bp", purity_bp)
+    if purity_bp >= 9800:
+        return "furnace_ready"
+    if purity_bp >= 9500:
+        return "blend_only"
+    if purity_bp >= 9000:
+        return "downgrade"
+    return "reprocess"
+
+
+def bunker_headroom_kg(capacity_kg: int, stock_kg: int) -> int:
+    """Bunker capacity still free, in kilograms."""
+    require_positive("capacity_kg", capacity_kg)
+    require_non_negative("stock_kg", stock_kg)
+    if stock_kg > capacity_kg:
+        raise ValidationError("stock_kg cannot exceed capacity_kg")
+    return capacity_kg - stock_kg
+
+
+def bunker_fill_bp(capacity_kg: int, stock_kg: int) -> int:
+    """Filled share of a bunker in basis points, floored."""
+    bunker_headroom_kg(capacity_kg, stock_kg)
+    return ratio_bp(stock_kg, capacity_kg)
+
+
+def bunker_standing(capacity_kg: int, stock_kg: int) -> str:
+    """Bunker standing: empty, filling, near_full or full."""
+    fill = bunker_fill_bp(capacity_kg, stock_kg)
+    if stock_kg == 0:
+        return "empty"
+    if stock_kg == capacity_kg:
+        return "full"
+    if fill >= 9000:
+        return "near_full"
+    return "filling"
+
+
+def stock_after_kg(stock_kg: int, in_kg: int, out_kg: int) -> int:
+    """Bunker stock after a movement; never negative."""
+    require_non_negative("stock_kg", stock_kg)
+    require_non_negative("in_kg", in_kg)
+    require_non_negative("out_kg", out_kg)
+    result = stock_kg + in_kg - out_kg
+    if result < 0:
+        raise ValidationError(f"stock would go negative: {stock_kg} + {in_kg} - {out_kg}")
+    return result
