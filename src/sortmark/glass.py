@@ -11,7 +11,14 @@ exactly once. Reports live in :mod:`sortmark.glass_reports`.
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
-from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.money import (
+    bp_share_cents,
+    div_half_up,
+    kg_value_cents,
+    ratio_bp,
+    require_non_negative,
+    require_positive,
+)
 
 DOMINANT_COLOUR_MIN_BP = 6000
 MOISTURE_LIMIT_BP = 500
@@ -224,3 +231,107 @@ def stock_after_kg(stock_kg: int, in_kg: int, out_kg: int) -> int:
     if result < 0:
         raise ValidationError(f"stock would go negative: {stock_kg} + {in_kg} - {out_kg}")
     return result
+
+
+def contamination_deduction_cents(
+    gross_cents: int, contamination_bp: int, allowance_bp: int
+) -> int:
+    """Deduction for contamination past the grade allowance.
+
+    The excess share of the gross value is deducted, capped at
+    half the gross so a dirty shipment is cheap, not free.
+    Within the allowance the deduction is exactly zero.
+    """
+    _require_bp("contamination_bp", contamination_bp)
+    _require_bp("allowance_bp", allowance_bp)
+    excess = max(contamination_bp - allowance_bp, 0)
+    return bp_share_cents(gross_cents, min(excess, DEDUCTION_CAP_BP))
+
+
+def price_cullet_shipment(
+    net_kg: int,
+    price_cents_per_tonne: int,
+    contamination_bp: int,
+    allowance_bp: int,
+    haul_cents: int = 0,
+) -> dict[str, int]:
+    """Price one cullet shipment into its exact cent components.
+
+    Gross value rounds half up once at shipment level from the
+    per-tonne price; the contamination deduction rounds once on
+    that gross. Net is gross less deduction less haul, and a
+    haul larger than the value left is refused rather than
+    storing a negative shipment.
+    """
+    require_positive("net_kg", net_kg)
+    require_non_negative("haul_cents", haul_cents)
+    gross = kg_value_cents(net_kg, price_cents_per_tonne)
+    deduction = contamination_deduction_cents(gross, contamination_bp, allowance_bp)
+    net = gross - deduction - haul_cents
+    if net < 0:
+        raise ValidationError("haul_cents exceeds shipment value after deduction")
+    return {
+        "gross_cents": gross,
+        "deduction_cents": deduction,
+        "haul_cents": haul_cents,
+        "net_cents": net,
+    }
+
+
+def lot_purchase_cents(net_kg: int, purchase_cents_per_tonne: int) -> int:
+    """What an inbound lot costs at its source purchase price."""
+    return kg_value_cents(net_kg, purchase_cents_per_tonne)
+
+
+def virgin_displaced_kg(net_kg: int, cullet_share_bp: int) -> int:
+    """Virgin batch displaced by a feed batch, half up once.
+
+    Every kilogram of cullet in the melt displaces a kilogram of
+    virgin sand and soda, scaled by the cullet share of the
+    batch recipe.
+    """
+    require_non_negative("net_kg", net_kg)
+    _require_bp("cullet_share_bp", cullet_share_bp)
+    return div_half_up(net_kg * cullet_share_bp, 10000)
+
+
+def batch_total_kg(net_kg: int, cullet_share_bp: int) -> int:
+    """Whole furnace batch weight implied by its cullet share."""
+    require_positive("net_kg", net_kg)
+    _require_bp("cullet_share_bp", cullet_share_bp)
+    if cullet_share_bp == 0:
+        raise ValidationError("cullet_share_bp must be positive")
+    return div_half_up(net_kg * 10000, cullet_share_bp)
+
+
+def recovery_rate_bp(recovered_kg: int, inbound_kg: int) -> int:
+    """Recovered share of inbound glass in bp, floored."""
+    require_non_negative("recovered_kg", recovered_kg)
+    require_non_negative("inbound_kg", inbound_kg)
+    if inbound_kg and recovered_kg > inbound_kg:
+        raise ValidationError("recovered_kg cannot exceed inbound_kg")
+    return ratio_bp(recovered_kg, inbound_kg)
+
+
+def target_needed_kg(inbound_kg: int, target_bp: int) -> int:
+    """Recovered weight a target demands, rounded half up once."""
+    require_non_negative("inbound_kg", inbound_kg)
+    _require_bp("target_bp", target_bp)
+    return div_half_up(inbound_kg * target_bp, 10000)
+
+
+def target_attainment_bp(recovered_kg: int, inbound_kg: int, target_bp: int) -> int:
+    """Attainment of a recovery target in bp; may pass 10000.
+
+    Recovered weight is measured against the weight the target
+    demands, floored, so attainment never overstates progress.
+    """
+    require_non_negative("recovered_kg", recovered_kg)
+    needed = target_needed_kg(inbound_kg, target_bp)
+    return ratio_bp(recovered_kg, needed)
+
+
+def recovery_shortfall_kg(inbound_kg: int, target_bp: int, recovered_kg: int) -> int:
+    """Extra recovered weight needed to hit a target, else zero."""
+    require_non_negative("recovered_kg", recovered_kg)
+    return max(target_needed_kg(inbound_kg, target_bp) - recovered_kg, 0)
