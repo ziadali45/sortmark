@@ -22,7 +22,7 @@ from sortmark.money import (
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 DOMINANT_COLOUR_MIN_BP = 6000
@@ -411,4 +411,102 @@ def receive_cullet_lot(
         "verdict": verdict,
         "dominant_colour": dominant_colour(clear_bp, green_bp, amber_bp, other_bp),
         "purchase_cents": lot_purchase_cents(net_kg, row_int(source, "purchase_cents_per_tonne")),
+    }
+
+
+def run_colour_sort(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    lot_id: int,
+    bunker_id: int,
+    run_on: str,
+    operator: str,
+    target_colour: str,
+    input_kg: int,
+    accepted_kg: int,
+    reject_kg: int,
+    fines_kg: int,
+    purity_bp: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Run an accepted lot over the optical sorter into a bunker.
+
+    Outputs must sum to the input exactly, the bunker must hold
+    the target colour (a mixed bunker takes any colour) and have
+    headroom for the accepted weight. The lot processed weight,
+    the bunker stock and the run record land in one transaction;
+    a lot sorted to its last kilogram moves to processed.
+    """
+    require_date("run_on", run_on)
+    validate_sort_balance(input_kg, accepted_kg, reject_kg, fines_kg)
+    _require_bp("purity_bp", purity_bp)
+    if target_colour not in ("clear", "green", "amber"):
+        raise ValidationError(f"unknown target colour {target_colour}")
+    with store.transaction():
+        lot = get_record(store, registry, "cullet-lot", lot_id)
+        _check_facility(lot, facility_id, "lot")
+        if str(lot["status"]) != "accepted":
+            raise ConflictError(f"lot {lot['code']} is {lot['status']}")
+        remaining = row_int(lot, "net_kg") - row_int(lot, "processed_kg")
+        if input_kg > remaining:
+            raise ConflictError(
+                f"lot {lot['code']} has {remaining} kg left, cannot sort {input_kg}"
+            )
+        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+        _check_facility(bunker, facility_id, "bunker")
+        if str(bunker["status"]) != "open":
+            raise ConflictError(f"bunker {bunker['code']} is {bunker['status']}")
+        if str(bunker["colour"]) not in (target_colour, "mixed"):
+            raise ConflictError(
+                f"bunker {bunker['code']} holds {bunker['colour']}, not {target_colour}"
+            )
+        headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
+        if accepted_kg > headroom:
+            raise ConflictError(
+                f"bunker {bunker['code']} has {headroom} kg headroom, cannot take {accepted_kg}"
+            )
+        run = create_record(
+            store,
+            registry,
+            "colour-sort-run",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "lot_id": lot_id,
+                "bunker_id": bunker_id,
+                "run_on": run_on,
+                "operator": operator,
+                "target_colour": target_colour,
+                "input_kg": input_kg,
+                "accepted_kg": accepted_kg,
+                "reject_kg": reject_kg,
+                "fines_kg": fines_kg,
+                "purity_bp": purity_bp,
+            },
+            actor=actor,
+        )
+        bunker = update_record(
+            store,
+            registry,
+            "cullet-bunker",
+            bunker_id,
+            {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), accepted_kg, 0)},
+            actor=actor,
+        )
+        processed = row_int(lot, "processed_kg") + input_kg
+        lot = update_record(
+            store, registry, "cullet-lot", lot_id, {"processed_kg": processed}, actor=actor
+        )
+        if processed == row_int(lot, "net_kg"):
+            lot = transition_record(store, registry, "cullet-lot", lot_id, "processed", actor=actor)
+    return {
+        "run": run,
+        "lot": lot,
+        "bunker": bunker,
+        "yield_bp": sorter_yield_bp(accepted_kg, input_kg),
+        "reject_bp": sorter_reject_bp(reject_kg, fines_kg, input_kg),
+        "purity_standing": purity_standing(purity_bp),
     }
