@@ -11,13 +11,18 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass import (
     bunker_headroom_kg,
+    dominant_colour,
+    lot_purchase_cents,
+    lot_verdict,
     purity_standing,
     require_bp,
     sorter_reject_bp,
     sorter_yield_bp,
     stock_after_kg,
+    validate_colour_mix,
     validate_sort_balance,
 )
+from sortmark.money import require_positive
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -125,4 +130,71 @@ def run_colour_sort(
         "yield_bp": sorter_yield_bp(accepted_kg, input_kg),
         "reject_bp": sorter_reject_bp(reject_kg, fines_kg, input_kg),
         "purity_standing": purity_standing(purity_bp),
+    }
+
+
+def receive_cullet_lot(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    source_id: int,
+    received_on: str,
+    net_kg: int,
+    clear_bp: int,
+    green_bp: int,
+    amber_bp: int,
+    other_bp: int,
+    contamination_bp: int = 0,
+    moisture_bp: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Receive an inbound cullet lot and judge it at the gate.
+
+    The colour mix must describe the whole lot and the source
+    must be active at this facility. Contamination past the
+    source limit rejects the lot in the same transaction that
+    records it, so a rejected lot is evidence, not a rumour; a
+    marginal lot is accepted but named as marginal.
+    """
+    require_date("received_on", received_on)
+    require_positive("net_kg", net_kg)
+    validate_colour_mix(clear_bp, green_bp, amber_bp, other_bp)
+    require_bp("contamination_bp", contamination_bp)
+    require_bp("moisture_bp", moisture_bp)
+    with store.transaction():
+        source = get_record(store, registry, "cullet-source", source_id)
+        check_facility(source, facility_id, "source")
+        if str(source["status"]) != "active":
+            raise ConflictError(f"source {source['code']} is {source['status']}")
+        verdict = lot_verdict(contamination_bp, row_int(source, "contamination_limit_bp"))
+        lot = create_record(
+            store,
+            registry,
+            "cullet-lot",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "source_id": source_id,
+                "received_on": received_on,
+                "net_kg": net_kg,
+                "clear_bp": clear_bp,
+                "green_bp": green_bp,
+                "amber_bp": amber_bp,
+                "other_bp": other_bp,
+                "contamination_bp": contamination_bp,
+                "moisture_bp": moisture_bp,
+            },
+            actor=actor,
+        )
+        outcome = "rejected" if verdict == "rejected" else "accepted"
+        lot = transition_record(
+            store, registry, "cullet-lot", row_int(lot, "id"), outcome, actor=actor
+        )
+    return {
+        "lot": lot,
+        "verdict": verdict,
+        "dominant_colour": dominant_colour(clear_bp, green_bp, amber_bp, other_bp),
+        "purchase_cents": lot_purchase_cents(net_kg, row_int(source, "purchase_cents_per_tonne")),
     }
