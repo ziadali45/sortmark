@@ -11,6 +11,8 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass import (
     bunker_headroom_kg,
+    check_verdict,
+    contamination_total_bp,
     dominant_colour,
     lot_purchase_cents,
     lot_verdict,
@@ -197,4 +199,72 @@ def receive_cullet_lot(
         "verdict": verdict,
         "dominant_colour": dominant_colour(clear_bp, green_bp, amber_bp, other_bp),
         "purchase_cents": lot_purchase_cents(net_kg, row_int(source, "purchase_cents_per_tonne")),
+    }
+
+
+def record_cullet_check(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    checked_on: str,
+    checker: str,
+    grade: str,
+    ceramic_bp: int,
+    metal_bp: int,
+    organic_bp: int,
+    moisture_bp: int = 0,
+    lot_id: int | None = None,
+    bunker_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a contamination check against a furnace grade.
+
+    A check must name a lot, a bunker, or both, at this facility.
+    A failing check on an accepted lot rejects the lot in the
+    same transaction: cullet that would stone a furnace never
+    reaches the sorter on the strength of an older pass. The
+    verdict is computed and returned, never stored, so grade
+    limits can be restated without rewriting history.
+    """
+    require_date("checked_on", checked_on)
+    if lot_id is None and bunker_id is None:
+        raise ValidationError("a cullet check needs a lot_id or a bunker_id")
+    verdict = check_verdict(grade, ceramic_bp, metal_bp, organic_bp, moisture_bp)
+    with store.transaction():
+        lot: dict[str, object] | None = None
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "checked_on": checked_on,
+            "checker": checker,
+            "grade": grade,
+            "ceramic_bp": ceramic_bp,
+            "metal_bp": metal_bp,
+            "organic_bp": organic_bp,
+            "moisture_bp": moisture_bp,
+        }
+        if lot_id is not None:
+            lot = get_record(store, registry, "cullet-lot", lot_id)
+            check_facility(lot, facility_id, "lot")
+            values["lot_id"] = lot_id
+        if bunker_id is not None:
+            bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+            check_facility(bunker, facility_id, "bunker")
+            if str(bunker["status"]) == "closed":
+                raise ConflictError(f"bunker {bunker['code']} is closed")
+            values["bunker_id"] = bunker_id
+        check = create_record(store, registry, "cullet-check", values, actor=actor)
+        lot_status = str(lot["status"]) if lot is not None else ""
+        if verdict == "fail" and lot is not None and lot_status == "accepted":
+            lot = transition_record(
+                store, registry, "cullet-lot", row_int(lot, "id"), "rejected", actor=actor
+            )
+            lot_status = str(lot["status"])
+    return {
+        "check": check,
+        "verdict": verdict,
+        "total_bp": contamination_total_bp(ceramic_bp, metal_bp, organic_bp),
+        "lot_status": lot_status,
     }
