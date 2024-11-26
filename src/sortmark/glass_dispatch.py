@@ -14,8 +14,11 @@ from sortmark.glass import (
     grade_accepts_colour,
     grade_limits_bp,
     price_cullet_shipment,
+    recovery_rate_bp,
+    recovery_shortfall_kg,
     require_bp,
     stock_after_kg,
+    target_attainment_bp,
 )
 from sortmark.glass_ops import check_facility
 from sortmark.money import require_non_negative, require_positive
@@ -148,3 +151,46 @@ def void_cullet_shipment(
             store, registry, "cullet-shipment", shipment_id, "void", actor=actor
         )
     return {"shipment": voided, "bunker": bunker}
+
+
+def close_glass_target(
+    store: Store,
+    registry: SpecRegistry,
+    target_id: int,
+    *,
+    inbound_kg: int,
+    recovered_kg: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Close a glass recovery target met or missed on actuals.
+
+    Meeting the target means recovering at least the target
+    share of inbound glass; attainment and the kilogram
+    shortfall are reported either way so a miss is sized, not
+    just named.
+    """
+    require_non_negative("inbound_kg", inbound_kg)
+    require_non_negative("recovered_kg", recovered_kg)
+    rate = recovery_rate_bp(recovered_kg, inbound_kg)
+    with store.transaction():
+        target = get_record(store, registry, "glass-target", target_id)
+        if str(target["status"]) != "active":
+            raise ConflictError(f"glass target {target['code']} is {target['status']}")
+        target_bp = row_int(target, "target_bp")
+        update_record(
+            store,
+            registry,
+            "glass-target",
+            target_id,
+            {"inbound_kg": inbound_kg, "recovered_kg": recovered_kg},
+            actor=actor,
+        )
+        outcome = "met" if rate >= target_bp else "missed"
+        closed = transition_record(store, registry, "glass-target", target_id, outcome, actor=actor)
+    return {
+        "target": closed,
+        "outcome": outcome,
+        "recovery_bp": rate,
+        "attainment_bp": target_attainment_bp(recovered_kg, inbound_kg, target_bp),
+        "shortfall_kg": recovery_shortfall_kg(inbound_kg, target_bp, recovered_kg),
+    }
