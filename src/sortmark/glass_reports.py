@@ -8,6 +8,7 @@ Python rules cannot drift apart silently.
 
 from __future__ import annotations
 
+from sortmark.glass import GRADE_LIMITS_BP, MOISTURE_LIMIT_BP, MOISTURE_MARGINAL_BP
 from sortmark.records import row_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
@@ -122,4 +123,109 @@ def shipment_status_totals(store: Store) -> list[dict[str, object]]:
         "cullet_shipments",
         "shipments",
         (("net_kg", "net_kg"), ("net_cents", "net_cents")),
+    )
+
+
+def monthly_shipments(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> list[dict[str, object]]:
+    """Live cullet shipments by month: weight and net value."""
+    clause, params = _facility_clause(facility_id, "facility_id")
+    return store.query(
+        "SELECT substr(shipped_on, 1, 7) AS month, COUNT(*) AS shipments, "
+        "SUM(net_kg) AS net_kg, SUM(gross_cents) AS gross_cents, "
+        "SUM(deduction_cents) AS deduction_cents, SUM(haul_cents) AS haul_cents, "
+        "SUM(net_cents) AS net_cents, "
+        "CASE WHEN SUM(net_kg) > 0 "
+        "THEN SUM(net_cents) * 1000 / SUM(net_kg) ELSE 0 END "
+        "AS net_cents_per_tonne "
+        "FROM cullet_shipments WHERE status IN ('dispatched', 'delivered') "
+        f"{clause} GROUP BY month ORDER BY month",
+        params,
+    )
+
+
+def feed_by_grade(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> list[dict[str, object]]:
+    """Furnace feed weight and virgin displacement by grade."""
+    clause, params = _facility_clause(facility_id, "facility_id")
+    return store.query(
+        "SELECT grade, COUNT(*) AS batches, SUM(net_kg) AS net_kg, "
+        "SUM(net_kg * cullet_share_bp) / 10000 AS virgin_displaced_kg, "
+        "CAST(COALESCE(AVG(cullet_share_bp), 0) AS INTEGER) "
+        "AS avg_cullet_share_bp "
+        "FROM furnace_feed_batches WHERE status = 'fed' "
+        f"{clause} GROUP BY grade ORDER BY grade",
+        params,
+    )
+
+
+def _grade_limit_case(index: int) -> tuple[str, tuple[object, ...]]:
+    """SQL CASE picking one grade limit column, values bound."""
+    grades = ("flint", "green_container", "amber_container", "mixed_melt", "aggregate")
+    whens = " ".join(f"WHEN grade = '{grade}' THEN ?" for grade in grades)
+    params = tuple(GRADE_LIMITS_BP[grade][index] for grade in grades)
+    return f"CASE {whens} ELSE 0 END", params
+
+
+def check_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Cullet check verdict counts across live checks, in SQL."""
+    total_case, total_params = _grade_limit_case(0)
+    ceramic_case, ceramic_params = _grade_limit_case(1)
+    metal_case, metal_params = _grade_limit_case(2)
+    fail = (
+        f"ceramic_bp > ({ceramic_case}) OR metal_bp > ({metal_case}) "
+        f"OR ceramic_bp + metal_bp + organic_bp > ({total_case}) "
+        "OR moisture_bp > ?"
+    )
+    marginal = (
+        f"ceramic_bp * 5 >= ({ceramic_case}) * 4 "
+        f"OR metal_bp * 5 >= ({metal_case}) * 4 "
+        f"OR (ceramic_bp + metal_bp + organic_bp) * 5 >= ({total_case}) * 4 "
+        "OR moisture_bp >= ?"
+    )
+    row = store.query_one(
+        "SELECT COUNT(*) AS checks, "
+        f"COALESCE(SUM(CASE WHEN {fail} THEN 1 ELSE 0 END), 0) AS fail, "
+        f"COALESCE(SUM(CASE WHEN NOT ({fail}) AND ({marginal}) "
+        "THEN 1 ELSE 0 END), 0) AS marginal "
+        "FROM cullet_checks WHERE status != 'void'",
+        (
+            *ceramic_params,
+            *metal_params,
+            *total_params,
+            MOISTURE_LIMIT_BP,
+            *ceramic_params,
+            *metal_params,
+            *total_params,
+            MOISTURE_LIMIT_BP,
+            *ceramic_params,
+            *metal_params,
+            *total_params,
+            MOISTURE_MARGINAL_BP,
+        ),
+    )
+    checks = _summary_int(row, "checks")
+    fail_count = _summary_int(row, "fail")
+    marginal_count = _summary_int(row, "marginal")
+    return {
+        "checks": checks,
+        "pass": checks - fail_count - marginal_count,
+        "marginal": marginal_count,
+        "fail": fail_count,
+    }
+
+
+def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Glass targets with achieved recovery against each goal."""
+    return store.query(
+        "SELECT id AS target_id, code, facility_id, period_start, "
+        "period_days, target_bp, inbound_kg, recovered_kg, status, "
+        "CASE WHEN inbound_kg > 0 "
+        "THEN recovered_kg * 10000 / inbound_kg ELSE 0 END AS recovery_bp, "
+        "CASE WHEN inbound_kg > 0 "
+        "THEN recovered_kg * 10000 / inbound_kg - target_bp "
+        "ELSE -target_bp END AS gap_bp "
+        "FROM glass_targets ORDER BY period_start, code"
     )
