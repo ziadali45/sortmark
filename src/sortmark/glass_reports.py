@@ -13,6 +13,7 @@ from sortmark.records import row_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
+from sortmark.validation import require_date
 
 
 def _summary_int(row: dict[str, object] | None, field: str) -> int:
@@ -229,3 +230,48 @@ def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
         "ELSE -target_bp END AS gap_bp "
         "FROM glass_targets ORDER BY period_start, code"
     )
+
+
+def glass_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined glass report: stock, sorting, shipments, targets."""
+    require_date("on_date", on_date)
+    totals = store.query_one(
+        "SELECT "
+        "(SELECT COALESCE(SUM(stock_kg), 0) FROM cullet_bunkers "
+        "WHERE status != 'closed') AS bunker_stock_kg, "
+        "(SELECT COALESCE(SUM(capacity_kg - stock_kg), 0) "
+        "FROM cullet_bunkers WHERE status = 'open') AS bunker_headroom_kg, "
+        "(SELECT COALESCE(SUM(net_kg), 0) FROM cullet_lots "
+        "WHERE status IN ('accepted', 'processed')) AS accepted_kg, "
+        "(SELECT COALESCE(SUM(accepted_kg), 0) FROM colour_sort_runs "
+        "WHERE status = 'completed') AS sorted_kg, "
+        "(SELECT COALESCE(SUM(net_kg), 0) FROM furnace_feed_batches "
+        "WHERE status = 'fed') AS fed_kg, "
+        "(SELECT COALESCE(SUM(net_kg), 0) FROM cullet_shipments "
+        "WHERE status IN ('dispatched', 'delivered')) AS shipped_kg, "
+        "(SELECT COALESCE(SUM(net_cents), 0) FROM cullet_shipments "
+        "WHERE status IN ('dispatched', 'delivered')) AS shipped_net_cents, "
+        "(SELECT COALESCE(SUM(deduction_cents), 0) FROM cullet_shipments "
+        "WHERE status IN ('dispatched', 'delivered')) AS deduction_cents"
+    )
+    return {
+        "on_date": on_date,
+        "bunker_stock_kg": _summary_int(totals, "bunker_stock_kg"),
+        "bunker_headroom_kg": _summary_int(totals, "bunker_headroom_kg"),
+        "accepted_kg": _summary_int(totals, "accepted_kg"),
+        "sorted_kg": _summary_int(totals, "sorted_kg"),
+        "fed_kg": _summary_int(totals, "fed_kg"),
+        "shipped_kg": _summary_int(totals, "shipped_kg"),
+        "shipped_net_cents": _summary_int(totals, "shipped_net_cents"),
+        "deduction_cents": _summary_int(totals, "deduction_cents"),
+        "bunkers": bunker_standings(store, registry),
+        "by_source": lots_by_source(store, registry),
+        "colour_mix": colour_mix_totals(store, registry),
+        "sort_yield": sort_yield_by_colour(store, registry),
+        "lot_statuses": lot_status_totals(store),
+        "shipment_statuses": shipment_status_totals(store),
+        "monthly_shipments": monthly_shipments(store, registry),
+        "feed_by_grade": feed_by_grade(store, registry),
+        "checks": check_summary(store, registry),
+        "targets": target_standings(store, registry),
+    }
