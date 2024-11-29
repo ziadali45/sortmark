@@ -10,8 +10,26 @@ from __future__ import annotations
 
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, call_handler
-from sortmark.glass_ops import receive_cullet_lot, record_cullet_check, run_colour_sort
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
+from sortmark.glass_dispatch import (
+    close_glass_target,
+    deliver_cullet_shipment,
+    dispatch_cullet_shipment,
+    void_cullet_shipment,
+)
+from sortmark.glass_ops import (
+    feed_furnace_batch,
+    receive_cullet_lot,
+    record_cullet_check,
+    run_colour_sort,
+    void_furnace_feed,
+)
 from sortmark.glass_reports import glass_report
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -133,4 +151,97 @@ def add_glass_commands(subparsers: SubParsers) -> None:
             "lot_id",
             "bunker_id",
         ),
+    )
+    add_domain_command(
+        subparsers,
+        "feed-furnace-batch",
+        "feed a bunker drawdown into a furnace batch",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--bunker-id", kind=int, required=True),
+            CommandArg("--fed-on", required=True, help_text="ISO date"),
+            CommandArg("--grade", required=True),
+            CommandArg("--net-kg", kind=int, required=True),
+            CommandArg("--cullet-share-bp", kind=int, default=10000),
+        ),
+        call_handler(
+            feed_furnace_batch,
+            "code",
+            "facility_id",
+            "bunker_id",
+            "fed_on",
+            "grade",
+            "net_kg",
+            "cullet_share_bp",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "void-furnace-feed",
+        "void a feed batch and return its bunker weight",
+        (CommandArg("--batch-id", kind=int, required=True),),
+        id_handler(void_furnace_feed, "batch_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "dispatch-cullet-shipment",
+        "dispatch a priced cullet shipment from a bunker",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--bunker-id", kind=int, required=True),
+            CommandArg("--buyer", required=True),
+            CommandArg("--grade", required=True),
+            CommandArg("--shipped-on", required=True, help_text="ISO date"),
+            CommandArg("--net-kg", kind=int, required=True),
+            CommandArg("--price-cents-per-tonne", kind=int, required=True),
+            CommandArg("--contamination-bp", kind=int, default=0),
+            CommandArg("--haul-cents", kind=int, default=0),
+        ),
+        call_handler(
+            dispatch_cullet_shipment,
+            "code",
+            "facility_id",
+            "bunker_id",
+            "buyer",
+            "grade",
+            "shipped_on",
+            "net_kg",
+            "price_cents_per_tonne",
+            "contamination_bp",
+            "haul_cents",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "deliver-cullet-shipment",
+        "mark a dispatched cullet shipment delivered",
+        (CommandArg("--shipment-id", kind=int, required=True),),
+        id_handler(deliver_cullet_shipment, "shipment_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "void-cullet-shipment",
+        "void a dispatched shipment and return its weight",
+        (CommandArg("--shipment-id", kind=int, required=True),),
+        id_handler(void_cullet_shipment, "shipment_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "close-glass-target",
+        "close a glass recovery target on its actuals",
+        (
+            CommandArg("--target-id", kind=int, required=True),
+            CommandArg("--inbound-kg", kind=int, required=True),
+            CommandArg("--recovered-kg", kind=int, required=True),
+        ),
+        id_handler(close_glass_target, "target_id", "inbound_kg", "recovered_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "glass-report",
+        "glass cullet stock sorting shipment and target report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _glass_report,
     )
