@@ -2,13 +2,18 @@
 
 import pytest
 
-from glass_seed import seed_base
-from sortmark.errors import ValidationError
-from sortmark.glass_ops import feed_furnace_batch, receive_cullet_lot, record_cullet_check
+from glass_seed import seed_base, seed_bunker
+from sortmark.errors import ConflictError, ValidationError
+from sortmark.glass_ops import (
+    feed_furnace_batch,
+    receive_cullet_lot,
+    record_cullet_check,
+    void_furnace_feed,
+)
 from sortmark.records import get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.transitions import transition_record, update_record
 
 
 def accepted_lot(
@@ -136,3 +141,70 @@ def test_feed_draws_stock_and_reports_displacement(store: Store, registry: SpecR
     bunker = result["bunker"]
     assert isinstance(bunker, dict)
     assert bunker["stock_kg"] == 11000
+
+
+def test_feed_refuses_grade_colour_and_overdraw(store: Store, registry: SpecRegistry) -> None:
+    facility_id, _, bunker_id = seed_base(store, registry)
+    update_record(store, registry, "cullet-bunker", bunker_id, {"stock_kg": 5000})
+    with pytest.raises(ConflictError):
+        feed_furnace_batch(
+            store,
+            registry,
+            code="FEED-X",
+            facility_id=facility_id,
+            bunker_id=bunker_id,
+            fed_on="2026-02-03",
+            grade="flint",
+            net_kg=5001,
+        )
+    green = seed_bunker(store, registry, facility_id, code="BNK-GRN", colour="green", stock_kg=5000)
+    with pytest.raises(ConflictError):
+        feed_furnace_batch(
+            store,
+            registry,
+            code="FEED-Y",
+            facility_id=facility_id,
+            bunker_id=row_int(green, "id"),
+            fed_on="2026-02-03",
+            grade="flint",
+            net_kg=1000,
+        )
+    transition_record(store, registry, "cullet-bunker", bunker_id, "sealed")
+    with pytest.raises(ConflictError):
+        feed_furnace_batch(
+            store,
+            registry,
+            code="FEED-Z",
+            facility_id=facility_id,
+            bunker_id=bunker_id,
+            fed_on="2026-02-03",
+            grade="flint",
+            net_kg=1000,
+        )
+    bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+    assert bunker["stock_kg"] == 5000
+
+
+def test_void_feed_returns_stock_once(store: Store, registry: SpecRegistry) -> None:
+    facility_id, _, bunker_id = seed_base(store, registry)
+    update_record(store, registry, "cullet-bunker", bunker_id, {"stock_kg": 17000})
+    batch = feed_furnace_batch(
+        store,
+        registry,
+        code="FEED-1",
+        facility_id=facility_id,
+        bunker_id=bunker_id,
+        fed_on="2026-02-03",
+        grade="flint",
+        net_kg=6000,
+    )["batch"]
+    assert isinstance(batch, dict)
+    result = void_furnace_feed(store, registry, row_int(batch, "id"))
+    voided = result["batch"]
+    assert isinstance(voided, dict)
+    assert voided["status"] == "void"
+    bunker = result["bunker"]
+    assert isinstance(bunker, dict)
+    assert bunker["stock_kg"] == 17000
+    with pytest.raises(ConflictError):
+        void_furnace_feed(store, registry, row_int(batch, "id"))
