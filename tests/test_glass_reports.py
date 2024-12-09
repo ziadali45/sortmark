@@ -8,7 +8,19 @@ from sortmark.glass_ops import (
     record_cullet_check,
     run_colour_sort,
 )
-from sortmark.glass_reports import bunker_standings, lots_by_source
+from sortmark.glass_reports import (
+    bunker_standings,
+    check_summary,
+    colour_mix_totals,
+    feed_by_grade,
+    glass_report,
+    lot_status_totals,
+    lots_by_source,
+    monthly_shipments,
+    shipment_status_totals,
+    sort_yield_by_colour,
+    target_standings,
+)
 from sortmark.records import create_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -120,3 +132,90 @@ def test_bunker_and_source_reports(store: Store, registry: SpecRegistry) -> None
     assert sources[0]["processed_kg"] == 20000
     assert sources[0]["avg_contamination_bp"] == 300
     assert sources[0]["over_limit_lots"] == 0
+
+
+def test_colour_mix_and_sort_yield_reports(store: Store, registry: SpecRegistry) -> None:
+    seed_scenario(store, registry)
+    assert colour_mix_totals(store, registry) == {
+        "lots": 1,
+        "net_kg": 20000,
+        "clear_kg": 14000,
+        "green_kg": 4000,
+        "amber_kg": 1600,
+        "other_kg": 400,
+    }
+    yields = sort_yield_by_colour(store, registry)
+    assert len(yields) == 1
+    assert yields[0]["target_colour"] == "clear"
+    assert yields[0]["runs"] == 1
+    assert yields[0]["input_kg"] == 20000
+    assert yields[0]["accepted_kg"] == 17000
+    assert yields[0]["reject_kg"] == 2000
+    assert yields[0]["fines_kg"] == 1000
+    assert yields[0]["yield_bp"] == 8500
+    assert yields[0]["avg_purity_bp"] == 9850
+    assert lot_status_totals(store) == [
+        {"status": "processed", "lots": 1, "net_kg": 20000, "processed_kg": 20000}
+    ]
+    assert shipment_status_totals(store) == [
+        {"status": "dispatched", "shipments": 1, "net_kg": 10000, "net_cents": 42100}
+    ]
+
+
+def test_monthly_feed_check_and_target_reports(store: Store, registry: SpecRegistry) -> None:
+    seed_scenario(store, registry)
+    monthly = monthly_shipments(store, registry)
+    assert len(monthly) == 1
+    assert monthly[0]["month"] == "2026-02"
+    assert monthly[0]["shipments"] == 1
+    assert monthly[0]["net_kg"] == 10000
+    assert monthly[0]["gross_cents"] == 45000
+    assert monthly[0]["deduction_cents"] == 900
+    assert monthly[0]["haul_cents"] == 2000
+    assert monthly[0]["net_cents"] == 42100
+    assert monthly[0]["net_cents_per_tonne"] == 4210
+    feed = feed_by_grade(store, registry)
+    assert len(feed) == 1
+    assert feed[0]["grade"] == "flint"
+    assert feed[0]["batches"] == 1
+    assert feed[0]["net_kg"] == 6000
+    assert feed[0]["virgin_displaced_kg"] == 3600
+    assert feed[0]["avg_cullet_share_bp"] == 6000
+    assert check_summary(store, registry) == {
+        "checks": 3,
+        "pass": 1,
+        "marginal": 1,
+        "fail": 1,
+    }
+    targets = target_standings(store, registry)
+    assert len(targets) == 1
+    assert targets[0]["status"] == "met"
+    assert targets[0]["recovery_bp"] == 9000
+    assert targets[0]["gap_bp"] == 1000
+
+
+def test_combined_glass_report_totals(store: Store, registry: SpecRegistry) -> None:
+    seed_scenario(store, registry)
+    report = glass_report(store, registry, on_date="2026-02-28")
+    assert report["on_date"] == "2026-02-28"
+    assert report["bunker_stock_kg"] == 1000
+    assert report["bunker_headroom_kg"] == 99000
+    assert report["accepted_kg"] == 20000
+    assert report["sorted_kg"] == 17000
+    assert report["fed_kg"] == 6000
+    assert report["shipped_kg"] == 10000
+    assert report["shipped_net_cents"] == 42100
+    assert report["deduction_cents"] == 900
+    checks = report["checks"]
+    assert isinstance(checks, dict)
+    assert checks["fail"] == 1
+
+
+def test_empty_glass_report_is_zero(store: Store, registry: SpecRegistry) -> None:
+    report = glass_report(store, registry, on_date="2026-02-28")
+    assert report["bunker_stock_kg"] == 0
+    assert report["accepted_kg"] == 0
+    assert report["shipped_net_cents"] == 0
+    assert report["bunkers"] == []
+    assert report["checks"] == {"checks": 0, "pass": 0, "marginal": 0, "fail": 0}
+    assert colour_mix_totals(store, registry)["net_kg"] == 0
