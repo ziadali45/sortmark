@@ -1,10 +1,11 @@
 """Glass CLI commands end to end through the real parser."""
 
+import json
 from pathlib import Path
 
 import pytest
 
-from sortmark.cli import COMMAND_PERMISSIONS
+from sortmark.cli import COMMAND_PERMISSIONS, main
 from test_cli_ops import invoke
 
 
@@ -154,3 +155,119 @@ def test_cli_receive_sort_and_ship(capsys: pytest.CaptureFixture[str], tmp_path:
     assert report["bunker_stock_kg"] == 7000
     assert report["shipped_net_cents"] == 42100
     assert report["sorted_kg"] == 17000
+
+
+def test_cli_check_feed_target_and_error(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    db = tmp_path / "plant.db"
+    seed_cli(capsys, db)
+    invoke(
+        capsys,
+        db,
+        "cullet-bunker",
+        "update",
+        "1",
+        "--stock-kg",
+        "17000",
+    )
+    checked = invoke(
+        capsys,
+        db,
+        "record-cullet-check",
+        "--code",
+        "CHK-1",
+        "--facility-id",
+        "1",
+        "--checked-on",
+        "2026-02-02",
+        "--checker",
+        "amy",
+        "--grade",
+        "flint",
+        "--ceramic-bp",
+        "5",
+        "--metal-bp",
+        "2",
+        "--organic-bp",
+        "50",
+        "--bunker-id",
+        "1",
+    )
+    assert checked["verdict"] == "pass"
+    assert checked["total_bp"] == 57
+    fed = invoke(
+        capsys,
+        db,
+        "feed-furnace-batch",
+        "--code",
+        "FEED-1",
+        "--facility-id",
+        "1",
+        "--bunker-id",
+        "1",
+        "--fed-on",
+        "2026-02-03",
+        "--grade",
+        "flint",
+        "--net-kg",
+        "6000",
+        "--cullet-share-bp",
+        "6000",
+    )
+    assert fed["virgin_displaced_kg"] == 3600
+    voided = invoke(capsys, db, "void-furnace-feed", "--batch-id", "1")
+    bunker = voided["bunker"]
+    assert isinstance(bunker, dict)
+    assert bunker["stock_kg"] == 17000
+    invoke(
+        capsys,
+        db,
+        "glass-target",
+        "add",
+        "--code",
+        "GT-1",
+        "--facility-id",
+        "1",
+        "--period-start",
+        "2026-02-01",
+        "--target-bp",
+        "8000",
+    )
+    closed = invoke(
+        capsys,
+        db,
+        "close-glass-target",
+        "--target-id",
+        "1",
+        "--inbound-kg",
+        "10000",
+        "--recovered-kg",
+        "9000",
+    )
+    assert closed["outcome"] == "met"
+    assert closed["attainment_bp"] == 11250
+    assert (
+        main(
+            [
+                "--db",
+                str(db),
+                "feed-furnace-batch",
+                "--code",
+                "FEED-X",
+                "--facility-id",
+                "1",
+                "--bunker-id",
+                "1",
+                "--fed-on",
+                "2026-02-03",
+                "--grade",
+                "flint",
+                "--net-kg",
+                "17001",
+            ]
+        )
+        == 1
+    )
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "conflict"
