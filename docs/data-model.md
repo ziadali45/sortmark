@@ -139,6 +139,44 @@ below hold for every entity without per-entity code.
   actual inbound and diverted kilograms, with the shortfall in
   kilograms reported either way.
 
+## Glass cullet processing
+
+- `cullet-source` — where recovered glass arrives from (kerbside,
+  bottle bank, commercial, deposit return, internal reject,
+  mixed), with its usual colour, the contamination limit the
+  plant tolerates from it and its purchase price in cents per
+  tonne (`active`, `paused`, `retired`).
+- `cullet-lot` — one inbound lot with an exact colour mix in
+  basis points (clear, green, amber, other; the mix must sum to
+  10000) and measured contamination and moisture
+  (`received -> accepted` or `rejected`, accepted lots move to
+  `processed` when fully sorted, either can be `void`).
+- `cullet-bunker` — one-colour storage with capacity and stock
+  in kilograms (`open`, `sealed`, `closed`). Stock only moves
+  when a sort run lands, a furnace feed or shipment draws it
+  down, or one of those is voided, in the same transaction, and
+  never goes negative or past capacity.
+- `colour-sort-run` — one optical sorter pass over a lot into a
+  bunker (`completed`, can be `void`); accepted, reject and
+  fines kilograms sum to the input exactly, with measured colour
+  purity in basis points.
+- `cullet-check` — a contamination check against a furnace grade
+  (flint, green container, amber container, mixed melt,
+  aggregate) with ceramic, metal and organic fractions and
+  moisture in basis points (`recorded -> verified`, either can
+  be `void`). A failing check rejects an accepted lot.
+- `furnace-feed-batch` — a bunker drawdown into a furnace batch
+  (`fed`, can be `void`), with the cullet share of the recipe in
+  basis points; the grade must accept the bunker colour.
+- `cullet-shipment` — one priced outbound shipment
+  (`dispatched -> delivered`, dispatched can be `void`). Gross,
+  contamination deduction past the grade allowance, haul and net
+  are stored as separate cent components that reconcile.
+- `glass-target` — a period goal for the recovered share of
+  inbound glass in basis points, closed `met` or `missed` on its
+  actual inbound and recovered kilograms, with attainment and
+  the kilogram shortfall reported either way.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per
