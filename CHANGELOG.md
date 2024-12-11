@@ -3,6 +3,17 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Glass cullet processing: cullet sources and lots with exact
+  colour mixes and gate verdicts, one-colour bunkers, optical
+  colour sorting with exact mass balance, contamination checks
+  against furnace grade limits, furnace feed batches with virgin
+  displacement, priced cullet shipments with contamination
+  deductions, and glass recovery targets (1353 leaf commands).
+
 ## [0.8.0] - 2026-12-26
 
 ### Added
