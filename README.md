@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1353 leaf commands in total. Entity groups (each with `add`, `list`,
+1403 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -93,7 +93,9 @@ named volume.
 `verification-statement`, `carbon-target`, `textile-source`,
 `textile-lot`, `fibre-grade`, `sorting-line-run`,
 `garment-reuse-batch`, `rag-cutting-order`, `fibre-bale`,
-`textile-target`.
+`textile-target`, `cullet-source`, `cullet-lot`, `cullet-bunker`,
+`colour-sort-run`, `cullet-check`, `furnace-feed-batch`,
+`cullet-shipment`, `glass-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -210,7 +212,11 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `carbon-report`, `receive-textile-lot`, `record-sorting-run`,
 `void-sorting-run`, `grade-garment-batch`, `plan-rag-cutting`,
 `complete-rag-cutting`, `press-fibre-bale`, `set-textile-target`,
-`close-textile-target`, `textiles-report`.
+`close-textile-target`, `textiles-report`, `receive-cullet-lot`,
+`run-colour-sort`, `record-cullet-check`, `feed-furnace-batch`,
+`void-furnace-feed`, `dispatch-cullet-shipment`,
+`deliver-cullet-shipment`, `void-cullet-shipment`,
+`close-glass-target`, `glass-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
