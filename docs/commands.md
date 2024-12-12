@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1353 leaf commands. Every command prints JSON to
+`sortmark` has 1403 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -90,6 +90,9 @@ Carbon: `emission-factor`, `ghg-inventory`, `carbon-activity`,
 Textiles: `textile-source`, `textile-lot`, `fibre-grade`,
 `sorting-line-run`, `garment-reuse-batch`, `rag-cutting-order`,
 `fibre-bale`, `textile-target`.
+Glass: `cullet-source`, `cullet-lot`, `cullet-bunker`,
+`colour-sort-run`, `cullet-check`, `furnace-feed-batch`,
+`cullet-shipment`, `glass-target`.
 
 Example:
 
@@ -493,6 +496,24 @@ sortmark --db plant.db bale list --limit 50
   kilogram target closed met or missed with attainment.
 - `textiles-report` — lots by source, sorting yield, reuse by
   grade, rag orders, bales by grade and targets.
+- `receive-cullet-lot` — receive a lot; colour mix must sum to
+  the whole lot, contamination past the source limit rejects it.
+- `run-colour-sort` — optical sort into a matching bunker, exact
+  mass balance, yield and purity standing reported.
+- `record-cullet-check` — contamination check against a furnace
+  grade; a failing check rejects an accepted lot.
+- `feed-furnace-batch` — draw a bunker into a furnace batch,
+  grade must accept the bunker colour, stock never negative.
+- `void-furnace-feed` — void a feed batch, returning its weight.
+- `dispatch-cullet-shipment` — price and dispatch a shipment,
+  contamination past the grade allowance deducted.
+- `deliver-cullet-shipment` — mark a shipment delivered, final.
+- `void-cullet-shipment` — void a dispatched shipment, returning
+  its weight to the bunker.
+- `close-glass-target` — close a recovery target met or missed,
+  with attainment and kilogram shortfall.
+- `glass-report` — bunker stock, sources, colour mix, sorter
+  yield, checks, feed, shipments and targets.
 
 ## Reports and administration
 
