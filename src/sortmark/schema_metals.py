@@ -17,7 +17,9 @@ from sortmark.store import (
     FACILITY_ID_COLUMN,
     ID_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
+    PLANNED_STATUS,
     RECEIVED_STATUS,
+    RECORDED_STATUS,
     TOTAL_CENTS_COLUMN,
     Migration,
 )
@@ -65,6 +67,49 @@ METALS_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_metal_lots_facility ON metal_lots (facility_id, status)",
             "CREATE INDEX idx_metal_lots_source ON metal_lots (metal_source_id, received_on)",
             "CREATE INDEX idx_metal_grades_facility ON metal_grades (facility_id, status)",
+        ],
+    ),
+    (
+        85,
+        [
+            "CREATE TABLE magnet_separation_runs ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "metal_lot_id INTEGER NOT NULL REFERENCES metal_lots(id), "
+            "run_on TEXT NOT NULL, "
+            "operator TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "ferrous_kg INTEGER NOT NULL DEFAULT 0, "
+            "nonferrous_kg INTEGER NOT NULL DEFAULT 0, "
+            "reject_kg INTEGER NOT NULL DEFAULT 0, "
+            "magnet_strength_mt INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE TABLE eddy_current_runs ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + "metal_lot_id INTEGER NOT NULL REFERENCES metal_lots(id), "
+            "run_on TEXT NOT NULL, "
+            "operator TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "recovered_kg INTEGER NOT NULL DEFAULT 0, "
+            "residue_kg INTEGER NOT NULL DEFAULT 0, "
+            "reject_kg INTEGER NOT NULL DEFAULT 0, "
+            "rotor_hz INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE TABLE shear_orders ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "metal_lot_id INTEGER REFERENCES metal_lots(id), "
+            "metal_grade_id INTEGER REFERENCES metal_grades(id), "
+            "label TEXT NOT NULL, "
+            "ordered_on TEXT NOT NULL, "
+            "due_on TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "output_kg INTEGER NOT NULL DEFAULT 0, "
+            "scrap_kg INTEGER NOT NULL DEFAULT 0, "
+            "target_length_mm INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
+            "CREATE INDEX idx_magnet_runs_lot ON magnet_separation_runs (metal_lot_id, run_on)",
+            "CREATE INDEX idx_eddy_runs_lot ON eddy_current_runs (metal_lot_id, run_on)",
+            "CREATE INDEX idx_shear_orders_facility ON shear_orders (facility_id, status)",
         ],
     ),
 )
