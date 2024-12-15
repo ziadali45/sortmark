@@ -16,7 +16,10 @@ from sortmark.store import (
     DRAFT_STATUS,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    OPEN_STATUS,
     OPTIONAL_PARTY_ID_COLUMN,
+    PERIOD_END_COLUMN,
+    PERIOD_START_COLUMN,
     PLANNED_STATUS,
     RECEIVED_STATUS,
     RECORDED_STATUS,
@@ -110,6 +113,43 @@ METALS_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_magnet_runs_lot ON magnet_separation_runs (metal_lot_id, run_on)",
             "CREATE INDEX idx_eddy_runs_lot ON eddy_current_runs (metal_lot_id, run_on)",
             "CREATE INDEX idx_shear_orders_facility ON shear_orders (facility_id, status)",
+        ],
+    ),
+    (
+        86,
+        [
+            "CREATE TABLE metal_bales ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "metal_lot_id INTEGER REFERENCES metal_lots(id), "
+            "metal_grade_id INTEGER REFERENCES metal_grades(id), "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "label TEXT NOT NULL, "
+            "metal_type TEXT NOT NULL DEFAULT 'mixed', "
+            "baled_on TEXT NOT NULL, "
+            "kg INTEGER NOT NULL DEFAULT 0, "
+            "length_mm INTEGER NOT NULL DEFAULT 0, "
+            "width_mm INTEGER NOT NULL DEFAULT 0, "
+            "height_mm INTEGER NOT NULL DEFAULT 0, "
+            "density_kg_per_m3 INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'stored')",
+            "CREATE TABLE metal_targets ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "label TEXT NOT NULL, "
+            "metal_type TEXT NOT NULL DEFAULT 'mixed', "
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "target_kg INTEGER NOT NULL DEFAULT 0, "
+            "actual_kg INTEGER NOT NULL DEFAULT 0, "
+            "target_recovery_bp INTEGER NOT NULL DEFAULT 0, " + OPEN_STATUS,
+            "CREATE INDEX idx_metal_bales_facility ON metal_bales (facility_id, status)",
+            "CREATE INDEX idx_metal_bales_type ON metal_bales (metal_type, baled_on)",
+            "CREATE INDEX idx_metal_targets_facility ON metal_targets (facility_id, status)",
         ],
     ),
 )
