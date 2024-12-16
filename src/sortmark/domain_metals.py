@@ -12,6 +12,7 @@ money is integer cents per kilogram.
 from __future__ import annotations
 
 from sortmark.spec_helpers import (
+    RECORDED_TRANSITIONS,
     bp_field,
     cents_field,
     choice_field,
@@ -21,6 +22,8 @@ from sortmark.spec_helpers import (
     int_field,
     kg_field,
     optional_party_ref,
+    optional_ref_field,
+    recorded_status_field,
     ref_field,
     status_field,
     text_field,
@@ -139,4 +142,70 @@ METAL_GRADE_SPEC = EntitySpec(
         "retired": (),
     },
     order_by="label, id",
+)
+
+MAGNET_RUN_SPEC = EntitySpec(
+    name="magnet-separation-run",
+    table="magnet_separation_runs",
+    fields=(
+        code_field(),
+        ref_field("metal_lot_id", "metal-lot"),
+        date_field("run_on"),
+        text_field("operator"),
+        kg_field("input_kg", default=0),
+        kg_field("ferrous_kg", default=0),
+        kg_field("nonferrous_kg", default=0),
+        kg_field("reject_kg", default=0),
+        int_field("magnet_strength_mt", minimum=0, default=0),
+        recorded_status_field(),
+    ),
+    transitions=dict(RECORDED_TRANSITIONS),
+    order_by="run_on, id",
+)
+
+EDDY_RUN_SPEC = EntitySpec(
+    name="eddy-current-run",
+    table="eddy_current_runs",
+    fields=(
+        code_field(),
+        ref_field("metal_lot_id", "metal-lot"),
+        date_field("run_on"),
+        text_field("operator"),
+        kg_field("input_kg", default=0),
+        kg_field("recovered_kg", default=0),
+        kg_field("residue_kg", default=0),
+        kg_field("reject_kg", default=0),
+        int_field("rotor_hz", minimum=0, default=0),
+        recorded_status_field(),
+    ),
+    transitions=dict(RECORDED_TRANSITIONS),
+    order_by="run_on, id",
+)
+
+SHEAR_STATUSES = ("planned", "in_progress", "completed", "cancelled")
+
+SHEAR_ORDER_SPEC = EntitySpec(
+    name="shear-order",
+    table="shear_orders",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("metal_lot_id", "metal-lot"),
+        optional_ref_field("metal_grade_id", "metal-grade"),
+        text_field("label"),
+        date_field("ordered_on"),
+        date_field("due_on"),
+        kg_field("input_kg", default=0),
+        kg_field("output_kg", default=0),
+        kg_field("scrap_kg", default=0),
+        int_field("target_length_mm", minimum=0, default=0),
+        status_field(SHEAR_STATUSES, "planned"),
+    ),
+    transitions={
+        "planned": ("in_progress", "completed", "cancelled"),
+        "in_progress": ("completed", "cancelled"),
+        "completed": (),
+        "cancelled": (),
+    },
+    order_by="due_on, id",
 )
