@@ -28,7 +28,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 METAL_TYPES = (
     "steel",
@@ -209,3 +209,77 @@ SHEAR_ORDER_SPEC = EntitySpec(
     },
     order_by="due_on, id",
 )
+
+BALE_STATUSES = ("stored", "reserved", "shipped", "rejected")
+
+METAL_BALE_SPEC = EntitySpec(
+    name="metal-bale",
+    table="metal_bales",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("metal_lot_id", "metal-lot"),
+        optional_ref_field("metal_grade_id", "metal-grade"),
+        optional_party_ref(),
+        text_field("label"),
+        choice_field("metal_type", METAL_TYPES, default="mixed"),
+        date_field("baled_on"),
+        kg_field("kg", default=0),
+        int_field("length_mm", minimum=0, default=0),
+        int_field("width_mm", minimum=0, default=0),
+        int_field("height_mm", minimum=0, default=0),
+        int_field("density_kg_per_m3", minimum=0, default=0),
+        int_field("price_cents_per_kg", minimum=0, default=0),
+        cents_field("total_cents"),
+        status_field(BALE_STATUSES, "stored"),
+    ),
+    transitions={
+        "stored": ("reserved", "rejected"),
+        "reserved": ("shipped", "stored"),
+        "shipped": (),
+        "rejected": (),
+    },
+    order_by="baled_on, id",
+)
+
+TARGET_STATUSES = ("open", "met", "missed", "cancelled")
+
+METAL_TARGET_SPEC = EntitySpec(
+    name="metal-target",
+    table="metal_targets",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("label"),
+        choice_field("metal_type", METAL_TYPES, default="mixed"),
+        date_field("period_start"),
+        date_field("period_end"),
+        kg_field("target_kg", default=0),
+        kg_field("actual_kg", default=0),
+        bp_field("target_recovery_bp"),
+        status_field(TARGET_STATUSES, "open"),
+    ),
+    transitions={
+        "open": ("met", "missed", "cancelled"),
+        "met": (),
+        "missed": (),
+        "cancelled": (),
+    },
+    order_by="period_end, id",
+)
+
+METALS_SPECS = (
+    METAL_SOURCE_SPEC,
+    METAL_LOT_SPEC,
+    MAGNET_RUN_SPEC,
+    EDDY_RUN_SPEC,
+    METAL_GRADE_SPEC,
+    SHEAR_ORDER_SPEC,
+    METAL_BALE_SPEC,
+    METAL_TARGET_SPEC,
+)
+
+
+def register_metals(registry: SpecRegistry) -> None:
+    for spec in METALS_SPECS:
+        registry.register(spec)
