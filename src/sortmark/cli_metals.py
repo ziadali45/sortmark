@@ -10,10 +10,23 @@ from __future__ import annotations
 
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    call_handler,
+    id_handler,
+)
+from sortmark.domain_metals import METAL_TYPES
 from sortmark.metals import accept_metal_lot, record_eddy_run, record_magnet_run
 from sortmark.metals_reports import metals_report
-from sortmark.metals_trading import activate_metal_grade, complete_shear_order
+from sortmark.metals_trading import (
+    activate_metal_grade,
+    advance_metal_bale,
+    bale_metal,
+    close_metal_target,
+    complete_shear_order,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -116,4 +129,71 @@ def add_metals_commands(subparsers: SubParsers) -> None:
             CommandArg("--scrap-kg", kind=int, default=0),
         ),
         id_handler(complete_shear_order, "order_id", "output_kg", "scrap_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "bale-metal",
+        "book a metal bale with density and total priced",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--label", required=True),
+            CommandArg("--metal-type", required=True, choices=METAL_TYPES),
+            CommandArg("--baled-on", required=True, help_text="ISO date"),
+            CommandArg("--kg", kind=int, required=True),
+            CommandArg("--length-mm", kind=int, required=True),
+            CommandArg("--width-mm", kind=int, required=True),
+            CommandArg("--height-mm", kind=int, required=True),
+            CommandArg("--price-cents-per-kg", kind=int, default=0),
+            CommandArg("--metal-lot-id", kind=int),
+            CommandArg("--metal-grade-id", kind=int),
+            CommandArg("--party-id", kind=int),
+        ),
+        call_handler(
+            bale_metal,
+            "code",
+            "facility_id",
+            "label",
+            "metal_type",
+            "baled_on",
+            "kg",
+            "length_mm",
+            "width_mm",
+            "height_mm",
+            "price_cents_per_kg",
+            "metal_lot_id",
+            "metal_grade_id",
+            "party_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "advance-metal-bale",
+        "reserve, ship or restore a metal bale",
+        (
+            CommandArg("--bale-id", kind=int, required=True),
+            CommandArg(
+                "--to-status",
+                required=True,
+                choices=("reserved", "shipped", "stored"),
+            ),
+        ),
+        id_handler(advance_metal_bale, "bale_id", "to_status"),
+    )
+    add_domain_command(
+        subparsers,
+        "close-metal-target",
+        "close a metal target met or missed on its actual weight",
+        (
+            CommandArg("--target-id", kind=int, required=True),
+            CommandArg("--actual-kg", kind=int),
+        ),
+        id_handler(close_metal_target, "target_id", "actual_kg"),
+    )
+    add_domain_command(
+        subparsers,
+        "metals-report",
+        "scrap metals sorting and trading report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _metals_report,
     )
