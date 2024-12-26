@@ -3,6 +3,18 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Scrap metals sorting and trading: contracted metal sources,
+  lots gated and priced per kilogram with moisture and
+  contamination deducted half-up once, magnet and eddy-current
+  separation with exact recovery shares, saleable grades,
+  shear orders with yield and scrap shares, density-checked
+  metal bales, and period recovery targets (1352 leaf
+  commands).
+
 ## [0.8.0] - 2023-12-26
 
 ### Added
