@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1303 leaf commands in total. Entity groups (each with `add`, `list`,
+1352 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -90,7 +90,9 @@ named volume.
 `gas-flare-reading`, `diversion-target`, `emission-factor`,
 `ghg-inventory`, `carbon-activity`, `offset-credit`,
 `offset-retirement`, `reduction-project`,
-`verification-statement`, `carbon-target`.
+`verification-statement`, `carbon-target`, `metal-source`,
+`metal-lot`, `magnet-separation-run`, `eddy-current-run`,
+`metal-grade`, `shear-order`, `metal-bale`, `metal-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -204,7 +206,10 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `purchase-offset-credit`, `retire-offsets`,
 `void-offset-retirement`, `record-project-saving`,
 `issue-verification`, `set-carbon-target`, `close-carbon-target`,
-`carbon-report`.
+`carbon-report`, `accept-metal-lot`, `record-magnet-run`,
+`record-eddy-run`, `activate-metal-grade`,
+`complete-shear-order`, `bale-metal`, `advance-metal-bale`,
+`close-metal-target`, `metals-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
