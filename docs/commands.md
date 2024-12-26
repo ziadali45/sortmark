@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1303 leaf commands. Every command prints JSON to
+`sortmark` has 1352 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -87,6 +87,9 @@ Residual: `residual-stream`, `disposal-contractor`,
 Carbon: `emission-factor`, `ghg-inventory`, `carbon-activity`,
 `offset-credit`, `offset-retirement`, `reduction-project`,
 `verification-statement`, `carbon-target`.
+Metals: `metal-source`, `metal-lot`, `magnet-separation-run`,
+`eddy-current-run`, `metal-grade`, `shear-order`, `metal-bale`,
+`metal-target`.
 
 Example:
 
@@ -474,6 +477,23 @@ sortmark --db plant.db bale list --limit 50
 - `carbon-report` — scope totals, categories, facilities,
   inventories, offset portfolio and net, projects, targets,
   verification and factors.
+- `accept-metal-lot` — gate and price a scrap lot on moisture
+  and contamination, with its ferrous split.
+- `record-magnet-run` — magnet separation into ferrous and
+  non-ferrous with recovery against the expected ferrous.
+- `record-eddy-run` — eddy-current recovery of the
+  non-ferrous fraction, marking the lot processed.
+- `activate-metal-grade` — activate a draft grade, pricing it
+  from its metal and grade band when no rate was agreed.
+- `complete-shear-order` — shear completion with yield, scrap
+  and loss shares.
+- `bale-metal` — book a metal bale with density checked
+  against the shipping floor and total priced per kilogram.
+- `advance-metal-bale` — reserve, ship or restore a bale.
+- `close-metal-target` — close a target met or missed with
+  attainment and shortfall.
+- `metals-report` — lots by metal type, magnet and eddy
+  recovery, shear yield, bales and open targets.
 
 ## Reports and administration
 
