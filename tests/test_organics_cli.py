@@ -28,7 +28,7 @@ def test_organics_command_permissions() -> None:
 def test_organics_cli_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "organics.db"
     init = invoke(capsys, db, "init")
-    assert init == {"migrations": list(range(1, 78))}
+    assert init == {"migrations": [*range(1, 78), 84, 85, 86]}
     facility = invoke(
         capsys,
         db,

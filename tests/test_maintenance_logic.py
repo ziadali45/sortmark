@@ -822,7 +822,7 @@ def invoke_cli(capsys: pytest.CaptureFixture[str], db: Path, *argv: str) -> dict
 def test_maintenance_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "plant.db"
     init = invoke_cli(capsys, db, "init")
-    assert init == {"migrations": list(range(1, 78))}
+    assert init == {"migrations": [*range(1, 78), 84, 85, 86]}
     invoke_cli(
         capsys, db, "facility", "add", "--code", "MRF1", "--name", "North", "--city", "Leeds"
     )
