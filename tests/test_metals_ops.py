@@ -3,7 +3,8 @@
 import pytest
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.metals import accept_metal_lot, record_magnet_run
+from sortmark.metals import accept_metal_lot, record_eddy_run, record_magnet_run
+from sortmark.metals_trading import activate_metal_grade, complete_shear_order
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -146,3 +147,116 @@ def test_magnet_run_recovers_ferrous_and_separates_lot(
     assert result["ferrous_share_bp"] == 6000
     assert result["loss_kg"] == 200
     assert get_record(store, registry, "metal-lot", lot_id)["status"] == "separated"
+
+
+def test_eddy_run_recovers_nonferrous_and_processes_lot(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    lot_id = row_int(seed_lot(store, registry, facility_id), "id")
+    accept_metal_lot(store, registry, lot_id)
+    record_magnet_run(
+        store,
+        registry,
+        lot_id,
+        code="MAG-1",
+        run_on="2026-03-03",
+        operator="Jo",
+        input_kg=10000,
+        ferrous_kg=5700,
+        nonferrous_kg=3800,
+        reject_kg=300,
+    )
+    result = record_eddy_run(
+        store,
+        registry,
+        lot_id,
+        code="EDDY-1",
+        run_on="2026-03-03",
+        operator="Jo",
+        input_kg=3800,
+        recovered_kg=3200,
+        residue_kg=400,
+        reject_kg=100,
+        rotor_hz=50,
+    )
+    assert result["recovery_bp"] == 8421
+    assert result["recovery_verdict"] == "good"
+    assert result["residue_bp"] == 1052
+    assert result["loss_kg"] == 100
+    assert get_record(store, registry, "metal-lot", lot_id)["status"] == "processed"
+    with pytest.raises(ConflictError):
+        record_eddy_run(
+            store,
+            registry,
+            lot_id,
+            code="EDDY-2",
+            run_on="2026-03-04",
+            operator="Jo",
+            input_kg=100,
+            recovered_kg=90,
+            residue_kg=10,
+        )
+
+
+def seed_grade(
+    store: Store, registry: SpecRegistry, facility_id: int, *, price: int = 0
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "metal-grade",
+        {
+            "code": "GR-CU-WIRE",
+            "facility_id": facility_id,
+            "label": "Copper wire",
+            "metal_type": "copper",
+            "grade": "wire",
+            "price_cents_per_kg": price,
+            "max_contamination_bp": 200,
+            "max_moisture_bp": 500,
+        },
+    )
+
+
+def test_activate_metal_grade_prices_from_band(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    grade = seed_grade(store, registry, facility_id)
+    result = activate_metal_grade(store, registry, row_int(grade, "id"))
+    assert result["price_cents_per_kg"] == 775
+    stored = get_record(store, registry, "metal-grade", row_int(grade, "id"))
+    assert stored["status"] == "active"
+    assert row_int(stored, "price_cents_per_kg") == 775
+    with pytest.raises(ConflictError):
+        activate_metal_grade(store, registry, row_int(grade, "id"))
+
+
+def test_complete_shear_order_reports_yield(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    order = create_record(
+        store,
+        registry,
+        "shear-order",
+        {
+            "code": "SH-1",
+            "facility_id": facility_id,
+            "label": "Shear beams",
+            "ordered_on": "2026-03-04",
+            "due_on": "2026-03-06",
+            "input_kg": 10000,
+            "target_length_mm": 1500,
+        },
+    )
+    with pytest.raises(ValidationError):
+        complete_shear_order(store, registry, row_int(order, "id"), output_kg=9000, scrap_kg=2000)
+    result = complete_shear_order(
+        store, registry, row_int(order, "id"), output_kg=8500, scrap_kg=1200
+    )
+    assert result["yield_bp"] == 8500
+    assert result["scrap_bp"] == 1200
+    assert result["loss_kg"] == 300
+    stored = get_record(store, registry, "shear-order", row_int(order, "id"))
+    assert stored["status"] == "completed"
+    assert row_int(stored, "output_kg") == 8500
+    with pytest.raises(ConflictError):
+        complete_shear_order(store, registry, row_int(order, "id"), output_kg=1)
