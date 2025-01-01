@@ -2,9 +2,15 @@
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
+from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.metals import accept_metal_lot, record_eddy_run, record_magnet_run
-from sortmark.metals_trading import activate_metal_grade, complete_shear_order
+from sortmark.metals_trading import (
+    activate_metal_grade,
+    advance_metal_bale,
+    bale_metal,
+    close_metal_target,
+    complete_shear_order,
+)
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -260,3 +266,105 @@ def test_complete_shear_order_reports_yield(store: Store, registry: SpecRegistry
     assert row_int(stored, "output_kg") == 8500
     with pytest.raises(ConflictError):
         complete_shear_order(store, registry, row_int(order, "id"), output_kg=1)
+
+
+def test_bale_metal_prices_density_and_advances(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    grade = seed_grade(store, registry, facility_id)
+    with pytest.raises(ConflictError):
+        bale_metal(
+            store,
+            registry,
+            code="MB-DRAFT",
+            facility_id=facility_id,
+            label="Draft grade bale",
+            metal_type="copper",
+            baled_on="2026-03-05",
+            kg=800,
+            length_mm=1200,
+            width_mm=800,
+            height_mm=800,
+            metal_grade_id=row_int(grade, "id"),
+        )
+    activate_metal_grade(store, registry, row_int(grade, "id"))
+    result = bale_metal(
+        store,
+        registry,
+        code="MB-1",
+        facility_id=facility_id,
+        label="Copper bale",
+        metal_type="copper",
+        baled_on="2026-03-05",
+        kg=800,
+        length_mm=1200,
+        width_mm=800,
+        height_mm=800,
+        metal_grade_id=row_int(grade, "id"),
+    )
+    assert result["density_kg_per_m3"] == 1042
+    assert result["density_verdict"] == "dense"
+    bale = result["bale"]
+    assert isinstance(bale, dict)
+    assert row_int(bale, "total_cents") == 620000
+    assert row_int(bale, "price_cents_per_kg") == 775
+    bale_id = row_int(bale, "id")
+    reserved = advance_metal_bale(store, registry, bale_id, to_status="reserved")
+    assert reserved["from_status"] == "stored"
+    shipped = advance_metal_bale(store, registry, bale_id, to_status="shipped")
+    assert shipped["to_status"] == "shipped"
+    with pytest.raises(TransitionError):
+        advance_metal_bale(store, registry, bale_id, to_status="stored")
+    with pytest.raises(ValidationError):
+        bale_metal(
+            store,
+            registry,
+            code="MB-LIGHT",
+            facility_id=facility_id,
+            label="Feather bale",
+            metal_type="aluminium",
+            baled_on="2026-03-05",
+            kg=100,
+            length_mm=1200,
+            width_mm=800,
+            height_mm=800,
+        )
+
+
+def seed_target(
+    store: Store, registry: SpecRegistry, facility_id: int, *, code: str, actual_kg: int = 0
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "metal-target",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": "March steel",
+            "metal_type": "steel",
+            "period_start": "2026-03-01",
+            "period_end": "2026-03-31",
+            "target_kg": 10000,
+            "actual_kg": actual_kg,
+            "target_recovery_bp": 8500,
+        },
+    )
+
+
+def test_close_metal_target_met_and_missed(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    missed = seed_target(store, registry, facility_id, code="MT-MISS")
+    result = close_metal_target(store, registry, row_int(missed, "id"), actual_kg=8500)
+    assert result["verdict"] == "missed"
+    assert result["attainment_bp"] == 8500
+    assert result["shortfall_kg"] == 1500
+    stored = get_record(store, registry, "metal-target", row_int(missed, "id"))
+    assert stored["status"] == "missed"
+    assert row_int(stored, "actual_kg") == 8500
+    with pytest.raises(ConflictError):
+        close_metal_target(store, registry, row_int(missed, "id"))
+    met = seed_target(store, registry, facility_id, code="MT-MET", actual_kg=12000)
+    closed = close_metal_target(store, registry, row_int(met, "id"))
+    assert closed["verdict"] == "met"
+    assert closed["attainment_bp"] == 12000
+    assert closed["shortfall_kg"] == 0
