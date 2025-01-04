@@ -151,3 +151,126 @@ def test_metals_cli_separation_flow(tmp_path: Path, capsys: pytest.CaptureFixtur
     )
     assert eddy["recovery_bp"] == 8421
     assert eddy["residue_bp"] == 1052
+
+
+def test_metals_cli_trading_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "metals.db"
+    seed_cli_plant(capsys, db)
+    invoke(capsys, db, "accept-metal-lot", "--lot-id", "1")
+    grade = invoke(
+        capsys,
+        db,
+        "metal-grade",
+        "add",
+        "--code",
+        "GR-CU-WIRE",
+        "--facility-id",
+        "1",
+        "--label",
+        "Copper wire",
+        "--metal-type",
+        "copper",
+        "--grade",
+        "wire",
+    )
+    assert grade["status"] == "draft"
+    activated = invoke(capsys, db, "activate-metal-grade", "--grade-id", "1")
+    assert activated["price_cents_per_kg"] == 775
+    order = invoke(
+        capsys,
+        db,
+        "shear-order",
+        "add",
+        "--code",
+        "SH-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Shear beams",
+        "--ordered-on",
+        "2026-03-04",
+        "--due-on",
+        "2026-03-06",
+        "--input-kg",
+        "10000",
+    )
+    assert order["status"] == "planned"
+    completed = invoke(
+        capsys,
+        db,
+        "complete-shear-order",
+        "--order-id",
+        "1",
+        "--output-kg",
+        "8500",
+        "--scrap-kg",
+        "1200",
+    )
+    assert completed["yield_bp"] == 8500
+    assert completed["loss_kg"] == 300
+    bale = invoke(
+        capsys,
+        db,
+        "bale-metal",
+        "--code",
+        "MB-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Copper bale",
+        "--metal-type",
+        "copper",
+        "--baled-on",
+        "2026-03-05",
+        "--kg",
+        "800",
+        "--length-mm",
+        "1200",
+        "--width-mm",
+        "800",
+        "--height-mm",
+        "800",
+        "--metal-grade-id",
+        "1",
+    )
+    assert bale["density_kg_per_m3"] == 1042
+    assert bale["density_verdict"] == "dense"
+    advanced = invoke(capsys, db, "advance-metal-bale", "--bale-id", "1", "--to-status", "reserved")
+    assert advanced["from_status"] == "stored"
+    target = invoke(
+        capsys,
+        db,
+        "metal-target",
+        "add",
+        "--code",
+        "MT-2026-03",
+        "--facility-id",
+        "1",
+        "--label",
+        "March steel",
+        "--metal-type",
+        "steel",
+        "--period-start",
+        "2026-03-01",
+        "--period-end",
+        "2026-03-31",
+        "--target-kg",
+        "10000",
+    )
+    assert target["status"] == "open"
+    closed = invoke(capsys, db, "close-metal-target", "--target-id", "1", "--actual-kg", "8500")
+    assert closed["verdict"] == "missed"
+    assert closed["attainment_bp"] == 8500
+    report = invoke(capsys, db, "metals-report", "--on", "2026-03-16")
+    assert report["lot_kg"] == 10000
+    assert report["bale_kg"] == 800
+    assert report["open_targets"] == 0
+
+
+def test_metals_cli_error_is_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "metals.db"
+    seed_cli_plant(capsys, db)
+    code = main(["--db", str(db), "accept-metal-lot", "--lot-id", "999"])
+    assert code == 1
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "not_found"
