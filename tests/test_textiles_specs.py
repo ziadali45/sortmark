@@ -27,7 +27,7 @@ def test_textiles_specs_registered_with_migrations(store: Store, registry: SpecR
         assert registry.get(spec.name) is spec
         assert spec.table in store.table_names()
     assert [version for version, _ in TEXTILES_MIGRATIONS] == [78, 79, 80]
-    assert store.applied_migrations()[-6:] == [78, 79, 80, 81, 82, 83]
+    assert store.applied_migrations()[-9:] == [78, 79, 80, 81, 82, 83, 84, 85, 86]
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
 

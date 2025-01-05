@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1403 leaf commands in total. Entity groups (each with `add`, `list`,
+1452 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -95,7 +95,9 @@ named volume.
 `garment-reuse-batch`, `rag-cutting-order`, `fibre-bale`,
 `textile-target`, `cullet-source`, `cullet-lot`, `cullet-bunker`,
 `colour-sort-run`, `cullet-check`, `furnace-feed-batch`,
-`cullet-shipment`, `glass-target`.
+`cullet-shipment`, `glass-target`, `metal-source`, `metal-lot`,
+`magnet-separation-run`, `eddy-current-run`, `metal-grade`,
+`shear-order`, `metal-bale`, `metal-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -216,7 +218,10 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `run-colour-sort`, `record-cullet-check`, `feed-furnace-batch`,
 `void-furnace-feed`, `dispatch-cullet-shipment`,
 `deliver-cullet-shipment`, `void-cullet-shipment`,
-`close-glass-target`, `glass-report`.
+`close-glass-target`, `glass-report`, `accept-metal-lot`,
+`record-magnet-run`, `record-eddy-run`, `activate-metal-grade`,
+`complete-shear-order`, `bale-metal`, `advance-metal-bale`,
+`close-metal-target`, `metals-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
