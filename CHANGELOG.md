@@ -17,7 +17,14 @@ Keep a Changelog; versions follow semantic versioning.
   colour sorting with exact mass balance, contamination checks
   against furnace grade limits, furnace feed batches with virgin
   displacement, priced cullet shipments with contamination
-  deductions, and glass recovery targets (1403 leaf commands).
+  deductions, and glass recovery targets.
+- Scrap metals sorting and trading: contracted metal sources,
+  lots gated and priced per kilogram with moisture and
+  contamination deducted half-up once, magnet and eddy-current
+  separation with exact recovery shares, saleable grades,
+  shear orders with yield and scrap shares, density-checked
+  metal bales, and period recovery targets (1452 leaf
+  commands).
 
 ## [0.8.0] - 2026-12-26
 

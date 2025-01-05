@@ -27,11 +27,11 @@ def test_glass_specs_registered_with_migrations() -> None:
     ]
     for spec in GLASS_SPECS:
         assert spec.name in registry.names()
-    assert len(registry.names()) == 213
+    assert len(registry.names()) == 221
     assert [version for version, _ in GLASS_MIGRATIONS] == [81, 82, 83]
     versions = [version for version, _ in all_migrations()]
     assert versions == sorted(versions)
-    assert versions[-3:] == [81, 82, 83]
+    assert versions[-6:] == [81, 82, 83, 84, 85, 86]
 
 
 def test_source_and_bunker_defaults(store: Store, registry: SpecRegistry) -> None:
