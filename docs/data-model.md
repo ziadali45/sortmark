@@ -209,6 +209,43 @@ below hold for every entity without per-entity code.
   actual inbound and recovered kilograms, with attainment and
   the kilogram shortfall reported either way.
 
+## Scrap metals sorting and trading
+
+- `metal-source` — a contracted scrap supplier stream
+  (demolition, manufacturing, municipal, automotive, appliance
+  or mixed) with contracted kilograms per month and the
+  expected ferrous share in basis points (`active`,
+  `suspended`, `retired`).
+- `metal-lot` — one received scrap lot of a metal type (steel,
+  cast iron, aluminium, copper, brass, stainless, zinc, lead
+  or mixed) with gross kilograms, moisture, contamination and
+  ferrous shares, and a cents-per-kilogram price. Accepting a
+  lot gates it on moisture and contamination and stores the
+  total with the deduction applied and rounded half-up once
+  (`received -> accepted -> separated -> processed`, or
+  `quarantined` / `rejected` at the gate).
+- `magnet-separation-run` / `eddy-current-run` — separation
+  passes over a lot (`recorded -> verified`, either can be
+  `void`). The magnet splits ferrous from non-ferrous and
+  recovery is judged against the lot's expected ferrous; the
+  eddy separator recovers non-ferrous metal from residue and
+  marks the lot processed. Outputs past the input are refused.
+- `metal-grade` — a saleable grade (heavy melt, shredded,
+  busheling, UBC, extrusion, wire or mixed) for a metal type,
+  with a cents-per-kilogram price and moisture/contamination
+  caps (`draft -> active -> retired`). Activating an unpriced
+  grade prices it from the base metal price and grade band.
+- `shear-order` — oversize pieces sheared to a target length
+  (`planned -> in_progress -> completed`, or `cancelled`),
+  completed with exact yield, scrap and loss shares.
+- `metal-bale` — baled metal with millimetre dimensions,
+  density in kilograms per cubic metre and a per-kilogram
+  total (`stored -> reserved -> shipped`, or `rejected`).
+  Bales under the density floor are refused at booking.
+- `metal-target` — a period recovery goal in kilograms for a
+  metal type, closed `met` or `missed` on its actual weight
+  with attainment in basis points and the shortfall stated.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per
