@@ -21,88 +21,32 @@ from sortmark.money import (
     require_positive,
 )
 from sortmark.records import create_record, get_record, row_int
+from sortmark.residual_rules import (
+    CONTAMINATION_SURCHARGE_CAP_BP,
+    _require_bp,
+    all_in_rate_cents_per_tonne,
+    contamination_excess_bp,
+    contamination_surcharge_cents,
+    diversion_rate_bp,
+    landfill_tax_cents,
+    residual_rate_bp,
+    tonne_charge_cents,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
-CONTAMINATION_SURCHARGE_CAP_BP = 5000
-
-
-def _require_bp(name: str, value: int) -> int:
-    require_non_negative(name, value)
-    if value > 10000:
-        raise ValidationError(f"{name} must be between 0 and 10000")
-    return value
-
-
-def diversion_rate_bp(diverted_kg: int, inbound_kg: int) -> int:
-    """Share of inbound weight diverted from landfill, in bp.
-
-    Floored through :func:`ratio_bp`, so a reported diversion
-    rate never overstates performance; no inbound weight reports
-    zero rather than dividing.
-    """
-    require_non_negative("diverted_kg", diverted_kg)
-    require_non_negative("inbound_kg", inbound_kg)
-    if inbound_kg and diverted_kg > inbound_kg:
-        raise ValidationError("diverted_kg cannot exceed inbound_kg")
-    return ratio_bp(diverted_kg, inbound_kg)
-
-
-def residual_rate_bp(diverted_kg: int, inbound_kg: int) -> int:
-    """Share of inbound weight still landfilled, in bp."""
-    if inbound_kg == 0:
-        require_non_negative("diverted_kg", diverted_kg)
-        return 0
-    return 10000 - diversion_rate_bp(diverted_kg, inbound_kg)
-
-
-def tonne_charge_cents(net_kg: int, cents_per_tonne: int) -> int:
-    """Charge for a weight at a per-tonne rate, rounded half up."""
-    return kg_value_cents(net_kg, cents_per_tonne)
-
-
-def landfill_tax_cents(net_kg: int, tax_cents_per_tonne: int) -> int:
-    """Landfill tax on a load at the contractor tax rate."""
-    return kg_value_cents(net_kg, tax_cents_per_tonne)
-
-
-def all_in_rate_cents_per_tonne(
-    gate_fee_cents_per_tonne: int,
-    haul_cents_per_tonne: int,
-    tax_cents_per_tonne: int,
-) -> int:
-    """Gate fee plus haul plus tax, the full per-tonne cost."""
-    require_non_negative("gate_fee_cents_per_tonne", gate_fee_cents_per_tonne)
-    require_non_negative("haul_cents_per_tonne", haul_cents_per_tonne)
-    require_non_negative("tax_cents_per_tonne", tax_cents_per_tonne)
-    return gate_fee_cents_per_tonne + haul_cents_per_tonne + tax_cents_per_tonne
-
-
-def contamination_excess_bp(contamination_bp: int, limit_bp: int) -> int:
-    """Contamination past the stream limit, in bp, never negative."""
-    _require_bp("contamination_bp", contamination_bp)
-    _require_bp("limit_bp", limit_bp)
-    return max(contamination_bp - limit_bp, 0)
-
-
-def contamination_surcharge_cents(
-    net_kg: int,
-    contamination_bp: int,
-    limit_bp: int,
-    gate_fee_cents_per_tonne: int,
-) -> int:
-    """Surcharge for contamination past the stream limit.
-
-    The excess share of the load is charged again at the gate
-    fee: excess basis points of the load gate fee, capped at
-    half the gate fee so a dirty load is expensive, not absurd.
-    Within the limit the surcharge is exactly zero.
-    """
-    excess = contamination_excess_bp(contamination_bp, limit_bp)
-    gate_fee = tonne_charge_cents(net_kg, gate_fee_cents_per_tonne)
-    return bp_share_cents(gate_fee, min(excess, CONTAMINATION_SURCHARGE_CAP_BP))
+__all__ = [
+    "CONTAMINATION_SURCHARGE_CAP_BP",
+    "all_in_rate_cents_per_tonne",
+    "contamination_excess_bp",
+    "contamination_surcharge_cents",
+    "diversion_rate_bp",
+    "landfill_tax_cents",
+    "residual_rate_bp",
+    "tonne_charge_cents",
+]
 
 
 def price_disposal_load(
