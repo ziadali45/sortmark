@@ -19,6 +19,15 @@ from sortmark.money import (
 )
 
 CONTAMINATION_SURCHARGE_CAP_BP = 5000
+LEACHATE_PH_MIN_X10 = 60
+LEACHATE_PH_MAX_X10 = 90
+LEACHATE_AMMONIA_MAX_X10 = 500
+LEACHATE_COD_MAX_MG_L = 2000
+FLARE_MIN_TEMP_C = 850
+FLARE_MARGINAL_TEMP_C = 950
+FLARE_MIN_METHANE_BP = 2500
+FLARE_MARGINAL_METHANE_BP = 3500
+FLARE_MIN_UPTIME_MINUTES = 1200
 
 
 def _require_bp(name: str, value: int) -> int:
@@ -196,3 +205,51 @@ def diversion_shortfall_kg(inbound_kg: int, target_bp: int, diverted_kg: int) ->
     require_non_negative("diverted_kg", diverted_kg)
     needed = div_half_up(inbound_kg * target_bp, 10000)
     return max(needed - diverted_kg, 0)
+
+
+def leachate_verdict(ph_x10: int, ammonia_mg_l_x10: int, cod_mg_l: int) -> str:
+    """Leachate verdict: pass, marginal or fail.
+
+    Fail is any reading past its discharge limit; marginal is a
+    pass within ten percent of a limit, so a cell drifting toward
+    the edge is visible before it breaches.
+    """
+    require_non_negative("ph_x10", ph_x10)
+    require_non_negative("ammonia_mg_l_x10", ammonia_mg_l_x10)
+    require_non_negative("cod_mg_l", cod_mg_l)
+    if ph_x10 < LEACHATE_PH_MIN_X10 or ph_x10 > LEACHATE_PH_MAX_X10:
+        return "fail"
+    if ammonia_mg_l_x10 > LEACHATE_AMMONIA_MAX_X10:
+        return "fail"
+    if cod_mg_l > LEACHATE_COD_MAX_MG_L:
+        return "fail"
+    if ph_x10 <= LEACHATE_PH_MIN_X10 + 3 or ph_x10 >= LEACHATE_PH_MAX_X10 - 3:
+        return "marginal"
+    if ammonia_mg_l_x10 * 10 >= LEACHATE_AMMONIA_MAX_X10 * 9:
+        return "marginal"
+    if cod_mg_l * 10 >= LEACHATE_COD_MAX_MG_L * 9:
+        return "marginal"
+    return "pass"
+
+
+def flare_verdict(methane_bp: int, flare_temp_c: int, uptime_minutes: int) -> str:
+    """Gas flare verdict: pass, marginal or fail.
+
+    A flare below its destruction temperature or starved of
+    methane fails; a hot flare with short uptime is marginal,
+    because gas burned for half the day is half the capture.
+    """
+    _require_bp("methane_bp", methane_bp)
+    require_non_negative("flare_temp_c", flare_temp_c)
+    require_non_negative("uptime_minutes", uptime_minutes)
+    if uptime_minutes > 1440:
+        raise ValidationError("uptime_minutes cannot exceed 1440")
+    if flare_temp_c < FLARE_MIN_TEMP_C or methane_bp < FLARE_MIN_METHANE_BP:
+        return "fail"
+    if flare_temp_c < FLARE_MARGINAL_TEMP_C:
+        return "marginal"
+    if methane_bp < FLARE_MARGINAL_METHANE_BP:
+        return "marginal"
+    if uptime_minutes < FLARE_MIN_UPTIME_MINUTES:
+        return "marginal"
+    return "pass"
