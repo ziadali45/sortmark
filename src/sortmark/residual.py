@@ -12,13 +12,7 @@ helpers exactly once. Reports live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import (
-    bp_share_cents,
-    div_half_up,
-    kg_value_cents,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
 from sortmark.residual_rules import (
     CONTAMINATION_SURCHARGE_CAP_BP,
@@ -30,9 +24,13 @@ from sortmark.residual_rules import (
     cell_standing,
     contamination_excess_bp,
     contamination_surcharge_cents,
+    credit_value_cents,
     diversion_rate_bp,
+    diversion_shortfall_kg,
+    divertible_kg,
     landfill_tax_cents,
     price_disposal_load,
+    remaining_residual_kg,
     residual_rate_bp,
     tonne_charge_cents,
 )
@@ -50,9 +48,13 @@ __all__ = [
     "cell_standing",
     "contamination_excess_bp",
     "contamination_surcharge_cents",
+    "credit_value_cents",
     "diversion_rate_bp",
+    "diversion_shortfall_kg",
+    "divertible_kg",
     "landfill_tax_cents",
     "price_disposal_load",
+    "remaining_residual_kg",
     "residual_rate_bp",
     "tonne_charge_cents",
 ]
@@ -67,43 +69,6 @@ FLARE_MARGINAL_TEMP_C = 950
 FLARE_MIN_METHANE_BP = 2500
 FLARE_MARGINAL_METHANE_BP = 3500
 FLARE_MIN_UPTIME_MINUTES = 1200
-
-
-def divertible_kg(expected_kg: int, divertible_bp: int) -> int:
-    """Divertible share of an expected residual weight, half up."""
-    require_non_negative("expected_kg", expected_kg)
-    _require_bp("divertible_bp", divertible_bp)
-    return div_half_up(expected_kg * divertible_bp, 10000)
-
-
-def remaining_residual_kg(expected_kg: int, divertible_bp: int) -> int:
-    """Residual left after diverting the divertible share."""
-    return expected_kg - divertible_kg(expected_kg, divertible_bp)
-
-
-def credit_value_cents(diverted_kg: int, rate_cents_per_tonne: int, bonus_bp: int = 0) -> int:
-    """Value of a diversion credit, with an optional scheme bonus.
-
-    The base value rounds half up once at credit level; a bonus
-    is a basis-point share of that rounded base, also half up,
-    so the stored value reproduces from its inputs exactly.
-    """
-    _require_bp("bonus_bp", bonus_bp)
-    base = kg_value_cents(diverted_kg, rate_cents_per_tonne)
-    return base + bp_share_cents(base, bonus_bp)
-
-
-def diversion_shortfall_kg(inbound_kg: int, target_bp: int, diverted_kg: int) -> int:
-    """Extra diverted weight needed to hit a diversion target.
-
-    The target weight rounds half up once; a target already met
-    or passed has a shortfall of exactly zero.
-    """
-    require_non_negative("inbound_kg", inbound_kg)
-    _require_bp("target_bp", target_bp)
-    require_non_negative("diverted_kg", diverted_kg)
-    needed = div_half_up(inbound_kg * target_bp, 10000)
-    return max(needed - diverted_kg, 0)
 
 
 def leachate_verdict(ph_x10: int, ammonia_mg_l_x10: int, cod_mg_l: int) -> str:
