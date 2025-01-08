@@ -11,6 +11,7 @@ from __future__ import annotations
 from sortmark.errors import ValidationError
 from sortmark.money import (
     bp_share_cents,
+    div_half_up,
     kg_value_cents,
     ratio_bp,
     require_non_negative,
@@ -158,3 +159,40 @@ def cell_days_to_full(capacity_kg: int, filled_kg: int, daily_kg: int) -> int:
     """Whole days until a cell fills at a daily rate, floored."""
     require_positive("daily_kg", daily_kg)
     return cell_remaining_kg(capacity_kg, filled_kg) // daily_kg
+
+
+def divertible_kg(expected_kg: int, divertible_bp: int) -> int:
+    """Divertible share of an expected residual weight, half up."""
+    require_non_negative("expected_kg", expected_kg)
+    _require_bp("divertible_bp", divertible_bp)
+    return div_half_up(expected_kg * divertible_bp, 10000)
+
+
+def remaining_residual_kg(expected_kg: int, divertible_bp: int) -> int:
+    """Residual left after diverting the divertible share."""
+    return expected_kg - divertible_kg(expected_kg, divertible_bp)
+
+
+def credit_value_cents(diverted_kg: int, rate_cents_per_tonne: int, bonus_bp: int = 0) -> int:
+    """Value of a diversion credit, with an optional scheme bonus.
+
+    The base value rounds half up once at credit level; a bonus
+    is a basis-point share of that rounded base, also half up,
+    so the stored value reproduces from its inputs exactly.
+    """
+    _require_bp("bonus_bp", bonus_bp)
+    base = kg_value_cents(diverted_kg, rate_cents_per_tonne)
+    return base + bp_share_cents(base, bonus_bp)
+
+
+def diversion_shortfall_kg(inbound_kg: int, target_bp: int, diverted_kg: int) -> int:
+    """Extra diverted weight needed to hit a diversion target.
+
+    The target weight rounds half up once; a target already met
+    or passed has a shortfall of exactly zero.
+    """
+    require_non_negative("inbound_kg", inbound_kg)
+    _require_bp("target_bp", target_bp)
+    require_non_negative("diverted_kg", diverted_kg)
+    needed = div_half_up(inbound_kg * target_bp, 10000)
+    return max(needed - diverted_kg, 0)
