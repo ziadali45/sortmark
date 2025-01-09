@@ -12,257 +12,74 @@ helpers exactly once. Reports live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import (
-    bp_share_cents,
-    div_half_up,
-    kg_value_cents,
-    ratio_bp,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
+from sortmark.residual_rules import (
+    CONTAMINATION_SURCHARGE_CAP_BP,
+    FLARE_MARGINAL_METHANE_BP,
+    FLARE_MARGINAL_TEMP_C,
+    FLARE_MIN_METHANE_BP,
+    FLARE_MIN_TEMP_C,
+    FLARE_MIN_UPTIME_MINUTES,
+    LEACHATE_AMMONIA_MAX_X10,
+    LEACHATE_COD_MAX_MG_L,
+    LEACHATE_PH_MAX_X10,
+    LEACHATE_PH_MIN_X10,
+    _require_bp,
+    all_in_rate_cents_per_tonne,
+    cell_days_to_full,
+    cell_fill_bp,
+    cell_remaining_kg,
+    cell_standing,
+    contamination_excess_bp,
+    contamination_surcharge_cents,
+    credit_value_cents,
+    diversion_rate_bp,
+    diversion_shortfall_kg,
+    divertible_kg,
+    flare_verdict,
+    landfill_tax_cents,
+    leachate_verdict,
+    price_disposal_load,
+    remaining_residual_kg,
+    residual_rate_bp,
+    tonne_charge_cents,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
-CONTAMINATION_SURCHARGE_CAP_BP = 5000
-
-
-def _require_bp(name: str, value: int) -> int:
-    require_non_negative(name, value)
-    if value > 10000:
-        raise ValidationError(f"{name} must be between 0 and 10000")
-    return value
-
-
-def diversion_rate_bp(diverted_kg: int, inbound_kg: int) -> int:
-    """Share of inbound weight diverted from landfill, in bp.
-
-    Floored through :func:`ratio_bp`, so a reported diversion
-    rate never overstates performance; no inbound weight reports
-    zero rather than dividing.
-    """
-    require_non_negative("diverted_kg", diverted_kg)
-    require_non_negative("inbound_kg", inbound_kg)
-    if inbound_kg and diverted_kg > inbound_kg:
-        raise ValidationError("diverted_kg cannot exceed inbound_kg")
-    return ratio_bp(diverted_kg, inbound_kg)
-
-
-def residual_rate_bp(diverted_kg: int, inbound_kg: int) -> int:
-    """Share of inbound weight still landfilled, in bp."""
-    if inbound_kg == 0:
-        require_non_negative("diverted_kg", diverted_kg)
-        return 0
-    return 10000 - diversion_rate_bp(diverted_kg, inbound_kg)
-
-
-def tonne_charge_cents(net_kg: int, cents_per_tonne: int) -> int:
-    """Charge for a weight at a per-tonne rate, rounded half up."""
-    return kg_value_cents(net_kg, cents_per_tonne)
-
-
-def landfill_tax_cents(net_kg: int, tax_cents_per_tonne: int) -> int:
-    """Landfill tax on a load at the contractor tax rate."""
-    return kg_value_cents(net_kg, tax_cents_per_tonne)
-
-
-def all_in_rate_cents_per_tonne(
-    gate_fee_cents_per_tonne: int,
-    haul_cents_per_tonne: int,
-    tax_cents_per_tonne: int,
-) -> int:
-    """Gate fee plus haul plus tax, the full per-tonne cost."""
-    require_non_negative("gate_fee_cents_per_tonne", gate_fee_cents_per_tonne)
-    require_non_negative("haul_cents_per_tonne", haul_cents_per_tonne)
-    require_non_negative("tax_cents_per_tonne", tax_cents_per_tonne)
-    return gate_fee_cents_per_tonne + haul_cents_per_tonne + tax_cents_per_tonne
-
-
-def contamination_excess_bp(contamination_bp: int, limit_bp: int) -> int:
-    """Contamination past the stream limit, in bp, never negative."""
-    _require_bp("contamination_bp", contamination_bp)
-    _require_bp("limit_bp", limit_bp)
-    return max(contamination_bp - limit_bp, 0)
-
-
-def contamination_surcharge_cents(
-    net_kg: int,
-    contamination_bp: int,
-    limit_bp: int,
-    gate_fee_cents_per_tonne: int,
-) -> int:
-    """Surcharge for contamination past the stream limit.
-
-    The excess share of the load is charged again at the gate
-    fee: excess basis points of the load gate fee, capped at
-    half the gate fee so a dirty load is expensive, not absurd.
-    Within the limit the surcharge is exactly zero.
-    """
-    excess = contamination_excess_bp(contamination_bp, limit_bp)
-    gate_fee = tonne_charge_cents(net_kg, gate_fee_cents_per_tonne)
-    return bp_share_cents(gate_fee, min(excess, CONTAMINATION_SURCHARGE_CAP_BP))
-
-
-def price_disposal_load(
-    net_kg: int,
-    contamination_bp: int,
-    limit_bp: int,
-    gate_fee_cents_per_tonne: int,
-    haul_cents_per_tonne: int,
-    tax_cents_per_tonne: int,
-) -> dict[str, int]:
-    """Price one disposal load into its exact cent components.
-
-    Gate fee, haul and landfill tax each round half up once at
-    load level; the contamination surcharge rounds once on the
-    gate fee. The total is the sum of the rounded components, so
-    it always reconciles with the stored breakdown.
-    """
-    require_positive("net_kg", net_kg)
-    gate_fee = tonne_charge_cents(net_kg, gate_fee_cents_per_tonne)
-    haul = tonne_charge_cents(net_kg, haul_cents_per_tonne)
-    tax = landfill_tax_cents(net_kg, tax_cents_per_tonne)
-    surcharge = contamination_surcharge_cents(
-        net_kg, contamination_bp, limit_bp, gate_fee_cents_per_tonne
-    )
-    return {
-        "gate_fee_cents": gate_fee,
-        "haul_cents": haul,
-        "tax_cents": tax,
-        "surcharge_cents": surcharge,
-        "total_cents": gate_fee + haul + tax + surcharge,
-    }
-
-
-LEACHATE_PH_MIN_X10 = 60
-LEACHATE_PH_MAX_X10 = 90
-LEACHATE_AMMONIA_MAX_X10 = 500
-LEACHATE_COD_MAX_MG_L = 2000
-FLARE_MIN_TEMP_C = 850
-FLARE_MARGINAL_TEMP_C = 950
-FLARE_MIN_METHANE_BP = 2500
-FLARE_MARGINAL_METHANE_BP = 3500
-FLARE_MIN_UPTIME_MINUTES = 1200
-
-
-def cell_remaining_kg(capacity_kg: int, filled_kg: int) -> int:
-    """Permitted cell capacity still unfilled, in kilograms."""
-    require_positive("capacity_kg", capacity_kg)
-    require_non_negative("filled_kg", filled_kg)
-    if filled_kg > capacity_kg:
-        raise ValidationError("filled_kg cannot exceed capacity_kg")
-    return capacity_kg - filled_kg
-
-
-def cell_fill_bp(capacity_kg: int, filled_kg: int) -> int:
-    """Filled share of a landfill cell in basis points, floored."""
-    cell_remaining_kg(capacity_kg, filled_kg)
-    return ratio_bp(filled_kg, capacity_kg)
-
-
-def cell_standing(capacity_kg: int, filled_kg: int) -> str:
-    """Cell standing: empty, filling, near_full or full."""
-    fill = cell_fill_bp(capacity_kg, filled_kg)
-    if filled_kg == 0:
-        return "empty"
-    if filled_kg == capacity_kg:
-        return "full"
-    if fill >= 9000:
-        return "near_full"
-    return "filling"
-
-
-def cell_days_to_full(capacity_kg: int, filled_kg: int, daily_kg: int) -> int:
-    """Whole days until a cell fills at a daily rate, floored."""
-    require_positive("daily_kg", daily_kg)
-    return cell_remaining_kg(capacity_kg, filled_kg) // daily_kg
-
-
-def divertible_kg(expected_kg: int, divertible_bp: int) -> int:
-    """Divertible share of an expected residual weight, half up."""
-    require_non_negative("expected_kg", expected_kg)
-    _require_bp("divertible_bp", divertible_bp)
-    return div_half_up(expected_kg * divertible_bp, 10000)
-
-
-def remaining_residual_kg(expected_kg: int, divertible_bp: int) -> int:
-    """Residual left after diverting the divertible share."""
-    return expected_kg - divertible_kg(expected_kg, divertible_bp)
-
-
-def credit_value_cents(diverted_kg: int, rate_cents_per_tonne: int, bonus_bp: int = 0) -> int:
-    """Value of a diversion credit, with an optional scheme bonus.
-
-    The base value rounds half up once at credit level; a bonus
-    is a basis-point share of that rounded base, also half up,
-    so the stored value reproduces from its inputs exactly.
-    """
-    _require_bp("bonus_bp", bonus_bp)
-    base = kg_value_cents(diverted_kg, rate_cents_per_tonne)
-    return base + bp_share_cents(base, bonus_bp)
-
-
-def diversion_shortfall_kg(inbound_kg: int, target_bp: int, diverted_kg: int) -> int:
-    """Extra diverted weight needed to hit a diversion target.
-
-    The target weight rounds half up once; a target already met
-    or passed has a shortfall of exactly zero.
-    """
-    require_non_negative("inbound_kg", inbound_kg)
-    _require_bp("target_bp", target_bp)
-    require_non_negative("diverted_kg", diverted_kg)
-    needed = div_half_up(inbound_kg * target_bp, 10000)
-    return max(needed - diverted_kg, 0)
-
-
-def leachate_verdict(ph_x10: int, ammonia_mg_l_x10: int, cod_mg_l: int) -> str:
-    """Leachate verdict: pass, marginal or fail.
-
-    Fail is any reading past its discharge limit; marginal is a
-    pass within ten percent of a limit, so a cell drifting toward
-    the edge is visible before it breaches.
-    """
-    require_non_negative("ph_x10", ph_x10)
-    require_non_negative("ammonia_mg_l_x10", ammonia_mg_l_x10)
-    require_non_negative("cod_mg_l", cod_mg_l)
-    if ph_x10 < LEACHATE_PH_MIN_X10 or ph_x10 > LEACHATE_PH_MAX_X10:
-        return "fail"
-    if ammonia_mg_l_x10 > LEACHATE_AMMONIA_MAX_X10:
-        return "fail"
-    if cod_mg_l > LEACHATE_COD_MAX_MG_L:
-        return "fail"
-    if ph_x10 <= LEACHATE_PH_MIN_X10 + 3 or ph_x10 >= LEACHATE_PH_MAX_X10 - 3:
-        return "marginal"
-    if ammonia_mg_l_x10 * 10 >= LEACHATE_AMMONIA_MAX_X10 * 9:
-        return "marginal"
-    if cod_mg_l * 10 >= LEACHATE_COD_MAX_MG_L * 9:
-        return "marginal"
-    return "pass"
-
-
-def flare_verdict(methane_bp: int, flare_temp_c: int, uptime_minutes: int) -> str:
-    """Gas flare verdict: pass, marginal or fail.
-
-    A flare below its destruction temperature or starved of
-    methane fails; a hot flare with short uptime is marginal,
-    because gas burned for half the day is half the capture.
-    """
-    _require_bp("methane_bp", methane_bp)
-    require_non_negative("flare_temp_c", flare_temp_c)
-    require_non_negative("uptime_minutes", uptime_minutes)
-    if uptime_minutes > 1440:
-        raise ValidationError("uptime_minutes cannot exceed 1440")
-    if flare_temp_c < FLARE_MIN_TEMP_C or methane_bp < FLARE_MIN_METHANE_BP:
-        return "fail"
-    if flare_temp_c < FLARE_MARGINAL_TEMP_C:
-        return "marginal"
-    if methane_bp < FLARE_MARGINAL_METHANE_BP:
-        return "marginal"
-    if uptime_minutes < FLARE_MIN_UPTIME_MINUTES:
-        return "marginal"
-    return "pass"
+__all__ = [
+    "CONTAMINATION_SURCHARGE_CAP_BP",
+    "FLARE_MARGINAL_METHANE_BP",
+    "FLARE_MARGINAL_TEMP_C",
+    "FLARE_MIN_METHANE_BP",
+    "FLARE_MIN_TEMP_C",
+    "FLARE_MIN_UPTIME_MINUTES",
+    "LEACHATE_AMMONIA_MAX_X10",
+    "LEACHATE_COD_MAX_MG_L",
+    "LEACHATE_PH_MAX_X10",
+    "LEACHATE_PH_MIN_X10",
+    "all_in_rate_cents_per_tonne",
+    "cell_days_to_full",
+    "cell_fill_bp",
+    "cell_remaining_kg",
+    "cell_standing",
+    "contamination_excess_bp",
+    "contamination_surcharge_cents",
+    "credit_value_cents",
+    "diversion_rate_bp",
+    "diversion_shortfall_kg",
+    "divertible_kg",
+    "flare_verdict",
+    "landfill_tax_cents",
+    "leachate_verdict",
+    "price_disposal_load",
+    "remaining_residual_kg",
+    "residual_rate_bp",
+    "tonne_charge_cents",
+]
 
 
 def _check_facility(row: dict[str, object], facility_id: int, kind: str) -> None:
