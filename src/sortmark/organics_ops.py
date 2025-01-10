@@ -14,11 +14,16 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.organics_rules import (
+    biogas_energy_kwh,
+    biogas_verdict,
     digestate_fill_bp,
     digestate_solids_kg,
     digestate_standing,
+    dispatch_total_cents,
+    flare_required,
+    methane_m3,
 )
-from sortmark.records import get_record, row_int
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import update_record
@@ -98,3 +103,107 @@ def empty_digestate(
         "drawn_litres": drawn,
         "solids_kg": digestate_solids_kg(drawn, row_int(tank, "solids_bp")),
     }
+
+
+def record_biogas_reading(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    read_on: str,
+    reader: str,
+    methane_bp: int,
+    co2_bp: int,
+    flow_m3: int,
+    pressure_mbar: int = 0,
+    digestate_tank_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a biogas reading with its energy and flare standing."""
+    require_date("read_on", read_on)
+    verdict = biogas_verdict(methane_bp, co2_bp)
+    with store.transaction():
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "read_on": read_on,
+            "reader": reader,
+            "methane_bp": methane_bp,
+            "co2_bp": co2_bp,
+            "flow_m3": flow_m3,
+            "pressure_mbar": pressure_mbar,
+        }
+        if digestate_tank_id is not None:
+            tank = get_record(store, registry, "digestate-tank", digestate_tank_id)
+            if row_int(tank, "facility_id") != facility_id:
+                raise ConflictError(f"digestate tank {tank['code']} is at another facility")
+            values["digestate_tank_id"] = digestate_tank_id
+        reading = create_record(store, registry, "biogas-reading", values, actor=actor)
+    return {
+        "reading": reading,
+        "verdict": verdict,
+        "methane_m3": methane_m3(flow_m3, methane_bp),
+        "energy_kwh": biogas_energy_kwh(flow_m3, methane_bp),
+        "flare_required": flare_required(methane_bp, pressure_mbar),
+    }
+
+
+def book_dispatch(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    party_id: int,
+    dispatched_on: str,
+    kg: int,
+    grade: str,
+    price_cents_per_tonne: int,
+    windrow_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Book a compost dispatch, drawing its windrow down.
+
+    The total is priced from weight, per-tonne rate and grade
+    band at booking, so the invoice figure is fixed before the
+    lorry is loaded. A windrow that does not hold the weight,
+    or is not yet screened, refuses the whole booking.
+    """
+    require_date("dispatched_on", dispatched_on)
+    require_positive("kg", kg)
+    total = dispatch_total_cents(kg, price_cents_per_tonne, grade)
+    with store.transaction():
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "party_id": party_id,
+            "dispatched_on": dispatched_on,
+            "kg": kg,
+            "grade": grade,
+            "price_cents_per_tonne": price_cents_per_tonne,
+            "total_cents": total,
+        }
+        windrow: dict[str, object] | None = None
+        if windrow_id is not None:
+            windrow = get_record(store, registry, "windrow", windrow_id)
+            if str(windrow["status"]) != "screened":
+                raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+            if row_int(windrow, "facility_id") != facility_id:
+                raise ConflictError(f"windrow {windrow['code']} is at another facility")
+            current_kg = row_int(windrow, "current_kg")
+            if kg > current_kg:
+                raise ConflictError(
+                    f"windrow {windrow['code']} holds {current_kg} kg, cannot dispatch {kg}"
+                )
+            windrow = update_record(
+                store,
+                registry,
+                "windrow",
+                windrow_id,
+                {"current_kg": current_kg - kg},
+                actor=actor,
+            )
+            values["windrow_id"] = windrow_id
+        dispatch = create_record(store, registry, "compost-dispatch", values, actor=actor)
+    return {"dispatch": dispatch, "windrow": windrow, "total_cents": total}
