@@ -1,12 +1,13 @@
-"""Organics operations: feedstock, windrows, compost, biogas.
+"""Organics operations: feedstock, windrows and compost.
 
 Checks and writes share one transaction so a windrow cannot be
-formed from batches that were never accepted, a screening
-cannot yield more than went in, and a dispatch cannot draw
-compost the windrow does not hold. Weights are integer
+formed from batches that were never accepted and a screening
+cannot yield more than went in. Weights are integer
 kilograms, shares integer basis points, temperatures tenths
-of a degree Celsius and money integer cents. Reports live in
-:mod:`sortmark.organics_reports`.
+of a degree Celsius and money integer cents. Digestate,
+biogas and dispatch operations live in
+:mod:`sortmark.organics_ops` and are re-exported here;
+reports live in :mod:`sortmark.organics_reports`.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.organics_ops import (
+    advance_dispatch,
     book_dispatch,
+    cancel_dispatch,
     empty_digestate,
     fill_digestate,
     record_biogas_reading,
@@ -79,11 +82,13 @@ __all__ = [
     "OVERHEATING_C_X10",
     "SANITISING_MIN_C_X10",
     "TURNING_INTERVAL_DAYS",
+    "advance_dispatch",
     "biogas_energy_kwh",
     "biogas_verdict",
     "blend_cn_x100",
     "blend_moisture_bp",
     "book_dispatch",
+    "cancel_dispatch",
     "cn_ratio_x100",
     "cn_verdict",
     "days_to_full",
@@ -462,56 +467,3 @@ def record_screening(
         )
         updated = transition_record(store, registry, "windrow", windrow_id, "screened", actor=actor)
     return {"screening": screening, "windrow": updated, "shares": shares, "remaining_kg": remaining}
-
-
-def advance_dispatch(
-    store: Store,
-    registry: SpecRegistry,
-    dispatch_id: int,
-    *,
-    to_status: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Load, dispatch or deliver a booked compost dispatch.
-
-    Cancelling is its own operation because it restores the
-    windrow weight; every other step is a plain transition.
-    """
-    if to_status not in ("loaded", "dispatched", "delivered"):
-        raise ValidationError(f"cannot advance a dispatch to {to_status}")
-    with store.transaction():
-        updated = transition_record(
-            store, registry, "compost-dispatch", dispatch_id, to_status, actor=actor
-        )
-    return {"dispatch": updated, "total_cents": row_int(updated, "total_cents")}
-
-
-def cancel_dispatch(
-    store: Store, registry: SpecRegistry, dispatch_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Cancel a planned or loaded dispatch, restoring its windrow.
-
-    The weight booked against the windrow returns in the same
-    transaction, so cancelled compost is sellable again at
-    once and never double-counted.
-    """
-    with store.transaction():
-        dispatch = get_record(store, registry, "compost-dispatch", dispatch_id)
-        if str(dispatch["status"]) not in ("planned", "loaded"):
-            raise ConflictError(f"dispatch {dispatch['code']} is {dispatch['status']}")
-        windrow: dict[str, object] | None = None
-        windrow_id = dispatch.get("windrow_id")
-        if isinstance(windrow_id, int):
-            row = get_record(store, registry, "windrow", windrow_id)
-            windrow = update_record(
-                store,
-                registry,
-                "windrow",
-                windrow_id,
-                {"current_kg": row_int(row, "current_kg") + row_int(dispatch, "kg")},
-                actor=actor,
-            )
-        cancelled = transition_record(
-            store, registry, "compost-dispatch", dispatch_id, "cancelled", actor=actor
-        )
-    return {"dispatch": cancelled, "windrow": windrow}
