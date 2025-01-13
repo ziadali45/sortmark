@@ -10,7 +10,12 @@ target outcome can never be stored half-applied.
 
 from __future__ import annotations
 
-from sortmark.carbon_rules import credit_cost_cents, credit_standing
+from sortmark.carbon_rules import (
+    credit_cost_cents,
+    credit_standing,
+    offset_balance_kg,
+    retirement_share_bp,
+)
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
@@ -21,6 +26,8 @@ from sortmark.validation import require_date
 
 __all__ = [
     "purchase_offset_credit",
+    "retire_offsets",
+    "void_offset_retirement",
 ]
 
 
@@ -113,3 +120,109 @@ def purchase_offset_credit(
         actor=actor,
     )
     return {"credit": credit, "total_cost_cents": total_cost, "balance_kg": quantity_kg}
+
+
+def retire_offsets(
+    store: Store,
+    registry: SpecRegistry,
+    credit_id: int,
+    *,
+    code: str,
+    retired_on: str,
+    quantity_kg: int,
+    beneficiary: str,
+    reason: str,
+    inventory_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Retire part or all of a credit against an inventory.
+
+    Retirement, the credit's retired total and its standing
+    transition land in one transaction: retiring past the
+    balance, after expiry, or from a spent credit is refused
+    whole and leaves no retirement row behind.
+    """
+    require_date("retired_on", retired_on)
+    require_positive("quantity_kg", quantity_kg)
+    with store.transaction():
+        credit = _record_in_status(
+            store,
+            registry,
+            "offset-credit",
+            credit_id,
+            ("held", "partially_retired"),
+            "offset credit",
+        )
+        expires_on = str(credit["expires_on"])
+        if expires_on and retired_on > expires_on:
+            raise ConflictError(f"offset credit {credit['code']} expired on {expires_on}")
+        held = row_int(credit, "quantity_kg")
+        already = row_int(credit, "retired_kg")
+        balance = offset_balance_kg(held, already)
+        if quantity_kg > balance:
+            raise ConflictError(
+                f"offset credit {credit['code']} holds {balance} kg, cannot retire {quantity_kg}"
+            )
+        if inventory_id is not None:
+            inventory = get_record(store, registry, "ghg-inventory", inventory_id)
+            if row_int(inventory, "facility_id") != row_int(credit, "facility_id"):
+                raise ConflictError(f"inventory {inventory['code']} is at another facility")
+        values: dict[str, object] = {
+            "code": code,
+            "credit_id": credit_id,
+            "retired_on": retired_on,
+            "quantity_kg": quantity_kg,
+            "beneficiary": beneficiary,
+            "reason": reason,
+        }
+        if inventory_id is not None:
+            values["inventory_id"] = inventory_id
+        retirement = create_record(store, registry, "offset-retirement", values, actor=actor)
+        new_retired = already + quantity_kg
+        credit = _restate_credit(store, registry, credit, new_retired, actor=actor)
+    return {
+        "retirement": retirement,
+        "credit": credit,
+        "retired_kg": new_retired,
+        "balance_kg": held - new_retired,
+        "retirement_share_bp": retirement_share_bp(held, new_retired),
+        "retired_value_cents": credit_cost_cents(
+            quantity_kg, row_int(credit, "price_cents_per_tonne")
+        ),
+    }
+
+
+def void_offset_retirement(
+    store: Store,
+    registry: SpecRegistry,
+    retirement_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a retirement, restoring the credit balance it took.
+
+    The void, the restored retired total and the credit's
+    standing transition land together, so a credit can never
+    show kilograms retired by a retirement that no longer
+    counts. An expired or cancelled credit keeps its standing;
+    only its arithmetic is restored.
+    """
+    with store.transaction():
+        retirement = get_record(store, registry, "offset-retirement", retirement_id)
+        if str(retirement["status"]) == "void":
+            raise ConflictError(f"retirement {retirement['code']} is already void")
+        credit_id = row_int(retirement, "credit_id")
+        credit = get_record(store, registry, "offset-credit", credit_id)
+        restored = row_int(credit, "retired_kg") - row_int(retirement, "quantity_kg")
+        if restored < 0:
+            raise ConflictError(f"offset credit {credit['code']} balance would go negative")
+        voided = transition_record(
+            store, registry, "offset-retirement", retirement_id, "void", actor=actor
+        )
+        credit = _restate_credit(store, registry, credit, restored, actor=actor)
+    return {
+        "retirement": voided,
+        "credit": credit,
+        "retired_kg": restored,
+        "balance_kg": row_int(credit, "quantity_kg") - restored,
+    }
