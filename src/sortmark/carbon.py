@@ -12,6 +12,7 @@ helpers. Reports live in :mod:`sortmark.carbon_reports`.
 
 from __future__ import annotations
 
+from sortmark.carbon_ops import _record_in_status, _restate_credit, purchase_offset_credit
 from sortmark.carbon_rules import (
     MILLI,
     SCOPES,
@@ -68,6 +69,7 @@ __all__ = [
     "offset_coverage_bp",
     "project_lifetime_saving_kg",
     "project_payback_months",
+    "purchase_offset_credit",
     "reduction_achieved_bp",
     "retirement_share_bp",
     "saving_share_bp",
@@ -78,45 +80,6 @@ __all__ = [
     "target_progress_bp",
     "target_standing",
 ]
-
-
-def _record_in_status(
-    store: Store,
-    registry: SpecRegistry,
-    entity: str,
-    record_id: int,
-    allowed: tuple[str, ...],
-    noun: str,
-) -> dict[str, object]:
-    """Fetch a record, refusing when its status forbids the operation."""
-    record = get_record(store, registry, entity, record_id)
-    if str(record["status"]) not in allowed:
-        raise ConflictError(f"{noun} {record['code']} is {record['status']}")
-    return record
-
-
-def _restate_credit(
-    store: Store,
-    registry: SpecRegistry,
-    credit: dict[str, object],
-    retired_kg: int,
-    *,
-    actor: str,
-) -> dict[str, object]:
-    """Store a credit's retired total and move its standing to match.
-
-    Expired and cancelled credits keep their standing; only
-    their arithmetic is restated.
-    """
-    credit_id = row_int(credit, "id")
-    update_record(
-        store, registry, "offset-credit", credit_id, {"retired_kg": retired_kg}, actor=actor
-    )
-    standing = credit_standing(row_int(credit, "quantity_kg"), retired_kg)
-    live = ("held", "partially_retired", "fully_retired")
-    if str(credit["status"]) in live and standing != str(credit["status"]):
-        return transition_record(store, registry, "offset-credit", credit_id, standing, actor=actor)
-    return get_record(store, registry, "offset-credit", credit_id)
 
 
 def record_carbon_activity(
@@ -235,58 +198,6 @@ def close_ghg_inventory(
         "scope3_share_bp": scope_share_bp(totals["scope3"], total),
         "annualised_kg": annualised_kg(total, row_int(inventory, "period_days")),
     }
-
-
-def purchase_offset_credit(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    facility_id: int,
-    label: str,
-    registry_name: str,
-    vintage_year: int,
-    quantity_kg: int,
-    price_cents_per_tonne: int,
-    purchased_on: str,
-    expires_on: str = "",
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Buy an offset credit, pricing the whole quantity in cents.
-
-    The total cost is computed from quantity and per-tonne
-    price at purchase and stored, so later price moves never
-    restate what the credit cost. An expiry before purchase is
-    refused rather than stored as a dead credit.
-    """
-    require_date("purchased_on", purchased_on)
-    require_positive("quantity_kg", quantity_kg)
-    require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
-    if expires_on:
-        require_date("expires_on", expires_on)
-        if expires_on < purchased_on:
-            raise ValidationError("expires_on must not be before purchased_on")
-    total_cost = credit_cost_cents(quantity_kg, price_cents_per_tonne)
-    credit = create_record(
-        store,
-        registry,
-        "offset-credit",
-        {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "registry": registry_name,
-            "vintage_year": vintage_year,
-            "quantity_kg": quantity_kg,
-            "retired_kg": 0,
-            "price_cents_per_tonne": price_cents_per_tonne,
-            "total_cost_cents": total_cost,
-            "purchased_on": purchased_on,
-            "expires_on": expires_on,
-        },
-        actor=actor,
-    )
-    return {"credit": credit, "total_cost_cents": total_cost, "balance_kg": quantity_kg}
 
 
 def retire_offsets(
