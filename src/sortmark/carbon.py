@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from sortmark.carbon_ops import (
     _record_in_status,
+    issue_verification,
     purchase_offset_credit,
+    record_project_saving,
     retire_offsets,
     void_offset_retirement,
 )
@@ -68,6 +70,7 @@ __all__ = [
     "factor_valid_on",
     "implied_price_cents_per_tonne",
     "intensity_kg_per_tonne",
+    "issue_verification",
     "materiality_threshold_kg",
     "net_emissions_kg",
     "offset_balance_kg",
@@ -75,6 +78,7 @@ __all__ = [
     "project_lifetime_saving_kg",
     "project_payback_months",
     "purchase_offset_credit",
+    "record_project_saving",
     "reduction_achieved_bp",
     "retire_offsets",
     "retirement_share_bp",
@@ -204,132 +208,6 @@ def close_ghg_inventory(
         "scope2_share_bp": scope_share_bp(totals["scope2"], total),
         "scope3_share_bp": scope_share_bp(totals["scope3"], total),
         "annualised_kg": annualised_kg(total, row_int(inventory, "period_days")),
-    }
-
-
-def record_project_saving(
-    store: Store,
-    registry: SpecRegistry,
-    project_id: int,
-    *,
-    saving_kg: int,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Record realised saving against an active reduction project.
-
-    Savings accumulate on the project; reaching the expected
-    annual saving completes it in the same transaction, so a
-    completed project always shows the saving that completed
-    it and an active one never quietly passes its expectation.
-    """
-    require_positive("saving_kg", saving_kg)
-    with store.transaction():
-        project = _record_in_status(
-            store, registry, "reduction-project", project_id, ("active",), "reduction project"
-        )
-        expected = row_int(project, "expected_annual_saving_kg")
-        realised = row_int(project, "realised_saving_kg") + saving_kg
-        update_record(
-            store,
-            registry,
-            "reduction-project",
-            project_id,
-            {"realised_saving_kg": realised},
-            actor=actor,
-        )
-        completed = expected > 0 and realised >= expected
-        if completed:
-            project = transition_record(
-                store, registry, "reduction-project", project_id, "completed", actor=actor
-            )
-        else:
-            project = get_record(store, registry, "reduction-project", project_id)
-    return {
-        "project": project,
-        "realised_saving_kg": realised,
-        "expected_annual_saving_kg": expected,
-        "saving_share_bp": saving_share_bp(realised, expected) if expected else 0,
-        "completed": completed,
-        "payback_months": (
-            project_payback_months(
-                row_int(project, "capex_cents"), row_int(project, "annual_saving_cents")
-            )
-            if row_int(project, "annual_saving_cents")
-            else 0
-        ),
-        "abatement_cost_cents_per_tonne": (
-            abatement_cost_cents_per_tonne(
-                row_int(project, "capex_cents"),
-                row_int(project, "annual_saving_cents"),
-                expected,
-                row_int(project, "lifetime_years"),
-            )
-            if expected
-            else 0
-        ),
-    }
-
-
-def issue_verification(
-    store: Store,
-    registry: SpecRegistry,
-    statement_id: int,
-    *,
-    verified_kg: int,
-    opinion: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Issue a verification statement against a closed inventory.
-
-    The discrepancy against the inventory total is computed
-    and stored with the opinion; an unqualified or qualified
-    opinion verifies the inventory in the same transaction,
-    while adverse or disclaimer leaves it merely closed, so a
-    verified inventory always carries the statement that
-    verified it.
-    """
-    require_non_negative("verified_kg", verified_kg)
-    if opinion not in ("unqualified", "qualified", "adverse", "disclaimer"):
-        raise ValidationError(f"unknown verification opinion {opinion}")
-    with store.transaction():
-        statement = _record_in_status(
-            store, registry, "verification-statement", statement_id, ("draft",), "verification"
-        )
-        inventory_id = row_int(statement, "inventory_id")
-        inventory = _record_in_status(
-            store, registry, "ghg-inventory", inventory_id, ("closed",), "inventory"
-        )
-        reported = row_int(inventory, "total_kg")
-        gap = discrepancy_kg(reported, verified_kg)
-        update_record(
-            store,
-            registry,
-            "verification-statement",
-            statement_id,
-            {"verified_kg": verified_kg, "discrepancy_kg": gap, "opinion": opinion},
-            actor=actor,
-        )
-        issued = transition_record(
-            store, registry, "verification-statement", statement_id, "issued", actor=actor
-        )
-        inventory_status = str(inventory["status"])
-        if opinion in ("unqualified", "qualified"):
-            inventory = transition_record(
-                store, registry, "ghg-inventory", inventory_id, "verified", actor=actor
-            )
-            inventory_status = str(inventory["status"])
-    materiality = row_int(statement, "materiality_bp")
-    return {
-        "statement": issued,
-        "inventory_status": inventory_status,
-        "reported_kg": reported,
-        "verified_kg": verified_kg,
-        "discrepancy_kg": gap,
-        "discrepancy_bp": discrepancy_bp(reported, verified_kg) if reported else 0,
-        "materiality_threshold_kg": materiality_threshold_kg(reported, materiality),
-        "suggested_opinion": (
-            suggested_opinion(reported, verified_kg, materiality) if reported else opinion
-        ),
     }
 
 
