@@ -1,23 +1,26 @@
-"""Carbon accounting: activity emissions, offsets, targets, projects.
+"""Carbon accounting: activity emissions and inventories.
 
 Checks and writes share one transaction so an activity cannot be
-computed from a retired factor, an inventory cannot close on a
-stale total, and offsets cannot be retired past the credit
-balance. Emissions are integer kilograms of CO2e: activity
+computed from a retired factor and an inventory cannot close on a
+stale total. Emissions are integer kilograms of CO2e: activity
 quantities are milli-units (litres, kilowatt-hours, tonne-km
 times a thousand) and factors milli-kilograms per unit, so the
 product rounds half up exactly once through the shared money
-helpers. Reports live in :mod:`sortmark.carbon_reports`.
+helpers. Offset, project, verification and target operations
+live in :mod:`sortmark.carbon_ops` and are re-exported here;
+reports live in :mod:`sortmark.carbon_reports`.
 """
 
 from __future__ import annotations
 
 from sortmark.carbon_ops import (
     _record_in_status,
+    close_carbon_target,
     issue_verification,
     purchase_offset_credit,
     record_project_saving,
     retire_offsets,
+    set_carbon_target,
     void_offset_retirement,
 )
 from sortmark.carbon_rules import (
@@ -49,8 +52,8 @@ from sortmark.carbon_rules import (
     target_progress_bp,
     target_standing,
 )
-from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import require_non_negative, require_positive
+from sortmark.errors import ConflictError
+from sortmark.money import require_non_negative
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -62,6 +65,7 @@ __all__ = [
     "SCOPES",
     "abatement_cost_cents_per_tonne",
     "annualised_kg",
+    "close_carbon_target",
     "credit_cost_cents",
     "credit_standing",
     "discrepancy_bp",
@@ -85,6 +89,7 @@ __all__ = [
     "saving_share_bp",
     "scope_share_bp",
     "scope_total_kg",
+    "set_carbon_target",
     "suggested_opinion",
     "target_kg_from_reduction",
     "target_progress_bp",
@@ -208,79 +213,4 @@ def close_ghg_inventory(
         "scope2_share_bp": scope_share_bp(totals["scope2"], total),
         "scope3_share_bp": scope_share_bp(totals["scope3"], total),
         "annualised_kg": annualised_kg(total, row_int(inventory, "period_days")),
-    }
-
-
-def set_carbon_target(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    facility_id: int,
-    label: str,
-    base_year: int,
-    base_kg: int,
-    target_year: int,
-    reduction_bp: int,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Set a reduction target, deriving its kilogram ceiling.
-
-    The ceiling is computed once from base and reduction share
-    and stored, so progress is always measured against the
-    number that was set, not a recomputation that could drift.
-    """
-    require_positive("base_kg", base_kg)
-    if target_year <= base_year:
-        raise ValidationError("target_year must be after base_year")
-    target_kg = target_kg_from_reduction(base_kg, reduction_bp)
-    target = create_record(
-        store,
-        registry,
-        "carbon-target",
-        {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "base_year": base_year,
-            "base_kg": base_kg,
-            "target_year": target_year,
-            "reduction_bp": reduction_bp,
-            "target_kg": target_kg,
-            "current_kg": base_kg,
-        },
-        actor=actor,
-    )
-    return {"target": target, "target_kg": target_kg, "required_reduction_kg": base_kg - target_kg}
-
-
-def close_carbon_target(
-    store: Store,
-    registry: SpecRegistry,
-    target_id: int,
-    *,
-    current_kg: int,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Close a target met or missed on its current emissions."""
-    require_non_negative("current_kg", current_kg)
-    with store.transaction():
-        target = _record_in_status(
-            store, registry, "carbon-target", target_id, ("active",), "carbon target"
-        )
-        update_record(
-            store, registry, "carbon-target", target_id, {"current_kg": current_kg}, actor=actor
-        )
-        outcome = "met" if current_kg <= row_int(target, "target_kg") else "missed"
-        closed = transition_record(
-            store, registry, "carbon-target", target_id, outcome, actor=actor
-        )
-    base_kg = row_int(target, "base_kg")
-    target_kg = row_int(target, "target_kg")
-    return {
-        "target": closed,
-        "outcome": outcome,
-        "reduction_achieved_bp": reduction_achieved_bp(base_kg, current_kg),
-        "progress_bp": target_progress_bp(base_kg, target_kg, current_kg),
-        "standing": target_standing(base_kg, target_kg, current_kg),
     }
