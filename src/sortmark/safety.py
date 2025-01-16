@@ -103,9 +103,22 @@ def issue_permit(
     facility, and no other active or suspended permit of the same
     type may already cover the same equipment over an overlapping
     window: two hot-work permits on one baler is exactly the
-    confusion the permit exists to prevent. Creation and the move
-    to ``active`` commit or roll back together.
+    confusion the permit exists to prevent. Every check runs
+    inside the write transaction, so an overlapping permit cannot
+    slip in between the overlap query and the insert; creation
+    and the move to ``active`` commit or roll back together.
     """
+    with store.transaction():
+        return _issue_permit_checked(store, registry, values, actor=actor)
+
+
+def _issue_permit_checked(
+    store: Store,
+    registry: SpecRegistry,
+    values: dict[str, object],
+    *,
+    actor: str,
+) -> dict[str, object]:
     facility = get_record(store, registry, "facility", row_int(values, "facility_id"))
     if facility["status"] != "active":
         raise ConflictError(f"facility {facility['code']} is {facility['status']}")
