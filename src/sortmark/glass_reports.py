@@ -9,16 +9,11 @@ Python rules cannot drift apart silently.
 from __future__ import annotations
 
 from sortmark.glass import GRADE_LIMITS_BP, MOISTURE_LIMIT_BP, MOISTURE_MARGINAL_BP
-from sortmark.records import row_int
+from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
-
-
-def _summary_int(row: dict[str, object] | None, field: str) -> int:
-    """One aggregate column as an int; a missing row reads zero."""
-    return row_int(row, field) if row is not None else 0
 
 
 def _facility_clause(facility_id: int | None, column: str) -> tuple[str, tuple[object, ...]]:

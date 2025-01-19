@@ -21,6 +21,7 @@ from sortmark.money import (
     require_positive,
 )
 from sortmark.records import create_record, get_record, row_int
+from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -285,21 +286,6 @@ def weekly_rate_kg(period_kg: int, period_days: int) -> int:
     require_non_negative("period_kg", period_kg)
     require_positive("period_days", period_days)
     return div_half_up(period_kg * 7, period_days)
-
-
-def _record_in_status(
-    store: Store,
-    registry: SpecRegistry,
-    entity: str,
-    record_id: int,
-    allowed: tuple[str, ...],
-    noun: str,
-) -> dict[str, object]:
-    """Fetch a record, refusing when its status forbids the operation."""
-    record = get_record(store, registry, entity, record_id)
-    if str(record["status"]) not in allowed:
-        raise ConflictError(f"{noun} {record['code']} is {record['status']}")
-    return record
 
 
 def _lot_at_facility(
