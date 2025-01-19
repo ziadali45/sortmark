@@ -30,6 +30,7 @@ from sortmark.carbon_rules import (
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
+from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -44,21 +45,6 @@ __all__ = [
     "set_carbon_target",
     "void_offset_retirement",
 ]
-
-
-def _record_in_status(
-    store: Store,
-    registry: SpecRegistry,
-    entity: str,
-    record_id: int,
-    allowed: tuple[str, ...],
-    noun: str,
-) -> dict[str, object]:
-    """Fetch a record, refusing when its status forbids the operation."""
-    record = get_record(store, registry, entity, record_id)
-    if str(record["status"]) not in allowed:
-        raise ConflictError(f"{noun} {record['code']} is {record['status']}")
-    return record
 
 
 def _restate_credit(
