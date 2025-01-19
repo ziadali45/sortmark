@@ -19,14 +19,10 @@ from sortmark.metals import (
 )
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int
+from sortmark.records import summary_int as _sum_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import days_between, require_date
-
-
-def _sum_int(row: dict[str, object], field: str) -> int:
-    """SQL SUM column as an int; an empty sum reads as zero."""
-    return row_int(row, field) if row[field] is not None else 0
 
 
 def lots_by_metal_type(store: Store) -> list[dict[str, object]]:
