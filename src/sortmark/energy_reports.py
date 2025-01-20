@@ -12,12 +12,17 @@ from __future__ import annotations
 from sortmark.energy import (
     carbon_figures,
     certificate_coverage_bp,
-    certificate_remaining_kwh,
     cost_per_tonne_cents,
-    demand_charge_cents,
     period_days,
 )
-from sortmark.energy_ops import AllocationShare, allocate_bill, approve_bill, pay_bill
+from sortmark.energy_ops import (
+    AllocationShare,
+    allocate_bill,
+    approve_bill,
+    pay_bill,
+    record_demand_event,
+    retire_certificate,
+)
 from sortmark.energy_summaries import (
     allocation_by_cost_centre,
     bill_status_totals,
@@ -25,9 +30,8 @@ from sortmark.energy_summaries import (
     demand_peaks_by_meter,
     unpaid_bills,
 )
-from sortmark.errors import ConflictError, ValidationError
+from sortmark.errors import ConflictError
 from sortmark.money import div_half_up, ratio_bp
-from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -43,94 +47,10 @@ __all__ = [
     "consumption_by_utility",
     "demand_peaks_by_meter",
     "pay_bill",
+    "record_demand_event",
+    "retire_certificate",
     "unpaid_bills",
 ]
-
-
-def record_demand_event(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    meter_id: int,
-    occurred_on: str,
-    peak_kw: int,
-    duration_minutes: int = 0,
-    demand_cents_per_kw: int,
-    excess_demand_bp: int = 15000,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Record a peak demand event; ``charge_cents`` is the excess
-    part only. At/below contracted capacity charges zero."""
-    require_date("occurred_on", occurred_on)
-    _require_non_negative("duration_minutes", duration_minutes)
-    meter = get_record(store, registry, "energy-meter", meter_id)
-    contracted_kw = row_int(meter, "contracted_kw")
-    total, excess_kw = demand_charge_cents(
-        peak_kw,
-        contracted_kw=contracted_kw,
-        demand_cents_per_kw=demand_cents_per_kw,
-        excess_demand_bp=excess_demand_bp,
-    )
-    charge = total - min(peak_kw, contracted_kw) * demand_cents_per_kw
-    with store.transaction():
-        return create_record(
-            store,
-            registry,
-            "demand-event",
-            {
-                "code": code,
-                "meter_id": meter_id,
-                "occurred_on": occurred_on,
-                "peak_kw": peak_kw,
-                "contracted_kw": contracted_kw,
-                "excess_kw": excess_kw,
-                "duration_minutes": duration_minutes,
-                "charge_cents": charge,
-            },
-            actor=actor,
-        )
-
-
-def retire_certificate(
-    store: Store,
-    registry: SpecRegistry,
-    certificate_id: int,
-    *,
-    kwh: int,
-    retired_on: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Retire ``kwh`` of a held certificate, partly or in full;
-    after expiry or beyond remaining quantity is refused."""
-    require_date("retired_on", retired_on)
-    if isinstance(kwh, bool) or not isinstance(kwh, int) or kwh <= 0:
-        raise ValidationError("kwh must be a positive integer")
-    cert = get_record(store, registry, "renewable-certificate", certificate_id)
-    if str(cert["status"]) != "held":
-        raise ConflictError(f"certificate {cert['code']} is {cert['status']}, not held")
-    if retired_on > str(cert["expires_on"]):
-        raise ConflictError(f"certificate {cert['code']} expired {cert['expires_on']}")
-    remaining = certificate_remaining_kwh(
-        row_int(cert, "quantity_kwh"), row_int(cert, "retired_kwh")
-    )
-    if kwh > remaining:
-        raise ConflictError(f"certificate {cert['code']} has {remaining} kWh remaining, not {kwh}")
-    retired = row_int(cert, "retired_kwh") + kwh
-    with store.transaction():
-        updated = update_record(
-            store,
-            registry,
-            "renewable-certificate",
-            certificate_id,
-            {"retired_kwh": retired, "retired_on": retired_on},
-            actor=actor,
-        )
-        if retired == row_int(cert, "quantity_kwh"):
-            updated = transition_record(
-                store, registry, "renewable-certificate", certificate_id, "retired", actor=actor
-            )
-    return updated
 
 
 def post_carbon_entry(
