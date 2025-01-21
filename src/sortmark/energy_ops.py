@@ -13,8 +13,10 @@ from dataclasses import dataclass
 
 from sortmark.energy import (
     allocate_largest_remainder,
+    carbon_figures,
     certificate_remaining_kwh,
     demand_charge_cents,
+    period_days,
     share_bp_of_weights,
 )
 from sortmark.errors import ConflictError, ValidationError
@@ -198,3 +200,104 @@ def retire_certificate(
                 store, registry, "renewable-certificate", certificate_id, "retired", actor=actor
             )
     return updated
+
+
+def post_carbon_entry(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    period_start: str,
+    period_end: str,
+    energy_kwh: int,
+    processed_kg: int,
+    emission_factor_g_per_kwh: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Create and post a carbon entry with computed intensity."""
+    period_days(period_start, period_end)
+    figures = carbon_figures(
+        energy_kwh=energy_kwh,
+        processed_kg=processed_kg,
+        emission_factor_g_per_kwh=emission_factor_g_per_kwh,
+    )
+    with store.transaction():
+        created = create_record(
+            store,
+            registry,
+            "carbon-entry",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "period_start": period_start,
+                "period_end": period_end,
+                "energy_kwh": energy_kwh,
+                "processed_kg": processed_kg,
+                "emission_factor_g_per_kwh": emission_factor_g_per_kwh,
+                "co2_grams": figures.co2_grams,
+                "intensity_g_per_tonne": figures.intensity_g_per_tonne,
+            },
+            actor=actor,
+        )
+        return transition_record(
+            store, registry, "carbon-entry", row_int(created, "id"), "posted", actor=actor
+        )
+
+
+def sweep_expired_certificates(
+    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+) -> dict[str, object]:
+    """Expire held certificates whose expiry has passed by ``on_date``."""
+    require_date("on_date", on_date)
+    held = list_all_records(store, registry, "renewable-certificate", filters={"status": "held"})
+    expired = [row for row in held if str(row["expires_on"]) < on_date]
+    with store.transaction():
+        for row in expired:
+            transition_record(
+                store, registry, "renewable-certificate", row_int(row, "id"), "expired", actor=actor
+            )
+    return {
+        "on_date": on_date,
+        "expired": len(expired),
+        "codes": [str(row["code"]) for row in expired],
+    }
+
+
+def replace_meter(
+    store: Store,
+    registry: SpecRegistry,
+    meter_id: int,
+    *,
+    code: str,
+    name: str,
+    installed_on: str,
+    serial_ref: str = "",
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Retire a meter and install its replacement atomically,
+    inheriting facility/utility/modulus/multiplier/contracted kW.
+    A duplicate code rolls the retirement back."""
+    require_date("installed_on", installed_on)
+    meter = get_record(store, registry, "energy-meter", meter_id)
+    if str(meter["status"]) == "retired":
+        raise ConflictError(f"meter {meter['code']} is already retired")
+    with store.transaction():
+        transition_record(store, registry, "energy-meter", meter_id, "retired", actor=actor)
+        return create_record(
+            store,
+            registry,
+            "energy-meter",
+            {
+                "code": code,
+                "facility_id": row_int(meter, "facility_id"),
+                "utility": str(meter["utility"]),
+                "name": name,
+                "serial_ref": serial_ref,
+                "rollover_modulus_kwh": row_int(meter, "rollover_modulus_kwh"),
+                "multiplier": row_int(meter, "multiplier"),
+                "contracted_kw": row_int(meter, "contracted_kw"),
+                "installed_on": installed_on,
+            },
+            actor=actor,
+        )
