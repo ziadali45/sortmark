@@ -12,7 +12,10 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.finance import (
     approval_covers,
+    book_value_cents,
     capex_ceiling_cents,
+    depreciable_cents,
+    depreciation_for_months,
     require_positive_cents,
     required_approval_level,
 )
@@ -24,9 +27,11 @@ from sortmark.validation import require_date
 
 __all__ = [
     "approve_capex",
+    "capitalise_capex",
     "complete_capex",
     "record_capex_spend",
     "reject_capex",
+    "run_depreciation",
     "start_capex",
     "submit_capex",
     "void_capex_spend",
@@ -206,3 +211,119 @@ def complete_capex(
             store, registry, "capex-project", project_id, {"ends_on": ends_on}, actor=actor
         )
         return _move_project(store, registry, project_id, "completed", actor)
+
+
+def capitalise_capex(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    project_id: int,
+    name: str,
+    acquired_on: str,
+    category: str = "plant",
+    residual_cents: int = 0,
+    useful_life_months: int = 60,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Capitalise a completed project at its exact spent total;
+    a project capitalises once, never double-counted."""
+    require_date("acquired_on", acquired_on)
+    project = get_record(store, registry, "capex-project", project_id)
+    if str(project["status"]) != "completed":
+        raise ConflictError(
+            f"capex project {project['code']} is {project['status']}, not completed"
+        )
+    existing = store.query_one(
+        "SELECT id FROM fixed_assets WHERE capex_project_id = ?", (project_id,)
+    )
+    if existing is not None:
+        raise ConflictError(f"capex project {project['code']} is already capitalised")
+    cost = row_int(project, "spent_cents")
+    depreciable_cents(cost, residual_cents)
+    return create_record(
+        store,
+        registry,
+        "fixed-asset",
+        {
+            "code": code,
+            "cost_centre_id": row_int(project, "cost_centre_id"),
+            "capex_project_id": project_id,
+            "name": name,
+            "category": category,
+            "acquired_on": acquired_on,
+            "cost_cents": cost,
+            "residual_cents": residual_cents,
+            "useful_life_months": useful_life_months,
+        },
+        actor=actor,
+    )
+
+
+def run_depreciation(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    asset_id: int,
+    period_start: str,
+    period_end: str,
+    months: int = 1,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Post one straight-line entry, atomically; reaching cost
+    minus residual fully depreciates the asset in the same unit."""
+    require_date("period_start", period_start)
+    require_date("period_end", period_end)
+    if period_end < period_start:
+        raise ValidationError("period_end must not be before period_start")
+    asset = get_record(store, registry, "fixed-asset", asset_id)
+    if str(asset["status"]) != "in_service":
+        raise ConflictError(f"fixed asset {asset['code']} is {asset['status']}, not in_service")
+    life = row_int(asset, "useful_life_months")
+    elapsed = row_int(asset, "months_depreciated")
+    if elapsed >= life:
+        raise ConflictError(f"fixed asset {asset['code']} has no life remaining")
+    amount = depreciation_for_months(
+        row_int(asset, "cost_cents"),
+        row_int(asset, "residual_cents"),
+        life,
+        months_elapsed=elapsed,
+        months=months,
+    )
+    accumulated = row_int(asset, "accumulated_cents") + amount
+    months_after = min(life, elapsed + months)
+    with store.transaction():
+        entry = create_record(
+            store,
+            registry,
+            "depreciation-entry",
+            {
+                "code": code,
+                "asset_id": asset_id,
+                "period_start": period_start,
+                "period_end": period_end,
+                "months": months_after - elapsed,
+                "amount_cents": amount,
+                "accumulated_after_cents": accumulated,
+                "book_value_after_cents": book_value_cents(
+                    row_int(asset, "cost_cents"), accumulated
+                ),
+            },
+            actor=actor,
+        )
+        update_record(
+            store,
+            registry,
+            "fixed-asset",
+            asset_id,
+            {"accumulated_cents": accumulated, "months_depreciated": months_after},
+            actor=actor,
+        )
+        if accumulated >= depreciable_cents(
+            row_int(asset, "cost_cents"), row_int(asset, "residual_cents")
+        ):
+            transition_record(
+                store, registry, "fixed-asset", asset_id, "fully_depreciated", actor=actor
+            )
+    return entry

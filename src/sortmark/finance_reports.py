@@ -9,142 +9,24 @@ never count toward a total.
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.finance import (
-    book_value_cents,
-    depreciable_cents,
-    depreciation_for_months,
-)
+from sortmark.finance import book_value_cents
 from sortmark.finance_ops import _move_project as _move_project
 from sortmark.finance_ops import approve_capex as approve_capex
+from sortmark.finance_ops import capitalise_capex as capitalise_capex
 from sortmark.finance_ops import complete_capex as complete_capex
 from sortmark.finance_ops import record_capex_spend as record_capex_spend
 from sortmark.finance_ops import reject_capex as reject_capex
+from sortmark.finance_ops import run_depreciation as run_depreciation
 from sortmark.finance_ops import start_capex as start_capex
 from sortmark.finance_ops import submit_capex as submit_capex
 from sortmark.finance_ops import void_capex_spend as void_capex_spend
 from sortmark.money import div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
-
-
-def capitalise_capex(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    project_id: int,
-    name: str,
-    acquired_on: str,
-    category: str = "plant",
-    residual_cents: int = 0,
-    useful_life_months: int = 60,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Capitalise a completed project at its exact spent total;
-    a project capitalises once, never double-counted."""
-    require_date("acquired_on", acquired_on)
-    project = get_record(store, registry, "capex-project", project_id)
-    if str(project["status"]) != "completed":
-        raise ConflictError(
-            f"capex project {project['code']} is {project['status']}, not completed"
-        )
-    existing = store.query_one(
-        "SELECT id FROM fixed_assets WHERE capex_project_id = ?", (project_id,)
-    )
-    if existing is not None:
-        raise ConflictError(f"capex project {project['code']} is already capitalised")
-    cost = row_int(project, "spent_cents")
-    depreciable_cents(cost, residual_cents)
-    return create_record(
-        store,
-        registry,
-        "fixed-asset",
-        {
-            "code": code,
-            "cost_centre_id": row_int(project, "cost_centre_id"),
-            "capex_project_id": project_id,
-            "name": name,
-            "category": category,
-            "acquired_on": acquired_on,
-            "cost_cents": cost,
-            "residual_cents": residual_cents,
-            "useful_life_months": useful_life_months,
-        },
-        actor=actor,
-    )
-
-
-def run_depreciation(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    asset_id: int,
-    period_start: str,
-    period_end: str,
-    months: int = 1,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Post one straight-line entry, atomically; reaching cost
-    minus residual fully depreciates the asset in the same unit."""
-    require_date("period_start", period_start)
-    require_date("period_end", period_end)
-    if period_end < period_start:
-        raise ValidationError("period_end must not be before period_start")
-    asset = get_record(store, registry, "fixed-asset", asset_id)
-    if str(asset["status"]) != "in_service":
-        raise ConflictError(f"fixed asset {asset['code']} is {asset['status']}, not in_service")
-    life = row_int(asset, "useful_life_months")
-    elapsed = row_int(asset, "months_depreciated")
-    if elapsed >= life:
-        raise ConflictError(f"fixed asset {asset['code']} has no life remaining")
-    amount = depreciation_for_months(
-        row_int(asset, "cost_cents"),
-        row_int(asset, "residual_cents"),
-        life,
-        months_elapsed=elapsed,
-        months=months,
-    )
-    accumulated = row_int(asset, "accumulated_cents") + amount
-    months_after = min(life, elapsed + months)
-    with store.transaction():
-        entry = create_record(
-            store,
-            registry,
-            "depreciation-entry",
-            {
-                "code": code,
-                "asset_id": asset_id,
-                "period_start": period_start,
-                "period_end": period_end,
-                "months": months_after - elapsed,
-                "amount_cents": amount,
-                "accumulated_after_cents": accumulated,
-                "book_value_after_cents": book_value_cents(
-                    row_int(asset, "cost_cents"), accumulated
-                ),
-            },
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "fixed-asset",
-            asset_id,
-            {"accumulated_cents": accumulated, "months_depreciated": months_after},
-            actor=actor,
-        )
-        if accumulated >= depreciable_cents(
-            row_int(asset, "cost_cents"), row_int(asset, "residual_cents")
-        ):
-            transition_record(
-                store, registry, "fixed-asset", asset_id, "fully_depreciated", actor=actor
-            )
-    return entry
 
 
 def dispose_asset(
