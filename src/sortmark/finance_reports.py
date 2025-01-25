@@ -1,19 +1,19 @@
-"""Capital project operations, asset lifecycle and finance reports.
+"""Finance reports.
 
-Each operation runs in one transaction through the declared
-status transitions, with exact cents from :mod:`sortmark.finance`.
-Reports aggregate in SQL and only divide in Python; void rows
-never count toward a total.
+Capital project and asset operations live in
+:mod:`sortmark.finance_ops` and are re-exported here, so
+existing importers are unchanged. Reports aggregate in SQL
+and only divide in Python; void rows never count toward
+a total.
 """
 
 from __future__ import annotations
 
-from sortmark.errors import ConflictError, ValidationError
-from sortmark.finance import book_value_cents
 from sortmark.finance_ops import _move_project as _move_project
 from sortmark.finance_ops import approve_capex as approve_capex
 from sortmark.finance_ops import capitalise_capex as capitalise_capex
 from sortmark.finance_ops import complete_capex as complete_capex
+from sortmark.finance_ops import dispose_asset as dispose_asset
 from sortmark.finance_ops import record_capex_spend as record_capex_spend
 from sortmark.finance_ops import reject_capex as reject_capex
 from sortmark.finance_ops import run_depreciation as run_depreciation
@@ -21,49 +21,9 @@ from sortmark.finance_ops import start_capex as start_capex
 from sortmark.finance_ops import submit_capex as submit_capex
 from sortmark.finance_ops import void_capex_spend as void_capex_spend
 from sortmark.money import div_half_up
-from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.records import row_int
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
-
-
-def dispose_asset(
-    store: Store,
-    registry: SpecRegistry,
-    asset_id: int,
-    *,
-    proceeds_cents: int,
-    disposed_on: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Dispose an asset; gain is proceeds minus book value."""
-    _require_non_negative("proceeds_cents", proceeds_cents)
-    require_date("disposed_on", disposed_on)
-    asset = get_record(store, registry, "fixed-asset", asset_id)
-    if str(asset["status"]) == "disposed":
-        raise ConflictError(f"fixed asset {asset['code']} is already disposed")
-    if disposed_on < str(asset["acquired_on"]):
-        raise ValidationError("disposed_on must not be before acquired_on")
-    book = book_value_cents(row_int(asset, "cost_cents"), row_int(asset, "accumulated_cents"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "fixed-asset",
-            asset_id,
-            {"disposal_proceeds_cents": proceeds_cents, "disposed_on": disposed_on},
-            actor=actor,
-        )
-        disposed = transition_record(
-            store, registry, "fixed-asset", asset_id, "disposed", actor=actor
-        )
-    return {
-        "asset": disposed,
-        "book_value_cents": book,
-        "gain_loss_cents": proceeds_cents - book,
-    }
 
 
 def budget_variance_report(store: Store) -> list[dict[str, object]]:

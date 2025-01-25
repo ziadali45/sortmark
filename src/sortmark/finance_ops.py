@@ -19,6 +19,7 @@ from sortmark.finance import (
     require_positive_cents,
     required_approval_level,
 )
+from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -29,6 +30,7 @@ __all__ = [
     "approve_capex",
     "capitalise_capex",
     "complete_capex",
+    "dispose_asset",
     "record_capex_spend",
     "reject_capex",
     "run_depreciation",
@@ -327,3 +329,40 @@ def run_depreciation(
                 store, registry, "fixed-asset", asset_id, "fully_depreciated", actor=actor
             )
     return entry
+
+
+def dispose_asset(
+    store: Store,
+    registry: SpecRegistry,
+    asset_id: int,
+    *,
+    proceeds_cents: int,
+    disposed_on: str,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Dispose an asset; gain is proceeds minus book value."""
+    _require_non_negative("proceeds_cents", proceeds_cents)
+    require_date("disposed_on", disposed_on)
+    asset = get_record(store, registry, "fixed-asset", asset_id)
+    if str(asset["status"]) == "disposed":
+        raise ConflictError(f"fixed asset {asset['code']} is already disposed")
+    if disposed_on < str(asset["acquired_on"]):
+        raise ValidationError("disposed_on must not be before acquired_on")
+    book = book_value_cents(row_int(asset, "cost_cents"), row_int(asset, "accumulated_cents"))
+    with store.transaction():
+        update_record(
+            store,
+            registry,
+            "fixed-asset",
+            asset_id,
+            {"disposal_proceeds_cents": proceeds_cents, "disposed_on": disposed_on},
+            actor=actor,
+        )
+        disposed = transition_record(
+            store, registry, "fixed-asset", asset_id, "disposed", actor=actor
+        )
+    return {
+        "asset": disposed,
+        "book_value_cents": book,
+        "gain_loss_cents": proceeds_cents - book,
+    }
