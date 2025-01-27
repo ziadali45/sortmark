@@ -14,7 +14,13 @@ from __future__ import annotations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int
-from sortmark.residual_ops import _check_facility, dispatch_disposal_load
+from sortmark.residual_ops import (
+    _check_facility,
+    accept_disposal_load,
+    dispatch_disposal_load,
+    reject_disposal_load,
+    void_disposal_load,
+)
 from sortmark.residual_rules import (
     CONTAMINATION_SURCHARGE_CAP_BP,
     FLARE_MARGINAL_METHANE_BP,
@@ -61,6 +67,7 @@ __all__ = [
     "LEACHATE_COD_MAX_MG_L",
     "LEACHATE_PH_MAX_X10",
     "LEACHATE_PH_MIN_X10",
+    "accept_disposal_load",
     "all_in_rate_cents_per_tonne",
     "cell_days_to_full",
     "cell_fill_bp",
@@ -77,108 +84,12 @@ __all__ = [
     "landfill_tax_cents",
     "leachate_verdict",
     "price_disposal_load",
+    "reject_disposal_load",
     "remaining_residual_kg",
     "residual_rate_bp",
     "tonne_charge_cents",
+    "void_disposal_load",
 ]
-
-
-def accept_disposal_load(
-    store: Store,
-    registry: SpecRegistry,
-    load_id: int,
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Accept a dispatched load at the gate, filling its cell.
-
-    Capacity is checked again inside the transaction: another
-    load may have filled the cell since dispatch. The fill, the
-    cell moving to filling and the load acceptance land together
-    or not at all.
-    """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        cell: dict[str, object] | None = None
-        cell_id = load.get("cell_id")
-        if isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            if str(cell["status"]) not in ("open", "filling"):
-                raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-            remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
-            net_kg = row_int(load, "net_kg")
-            if net_kg > remaining:
-                raise ConflictError(
-                    f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
-                )
-            cell = update_record(
-                store,
-                registry,
-                "landfill-cell",
-                cell_id,
-                {"filled_kg": row_int(cell, "filled_kg") + net_kg},
-                actor=actor,
-            )
-            if str(cell["status"]) == "open":
-                cell = transition_record(
-                    store, registry, "landfill-cell", cell_id, "filling", actor=actor
-                )
-        accepted = transition_record(
-            store, registry, "disposal-load", load_id, "accepted", actor=actor
-        )
-    return {"load": accepted, "cell": cell}
-
-
-def reject_disposal_load(
-    store: Store,
-    registry: SpecRegistry,
-    load_id: int,
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Reject a dispatched load at the gate; the cell never fills."""
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        rejected = transition_record(
-            store, registry, "disposal-load", load_id, "rejected", actor=actor
-        )
-    return {"load": rejected}
-
-
-def void_disposal_load(
-    store: Store,
-    registry: SpecRegistry,
-    load_id: int,
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Void a load, returning its weight to the cell if accepted.
-
-    Voiding is the correction path for a load recorded in error:
-    an accepted load gives its kilograms back to the cell in the
-    same transaction, so filled weight always equals the sum of
-    live accepted loads.
-    """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) == "void":
-            raise ConflictError(f"load {load['code']} is already void")
-        cell: dict[str, object] | None = None
-        cell_id = load.get("cell_id")
-        if str(load["status"]) == "accepted" and isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            filled = row_int(cell, "filled_kg") - row_int(load, "net_kg")
-            if filled < 0:
-                raise ConflictError(f"cell {cell['code']} filled weight would go negative")
-            cell = update_record(
-                store, registry, "landfill-cell", cell_id, {"filled_kg": filled}, actor=actor
-            )
-        voided = transition_record(store, registry, "disposal-load", load_id, "void", actor=actor)
-    return {"load": voided, "cell": cell}
 
 
 def issue_diversion_credit(
