@@ -5,17 +5,19 @@ priced against a suspended contractor, a cell cannot be filled
 past permitted capacity, and a credit cannot be redeemed twice.
 Weights are integer kilograms, money integer cents and shares
 integer basis points; every rounding goes through the money
-helpers exactly once. Reports live in
+helpers exactly once. Load, credit, sample and target
+operations live in :mod:`sortmark.residual_ops` and are
+re-exported here; reports live in
 :mod:`sortmark.residual_reports`.
 """
 
 from __future__ import annotations
 
 from sortmark.errors import ConflictError
-from sortmark.money import require_non_negative
 from sortmark.records import get_record, row_int
 from sortmark.residual_ops import (
     accept_disposal_load,
+    close_diversion_target,
     dispatch_disposal_load,
     expire_diversion_credit,
     issue_diversion_credit,
@@ -57,7 +59,7 @@ from sortmark.residual_rules import (
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.transitions import transition_record
 
 __all__ = [
     "CONTAMINATION_SURCHARGE_CAP_BP",
@@ -76,6 +78,7 @@ __all__ = [
     "cell_fill_bp",
     "cell_remaining_kg",
     "cell_standing",
+    "close_diversion_target",
     "contamination_excess_bp",
     "contamination_surcharge_cents",
     "credit_value_cents",
@@ -98,50 +101,6 @@ __all__ = [
     "tonne_charge_cents",
     "void_disposal_load",
 ]
-
-
-def close_diversion_target(
-    store: Store,
-    registry: SpecRegistry,
-    target_id: int,
-    *,
-    inbound_kg: int,
-    diverted_kg: int,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Close a diversion target met or missed on its actuals.
-
-    Meeting a diversion target means diverting at least the
-    target share of inbound weight; the shortfall in kilograms
-    is reported either way so a miss is sized, not just named.
-    """
-    require_non_negative("inbound_kg", inbound_kg)
-    require_non_negative("diverted_kg", diverted_kg)
-    rate = diversion_rate_bp(diverted_kg, inbound_kg)
-    with store.transaction():
-        target = get_record(store, registry, "diversion-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"diversion target {target['code']} is {target['status']}")
-        update_record(
-            store,
-            registry,
-            "diversion-target",
-            target_id,
-            {"inbound_kg": inbound_kg, "diverted_kg": diverted_kg},
-            actor=actor,
-        )
-        outcome = "met" if rate >= row_int(target, "target_bp") else "missed"
-        closed = transition_record(
-            store, registry, "diversion-target", target_id, outcome, actor=actor
-        )
-    return {
-        "target": closed,
-        "outcome": outcome,
-        "diversion_bp": rate,
-        "shortfall_kg": diversion_shortfall_kg(
-            inbound_kg, row_int(target, "target_bp"), diverted_kg
-        ),
-    }
 
 
 def cap_landfill_cell(
