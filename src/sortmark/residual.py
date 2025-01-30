@@ -5,15 +5,28 @@ priced against a suspended contractor, a cell cannot be filled
 past permitted capacity, and a credit cannot be redeemed twice.
 Weights are integer kilograms, money integer cents and shares
 integer basis points; every rounding goes through the money
-helpers exactly once. Reports live in
+helpers exactly once. Load, credit, sample and target
+operations live in :mod:`sortmark.residual_ops` and are
+re-exported here; reports live in
 :mod:`sortmark.residual_reports`.
 """
 
 from __future__ import annotations
 
-from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.errors import ConflictError
+from sortmark.records import get_record, row_int
+from sortmark.residual_ops import (
+    accept_disposal_load,
+    close_diversion_target,
+    dispatch_disposal_load,
+    expire_diversion_credit,
+    issue_diversion_credit,
+    record_gas_flare_reading,
+    record_leachate_sample,
+    redeem_diversion_credit,
+    reject_disposal_load,
+    void_disposal_load,
+)
 from sortmark.residual_rules import (
     CONTAMINATION_SURCHARGE_CAP_BP,
     FLARE_MARGINAL_METHANE_BP,
@@ -25,7 +38,6 @@ from sortmark.residual_rules import (
     LEACHATE_COD_MAX_MG_L,
     LEACHATE_PH_MAX_X10,
     LEACHATE_PH_MIN_X10,
-    _require_bp,
     all_in_rate_cents_per_tonne,
     cell_days_to_full,
     cell_fill_bp,
@@ -47,8 +59,7 @@ from sortmark.residual_rules import (
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
-from sortmark.validation import require_date
+from sortmark.transitions import transition_record
 
 __all__ = [
     "CONTAMINATION_SURCHARGE_CAP_BP",
@@ -61,446 +72,35 @@ __all__ = [
     "LEACHATE_COD_MAX_MG_L",
     "LEACHATE_PH_MAX_X10",
     "LEACHATE_PH_MIN_X10",
+    "accept_disposal_load",
     "all_in_rate_cents_per_tonne",
     "cell_days_to_full",
     "cell_fill_bp",
     "cell_remaining_kg",
     "cell_standing",
+    "close_diversion_target",
     "contamination_excess_bp",
     "contamination_surcharge_cents",
     "credit_value_cents",
+    "dispatch_disposal_load",
     "diversion_rate_bp",
     "diversion_shortfall_kg",
     "divertible_kg",
+    "expire_diversion_credit",
     "flare_verdict",
+    "issue_diversion_credit",
     "landfill_tax_cents",
     "leachate_verdict",
     "price_disposal_load",
+    "record_gas_flare_reading",
+    "record_leachate_sample",
+    "redeem_diversion_credit",
+    "reject_disposal_load",
     "remaining_residual_kg",
     "residual_rate_bp",
     "tonne_charge_cents",
+    "void_disposal_load",
 ]
-
-
-def _check_facility(row: dict[str, object], facility_id: int, kind: str) -> None:
-    if row_int(row, "facility_id") != facility_id:
-        raise ConflictError(f"{kind} {row['code']} is at another facility")
-
-
-def dispatch_disposal_load(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    facility_id: int,
-    stream_id: int,
-    contractor_id: int,
-    dispatched_on: str,
-    net_kg: int,
-    contamination_bp: int = 0,
-    cell_id: int | None = None,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Dispatch a priced residual load to a disposal contractor.
-
-    The stream must be active and the contractor in good standing;
-    a named cell must still be taking waste and have room for the
-    load. Pricing, checks and the load record land in one
-    transaction, so a refused dispatch leaves no half-priced load.
-    The cell fills only when the load is accepted at the gate.
-    """
-    require_date("dispatched_on", dispatched_on)
-    require_positive("net_kg", net_kg)
-    _require_bp("contamination_bp", contamination_bp)
-    with store.transaction():
-        stream = get_record(store, registry, "residual-stream", stream_id)
-        _check_facility(stream, facility_id, "stream")
-        if str(stream["status"]) != "active":
-            raise ConflictError(f"stream {stream['code']} is {stream['status']}")
-        contractor = get_record(store, registry, "disposal-contractor", contractor_id)
-        _check_facility(contractor, facility_id, "contractor")
-        if str(contractor["status"]) != "active":
-            raise ConflictError(f"contractor {contractor['code']} is {contractor['status']}")
-        if cell_id is not None:
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            _check_facility(cell, facility_id, "cell")
-            if str(cell["status"]) not in ("open", "filling"):
-                raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-            remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
-            if net_kg > remaining:
-                raise ConflictError(
-                    f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
-                )
-        price = price_disposal_load(
-            net_kg,
-            contamination_bp,
-            row_int(stream, "contamination_limit_bp"),
-            row_int(contractor, "gate_fee_cents_per_tonne"),
-            row_int(contractor, "haul_cents_per_tonne"),
-            row_int(contractor, "tax_cents_per_tonne"),
-        )
-        values: dict[str, object] = {
-            "code": code,
-            "facility_id": facility_id,
-            "stream_id": stream_id,
-            "contractor_id": contractor_id,
-            "dispatched_on": dispatched_on,
-            "net_kg": net_kg,
-            "contamination_bp": contamination_bp,
-            **price,
-        }
-        if cell_id is not None:
-            values["cell_id"] = cell_id
-        load = create_record(store, registry, "disposal-load", values, actor=actor)
-    return {"load": load, "price": price}
-
-
-def accept_disposal_load(
-    store: Store,
-    registry: SpecRegistry,
-    load_id: int,
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Accept a dispatched load at the gate, filling its cell.
-
-    Capacity is checked again inside the transaction: another
-    load may have filled the cell since dispatch. The fill, the
-    cell moving to filling and the load acceptance land together
-    or not at all.
-    """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        cell: dict[str, object] | None = None
-        cell_id = load.get("cell_id")
-        if isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            if str(cell["status"]) not in ("open", "filling"):
-                raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-            remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
-            net_kg = row_int(load, "net_kg")
-            if net_kg > remaining:
-                raise ConflictError(
-                    f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
-                )
-            cell = update_record(
-                store,
-                registry,
-                "landfill-cell",
-                cell_id,
-                {"filled_kg": row_int(cell, "filled_kg") + net_kg},
-                actor=actor,
-            )
-            if str(cell["status"]) == "open":
-                cell = transition_record(
-                    store, registry, "landfill-cell", cell_id, "filling", actor=actor
-                )
-        accepted = transition_record(
-            store, registry, "disposal-load", load_id, "accepted", actor=actor
-        )
-    return {"load": accepted, "cell": cell}
-
-
-def reject_disposal_load(
-    store: Store,
-    registry: SpecRegistry,
-    load_id: int,
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Reject a dispatched load at the gate; the cell never fills."""
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        rejected = transition_record(
-            store, registry, "disposal-load", load_id, "rejected", actor=actor
-        )
-    return {"load": rejected}
-
-
-def void_disposal_load(
-    store: Store,
-    registry: SpecRegistry,
-    load_id: int,
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Void a load, returning its weight to the cell if accepted.
-
-    Voiding is the correction path for a load recorded in error:
-    an accepted load gives its kilograms back to the cell in the
-    same transaction, so filled weight always equals the sum of
-    live accepted loads.
-    """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) == "void":
-            raise ConflictError(f"load {load['code']} is already void")
-        cell: dict[str, object] | None = None
-        cell_id = load.get("cell_id")
-        if str(load["status"]) == "accepted" and isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            filled = row_int(cell, "filled_kg") - row_int(load, "net_kg")
-            if filled < 0:
-                raise ConflictError(f"cell {cell['code']} filled weight would go negative")
-            cell = update_record(
-                store, registry, "landfill-cell", cell_id, {"filled_kg": filled}, actor=actor
-            )
-        voided = transition_record(store, registry, "disposal-load", load_id, "void", actor=actor)
-    return {"load": voided, "cell": cell}
-
-
-def issue_diversion_credit(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    facility_id: int,
-    scheme: str,
-    credited_on: str,
-    diverted_kg: int,
-    rate_cents_per_tonne: int,
-    bonus_bp: int = 0,
-    expires_on: str = "",
-    stream_id: int | None = None,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Issue a diversion credit priced from its diverted weight.
-
-    A named stream must belong to the facility and not be
-    retired; an expiry before the credit date is refused. The
-    value is computed once here and stored, so redemption never
-    reprices history.
-    """
-    require_date("credited_on", credited_on)
-    require_positive("diverted_kg", diverted_kg)
-    if expires_on:
-        require_date("expires_on", expires_on)
-        if expires_on < credited_on:
-            raise ValidationError("expires_on must not be before credited_on")
-    value = credit_value_cents(diverted_kg, rate_cents_per_tonne, bonus_bp)
-    with store.transaction():
-        values: dict[str, object] = {
-            "code": code,
-            "facility_id": facility_id,
-            "scheme": scheme,
-            "credited_on": credited_on,
-            "diverted_kg": diverted_kg,
-            "rate_cents_per_tonne": rate_cents_per_tonne,
-            "value_cents": value,
-            "expires_on": expires_on,
-        }
-        if stream_id is not None:
-            stream = get_record(store, registry, "residual-stream", stream_id)
-            _check_facility(stream, facility_id, "stream")
-            if str(stream["status"]) == "retired":
-                raise ConflictError(f"stream {stream['code']} is retired")
-            values["stream_id"] = stream_id
-        credit = create_record(store, registry, "diversion-credit", values, actor=actor)
-    return {"credit": credit, "value_cents": value}
-
-
-def redeem_diversion_credit(
-    store: Store,
-    registry: SpecRegistry,
-    credit_id: int,
-    *,
-    redeemed_on: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Redeem an issued credit before its expiry date.
-
-    Redemption is final: a redeemed credit cannot move again, and
-    a credit past expiry must be expired, never quietly redeemed
-    late. The stored value is reported unchanged.
-    """
-    require_date("redeemed_on", redeemed_on)
-    with store.transaction():
-        credit = get_record(store, registry, "diversion-credit", credit_id)
-        if str(credit["status"]) != "issued":
-            raise ConflictError(f"credit {credit['code']} is {credit['status']}")
-        if redeemed_on < str(credit["credited_on"]):
-            raise ValidationError("redeemed_on must not be before credited_on")
-        expires_on = str(credit["expires_on"])
-        if expires_on and redeemed_on > expires_on:
-            raise ConflictError(f"credit {credit['code']} expired on {expires_on}")
-        redeemed = transition_record(
-            store, registry, "diversion-credit", credit_id, "redeemed", actor=actor
-        )
-    return {"credit": redeemed, "value_cents": row_int(credit, "value_cents")}
-
-
-def expire_diversion_credit(
-    store: Store,
-    registry: SpecRegistry,
-    credit_id: int,
-    *,
-    on_date: str,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Expire an issued credit whose expiry date has passed."""
-    require_date("on_date", on_date)
-    with store.transaction():
-        credit = get_record(store, registry, "diversion-credit", credit_id)
-        if str(credit["status"]) != "issued":
-            raise ConflictError(f"credit {credit['code']} is {credit['status']}")
-        expires_on = str(credit["expires_on"])
-        if not expires_on:
-            raise ConflictError(f"credit {credit['code']} has no expiry date")
-        if on_date <= expires_on:
-            raise ConflictError(f"credit {credit['code']} runs until {expires_on}")
-        expired = transition_record(
-            store, registry, "diversion-credit", credit_id, "expired", actor=actor
-        )
-    return {"credit": expired}
-
-
-def record_leachate_sample(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    facility_id: int,
-    cell_id: int,
-    sampled_on: str,
-    sampler: str,
-    ph_x10: int,
-    ammonia_mg_l_x10: int,
-    cod_mg_l: int,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Record a leachate sample, capping a cell that fails.
-
-    A failing sample means the cell leachate is past discharge
-    limits, so a cell still taking waste moves to capping in the
-    same transaction; no further loads are accepted into it
-    until the failure is dealt with outside this record.
-    """
-    require_date("sampled_on", sampled_on)
-    verdict = leachate_verdict(ph_x10, ammonia_mg_l_x10, cod_mg_l)
-    with store.transaction():
-        cell = get_record(store, registry, "landfill-cell", cell_id)
-        _check_facility(cell, facility_id, "cell")
-        sample = create_record(
-            store,
-            registry,
-            "leachate-sample",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "cell_id": cell_id,
-                "sampled_on": sampled_on,
-                "sampler": sampler,
-                "ph_x10": ph_x10,
-                "ammonia_mg_l_x10": ammonia_mg_l_x10,
-                "cod_mg_l": cod_mg_l,
-            },
-            actor=actor,
-        )
-        cell_status = str(cell["status"])
-        if verdict == "fail" and cell_status in ("open", "filling"):
-            cell = transition_record(
-                store, registry, "landfill-cell", cell_id, "capping", actor=actor
-            )
-            cell_status = str(cell["status"])
-    return {"sample": sample, "verdict": verdict, "cell_status": cell_status}
-
-
-def record_gas_flare_reading(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    facility_id: int,
-    cell_id: int,
-    read_on: str,
-    operator: str,
-    methane_bp: int,
-    flow_m3_per_hour: int,
-    flare_temp_c: int,
-    uptime_minutes: int,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Record a landfill gas flare reading with its verdict.
-
-    The cell must belong to the facility; a closed cell has no
-    flare to read. The verdict is computed from the reading and
-    returned, never stored, so limits can be restated without
-    rewriting history.
-    """
-    require_date("read_on", read_on)
-    require_non_negative("flow_m3_per_hour", flow_m3_per_hour)
-    verdict = flare_verdict(methane_bp, flare_temp_c, uptime_minutes)
-    with store.transaction():
-        cell = get_record(store, registry, "landfill-cell", cell_id)
-        _check_facility(cell, facility_id, "cell")
-        if str(cell["status"]) == "closed":
-            raise ConflictError(f"cell {cell['code']} is closed")
-        reading = create_record(
-            store,
-            registry,
-            "gas-flare-reading",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "cell_id": cell_id,
-                "read_on": read_on,
-                "operator": operator,
-                "methane_bp": methane_bp,
-                "flow_m3_per_hour": flow_m3_per_hour,
-                "flare_temp_c": flare_temp_c,
-                "uptime_minutes": uptime_minutes,
-            },
-            actor=actor,
-        )
-    return {"reading": reading, "verdict": verdict}
-
-
-def close_diversion_target(
-    store: Store,
-    registry: SpecRegistry,
-    target_id: int,
-    *,
-    inbound_kg: int,
-    diverted_kg: int,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Close a diversion target met or missed on its actuals.
-
-    Meeting a diversion target means diverting at least the
-    target share of inbound weight; the shortfall in kilograms
-    is reported either way so a miss is sized, not just named.
-    """
-    require_non_negative("inbound_kg", inbound_kg)
-    require_non_negative("diverted_kg", diverted_kg)
-    rate = diversion_rate_bp(diverted_kg, inbound_kg)
-    with store.transaction():
-        target = get_record(store, registry, "diversion-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"diversion target {target['code']} is {target['status']}")
-        update_record(
-            store,
-            registry,
-            "diversion-target",
-            target_id,
-            {"inbound_kg": inbound_kg, "diverted_kg": diverted_kg},
-            actor=actor,
-        )
-        outcome = "met" if rate >= row_int(target, "target_bp") else "missed"
-        closed = transition_record(
-            store, registry, "diversion-target", target_id, outcome, actor=actor
-        )
-    return {
-        "target": closed,
-        "outcome": outcome,
-        "diversion_bp": rate,
-        "shortfall_kg": diversion_shortfall_kg(
-            inbound_kg, row_int(target, "target_bp"), diverted_kg
-        ),
-    }
 
 
 def cap_landfill_cell(
