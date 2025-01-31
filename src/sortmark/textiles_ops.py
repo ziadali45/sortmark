@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.textiles import (
@@ -41,8 +41,7 @@ def _sorted_lot(
 ) -> dict[str, object]:
     """Fetch a sorted lot at the facility, refusing any other."""
     lot = get_record(store, registry, "textile-lot", lot_id)
-    if row_int(lot, "facility_id") != facility_id:
-        raise ConflictError(f"textile lot {lot['code']} is at another facility")
+    require_at_facility(lot, facility_id, "textile lot")
     if str(lot["status"]) != "sorted":
         raise ConflictError(f"textile lot {lot['code']} is {lot['status']}")
     return lot

@@ -66,7 +66,7 @@ from sortmark.organics_rules import (
     windrow_age_days,
     woodchip_needed_kg,
 )
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -190,8 +190,7 @@ def form_windrow(
         for batch in batches:
             if str(batch["status"]) != "accepted":
                 raise ConflictError(f"feedstock batch {batch['code']} is {batch['status']}")
-            if row_int(batch, "facility_id") != facility_id:
-                raise ConflictError(f"feedstock batch {batch['code']} is at another facility")
+            require_at_facility(batch, facility_id, "feedstock batch")
         total_kg = sum(row_int(batch, "wet_kg") for batch in batches)
         require_positive("total_kg", total_kg)
         windrow = create_record(
