@@ -20,7 +20,7 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -293,8 +293,7 @@ def _lot_at_facility(
 ) -> dict[str, object]:
     """Fetch a lot, refusing one received at another facility."""
     lot = get_record(store, registry, "textile-lot", lot_id)
-    if row_int(lot, "facility_id") != facility_id:
-        raise ConflictError(f"textile lot {lot['code']} is at another facility")
+    require_at_facility(lot, facility_id, "textile lot")
     return lot
 
 
@@ -331,8 +330,7 @@ def receive_textile_lot(
         source = _record_in_status(
             store, registry, "textile-source", source_id, ("active",), "textile source"
         )
-        if row_int(source, "facility_id") != facility_id:
-            raise ConflictError(f"textile source {source['code']} is at another facility")
+        require_at_facility(source, facility_id, "textile source")
         lot = create_record(
             store,
             registry,

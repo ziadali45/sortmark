@@ -28,7 +28,7 @@ from sortmark.glass import (
     virgin_displaced_kg,
 )
 from sortmark.money import require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -36,8 +36,7 @@ from sortmark.validation import require_date
 
 
 def check_facility(row: dict[str, object], facility_id: int, kind: str) -> None:
-    if row_int(row, "facility_id") != facility_id:
-        raise ConflictError(f"{kind} {row['code']} is at another facility")
+    require_at_facility(row, facility_id, kind)
 
 
 def run_colour_sort(

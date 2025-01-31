@@ -142,6 +142,12 @@ def record_in_status(
     return record
 
 
+def require_at_facility(row: dict[str, object], facility_id: int, noun: str) -> None:
+    """Refuse a record that belongs to another facility."""
+    if row_int(row, "facility_id") != facility_id:
+        raise ConflictError(f"{noun} {row['code']} is at another facility")
+
+
 def summary_int(row: dict[str, object] | None, field: str) -> int:
     """One aggregate column as an int; missing row or NULL reads zero."""
     if row is None or row[field] is None:
