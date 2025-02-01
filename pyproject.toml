@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sortmark"
-version = "0.8.0"
+version = "0.9.0"
 description = "Materials recovery operations: inbound loads, sorting lines, bales, shipments, equipment and invoicing"
 readme = "README.md"
 requires-python = ">=3.10"
