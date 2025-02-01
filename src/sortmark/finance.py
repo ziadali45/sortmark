@@ -16,7 +16,7 @@ from sortmark.energy_allocation import allocate_largest_remainder
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import create_record, get_record, list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -362,11 +362,7 @@ def allocate_to_cost_centres(
     ``total_cents`` exactly even when weights do not sum to
     10000 bp. Inactive and closed centres take no share.
     """
-    centres = [
-        centre
-        for centre in list_all_records(store, registry, "cost-centre")
-        if str(centre["status"]) == "active"
-    ]
+    centres = rows_by_status(store, registry, "cost-centre", ("active",))
     if not centres:
         raise ConflictError("no active cost centres to allocate to")
     weights = tuple(row_int(centre, "allocation_weight_bp") for centre in centres)

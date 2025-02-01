@@ -300,11 +300,12 @@ def _capacity_blockers(
     for row in lines:
         line_id = row_int(row, "line_id")
         by_line[line_id] = by_line.get(line_id, 0) + row_int(row, "planned_kg")
-    capacities_by_line: dict[int, list[dict[str, object]]] = {}
-    for capacity in list_all_records(store, registry, "line-capacity"):
-        capacities_by_line.setdefault(row_int(capacity, "line_id"), []).append(capacity)
+    capacities_by_line = {
+        line_id: list_all_records(store, registry, "line-capacity", filters={"line_id": line_id})
+        for line_id in by_line
+    }
     line_codes = {
-        row_int(line, "id"): str(line["code"]) for line in list_all_records(store, registry, "line")
+        line_id: str(get_record(store, registry, "line", line_id)["code"]) for line_id in by_line
     }
     for line_id in sorted(by_line):
         capacities = capacities_by_line.get(line_id, [])
