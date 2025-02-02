@@ -117,6 +117,10 @@ STATUS_TOTAL_COLUMNS: dict[str, frozenset[str]] = {
     ),
     "safety_permits": frozenset(),
     "dispatch_bookings": frozenset({"booked_kg", "total_cents"}),
+    "textile_lots": frozenset({"gross_kg", "net_kg"}),
+    "fibre_bales": frozenset({"weight_kg", "total_cents"}),
+    "cullet_lots": frozenset({"net_kg", "processed_kg"}),
+    "cullet_shipments": frozenset({"net_kg", "gross_cents", "deduction_cents", "net_cents"}),
 }
 
 

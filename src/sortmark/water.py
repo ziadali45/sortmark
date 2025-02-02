@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -326,8 +326,7 @@ def record_quality_test(
         }
         if source_id is not None:
             source = get_record(store, registry, "water-source", source_id)
-            if row_int(source, "facility_id") != facility_id:
-                raise ConflictError(f"source {source['code']} is at another facility")
+            require_at_facility(source, facility_id, "source")
             values["source_id"] = source_id
         if tank_id is not None:
             values["tank_id"] = tank_id

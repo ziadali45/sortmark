@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1303 leaf commands in total. Entity groups (each with `add`, `list`,
+1452 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -90,7 +90,14 @@ named volume.
 `gas-flare-reading`, `diversion-target`, `emission-factor`,
 `ghg-inventory`, `carbon-activity`, `offset-credit`,
 `offset-retirement`, `reduction-project`,
-`verification-statement`, `carbon-target`.
+`verification-statement`, `carbon-target`, `textile-source`,
+`textile-lot`, `fibre-grade`, `sorting-line-run`,
+`garment-reuse-batch`, `rag-cutting-order`, `fibre-bale`,
+`textile-target`, `cullet-source`, `cullet-lot`, `cullet-bunker`,
+`colour-sort-run`, `cullet-check`, `furnace-feed-batch`,
+`cullet-shipment`, `glass-target`, `metal-source`, `metal-lot`,
+`magnet-separation-run`, `eddy-current-run`, `metal-grade`,
+`shear-order`, `metal-bale`, `metal-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -204,7 +211,17 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `purchase-offset-credit`, `retire-offsets`,
 `void-offset-retirement`, `record-project-saving`,
 `issue-verification`, `set-carbon-target`, `close-carbon-target`,
-`carbon-report`.
+`carbon-report`, `receive-textile-lot`, `record-sorting-run`,
+`void-sorting-run`, `grade-garment-batch`, `plan-rag-cutting`,
+`complete-rag-cutting`, `press-fibre-bale`, `set-textile-target`,
+`close-textile-target`, `textiles-report`, `receive-cullet-lot`,
+`run-colour-sort`, `record-cullet-check`, `feed-furnace-batch`,
+`void-furnace-feed`, `dispatch-cullet-shipment`,
+`deliver-cullet-shipment`, `void-cullet-shipment`,
+`close-glass-target`, `glass-report`, `accept-metal-lot`,
+`record-magnet-run`, `record-eddy-run`, `activate-metal-grade`,
+`complete-shear-order`, `bale-metal`, `advance-metal-bale`,
+`close-metal-target`, `metals-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout

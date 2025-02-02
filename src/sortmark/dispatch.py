@@ -198,10 +198,33 @@ def dispatch_booking(
 
     The carrier must still be compliant on the dispatch date, the
     full shipment weight must be loaded, and the document checklist
-    for the booking's domestic/export flag must be complete. The
-    booking, shipment, bales, allocations and unit all move in one
-    transaction, with a unit movement recorded when a unit travels.
+    for the booking's domestic/export flag must be complete. Every
+    gate check runs inside the write transaction, so the booking,
+    carrier, documents and allocations cannot change between check
+    and write; booking, shipment, bales, allocations and unit all
+    move together, with a unit movement recorded when a unit
+    travels.
     """
+    with store.transaction():
+        return _dispatch_booking_checked(
+            store,
+            registry,
+            booking_id,
+            dispatched_on=dispatched_on,
+            movement_code=movement_code,
+            actor=actor,
+        )
+
+
+def _dispatch_booking_checked(
+    store: Store,
+    registry: SpecRegistry,
+    booking_id: int,
+    *,
+    dispatched_on: str,
+    movement_code: str | None,
+    actor: str,
+) -> dict[str, object]:
     require_date("dispatched_on", dispatched_on)
     booking = get_record(store, registry, "dispatch-booking", booking_id)
     if booking["status"] != "loading":

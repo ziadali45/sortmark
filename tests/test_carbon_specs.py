@@ -28,7 +28,8 @@ def test_carbon_specs_registered_with_migrations(store: Store, registry: SpecReg
         assert spec.table in store.table_names()
     assert [version for version, _ in CARBON_MIGRATIONS] == [75, 76, 77]
     applied = store.applied_migrations()
-    assert applied[-3:] == [75, 76, 77]
+    assert applied[74:77] == [75, 76, 77]
+    assert applied[77:86] == [78, 79, 80, 81, 82, 83, 84, 85, 86]
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
 
