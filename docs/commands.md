@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1303 leaf commands. Every command prints JSON to
+`sortmark` has 1452 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -87,6 +87,15 @@ Residual: `residual-stream`, `disposal-contractor`,
 Carbon: `emission-factor`, `ghg-inventory`, `carbon-activity`,
 `offset-credit`, `offset-retirement`, `reduction-project`,
 `verification-statement`, `carbon-target`.
+Textiles: `textile-source`, `textile-lot`, `fibre-grade`,
+`sorting-line-run`, `garment-reuse-batch`, `rag-cutting-order`,
+`fibre-bale`, `textile-target`.
+Glass: `cullet-source`, `cullet-lot`, `cullet-bunker`,
+`colour-sort-run`, `cullet-check`, `furnace-feed-batch`,
+`cullet-shipment`, `glass-target`.
+Metals: `metal-source`, `metal-lot`, `magnet-separation-run`,
+`eddy-current-run`, `metal-grade`, `shear-order`, `metal-bale`,
+`metal-target`.
 
 Example:
 
@@ -474,6 +483,57 @@ sortmark --db plant.db bale list --limit 50
 - `carbon-report` — scope totals, categories, facilities,
   inventories, offset portfolio and net, projects, targets,
   verification and factors.
+- `receive-textile-lot` — lot against an active source;
+  composition must sum to 10000 bp, net kilograms derived,
+  past-limit lots recorded then rejected.
+- `record-sorting-run` — sort a received lot into reuse, rag
+  and fibre, with residue, yield and throughput.
+- `void-sorting-run` — void a run and reopen its lot.
+- `grade-garment-batch` — wearable garments graded and priced
+  by wear-score band.
+- `plan-rag-cutting` / `complete-rag-cutting` — rag order at a
+  fixed price, completed on cut output with yield and waste.
+- `press-fibre-bale` — bale priced by an active grade, purity
+  band sharing the grade price.
+- `set-textile-target` / `close-textile-target` — recovered
+  kilogram target closed met or missed with attainment.
+- `textiles-report` — lots by source, sorting yield, reuse by
+  grade, rag orders, bales by grade and targets.
+- `receive-cullet-lot` — receive a lot; colour mix must sum to
+  the whole lot, contamination past the source limit rejects it.
+- `run-colour-sort` — optical sort into a matching bunker, exact
+  mass balance, yield and purity standing reported.
+- `record-cullet-check` — contamination check against a furnace
+  grade; a failing check rejects an accepted lot.
+- `feed-furnace-batch` — draw a bunker into a furnace batch,
+  grade must accept the bunker colour, stock never negative.
+- `void-furnace-feed` — void a feed batch, returning its weight.
+- `dispatch-cullet-shipment` — price and dispatch a shipment,
+  contamination past the grade allowance deducted.
+- `deliver-cullet-shipment` — mark a shipment delivered, final.
+- `void-cullet-shipment` — void a dispatched shipment, returning
+  its weight to the bunker.
+- `close-glass-target` — close a recovery target met or missed,
+  with attainment and kilogram shortfall.
+- `glass-report` — bunker stock, sources, colour mix, sorter
+  yield, checks, feed, shipments and targets.
+- `accept-metal-lot` — gate and price a scrap lot on moisture
+  and contamination, with its ferrous split.
+- `record-magnet-run` — magnet separation into ferrous and
+  non-ferrous with recovery against the expected ferrous.
+- `record-eddy-run` — eddy-current recovery of the
+  non-ferrous fraction, marking the lot processed.
+- `activate-metal-grade` — activate a draft grade, pricing it
+  from its metal and grade band when no rate was agreed.
+- `complete-shear-order` — shear completion with yield, scrap
+  and loss shares.
+- `bale-metal` — book a metal bale with density checked
+  against the shipping floor and total priced per kilogram.
+- `advance-metal-bale` — reserve, ship or restore a bale.
+- `close-metal-target` — close a target met or missed with
+  attainment and shortfall.
+- `metals-report` — lots by metal type, magnet and eddy
+  recovery, shear yield, bales and open targets.
 
 ## Reports and administration
 

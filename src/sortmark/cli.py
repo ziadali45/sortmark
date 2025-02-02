@@ -34,10 +34,12 @@ from sortmark.cli_energy import ENERGY_COMMAND_PERMISSIONS, add_energy_commands
 from sortmark.cli_finance import FINANCE_COMMAND_PERMISSIONS, add_finance_commands
 from sortmark.cli_fire import FIRE_COMMAND_PERMISSIONS, add_fire_commands
 from sortmark.cli_fleet import FLEET_COMMAND_PERMISSIONS, add_fleet_commands
+from sortmark.cli_glass import GLASS_COMMAND_PERMISSIONS, add_glass_commands
 from sortmark.cli_inbound import add_inbound_commands
 from sortmark.cli_lab import add_lab_commands
 from sortmark.cli_logistics import add_logistics_commands
 from sortmark.cli_maintenance import add_maintenance_commands
+from sortmark.cli_metals import METALS_COMMAND_PERMISSIONS, add_metals_commands
 from sortmark.cli_ops import add_ops_commands
 from sortmark.cli_organics import ORGANICS_COMMAND_PERMISSIONS, add_organics_commands
 from sortmark.cli_packaging import PACKAGING_COMMAND_PERMISSIONS, add_packaging_commands
@@ -49,6 +51,7 @@ from sortmark.cli_procurement import (
 from sortmark.cli_residual import RESIDUAL_COMMAND_PERMISSIONS, add_residual_commands
 from sortmark.cli_safety import add_safety_commands
 from sortmark.cli_services import SERVICES_COMMAND_PERMISSIONS, add_services_commands
+from sortmark.cli_textiles import TEXTILES_COMMAND_PERMISSIONS, add_textiles_commands
 from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
 from sortmark.cli_water import WATER_COMMAND_PERMISSIONS, add_water_commands
 from sortmark.errors import SortmarkError
@@ -244,6 +247,9 @@ COMMAND_PERMISSIONS = {
     **ORGANICS_COMMAND_PERMISSIONS,
     **RESIDUAL_COMMAND_PERMISSIONS,
     **CARBON_COMMAND_PERMISSIONS,
+    **TEXTILES_COMMAND_PERMISSIONS,
+    **GLASS_COMMAND_PERMISSIONS,
+    **METALS_COMMAND_PERMISSIONS,
 }
 
 
@@ -408,6 +414,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_organics_commands(subparsers)
     add_residual_commands(subparsers)
     add_carbon_commands(subparsers)
+    add_textiles_commands(subparsers)
+    add_glass_commands(subparsers)
+    add_metals_commands(subparsers)
     return parser
 
 
