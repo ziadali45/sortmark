@@ -314,11 +314,15 @@ def _record_reading(
 def verify_reading(
     store: Store, registry: SpecRegistry, reading_id: int, *, actor: str = "cli"
 ) -> dict[str, object]:
-    """Verify a recorded reading; only verified kWh bills reconcile."""
-    reading = get_record(store, registry, "meter-reading", reading_id)
-    if str(reading["status"]) != "recorded":
-        raise ConflictError(f"reading {reading['code']} is {reading['status']}, not recorded")
+    """Verify a recorded reading; only verified kWh bills reconcile.
+
+    The status check runs inside the write transaction so the
+    reading cannot move between check and transition.
+    """
     with store.transaction():
+        reading = get_record(store, registry, "meter-reading", reading_id)
+        if str(reading["status"]) != "recorded":
+            raise ConflictError(f"reading {reading['code']} is {reading['status']}, not recorded")
         return transition_record(
             store, registry, "meter-reading", reading_id, "verified", actor=actor
         )

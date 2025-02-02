@@ -139,6 +139,113 @@ below hold for every entity without per-entity code.
   actual inbound and diverted kilograms, with the shortfall in
   kilograms reported either way.
 
+## Textile and fibre recovery
+
+- `textile-source` — where collected clothing comes from
+  (charity bank, kerbside, retail take-back, commercial,
+  municipal), with expected kilograms per week and the
+  contamination limit in basis points its lots must meet
+  (`active`, `paused`, `retired`).
+- `textile-lot` — one received lot (`received -> sorted ->
+  processed`, or `rejected` past the source limit). Gross and
+  net kilograms and the cotton/polyester/wool/other
+  composition in basis points are stored as received; the
+  composition sums to 10000.
+- `fibre-grade` — a recovered fibre grade (`draft -> active
+  -> retired`) with minimum purity in basis points and price
+  in cents per kilogram.
+- `sorting-line-run` — one lot sorted into reuse, rag and
+  fibre kilograms (`recorded -> verified`, either can be
+  `void`); residue, yield in basis points and throughput in
+  kilograms per hour are derived and stored.
+- `garment-reuse-batch` — wearable garments graded by wear
+  score (`graded -> listed -> sold`, or `downgraded`), priced
+  per kilogram by wear band with the total in cents stored.
+- `rag-cutting-order` — rag feedstock cut to order
+  (`planned -> cutting -> completed`, or `cancelled`), with
+  output, waste, yield and total cents stored at completion.
+- `fibre-bale` — pressed recovered fibre (`pressed -> stored
+  -> sold`, or `rejected`); the grade price is snapshotted
+  and the purity band shares it in the stored total.
+- `textile-target` — a period goal for recovered kilograms,
+  closed `met` or `missed` with attainment in basis points
+  and the shortfall reported either way.
+
+## Glass cullet processing
+
+- `cullet-source` — where recovered glass arrives from (kerbside,
+  bottle bank, commercial, deposit return, internal reject,
+  mixed), with its usual colour, the contamination limit the
+  plant tolerates from it and its purchase price in cents per
+  tonne (`active`, `paused`, `retired`).
+- `cullet-lot` — one inbound lot with an exact colour mix in
+  basis points (clear, green, amber, other; the mix must sum to
+  10000) and measured contamination and moisture
+  (`received -> accepted` or `rejected`, accepted lots move to
+  `processed` when fully sorted, either can be `void`).
+- `cullet-bunker` — one-colour storage with capacity and stock
+  in kilograms (`open`, `sealed`, `closed`). Stock only moves
+  when a sort run lands, a furnace feed or shipment draws it
+  down, or one of those is voided, in the same transaction, and
+  never goes negative or past capacity.
+- `colour-sort-run` — one optical sorter pass over a lot into a
+  bunker (`completed`, can be `void`); accepted, reject and
+  fines kilograms sum to the input exactly, with measured colour
+  purity in basis points.
+- `cullet-check` — a contamination check against a furnace grade
+  (flint, green container, amber container, mixed melt,
+  aggregate) with ceramic, metal and organic fractions and
+  moisture in basis points (`recorded -> verified`, either can
+  be `void`). A failing check rejects an accepted lot.
+- `furnace-feed-batch` — a bunker drawdown into a furnace batch
+  (`fed`, can be `void`), with the cullet share of the recipe in
+  basis points; the grade must accept the bunker colour.
+- `cullet-shipment` — one priced outbound shipment
+  (`dispatched -> delivered`, dispatched can be `void`). Gross,
+  contamination deduction past the grade allowance, haul and net
+  are stored as separate cent components that reconcile.
+- `glass-target` — a period goal for the recovered share of
+  inbound glass in basis points, closed `met` or `missed` on its
+  actual inbound and recovered kilograms, with attainment and
+  the kilogram shortfall reported either way.
+
+## Scrap metals sorting and trading
+
+- `metal-source` — a contracted scrap supplier stream
+  (demolition, manufacturing, municipal, automotive, appliance
+  or mixed) with contracted kilograms per month and the
+  expected ferrous share in basis points (`active`,
+  `suspended`, `retired`).
+- `metal-lot` — one received scrap lot of a metal type (steel,
+  cast iron, aluminium, copper, brass, stainless, zinc, lead
+  or mixed) with gross kilograms, moisture, contamination and
+  ferrous shares, and a cents-per-kilogram price. Accepting a
+  lot gates it on moisture and contamination and stores the
+  total with the deduction applied and rounded half-up once
+  (`received -> accepted -> separated -> processed`, or
+  `quarantined` / `rejected` at the gate).
+- `magnet-separation-run` / `eddy-current-run` — separation
+  passes over a lot (`recorded -> verified`, either can be
+  `void`). The magnet splits ferrous from non-ferrous and
+  recovery is judged against the lot's expected ferrous; the
+  eddy separator recovers non-ferrous metal from residue and
+  marks the lot processed. Outputs past the input are refused.
+- `metal-grade` — a saleable grade (heavy melt, shredded,
+  busheling, UBC, extrusion, wire or mixed) for a metal type,
+  with a cents-per-kilogram price and moisture/contamination
+  caps (`draft -> active -> retired`). Activating an unpriced
+  grade prices it from the base metal price and grade band.
+- `shear-order` — oversize pieces sheared to a target length
+  (`planned -> in_progress -> completed`, or `cancelled`),
+  completed with exact yield, scrap and loss shares.
+- `metal-bale` — baled metal with millimetre dimensions,
+  density in kilograms per cubic metre and a per-kilogram
+  total (`stored -> reserved -> shipped`, or `rejected`).
+  Bales under the density floor are refused at booking.
+- `metal-target` — a period recovery goal in kilograms for a
+  metal type, closed `met` or `missed` on its actual weight
+  with attainment in basis points and the shortfall stated.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per

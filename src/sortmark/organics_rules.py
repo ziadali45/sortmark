@@ -1,0 +1,472 @@
+"""Pure organics rules: moisture, C:N, maturity, biogas maths.
+
+No store access lives here; every function takes plain integers
+(kilograms, basis points, tenths of a degree, cents) and either
+returns an exact integer or verdict, or raises
+:class:`sortmark.errors.ValidationError`. The transactional
+operations in :mod:`sortmark.organics` call these rules inside
+their write transaction.
+"""
+
+from __future__ import annotations
+
+from sortmark.errors import ValidationError
+from sortmark.money import (
+    bp_share_cents,
+    div_half_up,
+    kg_value_cents,
+    ratio_bp,
+    require_non_negative,
+    require_positive,
+)
+from sortmark.validation import days_between
+from sortmark.validation import require_percent_bp as _require_bp
+
+MOISTURE_IDEAL_MIN_BP = 4500
+MOISTURE_IDEAL_MAX_BP = 6000
+CONTAMINATION_REJECT_BP = 500
+CONTAMINATION_QUARANTINE_BP = 200
+SANITISING_MIN_C_X10 = 550
+OVERHEATING_C_X10 = 750
+TURNING_INTERVAL_DAYS = 3
+GRADE_MULTIPLIER_BP = {
+    "premium": 12500,
+    "standard": 10000,
+    "soil_conditioner": 7500,
+    "mulch": 5000,
+}
+
+
+def dry_matter_kg(wet_kg: int, moisture_bp: int) -> int:
+    """Dry matter in a wet batch, rounded half up to whole kg."""
+    require_non_negative("wet_kg", wet_kg)
+    _require_bp("moisture_bp", moisture_bp)
+    return div_half_up(wet_kg * (10000 - moisture_bp), 10000)
+
+
+def water_kg(wet_kg: int, moisture_bp: int) -> int:
+    """Water carried in a wet batch: the rest of the wet weight."""
+    return wet_kg - dry_matter_kg(wet_kg, moisture_bp)
+
+
+def moisture_verdict(moisture_bp: int) -> str:
+    """Composting moisture standing for a batch or windrow.
+
+    Below 35 percent the pile stalls dry; 45 to 60 percent is
+    the working band; past 70 percent air cannot move through
+    the pile and it turns anaerobic.
+    """
+    _require_bp("moisture_bp", moisture_bp)
+    if moisture_bp < 3500:
+        return "dry"
+    if moisture_bp < MOISTURE_IDEAL_MIN_BP:
+        return "lean"
+    if moisture_bp <= MOISTURE_IDEAL_MAX_BP:
+        return "ideal"
+    if moisture_bp <= 7000:
+        return "wet"
+    return "saturated"
+
+
+def cn_ratio_x100(carbon_bp: int, nitrogen_bp: int) -> int:
+    """Carbon to nitrogen ratio times one hundred, half up.
+
+    A 30:1 mix reports 3000, so the ratio stays an exact
+    integer beside the basis-point shares it came from.
+    """
+    _require_bp("carbon_bp", carbon_bp)
+    require_positive("nitrogen_bp", nitrogen_bp)
+    _require_bp("nitrogen_bp", nitrogen_bp)
+    return div_half_up(carbon_bp * 100, nitrogen_bp)
+
+
+def cn_verdict(ratio_x100: int) -> str:
+    """Standing of a C:N ratio: ideal is 25:1 to 35:1."""
+    require_non_negative("ratio_x100", ratio_x100)
+    if ratio_x100 < 2000:
+        return "nitrogen_rich"
+    if ratio_x100 < 2500:
+        return "lean"
+    if ratio_x100 <= 3500:
+        return "ideal"
+    if ratio_x100 <= 4500:
+        return "carbon_heavy"
+    return "stalled"
+
+
+def blend_moisture_bp(parts: tuple[tuple[int, int], ...]) -> int:
+    """Moisture of a blend of (wet_kg, moisture_bp) parts, half up."""
+    if not parts:
+        raise ValidationError("blend needs at least one part")
+    total_kg = 0
+    weighted = 0
+    for wet_kg, moisture_bp in parts:
+        require_non_negative("wet_kg", wet_kg)
+        _require_bp("moisture_bp", moisture_bp)
+        total_kg += wet_kg
+        weighted += wet_kg * moisture_bp
+    require_positive("total_kg", total_kg)
+    return div_half_up(weighted, total_kg)
+
+
+def blend_cn_x100(parts: tuple[tuple[int, int, int], ...]) -> int:
+    """C:N ratio x100 of (wet_kg, carbon_bp, nitrogen_bp) parts.
+
+    Carbon and nitrogen masses are summed over the blend before
+    dividing, so a heavy wet part counts for what it carries,
+    not as one vote beside a light dry one.
+    """
+    if not parts:
+        raise ValidationError("blend needs at least one part")
+    carbon_mass = 0
+    nitrogen_mass = 0
+    for wet_kg, carbon_bp, nitrogen_bp in parts:
+        require_non_negative("wet_kg", wet_kg)
+        _require_bp("carbon_bp", carbon_bp)
+        _require_bp("nitrogen_bp", nitrogen_bp)
+        carbon_mass += wet_kg * carbon_bp
+        nitrogen_mass += wet_kg * nitrogen_bp
+    require_positive("nitrogen_mass", nitrogen_mass)
+    return div_half_up(carbon_mass * 100, nitrogen_mass)
+
+
+def feedstock_verdict(contamination_bp: int, moisture_bp: int) -> str:
+    """Gate verdict for an incoming feedstock batch.
+
+    Plastic and glass past five percent, or a load that is
+    mostly water, is rejected at the gate. Lesser contamination
+    or a very wet or bone-dry load is quarantined for blending
+    decisions; the rest is accepted straight to the pad.
+    """
+    _require_bp("contamination_bp", contamination_bp)
+    _require_bp("moisture_bp", moisture_bp)
+    if contamination_bp > CONTAMINATION_REJECT_BP or moisture_bp > 8500:
+        return "reject"
+    if contamination_bp > CONTAMINATION_QUARANTINE_BP:
+        return "quarantine"
+    if moisture_bp > 7500 or moisture_bp < 2000:
+        return "quarantine"
+    return "accept"
+
+
+def woodchip_needed_kg(
+    wet_kg: int,
+    moisture_bp: int,
+    *,
+    target_bp: int = 5500,
+    chip_moisture_bp: int = 3000,
+) -> int:
+    """Dry woodchip to blend a wet batch down to target moisture.
+
+    Solves the two-part blend exactly: chip mass is the wet
+    excess over target divided by the chip headroom under it.
+    A batch already at or under target needs no chip.
+    """
+    require_non_negative("wet_kg", wet_kg)
+    _require_bp("moisture_bp", moisture_bp)
+    _require_bp("target_bp", target_bp)
+    _require_bp("chip_moisture_bp", chip_moisture_bp)
+    if chip_moisture_bp >= target_bp:
+        raise ValidationError("chip_moisture_bp must be below target_bp")
+    if moisture_bp <= target_bp:
+        return 0
+    return div_half_up(wet_kg * (moisture_bp - target_bp), target_bp - chip_moisture_bp)
+
+
+def temperature_verdict(temp_c_x10: int) -> str:
+    """Windrow core temperature standing, tenths of a degree.
+
+    Sanitising is 55 to 70 degrees: hot enough to kill weed
+    seed and pathogens, short of the overheating band where
+    the biology cooks itself and turning is urgent.
+    """
+    require_non_negative("temp_c_x10", temp_c_x10)
+    if temp_c_x10 < 350:
+        return "cold"
+    if temp_c_x10 < 450:
+        return "warming"
+    if temp_c_x10 < SANITISING_MIN_C_X10:
+        return "active"
+    if temp_c_x10 <= 700:
+        return "sanitising"
+    if temp_c_x10 <= OVERHEATING_C_X10:
+        return "hot"
+    return "overheating"
+
+
+def temperature_compliant(temp_c_x10: int) -> bool:
+    """True when a reading sits in the sanitising band."""
+    return temperature_verdict(temp_c_x10) == "sanitising"
+
+
+def turning_standing(last_turned_on: str, on_date: str) -> str:
+    """Turning standing: overdue, due or ok at a three-day rhythm."""
+    days = days_between("last_turned_on", last_turned_on, "on_date", on_date)
+    if days < 0:
+        raise ValidationError("on_date must not be before last_turned_on")
+    if days > TURNING_INTERVAL_DAYS:
+        return "overdue"
+    if days == TURNING_INTERVAL_DAYS:
+        return "due"
+    return "ok"
+
+
+def windrow_age_days(formed_on: str, on_date: str) -> int:
+    """Whole days since a windrow was formed."""
+    days = days_between("formed_on", formed_on, "on_date", on_date)
+    if days < 0:
+        raise ValidationError("on_date must not be before formed_on")
+    return days
+
+
+def expected_phase(age_days: int) -> str:
+    """Phase a windrow of this age should have reached."""
+    require_non_negative("age_days", age_days)
+    if age_days < 3:
+        return "forming"
+    if age_days < 28:
+        return "active"
+    if age_days < 56:
+        return "curing"
+    return "mature"
+
+
+def mass_loss_kg(initial_kg: int, current_kg: int) -> int:
+    """Mass lost since forming; negative after heavy watering."""
+    require_non_negative("initial_kg", initial_kg)
+    require_non_negative("current_kg", current_kg)
+    return initial_kg - current_kg
+
+
+def mass_loss_bp(initial_kg: int, current_kg: int) -> int:
+    """Mass loss as basis points of the formed weight, floored."""
+    require_positive("initial_kg", initial_kg)
+    loss = mass_loss_kg(initial_kg, current_kg)
+    if loss >= 0:
+        return ratio_bp(loss, initial_kg)
+    return -ratio_bp(-loss, initial_kg)
+
+
+def water_to_add_litres(current_kg: int, moisture_bp: int, *, target_bp: int = 5500) -> int:
+    """Litres to water a dry windrow up to target moisture.
+
+    One litre weighs one kilogram, so the same blend equation
+    as woodchip runs in reverse against pure water.
+    """
+    require_non_negative("current_kg", current_kg)
+    _require_bp("moisture_bp", moisture_bp)
+    _require_bp("target_bp", target_bp)
+    if moisture_bp >= target_bp:
+        return 0
+    return div_half_up(current_kg * (target_bp - moisture_bp), 10000 - target_bp)
+
+
+def screening_balance_kg(input_kg: int, fine_kg: int, oversize_kg: int, reject_kg: int) -> int:
+    """Unaccounted screening mass: input less the three outputs.
+
+    Dust and moisture loss make a small positive balance
+    normal; a negative balance means more came off the screen
+    than went on and is refused by callers.
+    """
+    for name, value in (
+        ("input_kg", input_kg),
+        ("fine_kg", fine_kg),
+        ("oversize_kg", oversize_kg),
+        ("reject_kg", reject_kg),
+    ):
+        require_non_negative(name, value)
+    return input_kg - fine_kg - oversize_kg - reject_kg
+
+
+def screening_shares_bp(
+    input_kg: int, fine_kg: int, oversize_kg: int, reject_kg: int
+) -> dict[str, int]:
+    """Fine, oversize, reject and loss shares of screening input."""
+    require_positive("input_kg", input_kg)
+    balance = screening_balance_kg(input_kg, fine_kg, oversize_kg, reject_kg)
+    if balance < 0:
+        raise ValidationError("screening outputs exceed input_kg")
+    return {
+        "fine_bp": ratio_bp(fine_kg, input_kg),
+        "oversize_bp": ratio_bp(oversize_kg, input_kg),
+        "reject_bp": ratio_bp(reject_kg, input_kg),
+        "loss_bp": ratio_bp(balance, input_kg),
+        "loss_kg": balance,
+    }
+
+
+def maturity_points(
+    moisture_bp: int,
+    organic_matter_bp: int,
+    germination_bp: int,
+    stability_index: int,
+) -> int:
+    """Maturity points out of six from a compost quality test.
+
+    Germination and stability carry two points each because
+    they decide whether plants thrive; organic matter and a
+    dispatch-ready moisture carry one each.
+    """
+    _require_bp("moisture_bp", moisture_bp)
+    _require_bp("organic_matter_bp", organic_matter_bp)
+    _require_bp("germination_bp", germination_bp)
+    require_non_negative("stability_index", stability_index)
+    if stability_index > 10:
+        raise ValidationError("stability_index must be between 0 and 10")
+    points = 0
+    if germination_bp >= 8000:
+        points += 2
+    elif germination_bp >= 6000:
+        points += 1
+    if stability_index >= 7:
+        points += 2
+    elif stability_index >= 5:
+        points += 1
+    if organic_matter_bp >= 3000:
+        points += 1
+    if 3000 <= moisture_bp <= 5000:
+        points += 1
+    return points
+
+
+def maturity_grade(
+    moisture_bp: int,
+    organic_matter_bp: int,
+    germination_bp: int,
+    stability_index: int,
+    pathogen_result: str,
+) -> str:
+    """Dispatch grade a quality test earns, or why it cannot sell.
+
+    A pathogen failure rejects the batch outright and a pending
+    result holds it untested; otherwise maturity points map to
+    the same grades dispatch pricing uses.
+    """
+    if pathogen_result == "fail":
+        return "reject"
+    if pathogen_result == "pending":
+        return "untested"
+    if pathogen_result != "pass":
+        raise ValidationError(f"unknown pathogen_result {pathogen_result}")
+    points = maturity_points(moisture_bp, organic_matter_bp, germination_bp, stability_index)
+    if points >= 5:
+        return "premium"
+    if points >= 3:
+        return "standard"
+    if points >= 1:
+        return "soil_conditioner"
+    return "mulch"
+
+
+def grade_multiplier_bp(grade: str) -> int:
+    """Price multiplier for a dispatch grade, in basis points."""
+    if grade not in GRADE_MULTIPLIER_BP:
+        raise ValidationError(f"unknown compost grade {grade}")
+    return GRADE_MULTIPLIER_BP[grade]
+
+
+def dispatch_total_cents(kg: int, price_cents_per_tonne: int, grade: str) -> int:
+    """Dispatch value: per-tonne price scaled by the grade band.
+
+    The tonne value rounds half up once through the money
+    helper, then the grade multiplier rounds half up again at
+    the dispatch level the invoice will carry.
+    """
+    base = kg_value_cents(kg, price_cents_per_tonne)
+    return div_half_up(base * grade_multiplier_bp(grade), 10000)
+
+
+def dispatch_net_cents(total_cents: int, haulage_cents: int, levy_bp: int) -> int:
+    """Net dispatch value after haulage and a levy share."""
+    require_non_negative("total_cents", total_cents)
+    require_non_negative("haulage_cents", haulage_cents)
+    return total_cents - haulage_cents - bp_share_cents(total_cents, levy_bp)
+
+
+def digestate_fill_bp(capacity_litres: int, current_litres: int) -> int:
+    """Digestate tank fill share in basis points, floored."""
+    require_positive("capacity_litres", capacity_litres)
+    require_non_negative("current_litres", current_litres)
+    if current_litres > capacity_litres:
+        raise ValidationError("current_litres cannot exceed capacity_litres")
+    return ratio_bp(current_litres, capacity_litres)
+
+
+def digestate_standing(capacity_litres: int, current_litres: int) -> str:
+    """Digestate standing: empty, low, ok or full."""
+    fill = digestate_fill_bp(capacity_litres, current_litres)
+    if current_litres == 0:
+        return "empty"
+    if fill <= 1000:
+        return "low"
+    if fill >= 9500:
+        return "full"
+    return "ok"
+
+
+def digestate_headroom_litres(capacity_litres: int, current_litres: int) -> int:
+    """Litres a digestate tank can still take."""
+    digestate_fill_bp(capacity_litres, current_litres)
+    return capacity_litres - current_litres
+
+
+def _litres_share_kg(current_litres: int, share_bp: int, name: str) -> int:
+    """Mass of one share of digestate, one litre weighing one kg."""
+    require_non_negative("current_litres", current_litres)
+    _require_bp(name, share_bp)
+    return div_half_up(current_litres * share_bp, 10000)
+
+
+def digestate_solids_kg(current_litres: int, solids_bp: int) -> int:
+    """Dry solids held in digestate, one litre weighing one kg."""
+    return _litres_share_kg(current_litres, solids_bp, "solids_bp")
+
+
+def days_to_full(capacity_litres: int, current_litres: int, daily_inflow_litres: int) -> int:
+    """Whole days until a digestate tank fills, floored."""
+    require_positive("daily_inflow_litres", daily_inflow_litres)
+    return digestate_headroom_litres(capacity_litres, current_litres) // daily_inflow_litres
+
+
+def methane_m3(flow_m3: int, methane_bp: int) -> int:
+    """Methane volume in a biogas flow, rounded half up."""
+    require_non_negative("flow_m3", flow_m3)
+    _require_bp("methane_bp", methane_bp)
+    return div_half_up(flow_m3 * methane_bp, 10000)
+
+
+def biogas_energy_kwh(flow_m3: int, methane_bp: int) -> int:
+    """Gross energy in a biogas flow at ten kWh per methane m3."""
+    return methane_m3(flow_m3, methane_bp) * 10
+
+
+def biogas_verdict(methane_bp: int, co2_bp: int) -> str:
+    """Biogas quality standing from its methane share.
+
+    Past 55 percent methane the gas runs the engine well;
+    under 35 percent it will not sustain combustion and goes
+    to flare until the digester recovers.
+    """
+    _require_bp("methane_bp", methane_bp)
+    _require_bp("co2_bp", co2_bp)
+    if methane_bp + co2_bp > 10000:
+        raise ValidationError("methane_bp and co2_bp cannot exceed 10000 together")
+    if methane_bp >= 5500:
+        return "good"
+    if methane_bp >= 4500:
+        return "fair"
+    if methane_bp >= 3500:
+        return "poor"
+    return "flare_only"
+
+
+def flare_required(methane_bp: int, pressure_mbar: int) -> bool:
+    """True when gas must flare: too weak to burn or over pressure."""
+    _require_bp("methane_bp", methane_bp)
+    require_non_negative("pressure_mbar", pressure_mbar)
+    return methane_bp < 3500 or pressure_mbar > 30
+
+
+def nutrient_kg(current_litres: int, nutrient_bp: int) -> int:
+    """Nutrient mass in digestate at a stated share, half up."""
+    return _litres_share_kg(current_litres, nutrient_bp, "nutrient_bp")

@@ -127,6 +127,34 @@ def get_record(
     return row
 
 
+def record_in_status(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    record_id: int,
+    allowed: tuple[str, ...],
+    noun: str,
+) -> dict[str, object]:
+    """Fetch a record, refusing when its status forbids the operation."""
+    record = get_record(store, registry, entity, record_id)
+    if str(record["status"]) not in allowed:
+        raise ConflictError(f"{noun} {record['code']} is {record['status']}")
+    return record
+
+
+def require_at_facility(row: dict[str, object], facility_id: int, noun: str) -> None:
+    """Refuse a record that belongs to another facility."""
+    if row_int(row, "facility_id") != facility_id:
+        raise ConflictError(f"{noun} {row['code']} is at another facility")
+
+
+def summary_int(row: dict[str, object] | None, field: str) -> int:
+    """One aggregate column as an int; missing row or NULL reads zero."""
+    if row is None or row[field] is None:
+        return 0
+    return row_int(row, field)
+
+
 def get_by_code(store: Store, registry: SpecRegistry, entity: str, code: str) -> dict[str, object]:
     spec = registry.get(entity)
     if spec.code_field is None:

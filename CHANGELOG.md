@@ -3,6 +3,29 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.9.0] - 2023-12-26
+
+### Added
+
+- Textile and fibre recovery: textile sources and lots with
+  fibre composition in basis points, sorting line runs with
+  yield and throughput, garment reuse batches graded by wear,
+  rag cutting orders, fibre bales priced by grade and purity
+  band, and textile recovery targets.
+- Glass cullet processing: cullet sources and lots with exact
+  colour mixes and gate verdicts, one-colour bunkers, optical
+  colour sorting with exact mass balance, contamination checks
+  against furnace grade limits, furnace feed batches with virgin
+  displacement, priced cullet shipments with contamination
+  deductions, and glass recovery targets.
+- Scrap metals sorting and trading: contracted metal sources,
+  lots gated and priced per kilogram with moisture and
+  contamination deducted half-up once, magnet and eddy-current
+  separation with exact recovery shares, saleable grades,
+  shear orders with yield and scrap shares, density-checked
+  metal bales, and period recovery targets (1452 leaf
+  commands).
+
 ## [0.8.0] - 2023-12-26
 
 ### Added
