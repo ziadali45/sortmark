@@ -66,4 +66,54 @@ PLASTICS_MIGRATIONS: tuple[Migration, ...] = (
             "ON contamination_samples (facility_id, sampled_on)",
         ],
     ),
+    (
+        88,
+        [
+            "CREATE TABLE wash_line_runs ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "bale_id INTEGER NOT NULL REFERENCES plastic_bales(id), "
+            "run_on TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "washed_kg INTEGER NOT NULL DEFAULT 0, "
+            "loss_kg INTEGER NOT NULL DEFAULT 0, "
+            "minutes INTEGER NOT NULL DEFAULT 0, "
+            "loss_bp INTEGER NOT NULL DEFAULT 0, "
+            "throughput_kg_per_hour INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE TABLE flake_batches ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "bale_id INTEGER NOT NULL REFERENCES plastic_bales(id), "
+            "produced_on TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "flake_kg INTEGER NOT NULL DEFAULT 0, "
+            "fines_kg INTEGER NOT NULL DEFAULT 0, "
+            "waste_kg INTEGER NOT NULL DEFAULT 0, "
+            "yield_bp INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'produced')",
+            "CREATE TABLE extrusion_runs ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "flake_batch_id INTEGER NOT NULL REFERENCES flake_batches(id), "
+            "run_on TEXT NOT NULL, "
+            "input_kg INTEGER NOT NULL DEFAULT 0, "
+            "pellet_kg INTEGER NOT NULL DEFAULT 0, "
+            "scrap_kg INTEGER NOT NULL DEFAULT 0, "
+            "minutes INTEGER NOT NULL DEFAULT 0, "
+            "yield_bp INTEGER NOT NULL DEFAULT 0, "
+            "throughput_kg_per_hour INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "CREATE INDEX idx_wash_runs_facility ON wash_line_runs (facility_id, run_on)",
+            "CREATE INDEX idx_wash_runs_bale ON wash_line_runs (bale_id, status)",
+            "CREATE INDEX idx_flake_batches_facility ON flake_batches (facility_id, produced_on)",
+            "CREATE INDEX idx_flake_batches_bale ON flake_batches (bale_id, status)",
+            "CREATE INDEX idx_extrusion_runs_facility ON extrusion_runs (facility_id, run_on)",
+            "CREATE INDEX idx_extrusion_runs_flake ON extrusion_runs (flake_batch_id, status)",
+        ],
+    ),
 )
