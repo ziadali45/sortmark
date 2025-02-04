@@ -116,4 +116,40 @@ PLASTICS_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_extrusion_runs_flake ON extrusion_runs (flake_batch_id, status)",
         ],
     ),
+    (
+        89,
+        [
+            "CREATE TABLE pellet_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "resin_id INTEGER NOT NULL REFERENCES resin_types(id), "
+            "flake_batch_id INTEGER REFERENCES flake_batches(id), "
+            "produced_on TEXT NOT NULL, "
+            "weight_kg INTEGER NOT NULL DEFAULT 0, "
+            "purity_bp INTEGER NOT NULL DEFAULT 0, "
+            "melt_flow_tenths INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'produced')",
+            "CREATE TABLE plastic_shipments ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "pellet_lot_id INTEGER REFERENCES pellet_lots(id), "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "planned_on TEXT NOT NULL, "
+            "weight_kg INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'planned')",
+            "CREATE INDEX idx_pellet_lots_facility ON pellet_lots (facility_id, status)",
+            "CREATE INDEX idx_pellet_lots_resin ON pellet_lots (resin_id, status)",
+            "CREATE INDEX idx_pellet_lots_flake ON pellet_lots (flake_batch_id, status)",
+            "CREATE INDEX idx_plastic_shipments_facility "
+            "ON plastic_shipments (facility_id, status)",
+            "CREATE INDEX idx_plastic_shipments_pellet "
+            "ON plastic_shipments (pellet_lot_id, status)",
+        ],
+    ),
 )
