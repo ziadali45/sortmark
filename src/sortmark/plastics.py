@@ -130,3 +130,109 @@ def sample_verdict(contamination_bp: int, limit_bp: int) -> str:
     if contamination_bp <= limit_bp + 500:
         return "marginal"
     return "fail"
+
+
+def wash_loss_kg(input_kg: int, washed_kg: int) -> int:
+    """Kilograms lost in washing; output past input refused."""
+    require_non_negative("input_kg", input_kg)
+    require_non_negative("washed_kg", washed_kg)
+    if washed_kg > input_kg:
+        raise ValidationError("washed_kg cannot exceed input_kg")
+    return input_kg - washed_kg
+
+
+def wash_loss_bp(input_kg: int, washed_kg: int) -> int:
+    """Wash loss as a floored bp share of wash input."""
+    require_positive("input_kg", input_kg)
+    return ratio_bp(wash_loss_kg(input_kg, washed_kg), input_kg)
+
+
+def wash_yield_bp(input_kg: int, washed_kg: int) -> int:
+    """Washed share of wash input in bp, floored."""
+    require_positive("input_kg", input_kg)
+    wash_loss_kg(input_kg, washed_kg)
+    return ratio_bp(washed_kg, input_kg)
+
+
+def throughput_kg_per_hour(input_kg: int, minutes: int) -> int:
+    """Line throughput in kilograms per hour, half up."""
+    require_non_negative("input_kg", input_kg)
+    require_positive("minutes", minutes)
+    return div_half_up(input_kg * 60, minutes)
+
+
+def flake_waste_kg(input_kg: int, flake_kg: int, fines_kg: int) -> int:
+    """Unrecovered remainder of a flaking batch.
+
+    Flake and fines past the input are refused rather than
+    reported as negative waste, so a batch can never yield
+    more than the washed bale that fed it.
+    """
+    require_non_negative("input_kg", input_kg)
+    require_non_negative("flake_kg", flake_kg)
+    require_non_negative("fines_kg", fines_kg)
+    if flake_kg + fines_kg > input_kg:
+        raise ValidationError("flake and fines cannot exceed input_kg")
+    return input_kg - flake_kg - fines_kg
+
+
+def flake_yield_bp(input_kg: int, flake_kg: int) -> int:
+    """Saleable flake share of batch input in bp, floored."""
+    require_positive("input_kg", input_kg)
+    require_non_negative("flake_kg", flake_kg)
+    if flake_kg > input_kg:
+        raise ValidationError("flake_kg cannot exceed input_kg")
+    return ratio_bp(flake_kg, input_kg)
+
+
+def fines_share_bp(input_kg: int, fines_kg: int) -> int:
+    """Fines share of batch input in bp, floored."""
+    require_positive("input_kg", input_kg)
+    require_non_negative("fines_kg", fines_kg)
+    if fines_kg > input_kg:
+        raise ValidationError("fines_kg cannot exceed input_kg")
+    return ratio_bp(fines_kg, input_kg)
+
+
+def dry_flake_kg(flake_kg: int, moisture_bp: int) -> int:
+    """Dry kilograms in a flake batch, rounded half up once."""
+    require_non_negative("flake_kg", flake_kg)
+    require_percent_bp("moisture_bp", moisture_bp)
+    return div_half_up(flake_kg * (BP_WHOLE - moisture_bp), BP_WHOLE)
+
+
+def flake_value_cents(flake_kg: int, price_cents_per_kg: int) -> int:
+    """Value of a flake batch at the resin flake price."""
+    require_non_negative("flake_kg", flake_kg)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    return flake_kg * price_cents_per_kg
+
+
+def extrusion_scrap_kg(input_kg: int, pellet_kg: int) -> int:
+    """Extrusion scrap; pellets past input refused."""
+    require_non_negative("input_kg", input_kg)
+    require_non_negative("pellet_kg", pellet_kg)
+    if pellet_kg > input_kg:
+        raise ValidationError("pellet_kg cannot exceed input_kg")
+    return input_kg - pellet_kg
+
+
+def extrusion_yield_bp(input_kg: int, pellet_kg: int) -> int:
+    """Pellet share of extrusion input in bp, floored."""
+    require_positive("input_kg", input_kg)
+    extrusion_scrap_kg(input_kg, pellet_kg)
+    return ratio_bp(pellet_kg, input_kg)
+
+
+def stage_recovery_bp(output_kg: int, gross_kg: int) -> int:
+    """Any stage output as a floored bp share of gross bale kg.
+
+    Uncapped in the shared helper, but a stage cannot report
+    more than the bale it came from, so output past gross
+    is refused here.
+    """
+    require_non_negative("output_kg", output_kg)
+    require_positive("gross_kg", gross_kg)
+    if output_kg > gross_kg:
+        raise ValidationError("output_kg cannot exceed gross_kg")
+    return ratio_bp(output_kg, gross_kg)
