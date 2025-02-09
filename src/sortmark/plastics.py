@@ -13,7 +13,7 @@ recovery is never overstated. Reports live in
 
 from __future__ import annotations
 
-from sortmark.errors import ValidationError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import (
     BP_WHOLE,
     div_half_up,
@@ -21,7 +21,12 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
-from sortmark.validation import require_percent_bp
+from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import record_in_status as _record_in_status
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
+from sortmark.validation import require_date, require_percent_bp
 
 BALE_GRADE_SHARES_BP = {
     "premium": BP_WHOLE,
@@ -330,3 +335,135 @@ def margin_bp(sale_cents: int, cost_cents: int) -> int:
     if sale_cents == 0:
         return 0
     return div_half_up((sale_cents - cost_cents) * BP_WHOLE, sale_cents)
+
+
+def _bale_at_facility(
+    store: Store, registry: SpecRegistry, bale_id: int, facility_id: int
+) -> dict[str, object]:
+    """Fetch a bale, refusing one received at another facility."""
+    bale = get_record(store, registry, "plastic-bale", bale_id)
+    require_at_facility(bale, facility_id, "plastic bale")
+    return bale
+
+
+def receive_plastic_bale(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    resin_id: int,
+    received_on: str,
+    gross_kg: int,
+    contamination_bp: int,
+    party_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Receive a plastic bale against an active resin type.
+
+    Grade, net kilograms and value are derived from the
+    declared contamination at the gate and snapshotted on
+    the bale. A bale past its resin contamination limit is
+    still recorded, then graded and rejected in the same
+    transaction, so the gate decision and the kilograms
+    behind it are never separated. A bale inside the limit
+    moves to graded, ready for sampling and washing.
+    """
+    require_date("received_on", received_on)
+    require_positive("gross_kg", gross_kg)
+    require_percent_bp("contamination_bp", contamination_bp)
+    grade = bale_grade_for_contamination(contamination_bp)
+    net_kg = net_kg_after_contamination(gross_kg, contamination_bp)
+    with store.transaction():
+        resin = _record_in_status(
+            store, registry, "resin-type", resin_id, ("active",), "resin type"
+        )
+        price = row_int(resin, "bale_price_cents_per_kg")
+        total = bale_value_cents(net_kg, price, grade)
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "resin_id": resin_id,
+            "received_on": received_on,
+            "gross_kg": gross_kg,
+            "contamination_bp": contamination_bp,
+            "net_kg": net_kg,
+            "bale_grade": grade,
+            "price_cents_per_kg": price,
+            "total_cents": total,
+        }
+        if party_id is not None:
+            values["party_id"] = party_id
+        bale = create_record(store, registry, "plastic-bale", values, actor=actor)
+        rejected = over_contamination_limit(
+            contamination_bp, row_int(resin, "contamination_limit_bp")
+        )
+        bale = transition_record(
+            store, registry, "plastic-bale", row_int(bale, "id"), "graded", actor=actor
+        )
+        if rejected:
+            bale = transition_record(
+                store, registry, "plastic-bale", row_int(bale, "id"), "rejected", actor=actor
+            )
+    return {
+        "bale": bale,
+        "bale_grade": grade,
+        "net_kg": net_kg,
+        "contamination_kg": gross_kg - net_kg,
+        "price_cents_per_kg": price,
+        "effective_price_cents_per_kg": effective_bale_price_cents_per_kg(price, grade),
+        "total_cents": total,
+        "rejected": rejected,
+    }
+
+
+def record_contamination_sample(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    bale_id: int,
+    sampled_on: str,
+    sample_grams: int,
+    contaminant_grams: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Sample a graded bale and verdict it against its resin.
+
+    The gram sample is converted to basis points and judged
+    against the resin limit snapshotted through the bale,
+    inside one transaction, so a sample can never verdict a
+    bale that was rejected or received elsewhere.
+    """
+    require_date("sampled_on", sampled_on)
+    measured_bp = sample_contamination_bp(sample_grams, contaminant_grams)
+    with store.transaction():
+        bale = _bale_at_facility(store, registry, bale_id, facility_id)
+        if str(bale["status"]) not in ("received", "graded"):
+            raise ConflictError(f"plastic bale {bale['code']} is {bale['status']}")
+        resin = get_record(store, registry, "resin-type", row_int(bale, "resin_id"))
+        limit_bp = row_int(resin, "contamination_limit_bp")
+        verdict = sample_verdict(measured_bp, limit_bp)
+        sample = create_record(
+            store,
+            registry,
+            "contamination-sample",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "bale_id": bale_id,
+                "sampled_on": sampled_on,
+                "sample_grams": sample_grams,
+                "contaminant_grams": contaminant_grams,
+                "contamination_bp": measured_bp,
+                "verdict": verdict,
+            },
+            actor=actor,
+        )
+    return {
+        "sample": sample,
+        "contamination_bp": measured_bp,
+        "limit_bp": limit_bp,
+        "verdict": verdict,
+    }
