@@ -77,7 +77,7 @@ PLASTIC_BALE_SPEC = EntitySpec(
     transitions={
         "received": ("graded", "rejected"),
         "graded": ("washed", "rejected"),
-        "washed": ("processed",),
+        "washed": ("processed", "graded"),
         "processed": (),
         "rejected": (),
     },
