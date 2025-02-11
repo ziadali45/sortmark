@@ -11,8 +11,15 @@ the lot was produced. Pure rules live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError
-from sortmark.money import require_positive
+from sortmark.money import require_non_negative, require_positive
 from sortmark.plastics import (
+    dry_flake_kg,
+    extrusion_scrap_kg,
+    extrusion_yield_bp,
+    fines_share_bp,
+    flake_value_cents,
+    flake_waste_kg,
+    flake_yield_bp,
     throughput_kg_per_hour,
     wash_loss_bp,
     wash_loss_kg,
@@ -22,7 +29,7 @@ from sortmark.records import create_record, get_record, require_at_facility, row
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
-from sortmark.validation import require_date
+from sortmark.validation import require_date, require_percent_bp
 
 
 def _bale_in_status(
@@ -127,3 +134,144 @@ def void_wash_run(
         voided = transition_record(store, registry, "wash-line-run", run_id, "void", actor=actor)
         bale = transition_record(store, registry, "plastic-bale", bale_id, "graded", actor=actor)
     return {"run": voided, "bale": bale, "input_kg": row_int(run, "input_kg")}
+
+
+def produce_flake_batch(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    bale_id: int,
+    produced_on: str,
+    input_kg: int,
+    flake_kg: int,
+    fines_kg: int,
+    moisture_bp: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Flake a washed bale into a stored flake batch.
+
+    Yield, fines, waste and dry weight are derived, the resin
+    flake price is snapshotted, and the bale moves to processed
+    in the same transaction: washed kg are flaked exactly once.
+    """
+    require_date("produced_on", produced_on)
+    require_positive("input_kg", input_kg)
+    require_positive("flake_kg", flake_kg)
+    require_non_negative("fines_kg", fines_kg)
+    require_percent_bp("moisture_bp", moisture_bp)
+    waste_kg = flake_waste_kg(input_kg, flake_kg, fines_kg)
+    yield_bp = flake_yield_bp(input_kg, flake_kg)
+    with store.transaction():
+        bale = _bale_in_status(store, registry, bale_id, facility_id, ("washed",))
+        if input_kg > row_int(bale, "net_kg"):
+            raise ConflictError(
+                f"plastic bale {bale['code']} nets {row_int(bale, 'net_kg')} kg, "
+                f"cannot flake {input_kg}"
+            )
+        resin = get_record(store, registry, "resin-type", row_int(bale, "resin_id"))
+        price = row_int(resin, "flake_price_cents_per_kg")
+        total = flake_value_cents(flake_kg, price)
+        batch = create_record(
+            store,
+            registry,
+            "flake-batch",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "bale_id": bale_id,
+                "produced_on": produced_on,
+                "input_kg": input_kg,
+                "flake_kg": flake_kg,
+                "fines_kg": fines_kg,
+                "waste_kg": waste_kg,
+                "yield_bp": yield_bp,
+                "moisture_bp": moisture_bp,
+                "price_cents_per_kg": price,
+                "total_cents": total,
+            },
+            actor=actor,
+        )
+        batch = transition_record(
+            store, registry, "flake-batch", row_int(batch, "id"), "stored", actor=actor
+        )
+        bale = transition_record(store, registry, "plastic-bale", bale_id, "processed", actor=actor)
+    return {
+        "batch": batch,
+        "bale": bale,
+        "flake_kg": flake_kg,
+        "fines_kg": fines_kg,
+        "waste_kg": waste_kg,
+        "yield_bp": yield_bp,
+        "fines_share_bp": fines_share_bp(input_kg, fines_kg),
+        "dry_flake_kg": dry_flake_kg(flake_kg, moisture_bp),
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+
+
+def record_extrusion_run(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    flake_batch_id: int,
+    run_on: str,
+    input_kg: int,
+    pellet_kg: int,
+    minutes: int,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Extrude a stored flake batch into pellet kilograms.
+
+    Input cannot pass the flake held, pellets cannot pass the
+    input, and the batch moves to extruded in the same
+    transaction, so a batch is extruded exactly once."""
+    require_date("run_on", run_on)
+    require_positive("input_kg", input_kg)
+    require_positive("pellet_kg", pellet_kg)
+    require_positive("minutes", minutes)
+    scrap_kg = extrusion_scrap_kg(input_kg, pellet_kg)
+    yield_bp = extrusion_yield_bp(input_kg, pellet_kg)
+    throughput = throughput_kg_per_hour(input_kg, minutes)
+    with store.transaction():
+        batch = get_record(store, registry, "flake-batch", flake_batch_id)
+        require_at_facility(batch, facility_id, "flake batch")
+        if str(batch["status"]) != "stored":
+            raise ConflictError(f"flake batch {batch['code']} is {batch['status']}")
+        if input_kg > row_int(batch, "flake_kg"):
+            raise ConflictError(
+                f"flake batch {batch['code']} holds {row_int(batch, 'flake_kg')} kg, "
+                f"cannot extrude {input_kg}"
+            )
+        run = create_record(
+            store,
+            registry,
+            "extrusion-run",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "flake_batch_id": flake_batch_id,
+                "run_on": run_on,
+                "input_kg": input_kg,
+                "pellet_kg": pellet_kg,
+                "scrap_kg": scrap_kg,
+                "minutes": minutes,
+                "yield_bp": yield_bp,
+                "throughput_kg_per_hour": throughput,
+            },
+            actor=actor,
+        )
+        batch = transition_record(
+            store, registry, "flake-batch", flake_batch_id, "extruded", actor=actor
+        )
+    return {
+        "run": run,
+        "batch": batch,
+        "pellet_kg": pellet_kg,
+        "scrap_kg": scrap_kg,
+        "yield_bp": yield_bp,
+        "throughput_kg_per_hour": throughput,
+    }
