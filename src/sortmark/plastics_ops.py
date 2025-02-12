@@ -416,3 +416,44 @@ def plan_plastic_shipment(
         "margin_cents": margin_cents(total, lot_total),
         "margin_bp": margin_bp(total, lot_total),
     }
+
+
+def dispatch_plastic_shipment(
+    store: Store,
+    registry: SpecRegistry,
+    shipment_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Dispatch a planned shipment and ship its pellet lot.
+
+    A planned shipment passes through loaded to dispatched
+    in one transaction with its pellet lot moving to
+    shipped, so a dispatched shipment always shows the lot
+    that left with it and a lot ships exactly once.
+    """
+    with store.transaction():
+        shipment = get_record(store, registry, "plastic-shipment", shipment_id)
+        if str(shipment["status"]) not in ("planned", "loaded"):
+            raise ConflictError(f"plastic shipment {shipment['code']} is {shipment['status']}")
+        lot_id = shipment.get("pellet_lot_id")
+        lot: dict[str, object] | None = None
+        if isinstance(lot_id, int):
+            lot = get_record(store, registry, "pellet-lot", lot_id)
+            if str(lot["status"]) != "stored":
+                raise ConflictError(f"pellet lot {lot['code']} is {lot['status']}")
+        if str(shipment["status"]) == "planned":
+            transition_record(
+                store, registry, "plastic-shipment", shipment_id, "loaded", actor=actor
+            )
+        shipment = transition_record(
+            store, registry, "plastic-shipment", shipment_id, "dispatched", actor=actor
+        )
+        if lot is not None and isinstance(lot_id, int):
+            lot = transition_record(store, registry, "pellet-lot", lot_id, "shipped", actor=actor)
+    return {
+        "shipment": shipment,
+        "lot": lot,
+        "weight_kg": row_int(shipment, "weight_kg"),
+        "total_cents": row_int(shipment, "total_cents"),
+    }
