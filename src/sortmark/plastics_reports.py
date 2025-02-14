@@ -219,3 +219,103 @@ def extrusion_totals(
             else 0
         ),
     }
+
+
+def pellets_by_resin(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Live pellet lots grouped by resin type, most valuable first."""
+    rows = store.query(
+        "SELECT r.code AS code, r.resin_code AS resin_code, COUNT(p.id) AS lots, "
+        "COALESCE(SUM(p.weight_kg), 0) AS weight_kg, "
+        "COALESCE(SUM(p.total_cents), 0) AS total_cents "
+        "FROM resin_types r JOIN pellet_lots p ON p.resin_id = r.id "
+        "WHERE p.status IN ('produced', 'stored', 'shipped') "
+        "GROUP BY r.id ORDER BY total_cents DESC, r.code"
+    )
+    return [
+        {
+            "code": str(row["code"]),
+            "resin_code": str(row["resin_code"]),
+            "lots": row_int(row, "lots"),
+            "weight_kg": row_int(row, "weight_kg"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+
+
+def shipment_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Plastic shipments by status, with dispatched weight and value."""
+    rows = store.query(
+        "SELECT status, COUNT(*) AS shipments, "
+        "COALESCE(SUM(weight_kg), 0) AS weight_kg, "
+        "COALESCE(SUM(total_cents), 0) AS total_cents "
+        "FROM plastic_shipments GROUP BY status ORDER BY status"
+    )
+    by_status = [
+        {
+            "status": str(row["status"]),
+            "shipments": row_int(row, "shipments"),
+            "weight_kg": row_int(row, "weight_kg"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+    dispatched = next((row for row in by_status if row["status"] == "dispatched"), None)
+    delivered = next((row for row in by_status if row["status"] == "delivered"), None)
+    shipped_kg = (int(str(dispatched["weight_kg"])) if dispatched else 0) + (
+        int(str(delivered["weight_kg"])) if delivered else 0
+    )
+    shipped_cents = (int(str(dispatched["total_cents"])) if dispatched else 0) + (
+        int(str(delivered["total_cents"])) if delivered else 0
+    )
+    return {
+        "by_status": by_status,
+        "shipped_kg": shipped_kg,
+        "shipped_total_cents": shipped_cents,
+    }
+
+
+def resin_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Resin types counted by resin code and standing, in SQL."""
+    rows = store.query(
+        "SELECT resin_code, status, COUNT(*) AS resins, "
+        "COALESCE(SUM(bale_price_cents_per_kg), 0) AS bale_price_cents_per_kg, "
+        "COALESCE(SUM(pellet_price_cents_per_kg), 0) AS pellet_price_cents_per_kg "
+        "FROM resin_types GROUP BY resin_code, status ORDER BY resin_code, status"
+    )
+    return [
+        {
+            "resin_code": str(row["resin_code"]),
+            "status": str(row["status"]),
+            "resins": row_int(row, "resins"),
+            "bale_price_cents_per_kg": row_int(row, "bale_price_cents_per_kg"),
+            "pellet_price_cents_per_kg": row_int(row, "pellet_price_cents_per_kg"),
+        }
+        for row in rows
+    ]
+
+
+def plastics_report(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> dict[str, object]:
+    """Combined plastics report: bales, wash, flake, pellets, shipments."""
+    wash = wash_totals(store, registry, facility_id=facility_id)
+    extrusion = extrusion_totals(store, registry, facility_id=facility_id)
+    shipments = shipment_summary(store, registry)
+    return {
+        "facility_id": facility_id,
+        "bale_status": bale_status_totals(store),
+        "bales_by_resin": bales_by_resin(store, registry, facility_id=facility_id),
+        "bales_by_grade": bales_by_grade(store, registry),
+        "samples_by_verdict": samples_by_verdict(store, registry),
+        "wash": wash,
+        "washed_kg": wash["washed_kg"],
+        "flake": flake_summary(store, registry),
+        "extrusion": extrusion,
+        "pellet_kg": extrusion["pellet_kg"],
+        "pellet_status": pellet_status_totals(store),
+        "pellets_by_resin": pellets_by_resin(store, registry),
+        "shipments": shipments,
+        "shipped_kg": shipments["shipped_kg"],
+        "resins": resin_catalogue(store, registry),
+    }
