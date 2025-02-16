@@ -18,7 +18,15 @@ from sortmark.cli_common import (
     id_handler,
 )
 from sortmark.plastics import receive_plastic_bale, record_contamination_sample
-from sortmark.plastics_ops import record_wash_run, void_wash_run
+from sortmark.plastics_ops import (
+    dispatch_plastic_shipment,
+    plan_plastic_shipment,
+    produce_flake_batch,
+    produce_pellet_lot,
+    record_extrusion_run,
+    record_wash_run,
+    void_wash_run,
+)
 from sortmark.plastics_reports import plastics_report
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -121,4 +129,118 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "void a wash run and reopen its bale",
         (CommandArg("--run-id", kind=int, required=True),),
         id_handler(void_wash_run, "run_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "produce-flake-batch",
+        "flake a washed bale into a stored batch",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--bale-id", kind=int, required=True),
+            CommandArg("--produced-on", required=True, help_text="ISO date"),
+            CommandArg("--input-kg", kind=int, required=True),
+            CommandArg("--flake-kg", kind=int, required=True),
+            CommandArg("--fines-kg", kind=int, required=True),
+            CommandArg("--moisture-bp", kind=int, required=True),
+        ),
+        call_handler(
+            produce_flake_batch,
+            "code",
+            "facility_id",
+            "bale_id",
+            "produced_on",
+            "input_kg",
+            "flake_kg",
+            "fines_kg",
+            "moisture_bp",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "record-extrusion-run",
+        "extrude a stored flake batch into pellets",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--flake-batch-id", kind=int, required=True),
+            CommandArg("--run-on", required=True, help_text="ISO date"),
+            CommandArg("--input-kg", kind=int, required=True),
+            CommandArg("--pellet-kg", kind=int, required=True),
+            CommandArg("--minutes", kind=int, required=True),
+        ),
+        call_handler(
+            record_extrusion_run,
+            "code",
+            "facility_id",
+            "flake_batch_id",
+            "run_on",
+            "input_kg",
+            "pellet_kg",
+            "minutes",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "produce-pellet-lot",
+        "produce a pellet lot priced by an active resin",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--resin-id", kind=int, required=True),
+            CommandArg("--produced-on", required=True, help_text="ISO date"),
+            CommandArg("--weight-kg", kind=int, required=True),
+            CommandArg("--purity-bp", kind=int, required=True),
+            CommandArg("--melt-flow-tenths", kind=int, required=True),
+            CommandArg("--flake-batch-id", kind=int),
+        ),
+        call_handler(
+            produce_pellet_lot,
+            "code",
+            "facility_id",
+            "resin_id",
+            "produced_on",
+            "weight_kg",
+            "purity_bp",
+            "melt_flow_tenths",
+            "flake_batch_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "plan-plastic-shipment",
+        "plan a shipment against a stored pellet lot",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--planned-on", required=True, help_text="ISO date"),
+            CommandArg("--weight-kg", kind=int, required=True),
+            CommandArg("--price-cents-per-kg", kind=int, required=True),
+            CommandArg("--pellet-lot-id", kind=int),
+            CommandArg("--party-id", kind=int),
+        ),
+        call_handler(
+            plan_plastic_shipment,
+            "code",
+            "facility_id",
+            "planned_on",
+            "weight_kg",
+            "price_cents_per_kg",
+            "pellet_lot_id",
+            "party_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "dispatch-plastic-shipment",
+        "dispatch a shipment with its pellet lot",
+        (CommandArg("--shipment-id", kind=int, required=True),),
+        id_handler(dispatch_plastic_shipment, "shipment_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "plastics-report",
+        "plastics recycling report",
+        (CommandArg("--facility-id", kind=int),),
+        _plastics_report,
     )
