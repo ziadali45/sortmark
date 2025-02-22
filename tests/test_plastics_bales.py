@@ -2,10 +2,11 @@
 
 import pytest
 
-from plastics_seed import seed_bale, seed_facility, seed_resin
-from sortmark.errors import ConflictError
+from plastics_seed import seed_bale, seed_facility, seed_resin, seed_washed_bale
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.plastics import receive_plastic_bale, record_contamination_sample
-from sortmark.records import list_records
+from sortmark.plastics_ops import record_wash_run, void_wash_run
+from sortmark.records import get_record, list_records
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record
@@ -141,3 +142,88 @@ def test_sample_refuses_other_facility_and_rejected_bale(
             contaminant_grams=80,
         )
     assert list_records(store, registry, "contamination-sample") == []
+
+
+def test_wash_run_records_loss_and_moves_bale(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    resin_id = seed_resin(store, registry)
+    bale_id = seed_bale(store, registry, facility_id, resin_id)
+    result = record_wash_run(
+        store,
+        registry,
+        code="WASH1",
+        facility_id=facility_id,
+        bale_id=bale_id,
+        run_on="2026-03-03",
+        input_kg=900,
+        washed_kg=810,
+        minutes=180,
+    )
+    assert result["loss_kg"] == 90
+    assert result["loss_bp"] == 1000
+    assert result["yield_bp"] == 9000
+    assert result["throughput_kg_per_hour"] == 300
+    bale = get_record(store, registry, "plastic-bale", bale_id)
+    assert bale["status"] == "washed"
+    with pytest.raises(ConflictError):
+        record_wash_run(
+            store,
+            registry,
+            code="WASH2",
+            facility_id=facility_id,
+            bale_id=bale_id,
+            run_on="2026-03-04",
+            input_kg=100,
+            washed_kg=90,
+            minutes=30,
+        )
+
+
+def test_wash_refuses_input_past_net_and_rolls_back(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    resin_id = seed_resin(store, registry)
+    bale_id = seed_bale(store, registry, facility_id, resin_id)
+    with pytest.raises(ConflictError):
+        record_wash_run(
+            store,
+            registry,
+            code="WASH1",
+            facility_id=facility_id,
+            bale_id=bale_id,
+            run_on="2026-03-03",
+            input_kg=921,
+            washed_kg=810,
+            minutes=180,
+        )
+    assert list_records(store, registry, "wash-line-run") == []
+    bale = get_record(store, registry, "plastic-bale", bale_id)
+    assert bale["status"] == "graded"
+    with pytest.raises(ValidationError):
+        record_wash_run(
+            store,
+            registry,
+            code="WASH2",
+            facility_id=facility_id,
+            bale_id=bale_id,
+            run_on="2026-03-03",
+            input_kg=900,
+            washed_kg=901,
+            minutes=180,
+        )
+
+
+def test_void_wash_run_reopens_bale(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    resin_id = seed_resin(store, registry)
+    bale_id = seed_washed_bale(store, registry, facility_id, resin_id)
+    runs = list_records(store, registry, "wash-line-run")
+    run_id = runs[0]["id"]
+    assert isinstance(run_id, int)
+    result = void_wash_run(store, registry, run_id)
+    assert result["input_kg"] == 900
+    run = get_record(store, registry, "wash-line-run", run_id)
+    assert run["status"] == "void"
+    bale = get_record(store, registry, "plastic-bale", bale_id)
+    assert bale["status"] == "graded"
+    with pytest.raises(ConflictError):
+        void_wash_run(store, registry, run_id)
