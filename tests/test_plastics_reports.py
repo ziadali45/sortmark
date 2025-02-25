@@ -9,7 +9,12 @@ from sortmark.plastics_reports import (
     bales_by_resin,
     extrusion_totals,
     flake_summary,
+    pellet_status_totals,
+    pellets_by_resin,
+    plastics_report,
+    resin_catalogue,
     samples_by_verdict,
+    shipment_summary,
     wash_totals,
 )
 from sortmark.specs import SpecRegistry
@@ -135,3 +140,48 @@ def test_sample_wash_flake_and_extrusion_reports(store: Store, registry: SpecReg
     assert extrusion["scrap_kg"] == 70
     assert extrusion["yield_bp"] == 9000
     assert extrusion["throughput_kg_per_hour"] == 200
+
+
+def test_pellet_shipment_and_resin_reports(store: Store, registry: SpecRegistry) -> None:
+    _seed_chain(store, registry)
+    by_resin = pellets_by_resin(store, registry)
+    assert len(by_resin) == 1
+    assert by_resin[0]["code"] == "PET-A"
+    assert by_resin[0]["lots"] == 1
+    assert by_resin[0]["weight_kg"] == 630
+    assert by_resin[0]["total_cents"] == 48195
+    by_status = {str(item["status"]): item for item in pellet_status_totals(store)}
+    assert by_status["shipped"]["lots"] == 1
+    assert by_status["shipped"]["weight_kg"] == 630
+    assert by_status["shipped"]["total_cents"] == 48195
+    shipments = shipment_summary(store, registry)
+    assert shipments["shipped_kg"] == 630
+    assert shipments["shipped_total_cents"] == 59850
+    catalogue = resin_catalogue(store, registry)
+    assert len(catalogue) == 1
+    assert catalogue[0]["resin_code"] == "pet"
+    assert catalogue[0]["status"] == "active"
+    assert catalogue[0]["resins"] == 1
+    assert catalogue[0]["bale_price_cents_per_kg"] == 35
+    assert catalogue[0]["pellet_price_cents_per_kg"] == 85
+
+
+def test_combined_report_and_empty_store(store: Store, registry: SpecRegistry) -> None:
+    empty = plastics_report(store, registry)
+    assert empty["facility_id"] is None
+    assert empty["bale_status"] == []
+    assert empty["washed_kg"] == 0
+    assert empty["pellet_kg"] == 0
+    assert empty["shipped_kg"] == 0
+    facility_id, _resin_id = _seed_chain(store, registry)
+    report = plastics_report(store, registry, facility_id=facility_id)
+    assert report["facility_id"] == facility_id
+    assert report["washed_kg"] == 810
+    assert report["pellet_kg"] == 630
+    assert report["shipped_kg"] == 630
+    wash = report["wash"]
+    assert isinstance(wash, dict)
+    assert wash["loss_bp"] == 1000
+    flake = report["flake"]
+    assert isinstance(flake, dict)
+    assert flake["live_yield_bp"] == 8641
