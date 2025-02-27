@@ -52,4 +52,64 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_paper_bales_grade ON paper_bales (grade_id, status)",
         ],
     ),
+    (
+        91,
+        [
+            "CREATE TABLE pulper_batches ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "bale_id INTEGER NOT NULL REFERENCES paper_bales(id), "
+            "charged_on TEXT NOT NULL, "
+            "operator TEXT NOT NULL, "
+            "input_g INTEGER NOT NULL DEFAULT 0, "
+            "input_dry_g INTEGER NOT NULL DEFAULT 0, "
+            "water_litres INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'charged')",
+            "CREATE TABLE fibre_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "grade_id INTEGER NOT NULL REFERENCES paper_grades(id), "
+            "pulper_batch_id INTEGER REFERENCES pulper_batches(id), "
+            "produced_on TEXT NOT NULL, "
+            "capacity_g INTEGER NOT NULL DEFAULT 500000000, "
+            "net_g INTEGER NOT NULL DEFAULT 0, "
+            "dry_g INTEGER NOT NULL DEFAULT 0, "
+            "stock_g INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "brightness_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'available')",
+            "CREATE TABLE moisture_tests ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "bale_id INTEGER REFERENCES paper_bales(id), "
+            "fibre_lot_id INTEGER REFERENCES fibre_lots(id), "
+            "tested_on TEXT NOT NULL, "
+            "tester TEXT NOT NULL, "
+            "sample_wet_g INTEGER NOT NULL DEFAULT 0, "
+            "sample_dry_g INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "CREATE TABLE repulp_runs ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "pulper_batch_id INTEGER NOT NULL REFERENCES pulper_batches(id), "
+            "fibre_lot_id INTEGER NOT NULL REFERENCES fibre_lots(id), "
+            "run_on TEXT NOT NULL, "
+            "operator TEXT NOT NULL, "
+            "input_g INTEGER NOT NULL DEFAULT 0, "
+            "fibre_g INTEGER NOT NULL DEFAULT 0, "
+            "reject_g INTEGER NOT NULL DEFAULT 0, "
+            "loss_g INTEGER NOT NULL DEFAULT 0, "
+            "yield_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'completed')",
+            "CREATE INDEX idx_pulper_batches_bale ON pulper_batches (bale_id, charged_on)",
+            "CREATE INDEX idx_fibre_lots_grade ON fibre_lots (grade_id, status)",
+            "CREATE INDEX idx_moisture_tests_bale ON moisture_tests (bale_id, tested_on)",
+            "CREATE INDEX idx_repulp_runs_batch ON repulp_runs (pulper_batch_id, run_on)",
+        ],
+    ),
 )
