@@ -112,4 +112,43 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_repulp_runs_batch ON repulp_runs (pulper_batch_id, run_on)",
         ],
     ),
+    (
+        92,
+        [
+            "CREATE TABLE paper_shipments ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "fibre_lot_id INTEGER NOT NULL REFERENCES fibre_lots(id), "
+            "buyer TEXT NOT NULL, "
+            "shipped_on TEXT NOT NULL, "
+            "net_g INTEGER NOT NULL DEFAULT 0, "
+            "billable_g INTEGER NOT NULL DEFAULT 0, "
+            "dry_g INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "prohibitives_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "gross_cents INTEGER NOT NULL DEFAULT 0, "
+            "deduction_cents INTEGER NOT NULL DEFAULT 0, "
+            "haul_cents INTEGER NOT NULL DEFAULT 0, "
+            "net_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'dispatched')",
+            "CREATE TABLE reject_loads ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "repulp_run_id INTEGER REFERENCES repulp_runs(id), "
+            "destination TEXT NOT NULL, "
+            "removed_on TEXT NOT NULL, "
+            "net_g INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "disposal_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'pending')",
+            "CREATE INDEX idx_paper_shipments_facility "
+            "ON paper_shipments (facility_id, shipped_on)",
+            "CREATE INDEX idx_paper_shipments_lot ON paper_shipments (fibre_lot_id, status)",
+            "CREATE INDEX idx_reject_loads_facility ON reject_loads (facility_id, removed_on)",
+            "CREATE INDEX idx_reject_loads_run ON reject_loads (repulp_run_id, status)",
+        ],
+    ),
 )
