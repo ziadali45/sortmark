@@ -28,7 +28,7 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
+from sortmark.specs import EntitySpec, SpecRegistry
 
 GRADE_FAMILIES = (
     "occ",
@@ -213,3 +213,39 @@ PAPER_SHIPMENT_SPEC = EntitySpec(
     },
     order_by="shipped_on, id",
 )
+
+REJECT_STATUSES = ("pending", "removed", "void")
+
+REJECT_LOAD_SPEC = EntitySpec(
+    name="reject-load",
+    table="reject_loads",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("repulp_run_id", "repulp-run"),
+        text_field("destination"),
+        date_field("removed_on"),
+        kg_field("net_g", default=0),
+        bp_field("moisture_bp", default=0),
+        cents_field("disposal_cents"),
+        status_field(REJECT_STATUSES, "pending"),
+    ),
+    transitions={"pending": ("removed", "void"), "removed": (), "void": ()},
+    order_by="removed_on, id",
+)
+
+PAPER_SPECS = (
+    PAPER_GRADE_SPEC,
+    PAPER_BALE_SPEC,
+    MOISTURE_TEST_SPEC,
+    PULPER_BATCH_SPEC,
+    FIBRE_LOT_SPEC,
+    REPULP_RUN_SPEC,
+    PAPER_SHIPMENT_SPEC,
+    REJECT_LOAD_SPEC,
+)
+
+
+def register_paper(registry: SpecRegistry) -> None:
+    for spec in PAPER_SPECS:
+        registry.register(spec)
