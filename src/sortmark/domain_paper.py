@@ -131,3 +131,85 @@ PULPER_BATCH_SPEC = EntitySpec(
     transitions={"charged": ("completed", "void"), "completed": (), "void": ()},
     order_by="charged_on, id",
 )
+
+FIBRE_LOT_STATUSES = ("available", "sealed", "depleted", "closed")
+
+FIBRE_LOT_SPEC = EntitySpec(
+    name="fibre-lot",
+    table="fibre_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("grade_id", "paper-grade"),
+        optional_ref_field("pulper_batch_id", "pulper-batch"),
+        date_field("produced_on"),
+        kg_field("capacity_g", default=500000000),
+        kg_field("net_g", default=0),
+        kg_field("dry_g", default=0),
+        kg_field("stock_g", default=0),
+        bp_field("moisture_bp", default=0),
+        bp_field("brightness_bp", default=0),
+        status_field(FIBRE_LOT_STATUSES, "available"),
+    ),
+    transitions={
+        "available": ("sealed", "depleted", "closed"),
+        "sealed": ("available", "closed"),
+        "depleted": ("closed",),
+        "closed": (),
+    },
+    order_by="produced_on, id",
+)
+
+REPULP_STATUSES = ("completed", "void")
+
+REPULP_RUN_SPEC = EntitySpec(
+    name="repulp-run",
+    table="repulp_runs",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("pulper_batch_id", "pulper-batch"),
+        ref_field("fibre_lot_id", "fibre-lot"),
+        date_field("run_on"),
+        text_field("operator"),
+        kg_field("input_g", default=0),
+        kg_field("fibre_g", default=0),
+        kg_field("reject_g", default=0),
+        kg_field("loss_g", default=0),
+        bp_field("yield_bp", default=0),
+        status_field(REPULP_STATUSES, "completed"),
+    ),
+    transitions={"completed": ("void",), "void": ()},
+    order_by="run_on, id",
+)
+
+SHIPMENT_STATUSES = ("dispatched", "delivered", "void")
+
+PAPER_SHIPMENT_SPEC = EntitySpec(
+    name="paper-shipment",
+    table="paper_shipments",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("fibre_lot_id", "fibre-lot"),
+        text_field("buyer"),
+        date_field("shipped_on"),
+        kg_field("net_g", default=0),
+        kg_field("billable_g", default=0),
+        kg_field("dry_g", default=0),
+        bp_field("moisture_bp", default=0),
+        bp_field("prohibitives_bp", default=0),
+        cents_field("price_cents_per_tonne"),
+        cents_field("gross_cents"),
+        cents_field("deduction_cents"),
+        cents_field("haul_cents"),
+        cents_field("net_cents"),
+        status_field(SHIPMENT_STATUSES, "dispatched"),
+    ),
+    transitions={
+        "dispatched": ("delivered", "void"),
+        "delivered": (),
+        "void": (),
+    },
+    order_by="shipped_on, id",
+)
