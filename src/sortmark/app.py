@@ -25,6 +25,7 @@ from sortmark.domain_metals import register_metals
 from sortmark.domain_ops import register_ops
 from sortmark.domain_organics import register_organics
 from sortmark.domain_packaging import register_packaging
+from sortmark.domain_paper import register_paper
 from sortmark.domain_people import register_people
 from sortmark.domain_planning import register_planning
 from sortmark.domain_procurement import register_procurement
@@ -56,6 +57,7 @@ from sortmark.schema_metals import METALS_MIGRATIONS
 from sortmark.schema_ops import OPS_MIGRATIONS
 from sortmark.schema_organics import ORGANICS_MIGRATIONS
 from sortmark.schema_packaging import PACKAGING_MIGRATIONS
+from sortmark.schema_paper import PAPER_MIGRATIONS
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.schema_planning import PLANNING_MIGRATIONS
 from sortmark.schema_procurement import PROCUREMENT_MIGRATIONS
@@ -104,6 +106,7 @@ def build_registry() -> SpecRegistry:
     register_textiles(registry)
     register_glass(registry)
     register_metals(registry)
+    register_paper(registry)
     return registry
 
 
@@ -141,6 +144,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *TEXTILES_MIGRATIONS,
         *GLASS_MIGRATIONS,
         *METALS_MIGRATIONS,
+        *PAPER_MIGRATIONS,
     )
 
 

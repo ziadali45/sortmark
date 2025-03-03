@@ -66,6 +66,7 @@ PERMISSIONS = (
     "textiles.write",
     "glass.write",
     "metals.write",
+    "paper.write",
     "record.read",
     "record.write",
     "data.admin",
