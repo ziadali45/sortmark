@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from sortmark.errors import ValidationError
 from sortmark.money import (
+    bp_share_cents,
     div_half_up,
     ratio_bp,
     require_non_negative,
@@ -248,3 +249,86 @@ def stock_after_g(stock_g: int, in_g: int, out_g: int) -> int:
     if result < 0:
         raise ValidationError(f"stock would go negative: {stock_g} + {in_g} - {out_g}")
     return result
+
+
+def gram_value_cents(grams: int, cents_per_tonne: int) -> int:
+    """Value of a gram weight at a per-tonne price, half up."""
+    require_non_negative("grams", grams)
+    require_non_negative("cents_per_tonne", cents_per_tonne)
+    return div_half_up(grams * cents_per_tonne, GRAMS_PER_TONNE)
+
+
+def prohibitives_deduction_cents(gross_cents: int, prohibitives_bp: int, allowance_bp: int) -> int:
+    """Deduction for prohibitives past the grade allowance.
+
+    The excess share of the gross value is deducted, capped at
+    half the gross so a dirty shipment is cheap, not free.
+    Within the allowance the deduction is exactly zero.
+    """
+    require_bp("prohibitives_bp", prohibitives_bp)
+    require_bp("allowance_bp", allowance_bp)
+    excess = max(prohibitives_bp - allowance_bp, 0)
+    return bp_share_cents(gross_cents, min(excess, DEDUCTION_CAP_BP))
+
+
+def price_paper_shipment(
+    net_g: int,
+    moisture_bp: int,
+    target_moisture_bp: int,
+    price_cents_per_tonne: int,
+    prohibitives_bp: int = 0,
+    allowance_bp: int = 0,
+    haul_cents: int = 0,
+) -> dict[str, int]:
+    """Price one paper shipment into its exact cent components.
+
+    The billable weight is the net weight corrected to the
+    grade target moisture, so price follows dry fibre rather
+    than water. Gross value rounds half up once from the
+    per-tonne grade price; the prohibitives deduction rounds
+    once on that gross. Net is gross less deduction less haul,
+    and a haul larger than the value left is refused rather
+    than storing a negative shipment.
+    """
+    require_positive("net_g", net_g)
+    require_non_negative("haul_cents", haul_cents)
+    billable_g = corrected_weight_g(net_g, moisture_bp, target_moisture_bp)
+    gross = gram_value_cents(billable_g, price_cents_per_tonne)
+    deduction = prohibitives_deduction_cents(gross, prohibitives_bp, allowance_bp)
+    net = gross - deduction - haul_cents
+    if net < 0:
+        raise ValidationError("haul_cents exceeds shipment value after deduction")
+    return {
+        "billable_g": billable_g,
+        "dry_g": dry_weight_g(net_g, moisture_bp),
+        "gross_cents": gross,
+        "deduction_cents": deduction,
+        "haul_cents": haul_cents,
+        "net_cents": net,
+    }
+
+
+def bale_purchase_cents(
+    net_g: int, moisture_bp: int, target_moisture_bp: int, price_cents_per_tonne: int
+) -> int:
+    """What an inbound bale costs at its grade base price.
+
+    The supplier is paid for the weight corrected to target
+    moisture, exactly as a buyer later pays the plant.
+    """
+    billable_g = corrected_weight_g(net_g, moisture_bp, target_moisture_bp)
+    return gram_value_cents(billable_g, price_cents_per_tonne)
+
+
+def reject_disposal_cents(net_g: int, disposal_cents_per_tonne: int) -> int:
+    """Disposal cost of a reject load at a per-tonne rate."""
+    return gram_value_cents(net_g, disposal_cents_per_tonne)
+
+
+def dry_fibre_rate_bp(dry_g: int, net_g: int) -> int:
+    """Dry fibre share of a wet weight in bp, floored."""
+    require_non_negative("dry_g", dry_g)
+    require_non_negative("net_g", net_g)
+    if dry_g > net_g:
+        raise ValidationError("dry_g cannot exceed net_g")
+    return ratio_bp(dry_g, net_g)
