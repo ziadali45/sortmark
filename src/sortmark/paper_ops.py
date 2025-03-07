@@ -10,6 +10,7 @@ can never drift apart. Pure rules live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
+from sortmark.money import require_non_negative
 from sortmark.paper import (
     bale_grade_band,
     bale_purchase_cents,
@@ -17,6 +18,7 @@ from sortmark.paper import (
     dry_weight_g,
     moisture_bp_from_sample,
     net_weight_g,
+    pulper_consistency_bp,
     require_bp,
 )
 from sortmark.records import create_record, get_record, require_at_facility, row_int
@@ -194,3 +196,83 @@ def record_moisture_test(
                 actor=actor,
             )
     return {"test": test, "moisture_bp": moisture_bp, "bale_status": bale_status}
+
+
+def charge_pulper_batch(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    bale_id: int,
+    charged_on: str,
+    operator: str,
+    water_litres: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Charge an accepted bale into the pulper.
+
+    The whole bale is the charge: input weight and dry weight
+    are taken from the bale record inside the transaction, so
+    a moisture restatement can never leave the batch describing
+    a different bale. The bale moves to pulped in the same
+    transaction, and slurry consistency is reported from the
+    dry fibre and process water.
+    """
+    require_date("charged_on", charged_on)
+    require_non_negative("water_litres", water_litres)
+    with store.transaction():
+        bale = get_record(store, registry, "paper-bale", bale_id)
+        check_facility(bale, facility_id, "bale")
+        if str(bale["status"]) != "accepted":
+            raise ConflictError(f"bale {bale['code']} is {bale['status']}")
+        input_g = row_int(bale, "net_g")
+        input_dry_g = row_int(bale, "dry_g")
+        batch = create_record(
+            store,
+            registry,
+            "pulper-batch",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "bale_id": bale_id,
+                "charged_on": charged_on,
+                "operator": operator,
+                "input_g": input_g,
+                "input_dry_g": input_dry_g,
+                "water_litres": water_litres,
+            },
+            actor=actor,
+        )
+        bale = transition_record(store, registry, "paper-bale", bale_id, "pulped", actor=actor)
+    return {
+        "batch": batch,
+        "bale": bale,
+        "consistency_bp": pulper_consistency_bp(input_dry_g, water_litres),
+    }
+
+
+def void_pulper_batch(
+    store: Store,
+    registry: SpecRegistry,
+    batch_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a charged batch, returning its bale to accepted.
+
+    Voiding is the correction path for a charge recorded in
+    error before repulping starts; a completed batch has
+    already become fibre and rejects, so it is final.
+    """
+    with store.transaction():
+        batch = get_record(store, registry, "pulper-batch", batch_id)
+        if str(batch["status"]) != "charged":
+            raise ConflictError(f"batch {batch['code']} is {batch['status']}")
+        bale_id = row_int(batch, "bale_id")
+        bale = get_record(store, registry, "paper-bale", bale_id)
+        if str(bale["status"]) != "pulped":
+            raise ConflictError(f"bale {bale['code']} is {bale['status']}")
+        bale = transition_record(store, registry, "paper-bale", bale_id, "accepted", actor=actor)
+        voided = transition_record(store, registry, "pulper-batch", batch_id, "void", actor=actor)
+    return {"batch": voided, "bale": bale}
