@@ -9,19 +9,20 @@ can never drift apart. Pure rules live in
 
 from __future__ import annotations
 
-from sortmark.errors import ConflictError
+from sortmark.errors import ConflictError, ValidationError
 from sortmark.paper import (
     bale_grade_band,
     bale_purchase_cents,
     bale_verdict,
     dry_weight_g,
+    moisture_bp_from_sample,
     net_weight_g,
     require_bp,
 )
 from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 
@@ -108,3 +109,88 @@ def receive_paper_bale(
             row_int(grade, "base_price_cents_per_tonne"),
         ),
     }
+
+
+def record_moisture_test(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    tested_on: str,
+    tester: str,
+    sample_wet_g: int,
+    sample_dry_g: int,
+    bale_id: int | None = None,
+    fibre_lot_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record an oven moisture test against a bale or fibre lot.
+
+    A test must name a bale, a fibre lot, or both, at this
+    facility. The measured moisture is computed from the sample
+    weights, never typed in. On a bale it restates the bale
+    moisture and dry weight in the same transaction, and a
+    result past the grade limit rejects an accepted bale: fibre
+    bought as dry never reaches the pulper on an older pass.
+    On a fibre lot it restates moisture and dry stock weight.
+    """
+    require_date("tested_on", tested_on)
+    if bale_id is None and fibre_lot_id is None:
+        raise ValidationError("a moisture test needs a bale_id or a fibre_lot_id")
+    moisture_bp = moisture_bp_from_sample(sample_wet_g, sample_dry_g)
+    with store.transaction():
+        bale: dict[str, object] | None = None
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "tested_on": tested_on,
+            "tester": tester,
+            "sample_wet_g": sample_wet_g,
+            "sample_dry_g": sample_dry_g,
+            "moisture_bp": moisture_bp,
+        }
+        if bale_id is not None:
+            bale = get_record(store, registry, "paper-bale", bale_id)
+            check_facility(bale, facility_id, "bale")
+            values["bale_id"] = bale_id
+        lot: dict[str, object] | None = None
+        if fibre_lot_id is not None:
+            lot = get_record(store, registry, "fibre-lot", fibre_lot_id)
+            check_facility(lot, facility_id, "fibre lot")
+            if str(lot["status"]) == "closed":
+                raise ConflictError(f"fibre lot {lot['code']} is closed")
+            values["fibre_lot_id"] = fibre_lot_id
+        test = create_record(store, registry, "moisture-test", values, actor=actor)
+        bale_status = str(bale["status"]) if bale is not None else ""
+        if bale is not None and bale_id is not None:
+            bale = update_record(
+                store,
+                registry,
+                "paper-bale",
+                bale_id,
+                {
+                    "moisture_bp": moisture_bp,
+                    "dry_g": dry_weight_g(row_int(bale, "net_g"), moisture_bp),
+                },
+                actor=actor,
+            )
+            grade = get_record(store, registry, "paper-grade", row_int(bale, "grade_id"))
+            if bale_status == "accepted" and moisture_bp > row_int(grade, "moisture_limit_bp"):
+                bale = transition_record(
+                    store, registry, "paper-bale", bale_id, "rejected", actor=actor
+                )
+                bale_status = str(bale["status"])
+        if lot is not None and fibre_lot_id is not None:
+            lot = update_record(
+                store,
+                registry,
+                "fibre-lot",
+                fibre_lot_id,
+                {
+                    "moisture_bp": moisture_bp,
+                    "dry_g": dry_weight_g(row_int(lot, "stock_g"), moisture_bp),
+                },
+                actor=actor,
+            )
+    return {"test": test, "moisture_bp": moisture_bp, "bale_status": bale_status}
