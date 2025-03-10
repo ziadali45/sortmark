@@ -12,6 +12,7 @@ from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.paper import (
     dry_weight_g,
+    lot_headroom_g,
     price_paper_shipment,
     require_bp,
     stock_after_g,
@@ -112,3 +113,85 @@ def dispatch_paper_shipment(
                 store, registry, "fibre-lot", fibre_lot_id, "depleted", actor=actor
             )
     return {"shipment": shipment, "fibre_lot": lot, "price": price}
+
+
+def deliver_paper_shipment(
+    store: Store,
+    registry: SpecRegistry,
+    shipment_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark a dispatched shipment delivered; delivery is final."""
+    with store.transaction():
+        shipment = get_record(store, registry, "paper-shipment", shipment_id)
+        if str(shipment["status"]) != "dispatched":
+            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+        delivered = transition_record(
+            store, registry, "paper-shipment", shipment_id, "delivered", actor=actor
+        )
+    return {"shipment": delivered, "net_cents": row_int(shipment, "net_cents")}
+
+
+def void_paper_shipment(
+    store: Store,
+    registry: SpecRegistry,
+    shipment_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a dispatched shipment, returning weight to its lot.
+
+    The returned weight must still fit the lot capacity, and a
+    depleted lot reopens to available, all in the transaction
+    that voids the shipment.
+    """
+    with store.transaction():
+        shipment = get_record(store, registry, "paper-shipment", shipment_id)
+        if str(shipment["status"]) != "dispatched":
+            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+        fibre_lot_id = row_int(shipment, "fibre_lot_id")
+        lot = get_record(store, registry, "fibre-lot", fibre_lot_id)
+        if str(lot["status"]) not in ("available", "depleted"):
+            raise ConflictError(f"fibre lot {lot['code']} is {lot['status']}")
+        headroom = lot_headroom_g(row_int(lot, "capacity_g"), row_int(lot, "stock_g"))
+        net_g = row_int(shipment, "net_g")
+        if net_g > headroom:
+            raise ConflictError(
+                f"fibre lot {lot['code']} has {headroom} g headroom, cannot take back {net_g}"
+            )
+        restored = stock_after_g(row_int(lot, "stock_g"), net_g, 0)
+        lot = update_record(
+            store,
+            registry,
+            "fibre-lot",
+            fibre_lot_id,
+            {"stock_g": restored, "dry_g": dry_weight_g(restored, row_int(lot, "moisture_bp"))},
+            actor=actor,
+        )
+        if str(lot["status"]) == "depleted":
+            lot = transition_record(
+                store, registry, "fibre-lot", fibre_lot_id, "available", actor=actor
+            )
+        voided = transition_record(
+            store, registry, "paper-shipment", shipment_id, "void", actor=actor
+        )
+    return {"shipment": voided, "fibre_lot": lot}
+
+
+def remove_reject_load(
+    store: Store,
+    registry: SpecRegistry,
+    reject_load_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark a pending reject load removed from the plant."""
+    with store.transaction():
+        load = get_record(store, registry, "reject-load", reject_load_id)
+        if str(load["status"]) != "pending":
+            raise ConflictError(f"reject load {load['code']} is {load['status']}")
+        removed = transition_record(
+            store, registry, "reject-load", reject_load_id, "removed", actor=actor
+        )
+    return {"reject_load": removed, "disposal_cents": row_int(load, "disposal_cents")}
