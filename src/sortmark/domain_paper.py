@@ -154,7 +154,7 @@ FIBRE_LOT_SPEC = EntitySpec(
     transitions={
         "available": ("sealed", "depleted", "closed"),
         "sealed": ("available", "closed"),
-        "depleted": ("closed",),
+        "depleted": ("available", "closed"),
         "closed": (),
     },
     order_by="produced_on, id",
