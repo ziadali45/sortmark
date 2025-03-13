@@ -15,11 +15,20 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    id_handler,
+)
+from sortmark.paper_dispatch import (
+    deliver_paper_shipment,
+    dispatch_paper_shipment,
+    remove_reject_load,
+    void_paper_shipment,
 )
 from sortmark.paper_ops import (
     charge_pulper_batch,
     receive_paper_bale,
     record_moisture_test,
+    run_repulp,
+    void_pulper_batch,
 )
 from sortmark.paper_reports import paper_report
 from sortmark.specs import SpecRegistry
@@ -122,4 +131,107 @@ def add_paper_commands(subparsers: SubParsers) -> None:
             "operator",
             "water_litres",
         ),
+    )
+    add_domain_command(
+        subparsers,
+        "void-pulper-batch",
+        "void a charged batch and return its bale",
+        (CommandArg("--batch-id", kind=int, required=True),),
+        id_handler(void_pulper_batch, "batch_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "run-repulp",
+        "screen a pulper batch into fibre and rejects",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--pulper-batch-id", kind=int, required=True),
+            CommandArg("--run-on", required=True, help_text="ISO date"),
+            CommandArg("--operator", required=True),
+            CommandArg("--fibre-lot-code", required=True),
+            CommandArg("--reject-code", required=True),
+            CommandArg("--destination", required=True),
+            CommandArg("--fibre-g", kind=int, required=True),
+            CommandArg("--reject-g", kind=int, required=True),
+            CommandArg("--loss-g", kind=int, required=True),
+            CommandArg("--moisture-bp", kind=int, default=0),
+            CommandArg("--brightness-bp", kind=int, default=0),
+            CommandArg("--disposal-cents-per-tonne", kind=int, default=0),
+        ),
+        call_handler(
+            run_repulp,
+            "code",
+            "facility_id",
+            "pulper_batch_id",
+            "run_on",
+            "operator",
+            "fibre_lot_code",
+            "reject_code",
+            "destination",
+            "fibre_g",
+            "reject_g",
+            "loss_g",
+            "moisture_bp",
+            "brightness_bp",
+            "disposal_cents_per_tonne",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "dispatch-paper-shipment",
+        "dispatch a priced paper shipment from a fibre lot",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--fibre-lot-id", kind=int, required=True),
+            CommandArg("--buyer", required=True),
+            CommandArg("--shipped-on", required=True, help_text="ISO date"),
+            CommandArg("--net-g", kind=int, required=True),
+            CommandArg("--moisture-bp", kind=int, required=True),
+            CommandArg("--prohibitives-bp", kind=int, default=0),
+            CommandArg("--price-cents-per-tonne", kind=int),
+            CommandArg("--haul-cents", kind=int, default=0),
+        ),
+        call_handler(
+            dispatch_paper_shipment,
+            "code",
+            "facility_id",
+            "fibre_lot_id",
+            "buyer",
+            "shipped_on",
+            "net_g",
+            "moisture_bp",
+            "prohibitives_bp",
+            "price_cents_per_tonne",
+            "haul_cents",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "deliver-paper-shipment",
+        "mark a dispatched paper shipment delivered",
+        (CommandArg("--shipment-id", kind=int, required=True),),
+        id_handler(deliver_paper_shipment, "shipment_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "void-paper-shipment",
+        "void a dispatched shipment and return its weight",
+        (CommandArg("--shipment-id", kind=int, required=True),),
+        id_handler(void_paper_shipment, "shipment_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "remove-reject-load",
+        "mark a pending reject load removed",
+        (CommandArg("--reject-load-id", kind=int, required=True),),
+        id_handler(remove_reject_load, "reject_load_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "paper-report",
+        "paper bale fibre repulp shipment and reject report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _paper_report,
     )
