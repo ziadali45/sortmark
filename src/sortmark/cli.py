@@ -43,6 +43,7 @@ from sortmark.cli_metals import METALS_COMMAND_PERMISSIONS, add_metals_commands
 from sortmark.cli_ops import add_ops_commands
 from sortmark.cli_organics import ORGANICS_COMMAND_PERMISSIONS, add_organics_commands
 from sortmark.cli_packaging import PACKAGING_COMMAND_PERMISSIONS, add_packaging_commands
+from sortmark.cli_paper import PAPER_COMMAND_PERMISSIONS, add_paper_commands
 from sortmark.cli_planning import PLANNING_COMMAND_PERMISSIONS, add_planning_commands
 from sortmark.cli_procurement import (
     PROCUREMENT_COMMAND_PERMISSIONS,
@@ -250,6 +251,7 @@ COMMAND_PERMISSIONS = {
     **TEXTILES_COMMAND_PERMISSIONS,
     **GLASS_COMMAND_PERMISSIONS,
     **METALS_COMMAND_PERMISSIONS,
+    **PAPER_COMMAND_PERMISSIONS,
 }
 
 
@@ -417,6 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_textiles_commands(subparsers)
     add_glass_commands(subparsers)
     add_metals_commands(subparsers)
+    add_paper_commands(subparsers)
     return parser
 
 
