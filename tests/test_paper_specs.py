@@ -119,3 +119,71 @@ def test_duplicate_code_and_missing_ref_refused(store: Store, registry: SpecRegi
                 "gross_g": 20000000,
             },
         )
+
+
+def test_bale_lot_shipment_and_reject_defaults(store: Store, registry: SpecRegistry) -> None:
+    facility_id, grade_id = seed_base(store, registry)
+    bale = create_record(
+        store,
+        registry,
+        "paper-bale",
+        {
+            "code": "BALE-1",
+            "facility_id": facility_id,
+            "grade_id": grade_id,
+            "supplier": "City Collections",
+            "received_on": "2026-02-01",
+            "gross_g": 20500000,
+            "net_g": 20000000,
+        },
+    )
+    assert bale["status"] == "received"
+    assert bale["tare_g"] == 0
+    assert bale["dry_g"] == 0
+    lot = create_record(
+        store,
+        registry,
+        "fibre-lot",
+        {
+            "code": "FIB-1",
+            "facility_id": facility_id,
+            "grade_id": grade_id,
+            "produced_on": "2026-02-03",
+            "net_g": 17000000,
+            "stock_g": 17000000,
+        },
+    )
+    assert lot["status"] == "available"
+    assert lot["capacity_g"] == 500000000
+    assert lot["pulper_batch_id"] is None
+    shipment = create_record(
+        store,
+        registry,
+        "paper-shipment",
+        {
+            "code": "SHP-1",
+            "facility_id": facility_id,
+            "fibre_lot_id": row_int(lot, "id"),
+            "buyer": "Board Mill",
+            "shipped_on": "2026-02-04",
+            "net_g": 10000000,
+        },
+    )
+    assert shipment["status"] == "dispatched"
+    assert shipment["billable_g"] == 0
+    assert shipment["net_cents"] == 0
+    reject = create_record(
+        store,
+        registry,
+        "reject-load",
+        {
+            "code": "REJ-1",
+            "facility_id": facility_id,
+            "destination": "Energy Recovery",
+            "removed_on": "2026-02-03",
+            "net_g": 2000000,
+        },
+    )
+    assert reject["status"] == "pending"
+    assert reject["repulp_run_id"] is None
+    assert reject["disposal_cents"] == 0
