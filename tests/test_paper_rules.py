@@ -6,13 +6,21 @@ from sortmark.errors import ValidationError
 from sortmark.paper import (
     bale_grade_band,
     bale_verdict,
+    brightness_standing,
     corrected_weight_g,
     dry_fibre_rate_bp,
     dry_weight_g,
+    fibre_yield_bp,
+    lot_fill_bp,
+    lot_headroom_g,
+    lot_standing,
     moisture_bp_from_sample,
     moisture_excess_bp,
     net_weight_g,
     pulper_consistency_bp,
+    repulp_loss_bp,
+    stock_after_g,
+    validate_repulp_balance,
     water_weight_g,
 )
 
@@ -95,3 +103,53 @@ def test_pulper_consistency_floors() -> None:
     assert pulper_consistency_bp(1000000, 9000) == 1000
     assert pulper_consistency_bp(0, 9000) == 0
     assert pulper_consistency_bp(1000000, 0) == 10000
+
+
+def test_repulp_yield_loss_and_balance() -> None:
+    assert fibre_yield_bp(17000000, 20000000) == 8500
+    assert fibre_yield_bp(1, 3) == 3333
+    assert fibre_yield_bp(0, 0) == 0
+    assert repulp_loss_bp(2000000, 1000000, 20000000) == 1500
+    assert repulp_loss_bp(1, 0, 3) == 3333
+    assert validate_repulp_balance(20000000, 17000000, 2000000, 1000000) == 20000000
+    with pytest.raises(ValidationError):
+        fibre_yield_bp(20000001, 20000000)
+    with pytest.raises(ValidationError):
+        repulp_loss_bp(15000000, 6000000, 20000000)
+    with pytest.raises(ValidationError):
+        validate_repulp_balance(20000000, 17000000, 2000000, 999999)
+    with pytest.raises(ValidationError):
+        validate_repulp_balance(0, 0, 0, 0)
+
+
+def test_brightness_standing_boundaries() -> None:
+    assert brightness_standing(10000) == "white"
+    assert brightness_standing(8000) == "white"
+    assert brightness_standing(7999) == "bright"
+    assert brightness_standing(6000) == "bright"
+    assert brightness_standing(5999) == "brown"
+    assert brightness_standing(4000) == "brown"
+    assert brightness_standing(3999) == "dark"
+    assert brightness_standing(0) == "dark"
+
+
+def test_lot_headroom_fill_and_standing() -> None:
+    assert lot_headroom_g(500000000, 17000000) == 483000000
+    assert lot_headroom_g(1000, 1000) == 0
+    with pytest.raises(ValidationError):
+        lot_headroom_g(1000, 1001)
+    assert lot_fill_bp(500000000, 17000000) == 340
+    assert lot_fill_bp(3, 1) == 3333
+    assert lot_standing(1000, 0) == "empty"
+    assert lot_standing(1000, 1) == "filling"
+    assert lot_standing(100000, 89999) == "filling"
+    assert lot_standing(100000, 90000) == "near_full"
+    assert lot_standing(1000, 1000) == "full"
+
+
+def test_stock_balance_never_negative() -> None:
+    assert stock_after_g(17000000, 0, 17000000) == 0
+    assert stock_after_g(0, 17000000, 0) == 17000000
+    assert stock_after_g(7000000, 10000000, 0) == 17000000
+    with pytest.raises(ValidationError):
+        stock_after_g(17000000, 0, 17000001)
