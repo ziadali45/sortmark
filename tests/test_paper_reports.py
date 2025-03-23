@@ -4,11 +4,15 @@ from paper_seed import seed_bale, seed_base, seed_fibre_lot
 from sortmark.paper_dispatch import dispatch_paper_shipment
 from sortmark.paper_ops import record_moisture_test
 from sortmark.paper_reports import (
+    bale_status_totals,
     bales_by_grade,
     fibre_lot_standings,
     moisture_summary,
     monthly_shipments,
+    paper_report,
+    reject_summary,
     repulp_yield_by_grade,
+    shipment_status_totals,
 )
 from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
@@ -107,3 +111,51 @@ def test_repulp_yield_and_monthly_shipments(store: Store, registry: SpecRegistry
     assert months[0]["billable_g"] == 10000000
     assert months[0]["net_cents"] == 115000
     assert months[0]["net_cents_per_tonne"] == 11500
+
+
+def test_status_totals_and_reject_summary(store: Store, registry: SpecRegistry) -> None:
+    seed_full(store, registry)
+    bales = {str(row["status"]): row for row in bale_status_totals(store)}
+    assert bales["pulped"]["bales"] == 1
+    assert bales["pulped"]["net_g"] == 20000000
+    assert bales["rejected"]["bales"] == 1
+    assert bales["rejected"]["dry_g"] == 8500000
+    shipments = shipment_status_totals(store)
+    assert len(shipments) == 1
+    assert shipments[0]["status"] == "dispatched"
+    assert shipments[0]["net_cents"] == 115000
+    rejects = reject_summary(store, registry)
+    assert len(rejects) == 1
+    assert rejects[0]["destination"] == "Energy Recovery"
+    assert rejects[0]["status"] == "pending"
+    assert rejects[0]["net_g"] == 2000000
+    assert rejects[0]["disposal_cents"] == 16000
+
+
+def test_combined_paper_report(store: Store, registry: SpecRegistry) -> None:
+    seed_full(store, registry)
+    report = paper_report(store, registry, on_date="2026-02-28")
+    assert report["on_date"] == "2026-02-28"
+    assert report["fibre_stock_g"] == 7000000
+    assert report["fibre_dry_g"] == 6300000
+    assert report["accepted_g"] == 20000000
+    assert report["repulped_fibre_g"] == 17000000
+    assert report["repulped_reject_g"] == 2000000
+    assert report["shipped_g"] == 10000000
+    assert report["shipped_net_cents"] == 115000
+    assert report["pending_disposal_cents"] == 16000
+    by_grade = report["by_grade"]
+    assert isinstance(by_grade, list)
+    assert len(by_grade) == 1
+
+
+def test_empty_paper_report(store: Store, registry: SpecRegistry) -> None:
+    report = paper_report(store, registry, on_date="2026-02-28")
+    assert report["fibre_stock_g"] == 0
+    assert report["accepted_g"] == 0
+    assert report["shipped_net_cents"] == 0
+    assert report["fibre_lots"] == []
+    assert report["monthly_shipments"] == []
+    moisture = report["moisture"]
+    assert isinstance(moisture, dict)
+    assert moisture["tests"] == 0
