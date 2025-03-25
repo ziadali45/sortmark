@@ -1,10 +1,11 @@
 """Paper CLI commands end to end through the real parser."""
 
+import json
 from pathlib import Path
 
 import pytest
 
-from sortmark.cli import COMMAND_PERMISSIONS
+from sortmark.cli import COMMAND_PERMISSIONS, main
 from test_cli_ops import invoke
 
 
@@ -128,3 +129,106 @@ def test_cli_bale_pulp_repulp_and_ship(capsys: pytest.CaptureFixture[str], tmp_p
     )
     assert run["yield_bp"] == 8500
     assert run["loss_bp"] == 1500
+
+
+def test_cli_ship_report_and_error(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    db = tmp_path / "plant.db"
+    seed_cli(capsys, db)
+    invoke(
+        capsys,
+        db,
+        "fibre-lot",
+        "add",
+        "--code",
+        "FIB-1",
+        "--facility-id",
+        "1",
+        "--grade-id",
+        "1",
+        "--produced-on",
+        "2026-02-03",
+        "--net-g",
+        "17000000",
+        "--stock-g",
+        "17000000",
+        "--moisture-bp",
+        "1000",
+    )
+    tested = invoke(
+        capsys,
+        db,
+        "record-moisture-test",
+        "--code",
+        "MT-1",
+        "--facility-id",
+        "1",
+        "--tested-on",
+        "2026-02-03",
+        "--tester",
+        "amy",
+        "--sample-wet-g",
+        "1000",
+        "--sample-dry-g",
+        "900",
+        "--fibre-lot-id",
+        "1",
+    )
+    assert tested["moisture_bp"] == 1000
+    shipped = invoke(
+        capsys,
+        db,
+        "dispatch-paper-shipment",
+        "--code",
+        "SHP-1",
+        "--facility-id",
+        "1",
+        "--fibre-lot-id",
+        "1",
+        "--buyer",
+        "Board Mill",
+        "--shipped-on",
+        "2026-02-04",
+        "--net-g",
+        "10000000",
+        "--moisture-bp",
+        "1000",
+        "--haul-cents",
+        "5000",
+    )
+    price = shipped["price"]
+    assert isinstance(price, dict)
+    assert price["net_cents"] == 115000
+    shown = invoke(capsys, db, "paper-shipment", "show", "1")
+    assert shown["status"] == "dispatched"
+    assert shown["billable_g"] == 10000000
+    delivered = invoke(capsys, db, "deliver-paper-shipment", "--shipment-id", "1")
+    assert delivered["net_cents"] == 115000
+    report = invoke(capsys, db, "paper-report", "--on", "2026-02-28")
+    assert report["fibre_stock_g"] == 7000000
+    assert report["shipped_net_cents"] == 115000
+    assert (
+        main(
+            [
+                "--db",
+                str(db),
+                "dispatch-paper-shipment",
+                "--code",
+                "SHP-X",
+                "--facility-id",
+                "1",
+                "--fibre-lot-id",
+                "1",
+                "--buyer",
+                "Board Mill",
+                "--shipped-on",
+                "2026-02-05",
+                "--net-g",
+                "7000001",
+                "--moisture-bp",
+                "1000",
+            ]
+        )
+        == 1
+    )
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "conflict"
