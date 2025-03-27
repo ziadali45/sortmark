@@ -77,4 +77,56 @@ EWASTE_MIGRATIONS: tuple[Migration, ...] = (
             "ON circuit_board_lots (facility_id, status)",
         ],
     ),
+    (
+        94,
+        [
+            "CREATE TABLE battery_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "dismantle_batch_id INTEGER REFERENCES dismantle_batches(id), "
+            "label TEXT NOT NULL, "
+            "chemistry TEXT NOT NULL DEFAULT 'mixed', "
+            "units INTEGER NOT NULL DEFAULT 0, "
+            "grams INTEGER NOT NULL DEFAULT 0, "
+            "damaged_units INTEGER NOT NULL DEFAULT 0, "
+            "state_of_charge_bp INTEGER NOT NULL DEFAULT 0, "
+            "hazard_class TEXT NOT NULL DEFAULT 'low', "
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'stored')",
+            "CREATE TABLE cable_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "dismantle_batch_id INTEGER REFERENCES dismantle_batches(id), "
+            "label TEXT NOT NULL, "
+            "cable_type TEXT NOT NULL DEFAULT 'mixed', "
+            "grams INTEGER NOT NULL DEFAULT 0, "
+            "copper_bp INTEGER NOT NULL DEFAULT 0, "
+            "insulation_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'stored')",
+            "CREATE TABLE hazardous_components ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "dismantle_batch_id INTEGER REFERENCES dismantle_batches(id), "
+            "label TEXT NOT NULL, "
+            "kind TEXT NOT NULL DEFAULT 'other', "
+            "units INTEGER NOT NULL DEFAULT 0, "
+            "grams INTEGER NOT NULL DEFAULT 0, "
+            "disposal_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'stored')",
+            "CREATE INDEX idx_battery_lots_facility "
+            "ON battery_lots (facility_id, status)",
+            "CREATE INDEX idx_battery_lots_chemistry "
+            "ON battery_lots (chemistry, hazard_class)",
+            "CREATE INDEX idx_cable_lots_facility "
+            "ON cable_lots (facility_id, status)",
+            "CREATE INDEX idx_hazardous_facility "
+            "ON hazardous_components (facility_id, status)",
+        ],
+    ),
 )
