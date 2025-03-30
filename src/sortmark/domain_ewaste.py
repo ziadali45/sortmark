@@ -192,3 +192,108 @@ CABLE_LOT_SPEC = EntitySpec(
     transitions=dict(LOT_TRANSITIONS),
     order_by="id",
 )
+
+HAZARDOUS_KINDS = (
+    "mercury_lamp",
+    "crt",
+    "capacitor",
+    "toner",
+    "refrigerant",
+    "lead_glass",
+    "other",
+)
+HAZARDOUS_STATUSES = ("stored", "quarantined", "manifested", "disposed")
+
+HAZARDOUS_COMPONENT_SPEC = EntitySpec(
+    name="hazardous-component",
+    table="hazardous_components",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("dismantle_batch_id", "dismantle-batch"),
+        text_field("label"),
+        choice_field("kind", HAZARDOUS_KINDS, default="other"),
+        int_field("units", minimum=0, default=0),
+        int_field("grams", minimum=0, default=0),
+        int_field("disposal_cents_per_kg", minimum=0, default=0),
+        cents_field("total_cents"),
+        status_field(HAZARDOUS_STATUSES, "stored"),
+    ),
+    transitions={
+        "stored": ("quarantined", "manifested"),
+        "quarantined": ("stored", "manifested"),
+        "manifested": ("disposed",),
+        "disposed": (),
+    },
+    order_by="id",
+)
+
+SHIPMENT_STATUSES = ("planned", "dispatched", "delivered", "cancelled")
+
+EWASTE_SHIPMENT_SPEC = EntitySpec(
+    name="ewaste-shipment",
+    table="ewaste_shipments",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_party_ref(),
+        text_field("label"),
+        text_field("destination"),
+        date_field("shipped_on"),
+        int_field("grams", minimum=0, default=0),
+        cents_field("value_cents"),
+        cents_field("freight_cents"),
+        bp_field("handling_bp"),
+        cents_field("total_cents"),
+        status_field(SHIPMENT_STATUSES, "planned"),
+    ),
+    transitions={
+        "planned": ("dispatched", "cancelled"),
+        "dispatched": ("delivered",),
+        "delivered": (),
+        "cancelled": (),
+    },
+    order_by="shipped_on, id",
+)
+
+DESTRUCTION_METHODS = ("shred", "degauss", "wipe", "crush")
+CERT_STATUSES = ("draft", "issued", "revoked")
+
+DATA_DESTRUCTION_CERT_SPEC = EntitySpec(
+    name="data-destruction-cert",
+    table="data_destruction_certs",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("device_intake_id", "device-intake"),
+        text_field("label"),
+        choice_field("method", DESTRUCTION_METHODS, default="shred"),
+        int_field("units", minimum=0, default=0),
+        date_field("destroyed_on"),
+        int_field("fee_cents_per_unit", minimum=0, default=0),
+        cents_field("total_cents"),
+        status_field(CERT_STATUSES, "draft"),
+    ),
+    transitions={
+        "draft": ("issued", "revoked"),
+        "issued": ("revoked",),
+        "revoked": (),
+    },
+    order_by="destroyed_on, id",
+)
+
+EWASTE_SPECS = (
+    DEVICE_INTAKE_SPEC,
+    DISMANTLE_BATCH_SPEC,
+    CIRCUIT_BOARD_LOT_SPEC,
+    BATTERY_LOT_SPEC,
+    CABLE_LOT_SPEC,
+    HAZARDOUS_COMPONENT_SPEC,
+    EWASTE_SHIPMENT_SPEC,
+    DATA_DESTRUCTION_CERT_SPEC,
+)
+
+
+def register_ewaste(registry: SpecRegistry) -> None:
+    for spec in EWASTE_SPECS:
+        registry.register(spec)
