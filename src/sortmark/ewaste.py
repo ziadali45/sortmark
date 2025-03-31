@@ -1,0 +1,140 @@
+"""E-waste dismantling rules: yields, pricing, hazard bands.
+
+Weights are integer grams, shares integer basis points and
+money integer cents. Every priced figure multiplies its exact
+inputs in one numerator and rounds half-up once through the
+shared money helpers, so a stored total can always be
+reproduced from the grams, share and rate that produced it.
+Operations live in :mod:`sortmark.ewaste_ops`; reports in
+:mod:`sortmark.ewaste_reports`.
+"""
+
+from __future__ import annotations
+
+from sortmark.domain_ewaste import (
+    BATTERY_CHEMISTRIES,
+    BOARD_GRADES,
+    CABLE_TYPES,
+    DESTRUCTION_METHODS,
+    DEVICE_CATEGORIES,
+    HAZARD_CLASSES,
+    HAZARDOUS_KINDS,
+)
+from sortmark.errors import ValidationError
+from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.validation import require_choice
+from sortmark.validation import require_percent_bp as _require_bp
+
+# Share of an intake's gross grams expected back as saleable
+# recovered material, by device category. Servers and desktops
+# are mostly steel and boards; printers and appliances carry
+# more plastic and glass that leaves as residue.
+CATEGORY_RECOVERY_BP = {
+    "computer": 7800,
+    "laptop": 7200,
+    "phone": 6500,
+    "tablet": 6600,
+    "monitor": 5800,
+    "printer": 5200,
+    "server": 8400,
+    "appliance": 7000,
+    "mixed": 6500,
+}
+# Indicative value of recovered material, cents per kilogram of
+# expected recovered grams, used to value an intake at the gate.
+CATEGORY_VALUE_CENTS_PER_KG = {
+    "computer": 95,
+    "laptop": 140,
+    "phone": 420,
+    "tablet": 260,
+    "monitor": 45,
+    "printer": 35,
+    "server": 180,
+    "appliance": 55,
+    "mixed": 80,
+}
+HAZARDOUS_REJECT_BP = 2500
+HAZARDOUS_QUARANTINE_BP = 1000
+CONTAMINATION_QUARANTINE_BP = 1500
+
+
+def expected_recovered_grams(gross_grams: int, category: str) -> int:
+    """Grams an intake should yield, category share rounded once."""
+    require_non_negative("gross_grams", gross_grams)
+    require_choice("category", category, DEVICE_CATEGORIES)
+    return div_half_up(gross_grams * CATEGORY_RECOVERY_BP[category], 10000)
+
+
+def intake_value_cents(gross_grams: int, category: str) -> int:
+    """Gate value of an intake's expected recovery, in cents.
+
+    Gross grams, the category recovery share and the per-kilo
+    value enter one numerator over grams-per-kilo times basis
+    points, so the cent total rounds half-up a single time.
+    """
+    require_non_negative("gross_grams", gross_grams)
+    require_choice("category", category, DEVICE_CATEGORIES)
+    numerator = gross_grams * CATEGORY_RECOVERY_BP[category]
+    numerator *= CATEGORY_VALUE_CENTS_PER_KG[category]
+    return div_half_up(numerator, 10_000_000)
+
+
+def intake_verdict(hazardous_bp: int, contamination_bp: int) -> str:
+    """Gate verdict for an incoming device intake.
+
+    A quarter hazardous by weight is refused outright; a tenth
+    hazardous, or heavy contamination, is quarantined for
+    depollution before dismantling; the rest is accepted.
+    """
+    _require_bp("hazardous_bp", hazardous_bp)
+    _require_bp("contamination_bp", contamination_bp)
+    if hazardous_bp > HAZARDOUS_REJECT_BP:
+        return "reject"
+    if hazardous_bp > HAZARDOUS_QUARANTINE_BP:
+        return "quarantine"
+    if contamination_bp > CONTAMINATION_QUARANTINE_BP:
+        return "quarantine"
+    return "accept"
+
+
+def recovery_yield_bp(recovered_grams: int, input_grams: int) -> int:
+    """Recovered share of dismantled input in basis points."""
+    require_non_negative("recovered_grams", recovered_grams)
+    require_non_negative("input_grams", input_grams)
+    return ratio_bp(recovered_grams, input_grams)
+
+
+def yield_verdict(yield_bp: int, category: str) -> str:
+    """Batch yield against its category expectation.
+
+    Within five points of expectation is on target; five or
+    more points above is excellent, five or more below is
+    short and worth a look at what left as residue.
+    """
+    require_non_negative("yield_bp", yield_bp)
+    require_choice("category", category, DEVICE_CATEGORIES)
+    expected = CATEGORY_RECOVERY_BP[category]
+    if yield_bp >= expected + 500:
+        return "excellent"
+    if yield_bp >= expected - 500:
+        return "on_target"
+    return "short"
+
+
+def dismantle_loss_grams(input_grams: int, *output_grams: int) -> int:
+    """Unaccounted grams in a batch; outputs may not exceed input."""
+    require_non_negative("input_grams", input_grams)
+    total = 0
+    for grams in output_grams:
+        require_non_negative("output_grams", grams)
+        total += grams
+    if total > input_grams:
+        raise ValidationError("dismantle outputs exceed input_grams")
+    return input_grams - total
+
+
+def grams_per_unit(grams: int, units: int) -> int:
+    """Mean grams per device, rounded half-up; units must exist."""
+    require_non_negative("grams", grams)
+    require_positive("units", units)
+    return div_half_up(grams, units)
