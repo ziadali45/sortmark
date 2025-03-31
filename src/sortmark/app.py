@@ -13,6 +13,7 @@ from sortmark.domain_contracts import register_contracts
 from sortmark.domain_core import register_core
 from sortmark.domain_energy import register_energy
 from sortmark.domain_env import register_env
+from sortmark.domain_ewaste import register_ewaste
 from sortmark.domain_finance import register_finance
 from sortmark.domain_fire import register_fire
 from sortmark.domain_fleet import register_fleet
@@ -44,6 +45,7 @@ from sortmark.schema_contracts import CONTRACT_MIGRATIONS
 from sortmark.schema_core import CORE_MIGRATIONS
 from sortmark.schema_energy import ENERGY_MIGRATIONS
 from sortmark.schema_env import ENV_MIGRATIONS
+from sortmark.schema_ewaste import EWASTE_MIGRATIONS
 from sortmark.schema_finance import FINANCE_MIGRATIONS
 from sortmark.schema_fire import FIRE_MIGRATIONS
 from sortmark.schema_fleet import FLEET_MIGRATIONS
@@ -104,6 +106,7 @@ def build_registry() -> SpecRegistry:
     register_textiles(registry)
     register_glass(registry)
     register_metals(registry)
+    register_ewaste(registry)
     return registry
 
 
@@ -141,6 +144,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *TEXTILES_MIGRATIONS,
         *GLASS_MIGRATIONS,
         *METALS_MIGRATIONS,
+        *EWASTE_MIGRATIONS,
     )
 
 
