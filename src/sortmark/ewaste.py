@@ -138,3 +138,91 @@ def grams_per_unit(grams: int, units: int) -> int:
     require_non_negative("grams", grams)
     require_positive("units", units)
     return div_half_up(grams, units)
+
+
+# Circuit-board value by grade, cents per kilogram. Server and
+# telecom boards carry the gold and palladium; peripheral boards
+# are mostly fibreglass with a little copper.
+BOARD_PRICE_CENTS_PER_KG = {
+    "server": 1450,
+    "telecom": 1180,
+    "motherboard": 520,
+    "peripheral": 140,
+    "mixed": 380,
+}
+COPPER_PRICE_CENTS_PER_KG = 620
+ALUMINIUM_PRICE_CENTS_PER_KG = 145
+
+
+def board_price_cents_per_kg(grade: str) -> int:
+    """Indicative board price for a grade, cents per kilogram."""
+    require_choice("grade", grade, BOARD_GRADES)
+    return BOARD_PRICE_CENTS_PER_KG[grade]
+
+
+def board_value_cents(grams: int, grade: str, contamination_bp: int) -> int:
+    """Board lot value less contamination, rounded half-up once.
+
+    Grams, the grade price and the kept share enter one
+    numerator over grams-per-kilo times basis points; pricing
+    through a rounded kilogram figure first would drift.
+    """
+    require_non_negative("grams", grams)
+    require_choice("grade", grade, BOARD_GRADES)
+    _require_bp("contamination_bp", contamination_bp)
+    kept_bp = 10000 - contamination_bp
+    numerator = grams * BOARD_PRICE_CENTS_PER_KG[grade] * kept_bp
+    return div_half_up(numerator, 10_000_000)
+
+
+def board_value_at_price_cents(
+    grams: int, price_cents_per_kg: int, contamination_bp: int
+) -> int:
+    """Board lot value at an agreed price, contamination deducted."""
+    require_non_negative("grams", grams)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    _require_bp("contamination_bp", contamination_bp)
+    kept_bp = 10000 - contamination_bp
+    return div_half_up(grams * price_cents_per_kg * kept_bp, 10_000_000)
+
+
+def copper_grams(grams: int, copper_bp: int) -> int:
+    """Copper grams inside a cable lot, share rounded half-up."""
+    require_non_negative("grams", grams)
+    _require_bp("copper_bp", copper_bp)
+    return div_half_up(grams * copper_bp, 10000)
+
+
+def cable_value_cents(grams: int, cable_type: str, copper_bp: int, insulation_bp: int) -> int:
+    """Cable lot value from its metal content, in cents.
+
+    Copper cable is paid on copper grams at the copper price;
+    aluminium on the non-insulation grams at the aluminium
+    price; mixed cable on copper grams only, since the rest is
+    unproven; fibre has no metal value. Insulation and copper
+    shares may not together exceed the whole lot.
+    """
+    require_non_negative("grams", grams)
+    require_choice("cable_type", cable_type, CABLE_TYPES)
+    _require_bp("copper_bp", copper_bp)
+    _require_bp("insulation_bp", insulation_bp)
+    if copper_bp + insulation_bp > 10000:
+        raise ValidationError("copper_bp and insulation_bp exceed the whole lot")
+    if cable_type == "fibre":
+        return 0
+    if cable_type == "aluminium":
+        metal_bp = 10000 - insulation_bp
+        numerator = grams * metal_bp * ALUMINIUM_PRICE_CENTS_PER_KG
+        return div_half_up(numerator, 10_000_000)
+    numerator = grams * copper_bp * COPPER_PRICE_CENTS_PER_KG
+    return div_half_up(numerator, 10_000_000)
+
+
+def cable_price_cents_per_kg(cable_type: str, copper_bp: int, insulation_bp: int) -> int:
+    """Effective cents per kilogram of cable lot, half-up.
+
+    Derived from a notional hundred kilograms through the same
+    value rule, so the quoted rate and a booked total agree.
+    """
+    value = cable_value_cents(100_000, cable_type, copper_bp, insulation_bp)
+    return div_half_up(value, 100)
