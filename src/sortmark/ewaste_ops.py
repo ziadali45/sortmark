@@ -96,3 +96,82 @@ def accept_device_intake(
         "grams_per_unit": grams_per_unit(gross, units) if units else 0,
         "data_bearing_share_bp": data_bearing_share_bp(data_bearing, units),
     }
+
+
+def complete_dismantle_batch(
+    store: Store,
+    registry: SpecRegistry,
+    batch_id: int,
+    *,
+    recovered_grams: int,
+    residue_grams: int = 0,
+    hazardous_grams: int = 0,
+    units_processed: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Complete a dismantle batch with its recovered yield.
+
+    Recovered, residue and hazardous grams together may not
+    exceed the batch input; the unaccounted rest is reported
+    as loss. When the batch belongs to an accepted intake at
+    the same facility, the intake is marked dismantled in the
+    same transaction.
+    """
+    require_non_negative("recovered_grams", recovered_grams)
+    require_non_negative("residue_grams", residue_grams)
+    require_non_negative("hazardous_grams", hazardous_grams)
+    require_non_negative("units_processed", units_processed)
+    with store.transaction():
+        batch = get_record(store, registry, "dismantle-batch", batch_id)
+        if str(batch["status"]) not in ("planned", "in_progress"):
+            raise ConflictError(f"dismantle batch {batch['code']} is {batch['status']}")
+        input_grams = row_int(batch, "input_grams")
+        require_positive("input_grams", input_grams)
+        loss = dismantle_loss_grams(
+            input_grams, recovered_grams, residue_grams, hazardous_grams
+        )
+        category = "mixed"
+        intake_id = batch["device_intake_id"]
+        if intake_id is not None:
+            intake = get_record(store, registry, "device-intake", int(str(intake_id)))
+            require_at_facility(intake, row_int(batch, "facility_id"), "device intake")
+            if str(intake["status"]) not in ("accepted", "dismantled"):
+                raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
+            if input_grams > row_int(intake, "gross_grams"):
+                raise ValidationError("input_grams exceeds the intake gross_grams")
+            if units_processed > row_int(intake, "units"):
+                raise ValidationError("units_processed exceeds the intake units")
+            category = str(intake["category"])
+        update_record(
+            store,
+            registry,
+            "dismantle-batch",
+            batch_id,
+            {
+                "recovered_grams": recovered_grams,
+                "residue_grams": residue_grams,
+                "hazardous_grams": hazardous_grams,
+                "units_processed": units_processed,
+            },
+            actor=actor,
+        )
+        updated = transition_record(
+            store, registry, "dismantle-batch", batch_id, "completed", actor=actor
+        )
+        if intake_id is not None and str(intake["status"]) == "accepted":
+            transition_record(
+                store,
+                registry,
+                "device-intake",
+                int(str(intake_id)),
+                "dismantled",
+                actor=actor,
+            )
+    yield_bp = recovery_yield_bp(recovered_grams, input_grams)
+    return {
+        "batch": updated,
+        "yield_bp": yield_bp,
+        "yield_verdict": yield_verdict(yield_bp, category),
+        "category": category,
+        "loss_grams": loss,
+    }
