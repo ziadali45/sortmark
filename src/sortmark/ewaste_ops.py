@@ -175,3 +175,97 @@ def complete_dismantle_batch(
         "category": category,
         "loss_grams": loss,
     }
+
+
+def _batch_at_facility(
+    store: Store, registry: SpecRegistry, batch_id: int | None, facility_id: int
+) -> None:
+    """Refuse a lot booked against another facility's batch."""
+    if batch_id is None:
+        return
+    batch = get_record(store, registry, "dismantle-batch", batch_id)
+    require_at_facility(batch, facility_id, "dismantle batch")
+
+
+def book_circuit_board_lot(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    label: str,
+    grade: str,
+    grams: int,
+    contamination_bp: int = 0,
+    price_cents_per_kg: int = 0,
+    dismantle_batch_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Book a circuit-board lot priced by grade at booking.
+
+    With no agreed price the grade band price stands; either
+    way the stored total deducts contamination exactly once.
+    """
+    require_choice("grade", grade, BOARD_GRADES)
+    require_positive("grams", grams)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    price = price_cents_per_kg or board_price_cents_per_kg(grade)
+    total = board_value_at_price_cents(grams, price, contamination_bp)
+    with store.transaction():
+        _batch_at_facility(store, registry, dismantle_batch_id, facility_id)
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "label": label,
+            "grade": grade,
+            "grams": grams,
+            "contamination_bp": contamination_bp,
+            "price_cents_per_kg": price,
+            "total_cents": total,
+        }
+        if dismantle_batch_id is not None:
+            values["dismantle_batch_id"] = dismantle_batch_id
+        lot = create_record(store, registry, "circuit-board-lot", values, actor=actor)
+    return {"lot": lot, "price_cents_per_kg": price, "total_cents": total}
+
+
+def classify_battery_lot(
+    store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Classify a stored battery lot and price its disposal.
+
+    The hazard band comes from chemistry, damaged share and
+    state of charge; high and critical lots are quarantined in
+    the same transaction that stores the class and fee.
+    """
+    with store.transaction():
+        lot = get_record(store, registry, "battery-lot", lot_id)
+        if str(lot["status"]) not in ("stored", "quarantined"):
+            raise ConflictError(f"battery lot {lot['code']} is {lot['status']}")
+        chemistry = str(lot["chemistry"])
+        units = row_int(lot, "units")
+        damaged = row_int(lot, "damaged_units")
+        charge = row_int(lot, "state_of_charge_bp")
+        hazard = battery_hazard_class(chemistry, damaged, units, charge)
+        fee = battery_disposal_fee_cents(row_int(lot, "grams"), hazard)
+        update_record(
+            store,
+            registry,
+            "battery-lot",
+            lot_id,
+            {"hazard_class": hazard, "total_cents": fee},
+            actor=actor,
+        )
+        if hazard in ("high", "critical") and str(lot["status"]) == "stored":
+            updated = transition_record(
+                store, registry, "battery-lot", lot_id, "quarantined", actor=actor
+            )
+        else:
+            updated = get_record(store, registry, "battery-lot", lot_id)
+    return {
+        "lot": updated,
+        "hazard_class": hazard,
+        "risk_score": battery_risk_score(chemistry, damaged, units, charge),
+        "damaged_share_bp": damaged_share_bp(damaged, units),
+        "disposal_fee_cents": fee,
+    }
