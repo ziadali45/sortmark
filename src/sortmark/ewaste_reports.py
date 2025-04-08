@@ -105,3 +105,105 @@ def board_lots_by_grade(store: Store) -> list[dict[str, object]]:
             }
         )
     return result
+
+
+def battery_lots_by_chemistry(store: Store) -> list[dict[str, object]]:
+    """Battery units, grams and fees by chemistry and hazard."""
+    rows = store.query(
+        "SELECT chemistry, hazard_class, status, COUNT(*) AS lots, "
+        "SUM(units) AS units, SUM(grams) AS grams, "
+        "SUM(damaged_units) AS damaged_units, SUM(total_cents) AS total_cents "
+        "FROM battery_lots GROUP BY chemistry, hazard_class, status "
+        "ORDER BY chemistry, hazard_class, status"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        units = row_int(row, "units")
+        damaged = row_int(row, "damaged_units")
+        result.append(
+            {
+                "chemistry": str(row["chemistry"]),
+                "hazard_class": str(row["hazard_class"]),
+                "status": str(row["status"]),
+                "lots": row_int(row, "lots"),
+                "units": units,
+                "grams": row_int(row, "grams"),
+                "damaged_units": damaged,
+                "damaged_share_bp": ratio_bp(damaged, units),
+                "total_cents": row_int(row, "total_cents"),
+            }
+        )
+    return result
+
+
+def cable_lots_by_type(store: Store) -> list[dict[str, object]]:
+    """Cable grams, copper content and value by type and status."""
+    rows = store.query(
+        "SELECT cable_type, status, COUNT(*) AS lots, SUM(grams) AS grams, "
+        "SUM(grams * copper_bp) AS copper_weighted, "
+        "SUM(total_cents) AS total_cents "
+        "FROM cable_lots GROUP BY cable_type, status ORDER BY cable_type, status"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        grams = row_int(row, "grams")
+        result.append(
+            {
+                "cable_type": str(row["cable_type"]),
+                "status": str(row["status"]),
+                "lots": row_int(row, "lots"),
+                "grams": grams,
+                "copper_grams": div_half_up(row_int(row, "copper_weighted"), 10000),
+                "mean_copper_bp": (
+                    div_half_up(row_int(row, "copper_weighted"), grams) if grams else 0
+                ),
+                "total_cents": row_int(row, "total_cents"),
+            }
+        )
+    return result
+
+
+def hazardous_by_kind(store: Store) -> list[dict[str, object]]:
+    """Hazardous units, grams and disposal cost by kind/status."""
+    rows = store.query(
+        "SELECT kind, status, COUNT(*) AS lots, SUM(units) AS units, "
+        "SUM(grams) AS grams, SUM(total_cents) AS total_cents "
+        "FROM hazardous_components GROUP BY kind, status ORDER BY kind, status"
+    )
+    return [
+        {
+            "kind": str(row["kind"]),
+            "status": str(row["status"]),
+            "lots": row_int(row, "lots"),
+            "units": row_int(row, "units"),
+            "grams": row_int(row, "grams"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+
+
+def shipments_by_status(store: Store) -> list[dict[str, object]]:
+    """Shipment grams, gross and net value by status."""
+    rows = store.query(
+        "SELECT status, COUNT(*) AS shipments, SUM(grams) AS grams, "
+        "SUM(value_cents) AS value_cents, SUM(freight_cents) AS freight_cents, "
+        "SUM(total_cents) AS total_cents "
+        "FROM ewaste_shipments GROUP BY status ORDER BY status"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        grams = row_int(row, "grams")
+        value = row_int(row, "value_cents")
+        result.append(
+            {
+                "status": str(row["status"]),
+                "shipments": row_int(row, "shipments"),
+                "grams": grams,
+                "value_cents": value,
+                "freight_cents": row_int(row, "freight_cents"),
+                "total_cents": row_int(row, "total_cents"),
+                "value_cents_per_kg": div_half_up(value * 1000, grams) if grams else 0,
+            }
+        )
+    return result
