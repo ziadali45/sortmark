@@ -207,3 +207,84 @@ def shipments_by_status(store: Store) -> list[dict[str, object]]:
             }
         )
     return result
+
+
+def destruction_summary(store: Store) -> dict[str, object]:
+    """Issued destruction certificates: units and fees by method."""
+    rows = store.query(
+        "SELECT method, COUNT(*) AS certs, SUM(units) AS units, "
+        "SUM(total_cents) AS total_cents FROM data_destruction_certs "
+        "WHERE status = 'issued' GROUP BY method ORDER BY method"
+    )
+    by_method = [
+        {
+            "method": str(row["method"]),
+            "certs": row_int(row, "certs"),
+            "units": row_int(row, "units"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+    return {
+        "by_method": by_method,
+        "certs": sum(row_int(row, "certs") for row in by_method),
+        "units": sum(row_int(row, "units") for row in by_method),
+        "total_cents": sum(row_int(row, "total_cents") for row in by_method),
+    }
+
+
+def open_intakes(store: Store, *, on_date: str) -> list[dict[str, object]]:
+    """Received and quarantined intakes awaiting a gate verdict."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT id, code, label, facility_id, category, received_on, units, "
+        "gross_grams, data_bearing_units, status FROM device_intakes "
+        "WHERE status IN ('received', 'quarantined') ORDER BY received_on, id"
+    )
+    return [
+        {
+            "intake_id": row_int(row, "id"),
+            "code": str(row["code"]),
+            "label": str(row["label"]),
+            "facility_id": row_int(row, "facility_id"),
+            "category": str(row["category"]),
+            "received_on": str(row["received_on"]),
+            "days_waiting": days_between(
+                "received_on", str(row["received_on"]), "on_date", on_date
+            ),
+            "units": row_int(row, "units"),
+            "gross_grams": row_int(row, "gross_grams"),
+            "data_bearing_units": row_int(row, "data_bearing_units"),
+            "status": str(row["status"]),
+        }
+        for row in rows
+    ]
+
+
+def ewaste_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined e-waste report for intakes, lots and shipments."""
+    require_date("on_date", on_date)
+    intakes = intakes_by_category(store)
+    boards = board_lots_by_grade(store)
+    batteries = battery_lots_by_chemistry(store)
+    waiting = open_intakes(store, on_date=on_date)
+    return {
+        "on_date": on_date,
+        "intakes_by_category": intakes,
+        "intake_grams": sum(row_int(row, "gross_grams") for row in intakes),
+        "dismantle": dismantle_summary(store),
+        "board_lots_by_grade": boards,
+        "board_grams": sum(
+            row_int(row, "grams") for row in boards if str(row["status"]) == "stored"
+        ),
+        "battery_lots_by_chemistry": batteries,
+        "quarantined_battery_lots": sum(
+            row_int(row, "lots") for row in batteries if str(row["status"]) == "quarantined"
+        ),
+        "cable_lots_by_type": cable_lots_by_type(store),
+        "hazardous_by_kind": hazardous_by_kind(store),
+        "shipments_by_status": shipments_by_status(store),
+        "destruction": destruction_summary(store),
+        "open_intakes": waiting,
+        "open_intake_count": len(waiting),
+    }
