@@ -31,6 +31,7 @@ from sortmark.cli_compliance import COMPLIANCE_COMMAND_PERMISSIONS, add_complian
 from sortmark.cli_contracts import add_contract_commands
 from sortmark.cli_domain import add_domain_commands
 from sortmark.cli_energy import ENERGY_COMMAND_PERMISSIONS, add_energy_commands
+from sortmark.cli_ewaste import EWASTE_COMMAND_PERMISSIONS, add_ewaste_commands
 from sortmark.cli_finance import FINANCE_COMMAND_PERMISSIONS, add_finance_commands
 from sortmark.cli_fire import FIRE_COMMAND_PERMISSIONS, add_fire_commands
 from sortmark.cli_fleet import FLEET_COMMAND_PERMISSIONS, add_fleet_commands
@@ -250,6 +251,7 @@ COMMAND_PERMISSIONS = {
     **TEXTILES_COMMAND_PERMISSIONS,
     **GLASS_COMMAND_PERMISSIONS,
     **METALS_COMMAND_PERMISSIONS,
+    **EWASTE_COMMAND_PERMISSIONS,
 }
 
 
@@ -417,6 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_textiles_commands(subparsers)
     add_glass_commands(subparsers)
     add_metals_commands(subparsers)
+    add_ewaste_commands(subparsers)
     return parser
 
 
