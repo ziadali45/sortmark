@@ -111,3 +111,60 @@ def add_ewaste_commands(subparsers: SubParsers) -> None:
         (CommandArg("--lot-id", kind=int, required=True),),
         id_handler(classify_battery_lot, "lot_id"),
     )
+    add_domain_command(
+        subparsers,
+        "book-cable-lot",
+        "book a cable lot valued on its metal content",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--label", required=True),
+            CommandArg("--cable-type", required=True, choices=CABLE_TYPES),
+            CommandArg("--grams", kind=int, required=True),
+            CommandArg("--copper-bp", kind=int, default=0),
+            CommandArg("--insulation-bp", kind=int, default=0),
+            CommandArg("--dismantle-batch-id", kind=int),
+        ),
+        call_handler(
+            book_cable_lot,
+            "code",
+            "facility_id",
+            "label",
+            "cable_type",
+            "grams",
+            "copper_bp",
+            "insulation_bp",
+            "dismantle_batch_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "manifest-hazardous-component",
+        "manifest a hazardous component at its disposal rate",
+        (CommandArg("--component-id", kind=int, required=True),),
+        id_handler(manifest_hazardous_component, "component_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "dispatch-ewaste-shipment",
+        "dispatch a planned shipment at its net value",
+        (
+            CommandArg("--shipment-id", kind=int, required=True),
+            CommandArg("--shipped-on", help_text="ISO date"),
+        ),
+        id_handler(dispatch_ewaste_shipment, "shipment_id", "shipped_on"),
+    )
+    add_domain_command(
+        subparsers,
+        "issue-data-destruction-cert",
+        "issue a draft destruction certificate at its exact fee",
+        (CommandArg("--cert-id", kind=int, required=True),),
+        id_handler(issue_destruction_cert, "cert_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "ewaste-report",
+        "e-waste dismantling and recovery report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _ewaste_report,
+    )
