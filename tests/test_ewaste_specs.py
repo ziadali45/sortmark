@@ -96,3 +96,152 @@ def test_intake_and_batch_defaults_and_transitions(
     )
     assert row_int(updated, "recovered_grams") == 10
     assert [row["code"] for row in list_records(store, registry, "dismantle-batch")] == ["DB-1"]
+
+
+def test_lot_records_and_transitions(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    board = create_record(
+        store,
+        registry,
+        "circuit-board-lot",
+        {
+            "code": "CB-1",
+            "facility_id": facility_id,
+            "label": "Server boards",
+            "grade": "server",
+            "grams": 12000,
+            "contamination_bp": 300,
+        },
+    )
+    assert board["status"] == "stored"
+    assert board["dismantle_batch_id"] is None
+    for target in ("reserved", "shipped"):
+        moved = transition_record(
+            store, registry, "circuit-board-lot", row_int(board, "id"), target
+        )
+        assert moved["status"] == target
+    battery = create_record(
+        store,
+        registry,
+        "battery-lot",
+        {
+            "code": "BAT-1",
+            "facility_id": facility_id,
+            "label": "Laptop packs",
+            "chemistry": "lithium_ion",
+            "units": 100,
+            "grams": 45000,
+            "damaged_units": 4,
+            "state_of_charge_bp": 3000,
+        },
+    )
+    assert battery["hazard_class"] == "low"
+    assert battery["status"] == "stored"
+    quarantined = transition_record(
+        store, registry, "battery-lot", row_int(battery, "id"), "quarantined"
+    )
+    assert quarantined["status"] == "quarantined"
+    cable = create_record(
+        store,
+        registry,
+        "cable-lot",
+        {
+            "code": "CAB-1",
+            "facility_id": facility_id,
+            "label": "Power leads",
+            "cable_type": "copper",
+            "grams": 30000,
+            "copper_bp": 5500,
+            "insulation_bp": 3500,
+        },
+    )
+    assert cable["status"] == "stored"
+    assert row_int(cable, "copper_bp") == 5500
+
+
+def test_hazardous_shipment_cert_and_validation(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    intake_id = row_int(seed_intake(store, registry, facility_id), "id")
+    hazardous = create_record(
+        store,
+        registry,
+        "hazardous-component",
+        {
+            "code": "HAZ-1",
+            "facility_id": facility_id,
+            "label": "CRT tubes",
+            "kind": "crt",
+            "units": 12,
+            "grams": 90000,
+        },
+    )
+    assert hazardous["status"] == "stored"
+    for target in ("manifested", "disposed"):
+        moved = transition_record(
+            store, registry, "hazardous-component", row_int(hazardous, "id"), target
+        )
+        assert moved["status"] == target
+    shipment = create_record(
+        store,
+        registry,
+        "ewaste-shipment",
+        {
+            "code": "EW-SH-1",
+            "facility_id": facility_id,
+            "label": "Boards to smelter",
+            "destination": "Antwerp",
+            "shipped_on": "2026-03-10",
+            "grams": 12000,
+            "value_cents": 17000,
+            "freight_cents": 2000,
+            "handling_bp": 250,
+        },
+    )
+    assert shipment["status"] == "planned"
+    cert = create_record(
+        store,
+        registry,
+        "data-destruction-cert",
+        {
+            "code": "CERT-1",
+            "facility_id": facility_id,
+            "device_intake_id": intake_id,
+            "label": "Server drives",
+            "method": "shred",
+            "units": 40,
+            "destroyed_on": "2026-03-04",
+        },
+    )
+    assert cert["status"] == "draft"
+    issued = transition_record(
+        store, registry, "data-destruction-cert", row_int(cert, "id"), "issued"
+    )
+    assert issued["status"] == "issued"
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "device-intake",
+            {
+                "code": "IN-BAD",
+                "facility_id": facility_id,
+                "label": "Bad category",
+                "category": "toaster",
+                "received_on": "2026-03-02",
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "data-destruction-cert",
+            {
+                "code": "CERT-BAD",
+                "facility_id": facility_id,
+                "device_intake_id": 999,
+                "label": "Missing intake",
+                "destroyed_on": "2026-03-04",
+            },
+        )
