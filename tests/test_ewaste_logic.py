@@ -104,3 +104,70 @@ def test_cable_content_pricing_exact() -> None:
         cable_value_cents(10000, "copper", 7000, 3001)
     with pytest.raises(ValidationError):
         cable_value_cents(10000, "steel", 0, 0)
+
+
+def test_battery_hazard_bands_exact() -> None:
+    assert damaged_share_bp(4, 100) == 400
+    assert damaged_share_bp(0, 0) == 0
+    with pytest.raises(ValidationError):
+        damaged_share_bp(5, 4)
+    assert battery_risk_score("alkaline", 0, 100, 0) == 5
+    assert battery_hazard_class("alkaline", 0, 100, 0) == "low"
+    assert battery_risk_score("nickel_metal_hydride", 0, 100, 2500) == 30
+    assert battery_hazard_class("nickel_metal_hydride", 0, 100, 2500) == "moderate"
+    assert battery_risk_score("lithium_ion", 10, 100, 5000) == 64
+    assert battery_hazard_class("lithium_ion", 10, 100, 5000) == "high"
+    assert battery_risk_score("lithium_ion", 0, 100, 5000) == 60
+    assert battery_risk_score("lithium_polymer", 50, 100, 10000) == 95
+    assert battery_hazard_class("lithium_polymer", 50, 100, 10000) == "critical"
+    assert battery_hazard_class("lead_acid", 0, 10, 0) == "moderate"
+    with pytest.raises(ValidationError):
+        battery_hazard_class("zinc_air", 0, 10, 0)
+
+
+def test_disposal_fees_exact() -> None:
+    assert battery_disposal_fee_cents(45000, "high") == 14400
+    assert battery_disposal_fee_cents(2500, "critical") == 1875
+    assert battery_disposal_fee_cents(1000, "low") == 60
+    assert hazardous_rate_cents_per_kg("crt") == 210
+    assert hazardous_disposal_cents(90000, "crt") == 18900
+    assert hazardous_disposal_cents(1000, "mercury_lamp") == 480
+    assert hazardous_disposal_cents(333, "toner") == 40
+    with pytest.raises(ValidationError):
+        battery_disposal_fee_cents(100, "extreme")
+    with pytest.raises(ValidationError):
+        hazardous_disposal_cents(100, "asbestos")
+
+
+def test_destruction_fee_discount_tiers_exact() -> None:
+    assert destruction_discount_bp(99) == 0
+    assert destruction_discount_bp(100) == 500
+    assert destruction_discount_bp(499) == 500
+    assert destruction_discount_bp(500) == 1000
+    assert destruction_discount_bp(999) == 1000
+    assert destruction_discount_bp(1000) == 1500
+    assert destruction_fee_cents(40, "shred") == 18000
+    assert destruction_fee_cents(100, "shred") == 42750
+    assert destruction_fee_cents(1000, "wipe") == 552500
+    assert destruction_fee_cents(0, "crush") == 0
+    assert destruction_fee_at_rate_cents(100, 500) == 47500
+    assert destruction_fee_at_rate_cents(10, 500) == 5000
+    with pytest.raises(ValidationError):
+        destruction_fee_cents(10, "burn")
+
+
+def test_shipment_value_and_blends_exact() -> None:
+    assert shipment_handling_cents(17000, 250) == 425
+    assert shipment_net_cents(17000, 2000, 250) == 14575
+    assert shipment_net_cents(1000, 2000, 0) == -1000
+    assert shipment_value_per_kg_cents(17000, 12000) == 1417
+    with pytest.raises(ValidationError):
+        shipment_value_per_kg_cents(100, 0)
+    assert blend_recovery_bp(((1000, "server"), (1000, "printer"))) == 6800
+    assert blend_recovery_bp(((3000, "server"), (1000, "printer"))) == 7600
+    with pytest.raises(ValidationError):
+        blend_recovery_bp(())
+    assert data_bearing_share_bp(40, 40) == 10000
+    assert data_bearing_share_bp(1, 3) == 3333
+    with pytest.raises(ValidationError):
+        data_bearing_share_bp(4, 3)
