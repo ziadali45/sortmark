@@ -118,3 +118,72 @@ def test_accept_intake_quarantine_reject_and_rollback(
     stored_broken = get_record(store, registry, "device-intake", row_int(broken, "id"))
     assert stored_broken["status"] == "received"
     assert row_int(stored_broken, "total_cents") == 0
+
+
+def test_complete_batch_yield_and_intake_transition(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    intake = seed_intake(store, registry, facility_id)
+    accept_device_intake(store, registry, row_int(intake, "id"))
+    batch = seed_batch(store, registry, facility_id, row_int(intake, "id"))
+    result = complete_dismantle_batch(
+        store,
+        registry,
+        row_int(batch, "id"),
+        recovered_grams=672000,
+        residue_grams=90000,
+        hazardous_grams=20000,
+        units_processed=40,
+    )
+    assert result["yield_bp"] == 8400
+    assert result["yield_verdict"] == "on_target"
+    assert result["category"] == "server"
+    assert result["loss_grams"] == 18000
+    stored_batch = get_record(store, registry, "dismantle-batch", row_int(batch, "id"))
+    assert stored_batch["status"] == "completed"
+    stored_intake = get_record(store, registry, "device-intake", row_int(intake, "id"))
+    assert stored_intake["status"] == "dismantled"
+    with pytest.raises(ConflictError):
+        complete_dismantle_batch(
+            store, registry, row_int(batch, "id"), recovered_grams=1
+        )
+
+
+def test_complete_batch_rollback_and_facility_guard(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    intake = seed_intake(store, registry, facility_id)
+    accept_device_intake(store, registry, row_int(intake, "id"))
+    batch = seed_batch(store, registry, facility_id, row_int(intake, "id"))
+    with pytest.raises(ValidationError):
+        complete_dismantle_batch(
+            store,
+            registry,
+            row_int(batch, "id"),
+            recovered_grams=700000,
+            residue_grams=200000,
+        )
+    stored = get_record(store, registry, "dismantle-batch", row_int(batch, "id"))
+    assert stored["status"] == "planned"
+    assert row_int(stored, "recovered_grams") == 0
+    foreign = seed_batch(
+        store, registry, other_id, row_int(intake, "id"), code="DB-2"
+    )
+    with pytest.raises(ConflictError):
+        complete_dismantle_batch(
+            store, registry, row_int(foreign, "id"), recovered_grams=1000
+        )
+    assert get_record(store, registry, "dismantle-batch", row_int(foreign, "id"))[
+        "status"
+    ] == "planned"
+    unaccepted = seed_intake(store, registry, facility_id, code="IN-9")
+    early = seed_batch(
+        store, registry, facility_id, row_int(unaccepted, "id"), code="DB-3"
+    )
+    with pytest.raises(ConflictError):
+        complete_dismantle_batch(
+            store, registry, row_int(early, "id"), recovered_grams=1000
+        )
