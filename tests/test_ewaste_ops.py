@@ -187,3 +187,119 @@ def test_complete_batch_rollback_and_facility_guard(
         complete_dismantle_batch(
             store, registry, row_int(early, "id"), recovered_grams=1000
         )
+
+
+def test_book_board_and_cable_lots(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    batch = seed_batch(store, registry, facility_id, None)
+    board = book_circuit_board_lot(
+        store,
+        registry,
+        code="CB-1",
+        facility_id=facility_id,
+        label="Server boards",
+        grade="server",
+        grams=12000,
+        contamination_bp=300,
+        dismantle_batch_id=row_int(batch, "id"),
+    )
+    assert board["price_cents_per_kg"] == 1450
+    assert board["total_cents"] == 16878
+    agreed = book_circuit_board_lot(
+        store,
+        registry,
+        code="CB-2",
+        facility_id=facility_id,
+        label="Agreed boards",
+        grade="mixed",
+        grams=10000,
+        price_cents_per_kg=1000,
+    )
+    assert agreed["total_cents"] == 10000
+    with pytest.raises(ConflictError):
+        book_circuit_board_lot(
+            store,
+            registry,
+            code="CB-3",
+            facility_id=other_id,
+            label="Foreign batch boards",
+            grade="server",
+            grams=1000,
+            dismantle_batch_id=row_int(batch, "id"),
+        )
+    cable = book_cable_lot(
+        store,
+        registry,
+        code="CAB-1",
+        facility_id=facility_id,
+        label="Power leads",
+        cable_type="copper",
+        grams=30000,
+        copper_bp=5500,
+        insulation_bp=3500,
+        dismantle_batch_id=row_int(batch, "id"),
+    )
+    assert cable["price_cents_per_kg"] == 341
+    assert cable["total_cents"] == 10230
+    with pytest.raises(ValidationError):
+        book_cable_lot(
+            store,
+            registry,
+            code="CAB-2",
+            facility_id=facility_id,
+            label="Impossible cable",
+            cable_type="copper",
+            grams=1000,
+            copper_bp=8000,
+            insulation_bp=3000,
+        )
+
+
+def test_classify_battery_quarantines_high_lot(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    lot = create_record(
+        store,
+        registry,
+        "battery-lot",
+        {
+            "code": "BAT-1",
+            "facility_id": facility_id,
+            "label": "Laptop packs",
+            "chemistry": "lithium_ion",
+            "units": 100,
+            "grams": 45000,
+            "damaged_units": 10,
+            "state_of_charge_bp": 5000,
+        },
+    )
+    result = classify_battery_lot(store, registry, row_int(lot, "id"))
+    assert result["hazard_class"] == "high"
+    assert result["risk_score"] == 64
+    assert result["damaged_share_bp"] == 1000
+    assert result["disposal_fee_cents"] == 14400
+    stored = get_record(store, registry, "battery-lot", row_int(lot, "id"))
+    assert stored["status"] == "quarantined"
+    assert stored["hazard_class"] == "high"
+    assert row_int(stored, "total_cents") == 14400
+    calm = create_record(
+        store,
+        registry,
+        "battery-lot",
+        {
+            "code": "BAT-2",
+            "facility_id": facility_id,
+            "label": "AA cells",
+            "chemistry": "alkaline",
+            "units": 100,
+            "grams": 2000,
+        },
+    )
+    calm_result = classify_battery_lot(store, registry, row_int(calm, "id"))
+    assert calm_result["hazard_class"] == "low"
+    assert calm_result["disposal_fee_cents"] == 120
+    assert get_record(store, registry, "battery-lot", row_int(calm, "id"))["status"] == (
+        "stored"
+    )
