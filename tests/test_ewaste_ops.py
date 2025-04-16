@@ -303,3 +303,135 @@ def test_classify_battery_quarantines_high_lot(
     assert get_record(store, registry, "battery-lot", row_int(calm, "id"))["status"] == (
         "stored"
     )
+
+
+def test_manifest_hazardous_and_dispatch_shipment(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    component = create_record(
+        store,
+        registry,
+        "hazardous-component",
+        {
+            "code": "HAZ-1",
+            "facility_id": facility_id,
+            "label": "CRT tubes",
+            "kind": "crt",
+            "units": 12,
+            "grams": 90000,
+        },
+    )
+    result = manifest_hazardous_component(store, registry, row_int(component, "id"))
+    assert result["disposal_cents_per_kg"] == 210
+    assert result["total_cents"] == 18900
+    stored = get_record(store, registry, "hazardous-component", row_int(component, "id"))
+    assert stored["status"] == "manifested"
+    with pytest.raises(ConflictError):
+        manifest_hazardous_component(store, registry, row_int(component, "id"))
+    shipment = create_record(
+        store,
+        registry,
+        "ewaste-shipment",
+        {
+            "code": "EW-SH-1",
+            "facility_id": facility_id,
+            "label": "Boards to smelter",
+            "destination": "Antwerp",
+            "shipped_on": "2026-03-10",
+            "grams": 12000,
+            "value_cents": 17000,
+            "freight_cents": 2000,
+            "handling_bp": 250,
+        },
+    )
+    dispatched = dispatch_ewaste_shipment(
+        store, registry, row_int(shipment, "id"), shipped_on="2026-03-11"
+    )
+    assert dispatched["net_cents"] == 14575
+    assert dispatched["value_cents_per_kg"] == 1417
+    stored_shipment = get_record(store, registry, "ewaste-shipment", row_int(shipment, "id"))
+    assert stored_shipment["status"] == "dispatched"
+    assert stored_shipment["shipped_on"] == "2026-03-11"
+    losing = create_record(
+        store,
+        registry,
+        "ewaste-shipment",
+        {
+            "code": "EW-SH-2",
+            "facility_id": facility_id,
+            "label": "Freight eats value",
+            "destination": "Antwerp",
+            "shipped_on": "2026-03-10",
+            "grams": 1000,
+            "value_cents": 1000,
+            "freight_cents": 2000,
+        },
+    )
+    with pytest.raises(ValidationError):
+        dispatch_ewaste_shipment(store, registry, row_int(losing, "id"))
+    assert get_record(store, registry, "ewaste-shipment", row_int(losing, "id"))[
+        "status"
+    ] == "planned"
+
+
+def test_issue_destruction_cert_and_rollback(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    intake = seed_intake(store, registry, facility_id)
+    cert = create_record(
+        store,
+        registry,
+        "data-destruction-cert",
+        {
+            "code": "CERT-1",
+            "facility_id": facility_id,
+            "device_intake_id": row_int(intake, "id"),
+            "label": "Server drives",
+            "method": "shred",
+            "units": 40,
+            "destroyed_on": "2026-03-04",
+        },
+    )
+    result = issue_destruction_cert(store, registry, row_int(cert, "id"))
+    assert result["fee_cents_per_unit"] == 450
+    assert result["total_cents"] == 18000
+    stored = get_record(store, registry, "data-destruction-cert", row_int(cert, "id"))
+    assert stored["status"] == "issued"
+    over = create_record(
+        store,
+        registry,
+        "data-destruction-cert",
+        {
+            "code": "CERT-2",
+            "facility_id": facility_id,
+            "device_intake_id": row_int(intake, "id"),
+            "label": "Too many drives",
+            "method": "wipe",
+            "units": 41,
+            "destroyed_on": "2026-03-04",
+        },
+    )
+    with pytest.raises(ValidationError):
+        issue_destruction_cert(store, registry, row_int(over, "id"))
+    assert get_record(store, registry, "data-destruction-cert", row_int(over, "id"))[
+        "status"
+    ] == "draft"
+    foreign = create_record(
+        store,
+        registry,
+        "data-destruction-cert",
+        {
+            "code": "CERT-3",
+            "facility_id": other_id,
+            "device_intake_id": row_int(intake, "id"),
+            "label": "Foreign facility",
+            "method": "shred",
+            "units": 1,
+            "destroyed_on": "2026-03-04",
+        },
+    )
+    with pytest.raises(ConflictError):
+        issue_destruction_cert(store, registry, row_int(foreign, "id"))
