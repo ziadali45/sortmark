@@ -118,3 +118,97 @@ def seed_plant(store: Store, registry: SpecRegistry) -> int:
         dismantle_batch_id=row_int(batch, "id"),
     )
     return facility_id
+
+
+def seed_outbound(store: Store, registry: SpecRegistry, facility_id: int) -> None:
+    component = create_record(
+        store,
+        registry,
+        "hazardous-component",
+        {
+            "code": "HAZ-1",
+            "facility_id": facility_id,
+            "label": "CRT tubes",
+            "kind": "crt",
+            "units": 12,
+            "grams": 90000,
+        },
+    )
+    manifest_hazardous_component(store, registry, row_int(component, "id"))
+    shipment = create_record(
+        store,
+        registry,
+        "ewaste-shipment",
+        {
+            "code": "EW-SH-1",
+            "facility_id": facility_id,
+            "label": "Boards to smelter",
+            "destination": "Antwerp",
+            "shipped_on": "2026-03-10",
+            "grams": 12000,
+            "value_cents": 17000,
+            "freight_cents": 2000,
+            "handling_bp": 250,
+        },
+    )
+    dispatch_ewaste_shipment(store, registry, row_int(shipment, "id"))
+    intake = create_record(
+        store,
+        registry,
+        "device-intake",
+        {
+            "code": "IN-2",
+            "facility_id": facility_id,
+            "label": "Phone returns",
+            "category": "phone",
+            "received_on": "2026-03-05",
+            "units": 200,
+            "gross_grams": 40000,
+            "data_bearing_units": 200,
+        },
+    )
+    cert = create_record(
+        store,
+        registry,
+        "data-destruction-cert",
+        {
+            "code": "CERT-1",
+            "facility_id": facility_id,
+            "device_intake_id": row_int(intake, "id"),
+            "label": "Phone boards",
+            "method": "shred",
+            "units": 200,
+            "destroyed_on": "2026-03-06",
+        },
+    )
+    issue_destruction_cert(store, registry, row_int(cert, "id"))
+
+
+def test_intake_and_dismantle_reports(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_plant(store, registry)
+    seed_outbound(store, registry, facility_id)
+    intakes = intakes_by_category(store)
+    assert [(row["category"], row["status"]) for row in intakes] == [
+        ("phone", "received"),
+        ("server", "dismantled"),
+    ]
+    server = intakes[1]
+    assert server["units"] == 40
+    assert server["gross_grams"] == 800000
+    assert server["expected_recovered_grams"] == 672000
+    assert server["grams_per_unit"] == 20000
+    assert server["total_cents"] == 120960
+    summary = dismantle_summary(store)
+    assert summary["batches"] == 1
+    assert summary["input_grams"] == 800000
+    assert summary["recovered_grams"] == 672000
+    assert summary["loss_grams"] == 18000
+    assert summary["yield_bp"] == 8400
+    assert summary["residue_bp"] == 1125
+    assert summary["hazardous_bp"] == 250
+    waiting = open_intakes(store, on_date="2026-03-12")
+    assert len(waiting) == 1
+    assert waiting[0]["code"] == "IN-2"
+    assert waiting[0]["days_waiting"] == 7
+    with pytest.raises(ValidationError):
+        open_intakes(store, on_date="12-03-2026")
