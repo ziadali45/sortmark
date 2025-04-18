@@ -212,3 +212,81 @@ def test_intake_and_dismantle_reports(store: Store, registry: SpecRegistry) -> N
     assert waiting[0]["days_waiting"] == 7
     with pytest.raises(ValidationError):
         open_intakes(store, on_date="12-03-2026")
+
+
+def test_lot_reports_exact(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_plant(store, registry)
+    seed_outbound(store, registry, facility_id)
+    boards = board_lots_by_grade(store)
+    assert len(boards) == 1
+    assert boards[0]["grade"] == "server"
+    assert boards[0]["grams"] == 12000
+    assert boards[0]["total_cents"] == 16878
+    assert boards[0]["mean_cents_per_kg"] == 1407
+    assert boards[0]["mean_contamination_bp"] == 300
+    batteries = battery_lots_by_chemistry(store)
+    assert len(batteries) == 1
+    assert batteries[0]["chemistry"] == "lithium_ion"
+    assert batteries[0]["hazard_class"] == "high"
+    assert batteries[0]["status"] == "quarantined"
+    assert batteries[0]["damaged_share_bp"] == 1000
+    assert batteries[0]["total_cents"] == 14400
+    cables = cable_lots_by_type(store)
+    assert len(cables) == 1
+    assert cables[0]["copper_grams"] == 16500
+    assert cables[0]["mean_copper_bp"] == 5500
+    assert cables[0]["total_cents"] == 10230
+    hazardous = hazardous_by_kind(store)
+    assert hazardous == [
+        {
+            "kind": "crt",
+            "status": "manifested",
+            "lots": 1,
+            "units": 12,
+            "grams": 90000,
+            "total_cents": 18900,
+        }
+    ]
+
+
+def test_shipment_destruction_and_combined_report(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_plant(store, registry)
+    seed_outbound(store, registry, facility_id)
+    shipments = shipments_by_status(store)
+    assert len(shipments) == 1
+    assert shipments[0]["status"] == "dispatched"
+    assert shipments[0]["value_cents"] == 17000
+    assert shipments[0]["total_cents"] == 14575
+    assert shipments[0]["value_cents_per_kg"] == 1417
+    destruction = destruction_summary(store)
+    assert destruction["certs"] == 1
+    assert destruction["units"] == 200
+    assert destruction["total_cents"] == 85500
+    report = ewaste_report(store, registry, on_date="2026-03-12")
+    assert report["on_date"] == "2026-03-12"
+    assert report["intake_grams"] == 840000
+    assert report["board_grams"] == 12000
+    assert report["quarantined_battery_lots"] == 1
+    assert report["open_intake_count"] == 1
+    dismantle = report["dismantle"]
+    assert isinstance(dismantle, dict)
+    assert dismantle["yield_bp"] == 8400
+    with pytest.raises(ValidationError):
+        ewaste_report(store, registry, on_date="not-a-date")
+
+
+def test_empty_reports(store: Store, registry: SpecRegistry) -> None:
+    assert intakes_by_category(store) == []
+    assert dismantle_summary(store) == {
+        "batches": 0,
+        "input_grams": 0,
+        "recovered_grams": 0,
+        "yield_bp": 0,
+    }
+    assert board_lots_by_grade(store) == []
+    assert destruction_summary(store)["certs"] == 0
+    report = ewaste_report(store, registry, on_date="2026-03-12")
+    assert report["intake_grams"] == 0
+    assert report["open_intake_count"] == 0
