@@ -98,3 +98,98 @@ def seed_cli_plant(capsys: pytest.CaptureFixture[str], db: Path) -> None:
     )
     assert batch["id"] == 1
     assert batch["status"] == "planned"
+
+
+def test_cli_gate_dismantle_and_lots(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    db = tmp_path / "ewaste.db"
+    seed_cli_plant(capsys, db)
+    gated = invoke(capsys, db, "accept-device-intake", "--intake-id", "1")
+    assert gated["verdict"] == "accept"
+    assert gated["expected_recovered_grams"] == 672000
+    assert gated["total_cents"] == 120960
+    completed = invoke(
+        capsys,
+        db,
+        "complete-dismantle-batch",
+        "--batch-id",
+        "1",
+        "--recovered-grams",
+        "672000",
+        "--residue-grams",
+        "90000",
+        "--hazardous-grams",
+        "20000",
+        "--units-processed",
+        "40",
+    )
+    assert completed["yield_bp"] == 8400
+    assert completed["loss_grams"] == 18000
+    board = invoke(
+        capsys,
+        db,
+        "book-circuit-board-lot",
+        "--code",
+        "CB-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Server boards",
+        "--grade",
+        "server",
+        "--grams",
+        "12000",
+        "--contamination-bp",
+        "300",
+        "--dismantle-batch-id",
+        "1",
+    )
+    assert board["total_cents"] == 16878
+    battery = invoke(
+        capsys,
+        db,
+        "battery-lot",
+        "add",
+        "--code",
+        "BAT-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Laptop packs",
+        "--chemistry",
+        "lithium_ion",
+        "--units",
+        "100",
+        "--grams",
+        "45000",
+        "--damaged-units",
+        "10",
+        "--state-of-charge-bp",
+        "5000",
+    )
+    assert battery["id"] == 1
+    classified = invoke(capsys, db, "classify-battery-lot", "--lot-id", "1")
+    assert classified["hazard_class"] == "high"
+    assert classified["disposal_fee_cents"] == 14400
+    cable = invoke(
+        capsys,
+        db,
+        "book-cable-lot",
+        "--code",
+        "CAB-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Power leads",
+        "--cable-type",
+        "copper",
+        "--grams",
+        "30000",
+        "--copper-bp",
+        "5500",
+        "--insulation-bp",
+        "3500",
+    )
+    assert cable["total_cents"] == 10230
+    assert cable["price_cents_per_kg"] == 341
