@@ -193,3 +193,91 @@ def test_cli_gate_dismantle_and_lots(
     )
     assert cable["total_cents"] == 10230
     assert cable["price_cents_per_kg"] == 341
+
+
+def test_cli_manifest_dispatch_cert_and_report(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    db = tmp_path / "ewaste.db"
+    seed_cli_plant(capsys, db)
+    invoke(capsys, db, "accept-device-intake", "--intake-id", "1")
+    component = invoke(
+        capsys,
+        db,
+        "hazardous-component",
+        "add",
+        "--code",
+        "HAZ-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "CRT tubes",
+        "--kind",
+        "crt",
+        "--units",
+        "12",
+        "--grams",
+        "90000",
+    )
+    assert component["id"] == 1
+    manifested = invoke(capsys, db, "manifest-hazardous-component", "--component-id", "1")
+    assert manifested["total_cents"] == 18900
+    shipment = invoke(
+        capsys,
+        db,
+        "ewaste-shipment",
+        "add",
+        "--code",
+        "EW-SH-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Boards to smelter",
+        "--destination",
+        "Antwerp",
+        "--shipped-on",
+        "2026-03-10",
+        "--grams",
+        "12000",
+        "--value-cents",
+        "17000",
+        "--freight-cents",
+        "2000",
+        "--handling-bp",
+        "250",
+    )
+    assert shipment["id"] == 1
+    dispatched = invoke(capsys, db, "dispatch-ewaste-shipment", "--shipment-id", "1")
+    assert dispatched["net_cents"] == 14575
+    cert = invoke(
+        capsys,
+        db,
+        "data-destruction-cert",
+        "add",
+        "--code",
+        "CERT-1",
+        "--facility-id",
+        "1",
+        "--device-intake-id",
+        "1",
+        "--label",
+        "Server drives",
+        "--method",
+        "shred",
+        "--units",
+        "40",
+        "--destroyed-on",
+        "2026-03-04",
+    )
+    assert cert["id"] == 1
+    issued = invoke(capsys, db, "issue-data-destruction-cert", "--cert-id", "1")
+    assert issued["total_cents"] == 18000
+    report = invoke(capsys, db, "ewaste-report", "--on", "2026-03-12")
+    assert report["intake_grams"] == 800000
+    assert report["open_intake_count"] == 0
+    destruction = report["destruction"]
+    assert isinstance(destruction, dict)
+    assert destruction["units"] == 40
+    shown = invoke(capsys, db, "device-intake", "show", "1")
+    assert shown["status"] == "accepted"
+    assert shown["total_cents"] == 120960
