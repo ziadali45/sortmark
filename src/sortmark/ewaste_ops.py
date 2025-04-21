@@ -80,9 +80,7 @@ def accept_device_intake(
             {"expected_recovered_grams": expected, "total_cents": total},
             actor=actor,
         )
-        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[
-            verdict
-        ]
+        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
         if target == str(intake["status"]):
             updated = get_record(store, registry, "device-intake", intake_id)
         else:
@@ -128,9 +126,7 @@ def complete_dismantle_batch(
             raise ConflictError(f"dismantle batch {batch['code']} is {batch['status']}")
         input_grams = row_int(batch, "input_grams")
         require_positive("input_grams", input_grams)
-        loss = dismantle_loss_grams(
-            input_grams, recovered_grams, residue_grams, hazardous_grams
-        )
+        loss = dismantle_loss_grams(input_grams, recovered_grams, residue_grams, hazardous_grams)
         category = "mixed"
         intake_id = batch["device_intake_id"]
         if intake_id is not None:
@@ -325,9 +321,7 @@ def manifest_hazardous_component(
     with store.transaction():
         component = get_record(store, registry, "hazardous-component", component_id)
         if str(component["status"]) not in ("stored", "quarantined"):
-            raise ConflictError(
-                f"hazardous component {component['code']} is {component['status']}"
-            )
+            raise ConflictError(f"hazardous component {component['code']} is {component['status']}")
         kind = str(component["kind"])
         grams = row_int(component, "grams")
         require_positive("grams", grams)
@@ -411,9 +405,7 @@ def issue_destruction_cert(
         cert = get_record(store, registry, "data-destruction-cert", cert_id)
         if str(cert["status"]) != "draft":
             raise ConflictError(f"destruction cert {cert['code']} is {cert['status']}")
-        intake = get_record(
-            store, registry, "device-intake", row_int(cert, "device_intake_id")
-        )
+        intake = get_record(store, registry, "device-intake", row_int(cert, "device_intake_id"))
         require_at_facility(intake, row_int(cert, "facility_id"), "device intake")
         units = row_int(cert, "units")
         require_positive("units", units)

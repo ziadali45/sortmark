@@ -175,9 +175,7 @@ def board_value_cents(grams: int, grade: str, contamination_bp: int) -> int:
     return div_half_up(numerator, 10_000_000)
 
 
-def board_value_at_price_cents(
-    grams: int, price_cents_per_kg: int, contamination_bp: int
-) -> int:
+def board_value_at_price_cents(grams: int, price_cents_per_kg: int, contamination_bp: int) -> int:
     """Board lot value at an agreed price, contamination deducted."""
     require_non_negative("grams", grams)
     require_non_negative("price_cents_per_kg", price_cents_per_kg)
