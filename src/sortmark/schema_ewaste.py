@@ -67,14 +67,11 @@ EWASTE_MIGRATIONS: tuple[Migration, ...] = (
             "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
             + TOTAL_CENTS_COLUMN
             + "status TEXT NOT NULL DEFAULT 'stored')",
-            "CREATE INDEX idx_device_intakes_facility "
-            "ON device_intakes (facility_id, status)",
-            "CREATE INDEX idx_device_intakes_category "
-            "ON device_intakes (category, received_on)",
+            "CREATE INDEX idx_device_intakes_facility ON device_intakes (facility_id, status)",
+            "CREATE INDEX idx_device_intakes_category ON device_intakes (category, received_on)",
             "CREATE INDEX idx_dismantle_batches_facility "
             "ON dismantle_batches (facility_id, status)",
-            "CREATE INDEX idx_board_lots_facility "
-            "ON circuit_board_lots (facility_id, status)",
+            "CREATE INDEX idx_board_lots_facility ON circuit_board_lots (facility_id, status)",
         ],
     ),
     (
@@ -119,14 +116,10 @@ EWASTE_MIGRATIONS: tuple[Migration, ...] = (
             "disposal_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
             + TOTAL_CENTS_COLUMN
             + "status TEXT NOT NULL DEFAULT 'stored')",
-            "CREATE INDEX idx_battery_lots_facility "
-            "ON battery_lots (facility_id, status)",
-            "CREATE INDEX idx_battery_lots_chemistry "
-            "ON battery_lots (chemistry, hazard_class)",
-            "CREATE INDEX idx_cable_lots_facility "
-            "ON cable_lots (facility_id, status)",
-            "CREATE INDEX idx_hazardous_facility "
-            "ON hazardous_components (facility_id, status)",
+            "CREATE INDEX idx_battery_lots_facility ON battery_lots (facility_id, status)",
+            "CREATE INDEX idx_battery_lots_chemistry ON battery_lots (chemistry, hazard_class)",
+            "CREATE INDEX idx_cable_lots_facility ON cable_lots (facility_id, status)",
+            "CREATE INDEX idx_hazardous_facility ON hazardous_components (facility_id, status)",
         ],
     ),
     (
@@ -143,9 +136,7 @@ EWASTE_MIGRATIONS: tuple[Migration, ...] = (
             "grams INTEGER NOT NULL DEFAULT 0, "
             "value_cents INTEGER NOT NULL DEFAULT 0, "
             "freight_cents INTEGER NOT NULL DEFAULT 0, "
-            "handling_bp INTEGER NOT NULL DEFAULT 0, "
-            + TOTAL_CENTS_COLUMN
-            + PLANNED_STATUS,
+            "handling_bp INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + PLANNED_STATUS,
             "CREATE TABLE data_destruction_certs ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -155,13 +146,9 @@ EWASTE_MIGRATIONS: tuple[Migration, ...] = (
             "method TEXT NOT NULL DEFAULT 'shred', "
             "units INTEGER NOT NULL DEFAULT 0, "
             "destroyed_on TEXT NOT NULL, "
-            "fee_cents_per_unit INTEGER NOT NULL DEFAULT 0, "
-            + TOTAL_CENTS_COLUMN
-            + DRAFT_STATUS,
-            "CREATE INDEX idx_ewaste_shipments_facility "
-            "ON ewaste_shipments (facility_id, status)",
-            "CREATE INDEX idx_ewaste_shipments_date "
-            "ON ewaste_shipments (shipped_on, status)",
+            "fee_cents_per_unit INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + DRAFT_STATUS,
+            "CREATE INDEX idx_ewaste_shipments_facility ON ewaste_shipments (facility_id, status)",
+            "CREATE INDEX idx_ewaste_shipments_date ON ewaste_shipments (shipped_on, status)",
             "CREATE INDEX idx_destruction_certs_facility "
             "ON data_destruction_certs (facility_id, status)",
             "CREATE INDEX idx_destruction_certs_intake "
