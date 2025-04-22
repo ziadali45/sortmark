@@ -100,9 +100,7 @@ def seed_cli_plant(capsys: pytest.CaptureFixture[str], db: Path) -> None:
     assert batch["status"] == "planned"
 
 
-def test_cli_gate_dismantle_and_lots(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
+def test_cli_gate_dismantle_and_lots(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     db = tmp_path / "ewaste.db"
     seed_cli_plant(capsys, db)
     gated = invoke(capsys, db, "accept-device-intake", "--intake-id", "1")
