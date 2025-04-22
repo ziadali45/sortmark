@@ -62,9 +62,7 @@ def test_ewaste_specs_registered_with_migrations(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_intake_and_batch_defaults_and_transitions(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_intake_and_batch_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     intake = seed_intake(store, registry, facility_id)
     assert intake["status"] == "received"
@@ -159,9 +157,7 @@ def test_lot_records_and_transitions(store: Store, registry: SpecRegistry) -> No
     assert row_int(cable, "copper_bp") == 5500
 
 
-def test_hazardous_shipment_cert_and_validation(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_hazardous_shipment_cert_and_validation(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     intake_id = row_int(seed_intake(store, registry, facility_id), "id")
     hazardous = create_record(

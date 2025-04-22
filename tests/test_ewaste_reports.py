@@ -249,9 +249,7 @@ def test_lot_reports_exact(store: Store, registry: SpecRegistry) -> None:
     ]
 
 
-def test_shipment_destruction_and_combined_report(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_shipment_destruction_and_combined_report(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_plant(store, registry)
     seed_outbound(store, registry, facility_id)
     shipments = shipments_by_status(store)

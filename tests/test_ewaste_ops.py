@@ -93,9 +93,7 @@ def test_accept_intake_values_and_gates(store: Store, registry: SpecRegistry) ->
         accept_device_intake(store, registry, row_int(intake, "id"))
 
 
-def test_accept_intake_quarantine_reject_and_rollback(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_accept_intake_quarantine_reject_and_rollback(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     dirty = seed_intake(store, registry, facility_id, code="IN-2", hazardous_bp=1500)
     result = accept_device_intake(store, registry, row_int(dirty, "id"))
@@ -110,9 +108,7 @@ def test_accept_intake_quarantine_reject_and_rollback(
     assert get_record(store, registry, "device-intake", row_int(toxic, "id"))["status"] == (
         "rejected"
     )
-    broken = seed_intake(
-        store, registry, facility_id, code="IN-4", data_bearing_units=41
-    )
+    broken = seed_intake(store, registry, facility_id, code="IN-4", data_bearing_units=41)
     with pytest.raises(ValidationError):
         accept_device_intake(store, registry, row_int(broken, "id"))
     stored_broken = get_record(store, registry, "device-intake", row_int(broken, "id"))
@@ -120,9 +116,7 @@ def test_accept_intake_quarantine_reject_and_rollback(
     assert row_int(stored_broken, "total_cents") == 0
 
 
-def test_complete_batch_yield_and_intake_transition(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_complete_batch_yield_and_intake_transition(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     intake = seed_intake(store, registry, facility_id)
     accept_device_intake(store, registry, row_int(intake, "id"))
@@ -145,14 +139,10 @@ def test_complete_batch_yield_and_intake_transition(
     stored_intake = get_record(store, registry, "device-intake", row_int(intake, "id"))
     assert stored_intake["status"] == "dismantled"
     with pytest.raises(ConflictError):
-        complete_dismantle_batch(
-            store, registry, row_int(batch, "id"), recovered_grams=1
-        )
+        complete_dismantle_batch(store, registry, row_int(batch, "id"), recovered_grams=1)
 
 
-def test_complete_batch_rollback_and_facility_guard(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_complete_batch_rollback_and_facility_guard(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     intake = seed_intake(store, registry, facility_id)
@@ -169,24 +159,17 @@ def test_complete_batch_rollback_and_facility_guard(
     stored = get_record(store, registry, "dismantle-batch", row_int(batch, "id"))
     assert stored["status"] == "planned"
     assert row_int(stored, "recovered_grams") == 0
-    foreign = seed_batch(
-        store, registry, other_id, row_int(intake, "id"), code="DB-2"
-    )
+    foreign = seed_batch(store, registry, other_id, row_int(intake, "id"), code="DB-2")
     with pytest.raises(ConflictError):
-        complete_dismantle_batch(
-            store, registry, row_int(foreign, "id"), recovered_grams=1000
-        )
-    assert get_record(store, registry, "dismantle-batch", row_int(foreign, "id"))[
-        "status"
-    ] == "planned"
+        complete_dismantle_batch(store, registry, row_int(foreign, "id"), recovered_grams=1000)
+    assert (
+        get_record(store, registry, "dismantle-batch", row_int(foreign, "id"))["status"]
+        == "planned"
+    )
     unaccepted = seed_intake(store, registry, facility_id, code="IN-9")
-    early = seed_batch(
-        store, registry, facility_id, row_int(unaccepted, "id"), code="DB-3"
-    )
+    early = seed_batch(store, registry, facility_id, row_int(unaccepted, "id"), code="DB-3")
     with pytest.raises(ConflictError):
-        complete_dismantle_batch(
-            store, registry, row_int(early, "id"), recovered_grams=1000
-        )
+        complete_dismantle_batch(store, registry, row_int(early, "id"), recovered_grams=1000)
 
 
 def test_book_board_and_cable_lots(store: Store, registry: SpecRegistry) -> None:
@@ -256,9 +239,7 @@ def test_book_board_and_cable_lots(store: Store, registry: SpecRegistry) -> None
         )
 
 
-def test_classify_battery_quarantines_high_lot(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_classify_battery_quarantines_high_lot(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     lot = create_record(
         store,
@@ -300,14 +281,10 @@ def test_classify_battery_quarantines_high_lot(
     calm_result = classify_battery_lot(store, registry, row_int(calm, "id"))
     assert calm_result["hazard_class"] == "low"
     assert calm_result["disposal_fee_cents"] == 120
-    assert get_record(store, registry, "battery-lot", row_int(calm, "id"))["status"] == (
-        "stored"
-    )
+    assert get_record(store, registry, "battery-lot", row_int(calm, "id"))["status"] == ("stored")
 
 
-def test_manifest_hazardous_and_dispatch_shipment(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_manifest_hazardous_and_dispatch_shipment(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     component = create_record(
         store,
@@ -370,14 +347,12 @@ def test_manifest_hazardous_and_dispatch_shipment(
     )
     with pytest.raises(ValidationError):
         dispatch_ewaste_shipment(store, registry, row_int(losing, "id"))
-    assert get_record(store, registry, "ewaste-shipment", row_int(losing, "id"))[
-        "status"
-    ] == "planned"
+    assert (
+        get_record(store, registry, "ewaste-shipment", row_int(losing, "id"))["status"] == "planned"
+    )
 
 
-def test_issue_destruction_cert_and_rollback(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_issue_destruction_cert_and_rollback(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     intake = seed_intake(store, registry, facility_id)
@@ -416,9 +391,10 @@ def test_issue_destruction_cert_and_rollback(
     )
     with pytest.raises(ValidationError):
         issue_destruction_cert(store, registry, row_int(over, "id"))
-    assert get_record(store, registry, "data-destruction-cert", row_int(over, "id"))[
-        "status"
-    ] == "draft"
+    assert (
+        get_record(store, registry, "data-destruction-cert", row_int(over, "id"))["status"]
+        == "draft"
+    )
     foreign = create_record(
         store,
         registry,
