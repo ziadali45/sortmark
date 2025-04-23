@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1452 leaf commands. Every command prints JSON to
+`sortmark` has 1601 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -96,6 +96,15 @@ Glass: `cullet-source`, `cullet-lot`, `cullet-bunker`,
 Metals: `metal-source`, `metal-lot`, `magnet-separation-run`,
 `eddy-current-run`, `metal-grade`, `shear-order`, `metal-bale`,
 `metal-target`.
+Plastics: `resin-type`, `plastic-bale`, `contamination-sample`,
+`wash-line-run`, `flake-batch`, `extrusion-run`, `pellet-lot`,
+`plastic-shipment`.
+Paper: `paper-grade`, `paper-bale`, `moisture-test`,
+`pulper-batch`, `fibre-lot`, `repulp-run`, `paper-shipment`,
+`reject-load`.
+E-waste: `device-intake`, `dismantle-batch`, `circuit-board-lot`,
+`battery-lot`, `cable-lot`, `hazardous-component`,
+`ewaste-shipment`, `data-destruction-cert`.
 
 Example:
 
@@ -534,6 +543,46 @@ sortmark --db plant.db bale list --limit 50
   attainment and shortfall.
 - `metals-report` — lots by metal type, magnet and eddy
   recovery, shear yield, bales and open targets.
+- `receive-plastic-bale` — gate and grade a plastic bale on
+  contamination against its resin target.
+- `record-contamination-sample` — sample a bale and record the
+  contamination verdict.
+- `record-wash-run` / `void-wash-run` — book or void a wash-line
+  run with loss and yield.
+- `produce-flake-batch` — book washed flake with dry weight and
+  yield.
+- `record-extrusion-run` — extrusion throughput and yield.
+- `produce-pellet-lot` — pellet lot priced by purity band.
+- `plan-plastic-shipment` / `dispatch-plastic-shipment` — plan
+  and dispatch a pellet shipment.
+- `plastics-report` — bales, wash, flake, extrusion, pellets
+  and shipments.
+- `receive-paper-bale` — gate a paper bale on moisture against
+  its grade limits.
+- `record-moisture-test` — moisture test recomputing dry weight.
+- `charge-pulper-batch` / `void-pulper-batch` — charge or void
+  a pulper batch.
+- `run-repulp` — repulp a batch into fibre and rejects.
+- `dispatch-paper-shipment` / `deliver-paper-shipment` /
+  `void-paper-shipment` — shipment lifecycle priced by grade
+  and moisture.
+- `remove-reject-load` — remove a reject load for disposal.
+- `paper-report` — bales, moisture, pulper, fibre, shipments
+  and rejects.
+- `accept-device-intake` — accept devices with recovery value.
+- `complete-dismantle-batch` — complete dismantling, marking
+  the intake dismantled.
+- `book-circuit-board-lot` — board lot priced by grade less
+  contamination.
+- `classify-battery-lot` — hazard score and band; high and
+  critical lots are quarantined.
+- `book-cable-lot` — cable lot valued on metal content.
+- `manifest-hazardous-component` — manifest hazardous parts
+  for disposal.
+- `dispatch-ewaste-shipment` — dispatch at positive net value.
+- `issue-data-destruction-cert` — certify data destruction.
+- `ewaste-report` — intakes, dismantling, boards, batteries,
+  cables, hazardous, shipments and destruction.
 
 ## Reports and administration
 
