@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1452 leaf commands in total. Entity groups (each with `add`, `list`,
+1601 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -97,7 +97,14 @@ named volume.
 `colour-sort-run`, `cullet-check`, `furnace-feed-batch`,
 `cullet-shipment`, `glass-target`, `metal-source`, `metal-lot`,
 `magnet-separation-run`, `eddy-current-run`, `metal-grade`,
-`shear-order`, `metal-bale`, `metal-target`.
+`shear-order`, `metal-bale`, `metal-target`, `resin-type`,
+`plastic-bale`, `contamination-sample`, `wash-line-run`,
+`flake-batch`, `extrusion-run`, `pellet-lot`, `plastic-shipment`,
+`paper-grade`, `paper-bale`, `moisture-test`, `pulper-batch`,
+`fibre-lot`, `repulp-run`, `paper-shipment`, `reject-load`,
+`device-intake`, `dismantle-batch`, `circuit-board-lot`,
+`battery-lot`, `cable-lot`, `hazardous-component`,
+`ewaste-shipment`, `data-destruction-cert`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -221,7 +228,18 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `close-glass-target`, `glass-report`, `accept-metal-lot`,
 `record-magnet-run`, `record-eddy-run`, `activate-metal-grade`,
 `complete-shear-order`, `bale-metal`, `advance-metal-bale`,
-`close-metal-target`, `metals-report`.
+`close-metal-target`, `metals-report`, `receive-plastic-bale`,
+`record-contamination-sample`, `record-wash-run`, `void-wash-run`,
+`produce-flake-batch`, `record-extrusion-run`, `produce-pellet-lot`,
+`plan-plastic-shipment`, `dispatch-plastic-shipment`,
+`plastics-report`, `receive-paper-bale`, `record-moisture-test`,
+`charge-pulper-batch`, `void-pulper-batch`, `run-repulp`,
+`dispatch-paper-shipment`, `deliver-paper-shipment`,
+`void-paper-shipment`, `remove-reject-load`, `paper-report`,
+`accept-device-intake`, `complete-dismantle-batch`,
+`book-circuit-board-lot`, `classify-battery-lot`, `book-cable-lot`,
+`manifest-hazardous-component`, `dispatch-ewaste-shipment`,
+`issue-data-destruction-cert`, `ewaste-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout
