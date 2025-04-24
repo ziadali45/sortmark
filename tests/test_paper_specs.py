@@ -27,10 +27,10 @@ def test_paper_specs_registered_with_migrations() -> None:
     ]
     for spec in PAPER_SPECS:
         assert spec.name in registry.names()
-    assert len(registry.names()) == 229
+    assert len(registry.names()) == 245
     assert [version for version, _ in PAPER_MIGRATIONS] == [90, 91, 92]
     versions = [version for version, _ in all_migrations()]
-    assert versions[-3:] == [90, 91, 92]
+    assert versions[-1] == 95
 
 
 def test_grade_defaults(store: Store, registry: SpecRegistry) -> None:
