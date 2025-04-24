@@ -90,9 +90,9 @@ def test_metals_specs_registered_with_migrations(store: Store) -> None:
         assert registry.get(spec.name).table == spec.table
     assert [version for version, _ in METALS_MIGRATIONS] == [84, 85, 86]
     versions = [version for version, _ in all_migrations()]
-    assert versions[-3:] == [84, 85, 86]
+    assert versions[-1] == 95
     assert versions == sorted(set(versions))
-    assert store.applied_migrations()[-3:] == [84, 85, 86]
+    assert store.applied_migrations()[-1] == 95
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
 
