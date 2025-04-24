@@ -116,7 +116,7 @@ def test_compliance_migration_versions(store: Store) -> None:
     assert [version for version, _ in COMPLIANCE_MIGRATIONS] == [63, 64, 65]
     applied = store.applied_migrations()
     assert applied[62:65] == [63, 64, 65]
-    assert applied[-1] == 86
+    assert applied[-1] == 95
 
 
 def test_accreditation_defaults_and_choices(store: Store, registry: SpecRegistry) -> None:
