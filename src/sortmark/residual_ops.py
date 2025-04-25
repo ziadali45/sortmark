@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.residual_rules import (
     _require_bp,
     cell_remaining_kg,
@@ -42,9 +42,7 @@ __all__ = [
 ]
 
 
-def _check_facility(row: dict[str, object], facility_id: int, kind: str) -> None:
-    if row_int(row, "facility_id") != facility_id:
-        raise ConflictError(f"{kind} {row['code']} is at another facility")
+_check_facility = require_at_facility
 
 
 def dispatch_disposal_load(
