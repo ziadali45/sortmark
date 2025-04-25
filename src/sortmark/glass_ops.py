@@ -35,8 +35,7 @@ from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 
-def check_facility(row: dict[str, object], facility_id: int, kind: str) -> None:
-    require_at_facility(row, facility_id, kind)
+check_facility = require_at_facility
 
 
 def run_colour_sort(
