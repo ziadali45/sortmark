@@ -38,6 +38,17 @@ def test_status_counts_covers_new_domain_tables(store: Store) -> None:
     assert status_counts(store, "residue_loads") == []
 
 
+def test_status_counts_registry_covers_all_status_tables(
+    store: Store, registry: SpecRegistry
+) -> None:
+    # Tables outside the static core set work via the registry.
+    assert status_counts(store, "plastic_bales", registry) == []
+    assert status_counts(store, "paper_bales", registry) == []
+    assert status_counts(store, "device_intakes", registry) == []
+    with pytest.raises(ValidationError, match="unknown status table"):
+        status_counts(store, "audit_log", registry)
+
+
 def test_update_cannot_bypass_status_machine(store: Store, registry: SpecRegistry) -> None:
     facility = create_record(
         store,

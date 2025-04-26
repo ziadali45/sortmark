@@ -369,7 +369,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     counts = subparsers.add_parser("status-counts", help="record counts by status")
     counts.add_argument("table")
-    counts.set_defaults(handler=lambda store, reg, args: status_counts(store, args.table))
+    counts.set_defaults(
+        handler=lambda store, reg, args: status_counts(store, args.table, reg)
+    )
 
     audit = subparsers.add_parser("audit", help="recent audit events")
     audit.add_argument("--entity", default=None)
