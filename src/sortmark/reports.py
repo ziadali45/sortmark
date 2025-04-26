@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
+from sortmark.specs import SpecRegistry
 from sortmark.store import Store, filter_params
 
 STATUS_TABLES = frozenset(
@@ -95,8 +96,18 @@ def recovery_rate_bp(inbound_kg: int, baled_kg: int) -> int:
     return ratio_bp(baled_kg, inbound_kg)
 
 
-def status_counts(store: Store, table: str) -> list[dict[str, object]]:
-    if table not in STATUS_TABLES:
+def status_counts(
+    store: Store, table: str, registry: SpecRegistry | None = None
+) -> list[dict[str, object]]:
+    # With a registry, every entity table carrying a status column
+    # is allowed; identifiers still come only from specs in code,
+    # never from caller input. Without one, the static core set.
+    allowed = (
+        {spec.table for spec in registry.all() if spec.status_field}
+        if registry is not None
+        else STATUS_TABLES
+    )
+    if table not in allowed:
         raise ValidationError(f"unknown status table {table}")
     return store.query(
         f"SELECT status, COUNT(*) AS records FROM {table} GROUP BY status ORDER BY status"
