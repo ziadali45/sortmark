@@ -3,6 +3,29 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.10.0] - 2026-12-26
+
+### Added
+
+- Plastics recycling: resin types, bales graded by
+  contamination, contamination samples, wash-line runs, flake
+  batches, extrusion runs, pellet lots priced by purity band,
+  and plastic shipments.
+- Paper and cardboard recycling: paper grades, bales gated on
+  moisture with dry-weight correction, moisture tests, pulper
+  batches, fibre lots, repulp runs with reject loads, and
+  shipments priced by grade and moisture.
+- E-waste dismantling: device intakes with recovery value,
+  dismantle batches, circuit-board and cable lots, battery lots
+  classified by hazard score with quarantine, hazardous
+  components, shipments, and data-destruction certificates
+  (1601 leaf commands).
+
+### Fixed
+
+- `status-counts` now covers every registry table with a status
+  column, not only the static core set.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added

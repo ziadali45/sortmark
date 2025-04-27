@@ -246,6 +246,21 @@ below hold for every entity without per-entity code.
   metal type, closed `met` or `missed` on its actual weight
   with attainment in basis points and the shortfall stated.
 
+## Plastics, paper and e-waste
+
+- Plastics: `resin-type`, `plastic-bale` (graded by
+  contamination basis points), `contamination-sample`,
+  `wash-line-run`, `flake-batch`, `extrusion-run`, `pellet-lot`
+  (priced by purity band) and `plastic-shipment`.
+- Paper: `paper-grade`, `paper-bale` (moisture-corrected dry
+  weight), `moisture-test`, `pulper-batch`, `fibre-lot`,
+  `repulp-run`, `paper-shipment` and `reject-load`.
+- E-waste: `device-intake`, `dismantle-batch`,
+  `circuit-board-lot`, `battery-lot` (hazard score; high and
+  critical lots quarantined), `cable-lot`,
+  `hazardous-component`, `ewaste-shipment` and
+  `data-destruction-cert`.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per
