@@ -61,14 +61,25 @@ def _clean_values(
 def _check_references(
     store: Store, registry: SpecRegistry, spec: EntitySpec, values: dict[str, object]
 ) -> None:
+    # One query per referenced table, not one per reference field:
+    # collect the ids wanted from each table, fetch those present,
+    # then report the first missing reference in field order.
+    wanted: dict[str, list[object]] = {}
     for field_spec in spec.fields:
         if field_spec.reference is None or field_spec.name not in values:
             continue
         target = registry.get(field_spec.reference)
-        found = store.query_one(
-            f"SELECT id FROM {target.table} WHERE id = ?", (values[field_spec.name],)
-        )
-        if found is None:
+        wanted.setdefault(target.table, []).append(values[field_spec.name])
+    present: dict[str, set[object]] = {}
+    for table, ids in wanted.items():
+        marks = ", ".join("?" for _ in ids)
+        rows = store.query(f"SELECT id FROM {table} WHERE id IN ({marks})", tuple(ids))
+        present[table] = {row["id"] for row in rows}
+    for field_spec in spec.fields:
+        if field_spec.reference is None or field_spec.name not in values:
+            continue
+        target = registry.get(field_spec.reference)
+        if values[field_spec.name] not in present[target.table]:
             raise ValidationError(
                 f"{field_spec.name} references missing {field_spec.reference} "
                 f"{values[field_spec.name]}"
