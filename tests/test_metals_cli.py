@@ -30,7 +30,7 @@ def test_metals_command_permissions() -> None:
 
 def seed_cli_plant(capsys: pytest.CaptureFixture[str], db: Path) -> None:
     init = invoke(capsys, db, "init")
-    assert init == {"migrations": list(range(1, 87))}
+    assert init == {"migrations": list(range(1, 96))}
     facility = invoke(
         capsys,
         db,
