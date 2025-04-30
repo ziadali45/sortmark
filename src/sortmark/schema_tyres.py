@@ -123,4 +123,39 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
             "ON textile_fluff_lots (shred_batch_id, status)",
         ],
     ),
+    (
+        98,
+        [
+            "CREATE TABLE rubber_shipments ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "crumb_lot_id INTEGER REFERENCES crumb_lots(id), "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "product_kind TEXT NOT NULL DEFAULT 'crumb', "
+            "planned_on TEXT NOT NULL, "
+            "weight_grams INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'planned')",
+            "CREATE TABLE tyre_targets ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "label TEXT NOT NULL, "
+            "period_start TEXT NOT NULL, "
+            "period_days INTEGER NOT NULL DEFAULT 365, "
+            "target_grams INTEGER NOT NULL DEFAULT 0, "
+            "achieved_grams INTEGER NOT NULL DEFAULT 0, "
+            "attainment_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'active')",
+            "CREATE INDEX idx_rubber_shipments_facility "
+            "ON rubber_shipments (facility_id, status)",
+            "CREATE INDEX idx_rubber_shipments_crumb "
+            "ON rubber_shipments (crumb_lot_id, status)",
+            "CREATE INDEX idx_tyre_targets_facility "
+            "ON tyre_targets (facility_id, period_start)",
+            "CREATE INDEX idx_tyre_targets_status ON tyre_targets (status, period_start)",
+        ],
+    ),
 )
