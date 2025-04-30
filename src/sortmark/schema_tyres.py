@@ -72,4 +72,55 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_shred_batches_lot ON shred_batches (tyre_lot_id, status)",
         ],
     ),
+    (
+        97,
+        [
+            "CREATE TABLE crumb_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "source_id INTEGER NOT NULL REFERENCES tyre_sources(id), "
+            "shred_batch_id INTEGER REFERENCES shred_batches(id), "
+            "produced_on TEXT NOT NULL, "
+            "weight_grams INTEGER NOT NULL DEFAULT 0, "
+            "mesh_size INTEGER NOT NULL DEFAULT 0, "
+            "purity_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'produced')",
+            "CREATE TABLE steel_wire_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "shred_batch_id INTEGER REFERENCES shred_batches(id), "
+            "produced_on TEXT NOT NULL, "
+            "weight_grams INTEGER NOT NULL DEFAULT 0, "
+            "purity_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'produced')",
+            "CREATE TABLE textile_fluff_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "shred_batch_id INTEGER REFERENCES shred_batches(id), "
+            "produced_on TEXT NOT NULL, "
+            "weight_grams INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "total_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'produced')",
+            "CREATE INDEX idx_crumb_lots_facility ON crumb_lots (facility_id, status)",
+            "CREATE INDEX idx_crumb_lots_source ON crumb_lots (source_id, status)",
+            "CREATE INDEX idx_crumb_lots_shred ON crumb_lots (shred_batch_id, status)",
+            "CREATE INDEX idx_steel_wire_lots_facility "
+            "ON steel_wire_lots (facility_id, status)",
+            "CREATE INDEX idx_steel_wire_lots_shred "
+            "ON steel_wire_lots (shred_batch_id, status)",
+            "CREATE INDEX idx_textile_fluff_lots_facility "
+            "ON textile_fluff_lots (facility_id, status)",
+            "CREATE INDEX idx_textile_fluff_lots_shred "
+            "ON textile_fluff_lots (shred_batch_id, status)",
+        ],
+    ),
 )
