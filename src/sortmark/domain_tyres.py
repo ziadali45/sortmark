@@ -1,0 +1,110 @@
+"""Tyre and rubber recycling entity specs.
+
+End-of-life tyres arrive from a source, are graded by wear,
+shredded into crumb rubber, steel wire and textile fluff,
+and shipped as recovered product against a recovery target.
+A tyre source carries the wear limit, the crumb purity floor
+and the lot, crumb, steel and fluff prices that grade and
+value each stage. Grams, cents and basis points are integers
+throughout; prices are cents per kilogram.
+"""
+
+from __future__ import annotations
+
+from sortmark.spec_helpers import (
+    RECORDED_TRANSITIONS,
+    bp_field,
+    cents_field,
+    choice_field,
+    code_field,
+    date_field,
+    facility_ref,
+    int_field,
+    optional_party_ref,
+    optional_ref_field,
+    recorded_status_field,
+    ref_field,
+    status_field,
+    text_field,
+)
+from sortmark.specs import EntitySpec, SpecRegistry
+
+SOURCE_KINDS = ("garage", "fleet", "retailer", "scrapyard", "manufacturer")
+SOURCE_STATUSES = ("draft", "active", "retired")
+
+TYRE_SOURCE_SPEC = EntitySpec(
+    name="tyre-source",
+    table="tyre_sources",
+    fields=(
+        code_field(),
+        text_field("label"),
+        choice_field("source_kind", SOURCE_KINDS, default="garage"),
+        bp_field("wear_limit_bp", default=8500),
+        bp_field("min_crumb_purity_bp", default=9200),
+        cents_field("lot_price_cents_per_kg"),
+        cents_field("crumb_price_cents_per_kg"),
+        cents_field("steel_price_cents_per_kg"),
+        cents_field("fluff_price_cents_per_kg"),
+        status_field(SOURCE_STATUSES, "draft"),
+    ),
+    transitions={
+        "draft": ("active", "retired"),
+        "active": ("retired",),
+        "retired": (),
+    },
+    order_by="source_kind, id",
+)
+
+WEAR_GRADES = ("retread", "standard", "shred", "reject")
+TYRE_LOT_STATUSES = ("received", "graded", "shredded", "rejected")
+
+TYRE_LOT_SPEC = EntitySpec(
+    name="tyre-lot",
+    table="tyre_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("source_id", "tyre-source"),
+        optional_party_ref(),
+        date_field("received_on"),
+        int_field("tyre_count", minimum=0, default=0),
+        int_field("gross_grams", minimum=0, default=0),
+        bp_field("wear_bp"),
+        int_field("usable_grams", minimum=0, default=0),
+        choice_field("wear_grade", WEAR_GRADES, default="standard"),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(TYRE_LOT_STATUSES, "received"),
+    ),
+    transitions={
+        "received": ("graded", "rejected"),
+        "graded": ("shredded", "rejected"),
+        "shredded": (),
+        "rejected": (),
+    },
+    order_by="received_on, id",
+)
+
+SHRED_BATCH_SPEC = EntitySpec(
+    name="shred-batch",
+    table="shred_batches",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("tyre_lot_id", "tyre-lot"),
+        date_field("shredded_on"),
+        int_field("input_grams", minimum=0, default=0),
+        int_field("crumb_grams", minimum=0, default=0),
+        int_field("steel_grams", minimum=0, default=0),
+        int_field("fluff_grams", minimum=0, default=0),
+        int_field("waste_grams", minimum=0, default=0),
+        bp_field("crumb_share_bp"),
+        bp_field("steel_share_bp"),
+        bp_field("fluff_share_bp"),
+        int_field("minutes", minimum=0, default=0),
+        int_field("throughput_grams_per_hour", minimum=0, default=0),
+        recorded_status_field(),
+    ),
+    transitions=dict(RECORDED_TRANSITIONS),
+    order_by="shredded_on, id",
+)
