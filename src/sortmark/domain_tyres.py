@@ -108,3 +108,67 @@ SHRED_BATCH_SPEC = EntitySpec(
     transitions=dict(RECORDED_TRANSITIONS),
     order_by="shredded_on, id",
 )
+
+PRODUCT_LOT_STATUSES = ("produced", "stored", "shipped", "rejected")
+PRODUCT_LOT_TRANSITIONS = {
+    "produced": ("stored", "rejected"),
+    "stored": ("shipped", "rejected"),
+    "shipped": (),
+    "rejected": (),
+}
+
+CRUMB_LOT_SPEC = EntitySpec(
+    name="crumb-lot",
+    table="crumb_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("source_id", "tyre-source"),
+        optional_ref_field("shred_batch_id", "shred-batch"),
+        date_field("produced_on"),
+        int_field("weight_grams", minimum=0, default=0),
+        int_field("mesh_size", minimum=0, default=0),
+        bp_field("purity_bp"),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(PRODUCT_LOT_STATUSES, "produced"),
+    ),
+    transitions=dict(PRODUCT_LOT_TRANSITIONS),
+    order_by="produced_on, id",
+)
+
+STEEL_WIRE_LOT_SPEC = EntitySpec(
+    name="steel-wire-lot",
+    table="steel_wire_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("shred_batch_id", "shred-batch"),
+        date_field("produced_on"),
+        int_field("weight_grams", minimum=0, default=0),
+        bp_field("purity_bp"),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(PRODUCT_LOT_STATUSES, "produced"),
+    ),
+    transitions=dict(PRODUCT_LOT_TRANSITIONS),
+    order_by="produced_on, id",
+)
+
+TEXTILE_FLUFF_LOT_SPEC = EntitySpec(
+    name="textile-fluff-lot",
+    table="textile_fluff_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("shred_batch_id", "shred-batch"),
+        date_field("produced_on"),
+        int_field("weight_grams", minimum=0, default=0),
+        bp_field("moisture_bp"),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(PRODUCT_LOT_STATUSES, "produced"),
+    ),
+    transitions=dict(PRODUCT_LOT_TRANSITIONS),
+    order_by="produced_on, id",
+)
