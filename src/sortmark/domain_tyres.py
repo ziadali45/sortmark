@@ -172,3 +172,72 @@ TEXTILE_FLUFF_LOT_SPEC = EntitySpec(
     transitions=dict(PRODUCT_LOT_TRANSITIONS),
     order_by="produced_on, id",
 )
+
+PRODUCT_KINDS = ("crumb", "steel_wire", "textile_fluff", "whole_tyre")
+SHIPMENT_STATUSES = ("planned", "loaded", "dispatched", "delivered", "cancelled")
+
+RUBBER_SHIPMENT_SPEC = EntitySpec(
+    name="rubber-shipment",
+    table="rubber_shipments",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("crumb_lot_id", "crumb-lot"),
+        optional_party_ref(),
+        choice_field("product_kind", PRODUCT_KINDS, default="crumb"),
+        date_field("planned_on"),
+        int_field("weight_grams", minimum=0, default=0),
+        cents_field("price_cents_per_kg"),
+        cents_field("total_cents"),
+        status_field(SHIPMENT_STATUSES, "planned"),
+    ),
+    transitions={
+        "planned": ("loaded", "cancelled"),
+        "loaded": ("dispatched", "cancelled"),
+        "dispatched": ("delivered",),
+        "delivered": (),
+        "cancelled": (),
+    },
+    order_by="planned_on, id",
+)
+
+TARGET_STATUSES = ("active", "met", "missed", "closed")
+
+TYRE_TARGET_SPEC = EntitySpec(
+    name="tyre-target",
+    table="tyre_targets",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("label"),
+        date_field("period_start"),
+        int_field("period_days", minimum=1, default=365),
+        int_field("target_grams", minimum=0, default=0),
+        int_field("achieved_grams", minimum=0, default=0),
+        int_field("attainment_bp", minimum=0, default=0),
+        status_field(TARGET_STATUSES, "active"),
+    ),
+    transitions={
+        "active": ("met", "missed", "closed"),
+        "met": ("closed",),
+        "missed": ("closed",),
+        "closed": (),
+    },
+    order_by="period_start, id",
+)
+
+TYRES_SPECS = (
+    TYRE_SOURCE_SPEC,
+    TYRE_LOT_SPEC,
+    SHRED_BATCH_SPEC,
+    CRUMB_LOT_SPEC,
+    STEEL_WIRE_LOT_SPEC,
+    TEXTILE_FLUFF_LOT_SPEC,
+    RUBBER_SHIPMENT_SPEC,
+    TYRE_TARGET_SPEC,
+)
+
+
+def register_tyres(registry: SpecRegistry) -> None:
+    for spec in TYRES_SPECS:
+        registry.register(spec)
