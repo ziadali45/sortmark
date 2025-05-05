@@ -1,0 +1,128 @@
+"""Tyre rules: wear grading, shred yield, crumb pricing, targets.
+
+Checks and writes share one transaction so a lot cannot be
+shredded twice, recovered product cannot pass the grams that
+were shredded, and a crumb lot is priced by the source terms
+active when it was produced. Weights are integer grams,
+money integer cents with prices per kilogram, and shares
+integer basis points; every division rounds half up exactly
+once through the shared money helpers, and reported yields
+floor so recovery is never overstated. Operations live in
+:mod:`sortmark.tyres_ops`, reports in
+:mod:`sortmark.tyres_reports`.
+"""
+
+from __future__ import annotations
+
+from sortmark.errors import ValidationError
+from sortmark.money import (
+    BP_WHOLE,
+    div_half_up,
+    ratio_bp,
+    require_non_negative,
+    require_positive,
+)
+from sortmark.records import create_record, require_at_facility, row_int
+from sortmark.records import record_in_status as _record_in_status
+from sortmark.specs import SpecRegistry
+from sortmark.store import Store
+from sortmark.transitions import transition_record
+from sortmark.validation import require_date, require_percent_bp
+
+GRAMS_PER_KG = 1000
+
+WEAR_GRADE_SHARES_BP = {
+    "retread": BP_WHOLE,
+    "standard": 8500,
+    "shred": 6000,
+    "reject": 0,
+}
+"""Share of source lot price each wear grade earns."""
+
+
+def usable_grams_after_wear(gross_grams: int, wear_bp: int) -> int:
+    """Usable grams once worn tread share is taken out.
+
+    Rounding is half up, once, at the lot: 1,001,000 g at
+    333 bp wear leaves 967,667 g, not a floored 967,666 g.
+    """
+    require_non_negative("gross_grams", gross_grams)
+    require_percent_bp("wear_bp", wear_bp)
+    return div_half_up(gross_grams * (BP_WHOLE - wear_bp), BP_WHOLE)
+
+
+def worn_grams(gross_grams: int, wear_bp: int) -> int:
+    """Grams written off as wear from a gross tyre lot."""
+    require_non_negative("gross_grams", gross_grams)
+    return gross_grams - usable_grams_after_wear(gross_grams, wear_bp)
+
+
+def over_wear_limit(wear_bp: int, limit_bp: int) -> bool:
+    """Whether wear passes a source limit; at the limit passes."""
+    require_percent_bp("wear_bp", wear_bp)
+    require_percent_bp("limit_bp", limit_bp)
+    return wear_bp > limit_bp
+
+
+def wear_grade_for_wear(wear_bp: int) -> str:
+    """Wear grade from tread wear in basis points.
+
+    Lightly worn lots at 2000 bp or under are retread grade,
+    sound ones to 5000 bp standard, heavily worn but
+    shreddable ones to 8000 bp shred grade, and anything
+    more worn is reject grade. Band edges belong to the
+    better grade: exactly 5000 bp is still standard.
+    """
+    require_percent_bp("wear_bp", wear_bp)
+    if wear_bp <= 2000:
+        return "retread"
+    if wear_bp <= 5000:
+        return "standard"
+    if wear_bp <= 8000:
+        return "shred"
+    return "reject"
+
+
+def wear_grade_share_bp(wear_grade: str) -> int:
+    """Share of source lot price a wear grade earns, in bp."""
+    share = WEAR_GRADE_SHARES_BP.get(wear_grade)
+    if share is None:
+        raise ValidationError(f"unknown wear grade {wear_grade}")
+    return share
+
+
+def grams_value_cents(weight_grams: int, price_cents_per_kg: int) -> int:
+    """Value of grams at a per-kilogram price, half up once."""
+    require_non_negative("weight_grams", weight_grams)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    return div_half_up(weight_grams * price_cents_per_kg, GRAMS_PER_KG)
+
+
+def tyre_lot_value_cents(
+    usable_grams: int, price_cents_per_kg: int, wear_grade: str
+) -> int:
+    """Lot value at source price and grade share, half up once.
+
+    The share applies to the whole lot value in one
+    rounding: 600,000 g at 12 cents per kg and the standard
+    8500 bp share is 6,120 cents exactly.
+    """
+    require_non_negative("usable_grams", usable_grams)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    share_bp = wear_grade_share_bp(wear_grade)
+    return div_half_up(
+        usable_grams * price_cents_per_kg * share_bp, GRAMS_PER_KG * BP_WHOLE
+    )
+
+
+def effective_lot_price_cents_per_kg(price_cents_per_kg: int, wear_grade: str) -> int:
+    """Source lot price after the grade share, rounded half up."""
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    return div_half_up(price_cents_per_kg * wear_grade_share_bp(wear_grade), BP_WHOLE)
+
+
+def average_tyre_grams(gross_grams: int, tyre_count: int) -> int:
+    """Mean grams per tyre in a lot, rounded half up."""
+    require_non_negative("gross_grams", gross_grams)
+    require_positive("tyre_count", tyre_count)
+    return div_half_up(gross_grams, tyre_count)
