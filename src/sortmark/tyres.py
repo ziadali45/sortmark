@@ -126,3 +126,78 @@ def average_tyre_grams(gross_grams: int, tyre_count: int) -> int:
     require_non_negative("gross_grams", gross_grams)
     require_positive("tyre_count", tyre_count)
     return div_half_up(gross_grams, tyre_count)
+
+
+def shred_waste_grams(
+    input_grams: int, crumb_grams: int, steel_grams: int, fluff_grams: int
+) -> int:
+    """Unrecovered remainder of a shred batch.
+
+    Crumb, steel and fluff past the input are refused rather
+    than reported as negative waste, so a batch can never
+    yield more than the usable lot that fed it.
+    """
+    require_non_negative("input_grams", input_grams)
+    require_non_negative("crumb_grams", crumb_grams)
+    require_non_negative("steel_grams", steel_grams)
+    require_non_negative("fluff_grams", fluff_grams)
+    recovered = crumb_grams + steel_grams + fluff_grams
+    if recovered > input_grams:
+        raise ValidationError("crumb, steel and fluff cannot exceed input_grams")
+    return input_grams - recovered
+
+
+def recovered_grams(crumb_grams: int, steel_grams: int, fluff_grams: int) -> int:
+    """Total recovered grams across the three shred outputs."""
+    require_non_negative("crumb_grams", crumb_grams)
+    require_non_negative("steel_grams", steel_grams)
+    require_non_negative("fluff_grams", fluff_grams)
+    return crumb_grams + steel_grams + fluff_grams
+
+
+def shred_share_bp(input_grams: int, output_grams: int) -> int:
+    """One shred output as a floored bp share of batch input.
+
+    Flooring keeps a borderline yield honest: 360,000 g of
+    crumb from 600,000 g in is 6000 bp exactly, and 1 g in
+    3 g reports 3333 bp, never a rounded-up 3334.
+    """
+    require_positive("input_grams", input_grams)
+    require_non_negative("output_grams", output_grams)
+    if output_grams > input_grams:
+        raise ValidationError("output_grams cannot exceed input_grams")
+    return ratio_bp(output_grams, input_grams)
+
+
+def shred_recovery_bp(
+    input_grams: int, crumb_grams: int, steel_grams: int, fluff_grams: int
+) -> int:
+    """All recovered outputs as a floored bp share of input."""
+    require_positive("input_grams", input_grams)
+    shred_waste_grams(input_grams, crumb_grams, steel_grams, fluff_grams)
+    return ratio_bp(recovered_grams(crumb_grams, steel_grams, fluff_grams), input_grams)
+
+
+def shred_waste_bp(
+    input_grams: int, crumb_grams: int, steel_grams: int, fluff_grams: int
+) -> int:
+    """Unrecovered share of shred input in bp, floored."""
+    require_positive("input_grams", input_grams)
+    waste = shred_waste_grams(input_grams, crumb_grams, steel_grams, fluff_grams)
+    return ratio_bp(waste, input_grams)
+
+
+def throughput_grams_per_hour(input_grams: int, minutes: int) -> int:
+    """Shredder throughput in grams per hour, half up."""
+    require_non_negative("input_grams", input_grams)
+    require_positive("minutes", minutes)
+    return div_half_up(input_grams * 60, minutes)
+
+
+def stage_recovery_bp(output_grams: int, gross_grams: int) -> int:
+    """Any stage output as a floored bp share of gross lot grams."""
+    require_non_negative("output_grams", output_grams)
+    require_positive("gross_grams", gross_grams)
+    if output_grams > gross_grams:
+        raise ValidationError("output_grams cannot exceed gross_grams")
+    return ratio_bp(output_grams, gross_grams)
