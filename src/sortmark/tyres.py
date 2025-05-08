@@ -313,3 +313,84 @@ def fluff_value_cents(weight_grams: int, price_cents_per_kg: int, moisture_bp: i
     """Fluff value on its dry grams at the source fluff price."""
     require_non_negative("price_cents_per_kg", price_cents_per_kg)
     return grams_value_cents(dry_fluff_grams(weight_grams, moisture_bp), price_cents_per_kg)
+
+
+def shipment_value_cents(weight_grams: int, price_cents_per_kg: int) -> int:
+    """Value of a rubber shipment at its agreed price."""
+    return grams_value_cents(weight_grams, price_cents_per_kg)
+
+
+def price_cents_per_tonne(price_cents_per_kg: int) -> int:
+    """A per-kilogram price restated per tonne, exact."""
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    return price_cents_per_kg * 1000
+
+
+def value_per_tonne_cents(total_cents: int, weight_grams: int) -> int:
+    """Realised value per tonne of a lot, rounded half up."""
+    require_non_negative("total_cents", total_cents)
+    require_positive("weight_grams", weight_grams)
+    return div_half_up(total_cents * GRAMS_PER_KG * 1000, weight_grams)
+
+
+def margin_cents(sale_cents: int, cost_cents: int) -> int:
+    """Sale less cost in cents; negative when a stage loses money."""
+    require_non_negative("sale_cents", sale_cents)
+    require_non_negative("cost_cents", cost_cents)
+    return sale_cents - cost_cents
+
+
+def margin_bp(sale_cents: int, cost_cents: int) -> int:
+    """Margin as bp of sale; zero sale reports zero.
+
+    A losing stage reports a negative share through the
+    half-up helper rather than the floored ratio, so the
+    sign is never rounded away.
+    """
+    require_non_negative("sale_cents", sale_cents)
+    require_non_negative("cost_cents", cost_cents)
+    if sale_cents == 0:
+        return 0
+    return div_half_up((sale_cents - cost_cents) * BP_WHOLE, sale_cents)
+
+
+def target_attainment_bp(achieved_grams: int, target_grams: int) -> int:
+    """Achieved grams as a floored bp share of target grams.
+
+    Over-achievement reports above 10000 bp: 600,000 g
+    against a 500,000 g target is 12000 bp, never clamped.
+    """
+    require_non_negative("achieved_grams", achieved_grams)
+    require_positive("target_grams", target_grams)
+    return ratio_bp(achieved_grams, target_grams)
+
+
+def target_shortfall_grams(achieved_grams: int, target_grams: int) -> int:
+    """Grams still short of target; zero once the target is met."""
+    require_non_negative("achieved_grams", achieved_grams)
+    require_non_negative("target_grams", target_grams)
+    return max(0, target_grams - achieved_grams)
+
+
+def target_surplus_grams(achieved_grams: int, target_grams: int) -> int:
+    """Grams past target; zero while the target is unmet."""
+    require_non_negative("achieved_grams", achieved_grams)
+    require_non_negative("target_grams", target_grams)
+    return max(0, achieved_grams - target_grams)
+
+
+def target_standing(achieved_grams: int, target_grams: int) -> str:
+    """Target standing: met, near (9000 bp or better), or behind."""
+    attainment = target_attainment_bp(achieved_grams, target_grams)
+    if attainment >= BP_WHOLE:
+        return "met"
+    if attainment >= 9000:
+        return "near"
+    return "behind"
+
+
+def daily_rate_grams(target_grams: int, period_days: int) -> int:
+    """Grams per day a target implies over its period, half up."""
+    require_non_negative("target_grams", target_grams)
+    require_positive("period_days", period_days)
+    return div_half_up(target_grams, period_days)
