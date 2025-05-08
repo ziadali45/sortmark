@@ -22,7 +22,7 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
-from sortmark.records import create_record, require_at_facility, row_int
+from sortmark.records import create_record, row_int
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -394,3 +394,75 @@ def daily_rate_grams(target_grams: int, period_days: int) -> int:
     require_non_negative("target_grams", target_grams)
     require_positive("period_days", period_days)
     return div_half_up(target_grams, period_days)
+
+
+def receive_tyre_lot(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    source_id: int,
+    received_on: str,
+    tyre_count: int,
+    gross_grams: int,
+    wear_bp: int,
+    party_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Receive a tyre lot against an active tyre source.
+
+    Wear grade, usable grams and value are derived from the
+    declared wear at the gate and snapshotted on the lot. A
+    lot past its source wear limit is still recorded, then
+    graded and rejected in the same transaction, so the gate
+    decision and the grams behind it are never separated. A
+    lot inside the limit moves to graded, ready to shred.
+    """
+    require_date("received_on", received_on)
+    require_positive("tyre_count", tyre_count)
+    require_positive("gross_grams", gross_grams)
+    require_percent_bp("wear_bp", wear_bp)
+    grade = wear_grade_for_wear(wear_bp)
+    usable = usable_grams_after_wear(gross_grams, wear_bp)
+    with store.transaction():
+        source = _record_in_status(
+            store, registry, "tyre-source", source_id, ("active",), "tyre source"
+        )
+        price = row_int(source, "lot_price_cents_per_kg")
+        total = tyre_lot_value_cents(usable, price, grade)
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "received_on": received_on,
+            "tyre_count": tyre_count,
+            "gross_grams": gross_grams,
+            "wear_bp": wear_bp,
+            "usable_grams": usable,
+            "wear_grade": grade,
+            "price_cents_per_kg": price,
+            "total_cents": total,
+        }
+        if party_id is not None:
+            values["party_id"] = party_id
+        lot = create_record(store, registry, "tyre-lot", values, actor=actor)
+        rejected = over_wear_limit(wear_bp, row_int(source, "wear_limit_bp"))
+        lot = transition_record(
+            store, registry, "tyre-lot", row_int(lot, "id"), "graded", actor=actor
+        )
+        if rejected:
+            lot = transition_record(
+                store, registry, "tyre-lot", row_int(lot, "id"), "rejected", actor=actor
+            )
+    return {
+        "lot": lot,
+        "wear_grade": grade,
+        "usable_grams": usable,
+        "worn_grams": gross_grams - usable,
+        "average_tyre_grams": average_tyre_grams(gross_grams, tyre_count),
+        "price_cents_per_kg": price,
+        "effective_price_cents_per_kg": effective_lot_price_cents_per_kg(price, grade),
+        "total_cents": total,
+        "rejected": rejected,
+    }
