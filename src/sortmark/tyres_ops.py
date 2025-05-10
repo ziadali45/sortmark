@@ -59,3 +59,15 @@ def _lot_in_status(
     if str(lot["status"]) not in statuses:
         raise ConflictError(f"tyre lot {lot['code']} is {lot['status']}")
     return lot
+
+
+def _stored_product_lot(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    values: dict[str, object],
+    actor: str,
+) -> dict[str, object]:
+    """Create a recovered product lot and store it, same transaction."""
+    lot = create_record(store, registry, entity, values, actor=actor)
+    return transition_record(store, registry, entity, row_int(lot, "id"), "stored", actor=actor)
