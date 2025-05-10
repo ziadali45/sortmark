@@ -71,3 +71,88 @@ def _stored_product_lot(
     """Create a recovered product lot and store it, same transaction."""
     lot = create_record(store, registry, entity, values, actor=actor)
     return transition_record(store, registry, entity, row_int(lot, "id"), "stored", actor=actor)
+
+
+def _create_shred_products(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    facility_id: int,
+    source: dict[str, object],
+    batch_id: int,
+    shredded_on: str,
+    crumb_code: str,
+    steel_code: str,
+    fluff_code: str,
+    crumb_grams: int,
+    steel_grams: int,
+    fluff_grams: int,
+    mesh_size: int,
+    crumb_purity_bp: int,
+    steel_purity_bp: int,
+    fluff_moisture_bp: int,
+    actor: str,
+) -> tuple[dict[str, object], dict[str, object], dict[str, object], int, int, int]:
+    """Create the stored crumb, steel and fluff lots for a batch.
+
+    Prices come from the lot source, snapshotted on each lot;
+    the caller owns the transaction, so the three lots land
+    with the batch or not at all.
+    """
+    crumb_price = row_int(source, "crumb_price_cents_per_kg")
+    crumb_total = crumb_value_cents(crumb_grams, crumb_price, mesh_size, crumb_purity_bp)
+    crumb_lot = _stored_product_lot(
+        store,
+        registry,
+        "crumb-lot",
+        {
+            "code": crumb_code,
+            "facility_id": facility_id,
+            "source_id": row_int(source, "id"),
+            "shred_batch_id": batch_id,
+            "produced_on": shredded_on,
+            "weight_grams": crumb_grams,
+            "mesh_size": mesh_size,
+            "purity_bp": crumb_purity_bp,
+            "price_cents_per_kg": crumb_price,
+            "total_cents": crumb_total,
+        },
+        actor,
+    )
+    steel_price = row_int(source, "steel_price_cents_per_kg")
+    steel_total = steel_value_cents(steel_grams, steel_price, steel_purity_bp)
+    steel_lot = _stored_product_lot(
+        store,
+        registry,
+        "steel-wire-lot",
+        {
+            "code": steel_code,
+            "facility_id": facility_id,
+            "shred_batch_id": batch_id,
+            "produced_on": shredded_on,
+            "weight_grams": steel_grams,
+            "purity_bp": steel_purity_bp,
+            "price_cents_per_kg": steel_price,
+            "total_cents": steel_total,
+        },
+        actor,
+    )
+    fluff_price = row_int(source, "fluff_price_cents_per_kg")
+    fluff_total = fluff_value_cents(fluff_grams, fluff_price, fluff_moisture_bp)
+    fluff_lot = _stored_product_lot(
+        store,
+        registry,
+        "textile-fluff-lot",
+        {
+            "code": fluff_code,
+            "facility_id": facility_id,
+            "shred_batch_id": batch_id,
+            "produced_on": shredded_on,
+            "weight_grams": fluff_grams,
+            "moisture_bp": fluff_moisture_bp,
+            "price_cents_per_kg": fluff_price,
+            "total_cents": fluff_total,
+        },
+        actor,
+    )
+    return crumb_lot, steel_lot, fluff_lot, crumb_total, steel_total, fluff_total
