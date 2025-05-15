@@ -143,3 +143,94 @@ def shred_totals(
             else 0
         ),
     }
+
+
+def _product_summary(store: Store, table: str) -> dict[str, object]:
+    """One recovered product table by status, with live totals.
+
+    The table name comes only from the callers below, never
+    from caller input; rejected lots stay visible by status
+    but never count toward the live grams or value.
+    """
+    rows = store.query(
+        "SELECT status, COUNT(*) AS lots, "
+        "COALESCE(SUM(weight_grams), 0) AS weight_grams, "
+        "COALESCE(SUM(total_cents), 0) AS total_cents "
+        f"FROM {table} GROUP BY status ORDER BY status"
+    )
+    by_status = [
+        {
+            "status": str(row["status"]),
+            "lots": row_int(row, "lots"),
+            "weight_grams": row_int(row, "weight_grams"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+    live = [row for row in by_status if row["status"] != "rejected"]
+    return {
+        "by_status": by_status,
+        "live_lots": sum(int(str(row["lots"])) for row in live),
+        "live_weight_grams": sum(int(str(row["weight_grams"])) for row in live),
+        "live_total_cents": sum(int(str(row["total_cents"])) for row in live),
+    }
+
+
+def crumb_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Crumb lots by status, with live grams and value."""
+    return _product_summary(store, "crumb_lots")
+
+
+def steel_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Steel wire lots by status, with live grams and value."""
+    return _product_summary(store, "steel_wire_lots")
+
+
+def fluff_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Textile fluff lots by status, with live grams and value."""
+    return _product_summary(store, "textile_fluff_lots")
+
+
+def crumb_by_mesh(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Live crumb lots grouped by mesh size, most valuable first."""
+    rows = store.query(
+        "SELECT mesh_size, COUNT(*) AS lots, "
+        "COALESCE(SUM(weight_grams), 0) AS weight_grams, "
+        "COALESCE(SUM(total_cents), 0) AS total_cents "
+        "FROM crumb_lots WHERE status IN ('produced', 'stored', 'shipped') "
+        "GROUP BY mesh_size ORDER BY total_cents DESC, mesh_size"
+    )
+    return [
+        {
+            "mesh_size": row_int(row, "mesh_size"),
+            "lots": row_int(row, "lots"),
+            "weight_grams": row_int(row, "weight_grams"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+
+
+def shipment_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Rubber shipments by status, with shipped grams and value."""
+    rows = store.query(
+        "SELECT status, COUNT(*) AS shipments, "
+        "COALESCE(SUM(weight_grams), 0) AS weight_grams, "
+        "COALESCE(SUM(total_cents), 0) AS total_cents "
+        "FROM rubber_shipments GROUP BY status ORDER BY status"
+    )
+    by_status = [
+        {
+            "status": str(row["status"]),
+            "shipments": row_int(row, "shipments"),
+            "weight_grams": row_int(row, "weight_grams"),
+            "total_cents": row_int(row, "total_cents"),
+        }
+        for row in rows
+    ]
+    shipped = [row for row in by_status if row["status"] in ("dispatched", "delivered")]
+    return {
+        "by_status": by_status,
+        "shipped_grams": sum(int(str(row["weight_grams"])) for row in shipped),
+        "shipped_total_cents": sum(int(str(row["total_cents"])) for row in shipped),
+    }
