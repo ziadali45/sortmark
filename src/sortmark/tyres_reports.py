@@ -234,3 +234,86 @@ def shipment_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
         "shipped_grams": sum(int(str(row["weight_grams"])) for row in shipped),
         "shipped_total_cents": sum(int(str(row["total_cents"])) for row in shipped),
     }
+
+
+def target_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+    """Tyre targets by status, with summed attainment inputs."""
+    rows = store.query(
+        "SELECT status, COUNT(*) AS targets, "
+        "COALESCE(SUM(target_grams), 0) AS target_grams, "
+        "COALESCE(SUM(achieved_grams), 0) AS achieved_grams "
+        "FROM tyre_targets GROUP BY status ORDER BY status"
+    )
+    by_status = [
+        {
+            "status": str(row["status"]),
+            "targets": row_int(row, "targets"),
+            "target_grams": row_int(row, "target_grams"),
+            "achieved_grams": row_int(row, "achieved_grams"),
+            "attainment_bp": (
+                target_attainment_bp(row_int(row, "achieved_grams"), row_int(row, "target_grams"))
+                if row_int(row, "target_grams")
+                else 0
+            ),
+        }
+        for row in rows
+    ]
+    closed = [row for row in by_status if row["status"] in ("met", "missed", "closed")]
+    closed_target = sum(int(str(row["target_grams"])) for row in closed)
+    closed_achieved = sum(int(str(row["achieved_grams"])) for row in closed)
+    return {
+        "by_status": by_status,
+        "closed_targets": sum(int(str(row["targets"])) for row in closed),
+        "closed_target_grams": closed_target,
+        "closed_achieved_grams": closed_achieved,
+        "closed_attainment_bp": (
+            target_attainment_bp(closed_achieved, closed_target) if closed_target else 0
+        ),
+    }
+
+
+def source_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+    """Tyre sources counted by kind and standing, in SQL."""
+    rows = store.query(
+        "SELECT source_kind, status, COUNT(*) AS sources, "
+        "COALESCE(SUM(lot_price_cents_per_kg), 0) AS lot_price_cents_per_kg, "
+        "COALESCE(SUM(crumb_price_cents_per_kg), 0) AS crumb_price_cents_per_kg "
+        "FROM tyre_sources GROUP BY source_kind, status ORDER BY source_kind, status"
+    )
+    return [
+        {
+            "source_kind": str(row["source_kind"]),
+            "status": str(row["status"]),
+            "sources": row_int(row, "sources"),
+            "lot_price_cents_per_kg": row_int(row, "lot_price_cents_per_kg"),
+            "crumb_price_cents_per_kg": row_int(row, "crumb_price_cents_per_kg"),
+        }
+        for row in rows
+    ]
+
+
+def tyres_report(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> dict[str, object]:
+    """Combined tyres report: lots, shredding, products, targets."""
+    shred = shred_totals(store, registry, facility_id=facility_id)
+    shipments = shipment_summary(store, registry)
+    crumb = crumb_summary(store, registry)
+    return {
+        "facility_id": facility_id,
+        "lot_status": lot_status_totals(store),
+        "lots_by_source": lots_by_source(store, registry, facility_id=facility_id),
+        "lots_by_grade": lots_by_grade(store, registry),
+        "shred": shred,
+        "recovered_grams": shred["recovered_grams"],
+        "crumb": crumb,
+        "crumb_grams": crumb["live_weight_grams"],
+        "crumb_status": crumb_status_totals(store),
+        "crumb_by_mesh": crumb_by_mesh(store, registry),
+        "steel": steel_summary(store, registry),
+        "fluff": fluff_summary(store, registry),
+        "shipments": shipments,
+        "shipped_grams": shipments["shipped_grams"],
+        "targets": target_summary(store, registry),
+        "sources": source_catalogue(store, registry),
+    }
