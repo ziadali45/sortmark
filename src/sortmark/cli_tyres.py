@@ -116,3 +116,102 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
             "fluff_moisture_bp",
         ),
     )
+    add_domain_command(
+        subparsers,
+        "produce-crumb-lot",
+        "produce a crumb lot priced by an active source",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--source-id", kind=int, required=True),
+            CommandArg("--produced-on", required=True, help_text="ISO date"),
+            CommandArg("--weight-grams", kind=int, required=True),
+            CommandArg("--mesh-size", kind=int, required=True),
+            CommandArg("--purity-bp", kind=int, required=True),
+            CommandArg("--shred-batch-id", kind=int),
+        ),
+        call_handler(
+            produce_crumb_lot,
+            "code",
+            "facility_id",
+            "source_id",
+            "produced_on",
+            "weight_grams",
+            "mesh_size",
+            "purity_bp",
+            "shred_batch_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "plan-rubber-shipment",
+        "plan a shipment against a stored crumb lot",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--planned-on", required=True, help_text="ISO date"),
+            CommandArg("--weight-grams", kind=int, required=True),
+            CommandArg("--price-cents-per-kg", kind=int, required=True),
+            CommandArg(
+                "--product-kind",
+                default="crumb",
+                choices=("crumb", "steel_wire", "textile_fluff", "whole_tyre"),
+            ),
+            CommandArg("--crumb-lot-id", kind=int),
+            CommandArg("--party-id", kind=int),
+        ),
+        call_handler(
+            plan_rubber_shipment,
+            "code",
+            "facility_id",
+            "planned_on",
+            "weight_grams",
+            "price_cents_per_kg",
+            "product_kind",
+            "crumb_lot_id",
+            "party_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "dispatch-rubber-shipment",
+        "dispatch a shipment with its crumb lot",
+        (CommandArg("--shipment-id", kind=int, required=True),),
+        id_handler(dispatch_rubber_shipment, "shipment_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "set-tyre-target",
+        "set a usable grams recovery target for a period",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--label", required=True),
+            CommandArg("--period-start", required=True, help_text="ISO date"),
+            CommandArg("--period-days", kind=int, required=True),
+            CommandArg("--target-grams", kind=int, required=True),
+        ),
+        call_handler(
+            set_tyre_target,
+            "code",
+            "facility_id",
+            "label",
+            "period_start",
+            "period_days",
+            "target_grams",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "assess-tyre-target",
+        "close a target on usable grams received in period",
+        (CommandArg("--target-id", kind=int, required=True),),
+        id_handler(assess_tyre_target, "target_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "tyres-report",
+        "tyre and rubber recycling report",
+        (CommandArg("--facility-id", kind=int),),
+        _tyres_report,
+    )
