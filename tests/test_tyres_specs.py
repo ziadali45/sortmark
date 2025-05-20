@@ -148,3 +148,133 @@ def test_batch_product_shipment_and_target_records(store: Store, registry: SpecR
     assert target["status"] == "active"
     listed = list_records(store, registry, "rubber-shipment", filters={"status": "planned"})
     assert [row["code"] for row in listed] == ["SHIP1"]
+
+
+def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+    source_id = seed_source(store, registry, activate=False)
+    with pytest.raises(TransitionError):
+        update_record(store, registry, "tyre-source", source_id, {"status": "active"})
+    active = transition_record(store, registry, "tyre-source", source_id, "active")
+    assert active["status"] == "active"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "tyre-source", source_id, "draft")
+    retired = transition_record(store, registry, "tyre-source", source_id, "retired")
+    assert retired["status"] == "retired"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "tyre-source", source_id, "active")
+
+
+def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    with pytest.raises(TransitionError):
+        create_record(
+            store,
+            registry,
+            "tyre-lot",
+            {
+                "code": "LOTX",
+                "facility_id": facility_id,
+                "source_id": source_id,
+                "received_on": "2026-03-02",
+                "status": "graded",
+            },
+        )
+    assert list_records(store, registry, "tyre-lot") == []
+
+
+def test_lot_shipment_and_target_transition_paths(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    lot_id = seed_lot(store, registry, facility_id, source_id)
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "tyre-lot", lot_id, "received")
+    shredded = transition_record(store, registry, "tyre-lot", lot_id, "shredded")
+    assert shredded["status"] == "shredded"
+    shipment = create_record(
+        store,
+        registry,
+        "rubber-shipment",
+        {
+            "code": "SHIP1",
+            "facility_id": facility_id,
+            "planned_on": "2026-03-04",
+            "weight_grams": 360000,
+        },
+    )
+    shipment_id = shipment["id"]
+    assert isinstance(shipment_id, int)
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "rubber-shipment", shipment_id, "dispatched")
+    loaded = transition_record(store, registry, "rubber-shipment", shipment_id, "loaded")
+    assert loaded["status"] == "loaded"
+    dispatched = transition_record(store, registry, "rubber-shipment", shipment_id, "dispatched")
+    assert dispatched["status"] == "dispatched"
+    delivered = transition_record(store, registry, "rubber-shipment", shipment_id, "delivered")
+    assert delivered["status"] == "delivered"
+    target = create_record(
+        store,
+        registry,
+        "tyre-target",
+        {
+            "code": "TARGET1",
+            "facility_id": facility_id,
+            "label": "March recovery",
+            "period_start": "2026-03-01",
+            "target_grams": 500000,
+        },
+    )
+    target_id = target["id"]
+    assert isinstance(target_id, int)
+    met = transition_record(store, registry, "tyre-target", target_id, "met")
+    assert met["status"] == "met"
+    with pytest.raises(TransitionError):
+        transition_record(store, registry, "tyre-target", target_id, "missed")
+    closed = transition_record(store, registry, "tyre-target", target_id, "closed")
+    assert closed["status"] == "closed"
+
+
+def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    with pytest.raises(ValidationError):
+        seed_source(store, registry, code="BAD1", source_kind="dealer")
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "tyre-source",
+            {"code": "BAD2", "label": "Too pure", "min_crumb_purity_bp": 10001},
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "tyre-lot",
+            {
+                "code": "BAD3",
+                "facility_id": facility_id,
+                "source_id": 9999,
+                "received_on": "2026-03-02",
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "crumb-lot",
+            {
+                "code": "BAD4",
+                "facility_id": facility_id,
+                "source_id": seed_source(store, registry),
+                "produced_on": "2026-03-03",
+                "weight_grams": -5,
+            },
+        )
+
+
+def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+    seed_source(store, registry)
+    with pytest.raises(ConflictError):
+        seed_source(store, registry)
+    sources = list_records(store, registry, "tyre-source")
+    assert [row["code"] for row in sources] == ["GARAGE-A"]
