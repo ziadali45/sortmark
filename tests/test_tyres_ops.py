@@ -127,3 +127,129 @@ def test_shred_creates_stored_products_and_shreds_lot(store: Store, registry: Sp
     assert isinstance(batch, dict)
     assert batch["status"] == "recorded"
     assert batch["waste_grams"] == 90000
+
+
+def _shred(
+    store: Store,
+    registry: SpecRegistry,
+    facility_id: int,
+    lot_id: int,
+    *,
+    input_grams: int = 600000,
+    crumb_purity_bp: int = 9600,
+) -> dict[str, object]:
+    return shred_tyre_lot(
+        store,
+        registry,
+        code="SHRED1",
+        crumb_code="CRUMB1",
+        steel_code="STEEL1",
+        fluff_code="FLUFF1",
+        facility_id=facility_id,
+        tyre_lot_id=lot_id,
+        shredded_on="2026-03-03",
+        input_grams=input_grams,
+        crumb_grams=360000,
+        steel_grams=90000,
+        fluff_grams=60000,
+        minutes=120,
+        mesh_size=40,
+        crumb_purity_bp=crumb_purity_bp,
+        steel_purity_bp=9600,
+        fluff_moisture_bp=1000,
+    )
+
+
+def test_shred_refuses_input_past_usable_and_low_purity(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    lot_id = seed_lot(store, registry, facility_id, source_id)
+    with pytest.raises(ConflictError):
+        _shred(store, registry, facility_id, lot_id, input_grams=600001)
+    with pytest.raises(ConflictError):
+        _shred(store, registry, facility_id, lot_id, crumb_purity_bp=9199)
+    assert list_records(store, registry, "shred-batch") == []
+    assert list_records(store, registry, "crumb-lot") == []
+    lot = get_record(store, registry, "tyre-lot", lot_id)
+    assert lot["status"] == "graded"
+
+
+def test_shred_refuses_wrong_facility_and_second_shred(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    source_id = seed_source(store, registry)
+    lot_id = seed_lot(store, registry, facility_id, source_id)
+    with pytest.raises(ConflictError):
+        _shred(store, registry, other_id, lot_id)
+    result = _shred(store, registry, facility_id, lot_id)
+    assert result["recovery_bp"] == 8500
+    with pytest.raises(ConflictError):
+        _shred(store, registry, facility_id, lot_id)
+    assert len(list_records(store, registry, "shred-batch")) == 1
+
+
+def test_produce_crumb_lot_prices_by_mesh_and_purity(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    result = produce_crumb_lot(
+        store,
+        registry,
+        code="CRUMB9",
+        facility_id=facility_id,
+        source_id=source_id,
+        produced_on="2026-03-05",
+        weight_grams=360000,
+        mesh_size=40,
+        purity_bp=9600,
+    )
+    assert result["price_cents_per_kg"] == 45
+    assert result["mesh_band"] == "fine"
+    assert result["mesh_share_bp"] == 11500
+    assert result["purity_band_bp"] == 9200
+    assert result["effective_price_cents_per_kg"] == 48
+    assert result["total_cents"] == 17140
+    assert result["value_per_tonne_cents"] == 47611
+    lot = result["lot"]
+    assert isinstance(lot, dict)
+    assert lot["status"] == "stored"
+    assert lot["shred_batch_id"] is None
+
+
+def test_produce_crumb_lot_gates(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    with pytest.raises(ConflictError):
+        produce_crumb_lot(
+            store,
+            registry,
+            code="CRUMB8",
+            facility_id=facility_id,
+            source_id=source_id,
+            produced_on="2026-03-05",
+            weight_grams=360000,
+            mesh_size=40,
+            purity_bp=9199,
+        )
+    shredded = seed_shredded(store, registry, facility_id, source_id)
+    batch = shredded["batch"]
+    assert isinstance(batch, dict)
+    batch_id = batch["id"]
+    assert isinstance(batch_id, int)
+    with pytest.raises(ConflictError):
+        produce_crumb_lot(
+            store,
+            registry,
+            code="CRUMB7",
+            facility_id=facility_id,
+            source_id=source_id,
+            produced_on="2026-03-05",
+            weight_grams=360001,
+            mesh_size=40,
+            purity_bp=9600,
+            shred_batch_id=batch_id,
+        )
+    assert len(list_records(store, registry, "crumb-lot")) == 1
