@@ -20,7 +20,6 @@ from tyres_seed import (
     seed_crumb_lot,
     seed_facility,
     seed_lot,
-    seed_shipment,
     seed_shredded,
     seed_source,
     seed_target,
@@ -253,3 +252,133 @@ def test_produce_crumb_lot_gates(store: Store, registry: SpecRegistry) -> None:
             shred_batch_id=batch_id,
         )
     assert len(list_records(store, registry, "crumb-lot")) == 1
+
+
+def test_plan_and_dispatch_shipment_ships_crumb_once(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    crumb_id = seed_crumb_lot(store, registry, facility_id, source_id)
+    planned = plan_rubber_shipment(
+        store,
+        registry,
+        code="SHIP1",
+        facility_id=facility_id,
+        planned_on="2026-03-04",
+        weight_grams=360000,
+        price_cents_per_kg=55,
+        crumb_lot_id=crumb_id,
+    )
+    assert planned["total_cents"] == 19800
+    assert planned["price_cents_per_tonne"] == 55000
+    assert planned["margin_cents"] == 2660
+    assert planned["margin_bp"] == 1343
+    shipment = planned["shipment"]
+    assert isinstance(shipment, dict)
+    shipment_id = shipment["id"]
+    assert isinstance(shipment_id, int)
+    dispatched = dispatch_rubber_shipment(store, registry, shipment_id)
+    assert dispatched["weight_grams"] == 360000
+    assert dispatched["total_cents"] == 19800
+    lot = dispatched["lot"]
+    assert isinstance(lot, dict)
+    assert lot["status"] == "shipped"
+    with pytest.raises(ConflictError):
+        dispatch_rubber_shipment(store, registry, shipment_id)
+
+
+def test_plan_shipment_refuses_overweight_and_wrong_facility(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    source_id = seed_source(store, registry)
+    crumb_id = seed_crumb_lot(store, registry, facility_id, source_id)
+    with pytest.raises(ConflictError):
+        plan_rubber_shipment(
+            store,
+            registry,
+            code="SHIP8",
+            facility_id=facility_id,
+            planned_on="2026-03-04",
+            weight_grams=360001,
+            price_cents_per_kg=55,
+            crumb_lot_id=crumb_id,
+        )
+    with pytest.raises(ConflictError):
+        plan_rubber_shipment(
+            store,
+            registry,
+            code="SHIP9",
+            facility_id=other_id,
+            planned_on="2026-03-04",
+            weight_grams=360000,
+            price_cents_per_kg=55,
+            crumb_lot_id=crumb_id,
+        )
+    assert list_records(store, registry, "rubber-shipment") == []
+
+
+def test_set_and_assess_target_met(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    seed_lot(store, registry, facility_id, source_id)
+    target_id = seed_target(store, registry, facility_id)
+    result = assess_tyre_target(store, registry, target_id)
+    assert result["outcome"] == "met"
+    assert result["lots"] == 1
+    assert result["achieved_grams"] == 600000
+    assert result["target_grams"] == 500000
+    assert result["attainment_bp"] == 12000
+    assert result["shortfall_grams"] == 0
+    assert result["surplus_grams"] == 100000
+    assert result["standing"] == "met"
+    target = result["target"]
+    assert isinstance(target, dict)
+    assert target["status"] == "met"
+    assert target["achieved_grams"] == 600000
+    assert target["attainment_bp"] == 12000
+    with pytest.raises(ConflictError):
+        assess_tyre_target(store, registry, target_id)
+
+
+def test_assess_target_missed_excludes_rejected_and_outside_period(
+    store: Store, registry: SpecRegistry
+) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    receive_tyre_lot(
+        store,
+        registry,
+        code="LOT9",
+        facility_id=facility_id,
+        source_id=source_id,
+        received_on="2026-03-02",
+        tyre_count=10,
+        gross_grams=100000,
+        wear_bp=9000,
+    )
+    set_result = set_tyre_target(
+        store,
+        registry,
+        code="TARGET9",
+        facility_id=facility_id,
+        label="April recovery",
+        period_start="2026-04-01",
+        period_days=30,
+        target_grams=500000,
+    )
+    assert set_result["daily_rate_grams"] == 16667
+    target = set_result["target"]
+    assert isinstance(target, dict)
+    target_id = target["id"]
+    assert isinstance(target_id, int)
+    result = assess_tyre_target(store, registry, target_id)
+    assert result["outcome"] == "missed"
+    assert result["lots"] == 0
+    assert result["achieved_grams"] == 0
+    assert result["attainment_bp"] == 0
+    assert result["shortfall_grams"] == 500000
+    assert result["standing"] == "behind"
+    transition_record(store, registry, "tyre-target", target_id, "closed")
+    closed = get_record(store, registry, "tyre-target", target_id)
+    assert closed["status"] == "closed"
