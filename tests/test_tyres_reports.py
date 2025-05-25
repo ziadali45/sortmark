@@ -128,3 +128,71 @@ def test_shred_and_product_summaries(store: Store, registry: SpecRegistry) -> No
     totals = crumb_status_totals(store)
     assert totals[0]["status"] == "stored"
     assert totals[0]["weight_grams"] == 360000
+
+
+def test_shipment_target_and_catalogue_summaries(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    shipment_id = seed_shipment(store, registry, facility_id, source_id)
+    planned = shipment_summary(store, registry)
+    assert planned["shipped_grams"] == 0
+    assert planned["shipped_total_cents"] == 0
+    dispatch_rubber_shipment(store, registry, shipment_id)
+    shipped = shipment_summary(store, registry)
+    assert shipped["shipped_grams"] == 360000
+    assert shipped["shipped_total_cents"] == 19800
+    by_status = shipped["by_status"]
+    assert isinstance(by_status, list)
+    assert by_status[0]["status"] == "dispatched"
+    assert by_status[0]["shipments"] == 1
+    target_id = seed_target(store, registry, facility_id)
+    assess_tyre_target(store, registry, target_id)
+    targets = target_summary(store, registry)
+    assert targets["closed_targets"] == 1
+    assert targets["closed_target_grams"] == 500000
+    assert targets["closed_achieved_grams"] == 600000
+    assert targets["closed_attainment_bp"] == 12000
+    catalogue = source_catalogue(store, registry)
+    assert len(catalogue) == 1
+    assert catalogue[0]["source_kind"] == "garage"
+    assert catalogue[0]["status"] == "active"
+    assert catalogue[0]["sources"] == 1
+    assert catalogue[0]["lot_price_cents_per_kg"] == 12
+    assert catalogue[0]["crumb_price_cents_per_kg"] == 45
+
+
+def test_void_batch_never_counts(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    seed_shredded(store, registry, facility_id, source_id)
+    batches = list_records(store, registry, "shred-batch")
+    batch_id = batches[0]["id"]
+    assert isinstance(batch_id, int)
+    transition_record(store, registry, "shred-batch", batch_id, "void")
+    shred = shred_totals(store, registry)
+    assert shred["batches"] == 0
+    assert shred["input_grams"] == 0
+    assert shred["recovered_grams"] == 0
+
+
+def test_combined_report(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    source_id = seed_source(store, registry)
+    shipment_id = seed_shipment(store, registry, facility_id, source_id)
+    dispatch_rubber_shipment(store, registry, shipment_id)
+    target_id = seed_target(store, registry, facility_id)
+    assess_tyre_target(store, registry, target_id)
+    report = tyres_report(store, registry, facility_id=facility_id)
+    assert report["facility_id"] == facility_id
+    assert report["recovered_grams"] == 510000
+    assert report["crumb_grams"] == 360000
+    assert report["shipped_grams"] == 360000
+    shred = report["shred"]
+    assert isinstance(shred, dict)
+    assert shred["recovery_bp"] == 8500
+    targets = report["targets"]
+    assert isinstance(targets, dict)
+    assert targets["closed_attainment_bp"] == 12000
+    sources = report["sources"]
+    assert isinstance(sources, list)
+    assert sources[0]["sources"] == 1
