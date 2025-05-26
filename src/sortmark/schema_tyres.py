@@ -67,8 +67,7 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_tyre_sources_kind ON tyre_sources (source_kind, status)",
             "CREATE INDEX idx_tyre_lots_facility ON tyre_lots (facility_id, received_on)",
             "CREATE INDEX idx_tyre_lots_source ON tyre_lots (source_id, status)",
-            "CREATE INDEX idx_shred_batches_facility "
-            "ON shred_batches (facility_id, shredded_on)",
+            "CREATE INDEX idx_shred_batches_facility ON shred_batches (facility_id, shredded_on)",
             "CREATE INDEX idx_shred_batches_lot ON shred_batches (tyre_lot_id, status)",
         ],
     ),
@@ -113,10 +112,8 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_crumb_lots_facility ON crumb_lots (facility_id, status)",
             "CREATE INDEX idx_crumb_lots_source ON crumb_lots (source_id, status)",
             "CREATE INDEX idx_crumb_lots_shred ON crumb_lots (shred_batch_id, status)",
-            "CREATE INDEX idx_steel_wire_lots_facility "
-            "ON steel_wire_lots (facility_id, status)",
-            "CREATE INDEX idx_steel_wire_lots_shred "
-            "ON steel_wire_lots (shred_batch_id, status)",
+            "CREATE INDEX idx_steel_wire_lots_facility ON steel_wire_lots (facility_id, status)",
+            "CREATE INDEX idx_steel_wire_lots_shred ON steel_wire_lots (shred_batch_id, status)",
             "CREATE INDEX idx_textile_fluff_lots_facility "
             "ON textile_fluff_lots (facility_id, status)",
             "CREATE INDEX idx_textile_fluff_lots_shred "
@@ -149,12 +146,9 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
             "achieved_grams INTEGER NOT NULL DEFAULT 0, "
             "attainment_bp INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'active')",
-            "CREATE INDEX idx_rubber_shipments_facility "
-            "ON rubber_shipments (facility_id, status)",
-            "CREATE INDEX idx_rubber_shipments_crumb "
-            "ON rubber_shipments (crumb_lot_id, status)",
-            "CREATE INDEX idx_tyre_targets_facility "
-            "ON tyre_targets (facility_id, period_start)",
+            "CREATE INDEX idx_rubber_shipments_facility ON rubber_shipments (facility_id, status)",
+            "CREATE INDEX idx_rubber_shipments_crumb ON rubber_shipments (crumb_lot_id, status)",
+            "CREATE INDEX idx_tyre_targets_facility ON tyre_targets (facility_id, period_start)",
             "CREATE INDEX idx_tyre_targets_status ON tyre_targets (status, period_start)",
         ],
     ),
