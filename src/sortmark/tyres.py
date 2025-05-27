@@ -98,9 +98,7 @@ def grams_value_cents(weight_grams: int, price_cents_per_kg: int) -> int:
     return div_half_up(weight_grams * price_cents_per_kg, GRAMS_PER_KG)
 
 
-def tyre_lot_value_cents(
-    usable_grams: int, price_cents_per_kg: int, wear_grade: str
-) -> int:
+def tyre_lot_value_cents(usable_grams: int, price_cents_per_kg: int, wear_grade: str) -> int:
     """Lot value at source price and grade share, half up once.
 
     The share applies to the whole lot value in one
@@ -110,9 +108,7 @@ def tyre_lot_value_cents(
     require_non_negative("usable_grams", usable_grams)
     require_non_negative("price_cents_per_kg", price_cents_per_kg)
     share_bp = wear_grade_share_bp(wear_grade)
-    return div_half_up(
-        usable_grams * price_cents_per_kg * share_bp, GRAMS_PER_KG * BP_WHOLE
-    )
+    return div_half_up(usable_grams * price_cents_per_kg * share_bp, GRAMS_PER_KG * BP_WHOLE)
 
 
 def effective_lot_price_cents_per_kg(price_cents_per_kg: int, wear_grade: str) -> int:
@@ -178,9 +174,7 @@ def shred_recovery_bp(
     return ratio_bp(recovered_grams(crumb_grams, steel_grams, fluff_grams), input_grams)
 
 
-def shred_waste_bp(
-    input_grams: int, crumb_grams: int, steel_grams: int, fluff_grams: int
-) -> int:
+def shred_waste_bp(input_grams: int, crumb_grams: int, steel_grams: int, fluff_grams: int) -> int:
     """Unrecovered share of shred input in bp, floored."""
     require_positive("input_grams", input_grams)
     waste = shred_waste_grams(input_grams, crumb_grams, steel_grams, fluff_grams)
