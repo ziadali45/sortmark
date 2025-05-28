@@ -124,7 +124,7 @@ def shred_totals(
         f"FROM shred_batches WHERE {LIVE_BATCH}{clause}",
         filter_params(facility_id),
     )
-    fields = ("batches", "input_grams", "crumb_grams", "steel_grams")
+    fields: tuple[str, ...] = ("batches", "input_grams", "crumb_grams", "steel_grams")
     fields += ("fluff_grams", "waste_grams", "minutes")
     totals = {field: row_int(row, field) if row else 0 for field in fields}
     recovered = totals["crumb_grams"] + totals["steel_grams"] + totals["fluff_grams"]
