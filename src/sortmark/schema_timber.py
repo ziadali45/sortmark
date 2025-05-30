@@ -120,3 +120,50 @@ TIMBER_MIGRATIONS: tuple[Migration, ...] = (
             "ON contamination_checks (lot_id, checked_on)",
         ],
     ),
+    (
+        101,
+        [
+            "CREATE TABLE biomass_shipments ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "chip_lot_id INTEGER REFERENCES chip_lots(id), "
+            "mulch_lot_id INTEGER REFERENCES mulch_lots(id), "
+            "product TEXT NOT NULL DEFAULT 'chip', "
+            "buyer TEXT NOT NULL, "
+            "shipped_on TEXT NOT NULL, "
+            "net_g INTEGER NOT NULL DEFAULT 0, "
+            "billable_g INTEGER NOT NULL DEFAULT 0, "
+            "dry_g INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
+            "ash_bp INTEGER NOT NULL DEFAULT 0, "
+            "energy_mj INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            "gross_cents INTEGER NOT NULL DEFAULT 0, "
+            "deduction_cents INTEGER NOT NULL DEFAULT 0, "
+            "haul_cents INTEGER NOT NULL DEFAULT 0, "
+            "net_cents INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'dispatched')",
+            "CREATE TABLE timber_targets ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "label TEXT NOT NULL, "
+            "starts_on TEXT NOT NULL, "
+            "ends_on TEXT NOT NULL, "
+            "target_g INTEGER NOT NULL DEFAULT 0, "
+            "achieved_g INTEGER NOT NULL DEFAULT 0, "
+            "attainment_bp INTEGER NOT NULL DEFAULT 0, "
+            "status TEXT NOT NULL DEFAULT 'open')",
+            "CREATE INDEX idx_biomass_shipments_facility "
+            "ON biomass_shipments (facility_id, shipped_on)",
+            "CREATE INDEX idx_biomass_shipments_chip "
+            "ON biomass_shipments (chip_lot_id, status)",
+            "CREATE INDEX idx_biomass_shipments_mulch "
+            "ON biomass_shipments (mulch_lot_id, status)",
+            "CREATE INDEX idx_timber_targets_facility "
+            "ON timber_targets (facility_id, starts_on)",
+        ],
+    ),
+)
