@@ -146,3 +146,119 @@ CHIP_LOT_SPEC = EntitySpec(
     transitions=dict(STOCK_LOT_TRANSITIONS),
     order_by="produced_on, id",
 )
+
+MULCH_COLOURS = ("natural", "brown", "black", "red")
+
+MULCH_LOT_SPEC = EntitySpec(
+    name="mulch-lot",
+    table="mulch_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("source_id", "timber-source"),
+        optional_ref_field("chip_batch_id", "chip-batch"),
+        date_field("produced_on"),
+        kg_field("capacity_g", default=500000000),
+        kg_field("net_g", default=0),
+        kg_field("dry_g", default=0),
+        kg_field("stock_g", default=0),
+        bp_field("moisture_bp", default=0),
+        choice_field("colour", MULCH_COLOURS, default="natural"),
+        status_field(STOCK_LOT_STATUSES, "available"),
+    ),
+    transitions=dict(STOCK_LOT_TRANSITIONS),
+    order_by="produced_on, id",
+)
+
+CONTAMINATION_CHECK_SPEC = EntitySpec(
+    name="contamination-check",
+    table="contamination_checks",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("lot_id", "timber-lot"),
+        optional_ref_field("chip_lot_id", "chip-lot"),
+        date_field("checked_on"),
+        text_field("tester"),
+        kg_field("sample_wet_g", default=0),
+        kg_field("sample_dry_g", default=0),
+        kg_field("contaminant_g", default=0),
+        bp_field("moisture_bp", default=0),
+        bp_field("contamination_bp", default=0),
+        recorded_status_field(),
+    ),
+    transitions=dict(RECORDED_TRANSITIONS),
+    order_by="checked_on, id",
+)
+
+SHIPMENT_PRODUCTS = ("chip", "mulch")
+SHIPMENT_STATUSES = ("dispatched", "delivered", "void")
+
+BIOMASS_SHIPMENT_SPEC = EntitySpec(
+    name="biomass-shipment",
+    table="biomass_shipments",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("chip_lot_id", "chip-lot"),
+        optional_ref_field("mulch_lot_id", "mulch-lot"),
+        choice_field("product", SHIPMENT_PRODUCTS, default="chip"),
+        text_field("buyer"),
+        date_field("shipped_on"),
+        kg_field("net_g", default=0),
+        kg_field("billable_g", default=0),
+        kg_field("dry_g", default=0),
+        bp_field("moisture_bp", default=0),
+        bp_field("contamination_bp", default=0),
+        bp_field("ash_bp", default=0),
+        int_field("energy_mj", minimum=0, default=0),
+        cents_field("price_cents_per_tonne"),
+        cents_field("gross_cents"),
+        cents_field("deduction_cents"),
+        cents_field("haul_cents"),
+        cents_field("net_cents"),
+        status_field(SHIPMENT_STATUSES, "dispatched"),
+    ),
+    transitions={
+        "dispatched": ("delivered", "void"),
+        "delivered": (),
+        "void": (),
+    },
+    order_by="shipped_on, id",
+)
+
+TARGET_STATUSES = ("open", "closed")
+
+TIMBER_TARGET_SPEC = EntitySpec(
+    name="timber-target",
+    table="timber_targets",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("label"),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        kg_field("target_g", default=0),
+        kg_field("achieved_g", default=0),
+        int_field("attainment_bp", minimum=0, default=0),
+        status_field(TARGET_STATUSES, "open"),
+    ),
+    transitions={"open": ("closed",), "closed": ()},
+    order_by="starts_on, id",
+)
+
+TIMBER_SPECS = (
+    TIMBER_SOURCE_SPEC,
+    TIMBER_LOT_SPEC,
+    CHIP_BATCH_SPEC,
+    CHIP_LOT_SPEC,
+    MULCH_LOT_SPEC,
+    CONTAMINATION_CHECK_SPEC,
+    BIOMASS_SHIPMENT_SPEC,
+    TIMBER_TARGET_SPEC,
+)
+
+
+def register_timber(registry: SpecRegistry) -> None:
+    for spec in TIMBER_SPECS:
+        registry.register(spec)
