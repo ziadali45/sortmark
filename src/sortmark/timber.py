@@ -143,3 +143,129 @@ def grade_band_rank(band: str) -> int:
 def grade_band_allowed(band: str, max_band: str) -> bool:
     """Whether a lot band fits a source maximum grade band."""
     return grade_band_rank(band) <= grade_band_rank(max_band)
+
+
+def _at_marginal(value_bp: int, limit_bp: int) -> bool:
+    return limit_bp > 0 and value_bp * MARGINAL_DENOMINATOR >= limit_bp * MARGINAL_NUMERATOR
+
+
+def lot_verdict(
+    moisture_bp: int,
+    contamination_bp: int,
+    moisture_limit_bp: int,
+    contamination_limit_bp: int,
+) -> str:
+    """Gate verdict for a lot against its source limits.
+
+    Rejected is any measure past its limit: contamination is
+    metal, plastic and soil that damages the chipper, and
+    excess moisture is water bought at fibre prices. Marginal
+    is a pass at or beyond eighty percent of a limit, visible
+    before the next load fails.
+    """
+    require_bp("moisture_bp", moisture_bp)
+    require_bp("contamination_bp", contamination_bp)
+    require_bp("moisture_limit_bp", moisture_limit_bp)
+    require_bp("contamination_limit_bp", contamination_limit_bp)
+    if moisture_bp > moisture_limit_bp:
+        return "rejected"
+    if contamination_bp > contamination_limit_bp:
+        return "rejected"
+    if _at_marginal(moisture_bp, moisture_limit_bp):
+        return "marginal"
+    if _at_marginal(contamination_bp, contamination_limit_bp):
+        return "marginal"
+    return "accepted"
+
+
+def chip_yield_bp(chip_g: int, input_g: int) -> int:
+    """Accepted chip share of chipping input in bp, floored."""
+    require_non_negative("chip_g", chip_g)
+    require_non_negative("input_g", input_g)
+    if chip_g > input_g:
+        raise ValidationError("chip_g cannot exceed input_g")
+    return ratio_bp(chip_g, input_g)
+
+
+def mulch_yield_bp(mulch_g: int, input_g: int) -> int:
+    """Mulch share of chipping input in bp, floored."""
+    require_non_negative("mulch_g", mulch_g)
+    require_non_negative("input_g", input_g)
+    if mulch_g > input_g:
+        raise ValidationError("mulch_g cannot exceed input_g")
+    return ratio_bp(mulch_g, input_g)
+
+
+def chip_loss_bp(fines_g: int, loss_g: int, input_g: int) -> int:
+    """Fines plus process loss share of input, floored."""
+    require_non_negative("fines_g", fines_g)
+    require_non_negative("loss_g", loss_g)
+    require_non_negative("input_g", input_g)
+    if fines_g + loss_g > input_g:
+        raise ValidationError("fines_g plus loss_g cannot exceed input_g")
+    return ratio_bp(fines_g + loss_g, input_g)
+
+
+def validate_chip_balance(
+    input_g: int, chip_g: int, mulch_g: int, fines_g: int, loss_g: int
+) -> int:
+    """Refuse a chip run whose outputs do not sum to input."""
+    require_positive("input_g", input_g)
+    require_non_negative("chip_g", chip_g)
+    require_non_negative("mulch_g", mulch_g)
+    require_non_negative("fines_g", fines_g)
+    require_non_negative("loss_g", loss_g)
+    total = chip_g + mulch_g + fines_g + loss_g
+    if total != input_g:
+        raise ValidationError(f"chip outputs must sum to input_g {input_g}, got {total}")
+    return total
+
+
+def ash_standing(ash_bp: int) -> str:
+    """Chip lot standing from its measured ash share."""
+    require_bp("ash_bp", ash_bp)
+    if ash_bp <= 100:
+        return "clean"
+    if ash_bp <= 300:
+        return "standard"
+    if ash_bp <= 600:
+        return "dirty"
+    return "reject"
+
+
+def lot_headroom_g(capacity_g: int, stock_g: int) -> int:
+    """Stock lot capacity still free, in grams."""
+    require_positive("capacity_g", capacity_g)
+    require_non_negative("stock_g", stock_g)
+    if stock_g > capacity_g:
+        raise ValidationError("stock_g cannot exceed capacity_g")
+    return capacity_g - stock_g
+
+
+def lot_fill_bp(capacity_g: int, stock_g: int) -> int:
+    """Filled share of a stock lot in basis points, floored."""
+    lot_headroom_g(capacity_g, stock_g)
+    return ratio_bp(stock_g, capacity_g)
+
+
+def lot_standing(capacity_g: int, stock_g: int) -> str:
+    """Stock lot standing: empty, filling, near_full or full."""
+    fill = lot_fill_bp(capacity_g, stock_g)
+    if stock_g == 0:
+        return "empty"
+    if stock_g == capacity_g:
+        return "full"
+    if fill >= 9000:
+        return "near_full"
+    return "filling"
+
+
+def stock_after_g(stock_g: int, in_g: int, out_g: int) -> int:
+    """Stock after a movement; never negative."""
+    require_non_negative("stock_g", stock_g)
+    require_non_negative("in_g", in_g)
+    require_non_negative("out_g", out_g)
+    result = stock_g + in_g - out_g
+    if result < 0:
+        raise ValidationError(f"stock would go negative: {stock_g} + {in_g} - {out_g}")
+    return result
