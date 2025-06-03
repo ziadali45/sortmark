@@ -269,3 +269,153 @@ def stock_after_g(stock_g: int, in_g: int, out_g: int) -> int:
     if result < 0:
         raise ValidationError(f"stock would go negative: {stock_g} + {in_g} - {out_g}")
     return result
+
+
+def gram_value_cents(grams: int, cents_per_tonne: int) -> int:
+    """Value of a gram weight at a per-tonne price, half up."""
+    require_non_negative("grams", grams)
+    require_non_negative("cents_per_tonne", cents_per_tonne)
+    return div_half_up(grams * cents_per_tonne, GRAMS_PER_TONNE)
+
+
+def contamination_deduction_cents(
+    gross_cents: int, contamination_bp: int, allowance_bp: int
+) -> int:
+    """Deduction for contamination past the source allowance.
+
+    The excess share of the gross value is deducted, capped at
+    half the gross so a dirty shipment is cheap, not free.
+    Within the allowance the deduction is exactly zero.
+    """
+    require_bp("contamination_bp", contamination_bp)
+    require_bp("allowance_bp", allowance_bp)
+    excess = max(contamination_bp - allowance_bp, 0)
+    return bp_share_cents(gross_cents, min(excess, DEDUCTION_CAP_BP))
+
+
+def biomass_energy_mj(dry_g: int, ash_bp: int = 0) -> int:
+    """Energy value of dry chip in megajoules, half up once.
+
+    Only the combustible share burns: ash is deducted from the
+    dry weight first, then the remainder earns eighteen
+    megajoules per kilogram in a single division, so a dirty
+    load is never credited for its soil and metal.
+    """
+    require_non_negative("dry_g", dry_g)
+    require_bp("ash_bp", ash_bp)
+    return div_half_up(dry_g * (10000 - ash_bp) * MJ_PER_KG_DRY_WOOD, 10000 * 1000)
+
+
+def energy_value_cents(energy_mj: int, cents_per_gj: int) -> int:
+    """Value of an energy quantity at a per-gigajoule price."""
+    require_non_negative("energy_mj", energy_mj)
+    require_non_negative("cents_per_gj", cents_per_gj)
+    return div_half_up(energy_mj * cents_per_gj, 1000)
+
+
+def price_timber_shipment(
+    net_g: int,
+    moisture_bp: int,
+    target_moisture_bp: int,
+    price_cents_per_tonne: int,
+    contamination_bp: int = 0,
+    allowance_bp: int = 0,
+    haul_cents: int = 0,
+) -> dict[str, int]:
+    """Price one timber shipment into exact cent components.
+
+    The billable weight is the net weight corrected to the
+    source target moisture, so price follows dry fibre rather
+    than water. Gross value rounds half up once from the
+    per-tonne price; the contamination deduction rounds once
+    on that gross. Net is gross less deduction less haul, and
+    a haul larger than the value left is refused rather than
+    storing a negative shipment.
+    """
+    require_positive("net_g", net_g)
+    require_non_negative("haul_cents", haul_cents)
+    billable_g = corrected_weight_g(net_g, moisture_bp, target_moisture_bp)
+    gross = gram_value_cents(billable_g, price_cents_per_tonne)
+    deduction = contamination_deduction_cents(gross, contamination_bp, allowance_bp)
+    net = gross - deduction - haul_cents
+    if net < 0:
+        raise ValidationError("haul_cents exceeds shipment value after deduction")
+    return {
+        "billable_g": billable_g,
+        "dry_g": dry_weight_g(net_g, moisture_bp),
+        "gross_cents": gross,
+        "deduction_cents": deduction,
+        "haul_cents": haul_cents,
+        "net_cents": net,
+    }
+
+
+def price_mulch_sale(
+    net_g: int,
+    moisture_bp: int,
+    target_moisture_bp: int,
+    mulch_price_cents_per_tonne: int,
+    contamination_bp: int = 0,
+    allowance_bp: int = 0,
+    haul_cents: int = 0,
+) -> dict[str, int]:
+    """Price a mulch sale; mulch earns its own per-tonne rate.
+
+    Mulch is sold on appearance and coverage, so its rate sits
+    above chip, but the moisture correction and contamination
+    deduction are exactly the shipment rules.
+    """
+    return price_timber_shipment(
+        net_g,
+        moisture_bp,
+        target_moisture_bp,
+        mulch_price_cents_per_tonne,
+        contamination_bp,
+        allowance_bp,
+        haul_cents,
+    )
+
+
+def lot_purchase_cents(
+    net_g: int, moisture_bp: int, target_moisture_bp: int, price_cents_per_tonne: int
+) -> int:
+    """What an inbound lot costs at its source base price.
+
+    The supplier is paid for the weight corrected to target
+    moisture, exactly as a buyer later pays the plant.
+    """
+    billable_g = corrected_weight_g(net_g, moisture_bp, target_moisture_bp)
+    return gram_value_cents(billable_g, price_cents_per_tonne)
+
+
+def target_attainment_bp(achieved_g: int, target_g: int) -> int:
+    """Achieved share of a timber target in bp, floored.
+
+    Attainment may pass 10000 when the plant beats its target;
+    flooring means a period is never reported further along
+    than the weighed lots prove.
+    """
+    require_non_negative("achieved_g", achieved_g)
+    require_positive("target_g", target_g)
+    return ratio_bp(achieved_g, target_g)
+
+
+def target_standing(attainment_bp: int) -> str:
+    """Standing of a target from its attainment share."""
+    require_non_negative("attainment_bp", attainment_bp)
+    if attainment_bp >= 10000:
+        return "met"
+    if attainment_bp >= 8000:
+        return "on_track"
+    if attainment_bp >= 5000:
+        return "behind"
+    return "at_risk"
+
+
+def dry_fibre_rate_bp(dry_g: int, net_g: int) -> int:
+    """Dry fibre share of a wet weight in bp, floored."""
+    require_non_negative("dry_g", dry_g)
+    require_non_negative("net_g", net_g)
+    if dry_g > net_g:
+        raise ValidationError("dry_g cannot exceed net_g")
+    return ratio_bp(dry_g, net_g)
