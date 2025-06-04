@@ -118,3 +118,100 @@ def receive_timber_lot(
             row_int(source, "base_price_cents_per_tonne"),
         ),
     }
+
+
+def record_contamination_check(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    checked_on: str,
+    tester: str,
+    sample_wet_g: int,
+    sample_dry_g: int,
+    contaminant_g: int = 0,
+    lot_id: int | None = None,
+    chip_lot_id: int | None = None,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Record a picked-sample check against a lot or chip lot.
+
+    A check must name a timber lot, a chip lot, or both, at
+    this facility. Moisture and contamination are computed
+    from the sample weights, never typed in. On a lot it
+    restates moisture, contamination and dry weight in the
+    same transaction, and a result past either source limit
+    rejects an accepted lot: wood bought as clean never
+    reaches the chipper on an older pass. On a chip lot it
+    restates moisture and dry stock weight.
+    """
+    require_date("checked_on", checked_on)
+    if lot_id is None and chip_lot_id is None:
+        raise ValidationError("a contamination check needs a lot_id or a chip_lot_id")
+    moisture_bp = moisture_bp_from_sample(sample_wet_g, sample_dry_g)
+    contamination_bp = contamination_bp_from_sample(sample_wet_g, contaminant_g)
+    with store.transaction():
+        lot: dict[str, object] | None = None
+        values: dict[str, object] = {
+            "code": code,
+            "facility_id": facility_id,
+            "checked_on": checked_on,
+            "tester": tester,
+            "sample_wet_g": sample_wet_g,
+            "sample_dry_g": sample_dry_g,
+            "contaminant_g": contaminant_g,
+            "moisture_bp": moisture_bp,
+            "contamination_bp": contamination_bp,
+        }
+        if lot_id is not None:
+            lot = get_record(store, registry, "timber-lot", lot_id)
+            check_facility(lot, facility_id, "lot")
+            values["lot_id"] = lot_id
+        chip_lot: dict[str, object] | None = None
+        if chip_lot_id is not None:
+            chip_lot = get_record(store, registry, "chip-lot", chip_lot_id)
+            check_facility(chip_lot, facility_id, "chip lot")
+            if str(chip_lot["status"]) == "closed":
+                raise ConflictError(f"chip lot {chip_lot['code']} is closed")
+            values["chip_lot_id"] = chip_lot_id
+        check = create_record(store, registry, "contamination-check", values, actor=actor)
+        lot_status = str(lot["status"]) if lot is not None else ""
+        if lot is not None and lot_id is not None:
+            lot = update_record(
+                store,
+                registry,
+                "timber-lot",
+                lot_id,
+                {
+                    "moisture_bp": moisture_bp,
+                    "contamination_bp": contamination_bp,
+                    "dry_g": dry_weight_g(row_int(lot, "net_g"), moisture_bp),
+                },
+                actor=actor,
+            )
+            source = get_record(store, registry, "timber-source", row_int(lot, "source_id"))
+            over = moisture_bp > row_int(source, "moisture_limit_bp") or (
+                contamination_bp > row_int(source, "contamination_limit_bp")
+            )
+            if lot_status == "accepted" and over:
+                lot = transition_record(store, registry, "timber-lot", lot_id, "rejected", actor=actor)
+                lot_status = str(lot["status"])
+        if chip_lot is not None and chip_lot_id is not None:
+            chip_lot = update_record(
+                store,
+                registry,
+                "chip-lot",
+                chip_lot_id,
+                {
+                    "moisture_bp": moisture_bp,
+                    "dry_g": dry_weight_g(row_int(chip_lot, "stock_g"), moisture_bp),
+                },
+                actor=actor,
+            )
+    return {
+        "check": check,
+        "moisture_bp": moisture_bp,
+        "contamination_bp": contamination_bp,
+        "lot_status": lot_status,
+    }
