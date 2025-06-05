@@ -215,3 +215,76 @@ def record_contamination_check(
         "contamination_bp": contamination_bp,
         "lot_status": lot_status,
     }
+
+
+def start_chip_batch(
+    store: Store,
+    registry: SpecRegistry,
+    *,
+    code: str,
+    facility_id: int,
+    lot_id: int,
+    chipped_on: str,
+    operator: str,
+    screen_mm: int = 0,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Feed an accepted lot into the chipper.
+
+    The whole lot is the batch: input weight and dry weight
+    are taken from the lot record inside the transaction, so
+    a contamination restatement can never leave the batch
+    describing a different lot. The lot moves to chipped in
+    the same transaction.
+    """
+    require_date("chipped_on", chipped_on)
+    require_non_negative("screen_mm", screen_mm)
+    with store.transaction():
+        lot = get_record(store, registry, "timber-lot", lot_id)
+        check_facility(lot, facility_id, "lot")
+        if str(lot["status"]) != "accepted":
+            raise ConflictError(f"lot {lot['code']} is {lot['status']}")
+        batch = create_record(
+            store,
+            registry,
+            "chip-batch",
+            {
+                "code": code,
+                "facility_id": facility_id,
+                "lot_id": lot_id,
+                "chipped_on": chipped_on,
+                "operator": operator,
+                "input_g": row_int(lot, "net_g"),
+                "input_dry_g": row_int(lot, "dry_g"),
+                "screen_mm": screen_mm,
+            },
+            actor=actor,
+        )
+        lot = transition_record(store, registry, "timber-lot", lot_id, "chipped", actor=actor)
+    return {"batch": batch, "lot": lot}
+
+
+def void_chip_batch(
+    store: Store,
+    registry: SpecRegistry,
+    batch_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a chipping batch, returning its lot to accepted.
+
+    Voiding is the correction path for a batch recorded in
+    error before screening starts; a completed batch has
+    already become chip and mulch, so it is final.
+    """
+    with store.transaction():
+        batch = get_record(store, registry, "chip-batch", batch_id)
+        if str(batch["status"]) != "chipping":
+            raise ConflictError(f"batch {batch['code']} is {batch['status']}")
+        lot_id = row_int(batch, "lot_id")
+        lot = get_record(store, registry, "timber-lot", lot_id)
+        if str(lot["status"]) != "chipped":
+            raise ConflictError(f"lot {lot['code']} is {lot['status']}")
+        lot = transition_record(store, registry, "timber-lot", lot_id, "accepted", actor=actor)
+        voided = transition_record(store, registry, "chip-batch", batch_id, "void", actor=actor)
+    return {"batch": voided, "lot": lot}
