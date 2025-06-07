@@ -137,3 +137,126 @@ def dispatch_biomass_shipment(
         "energy_mj": energy_mj,
         "energy_cents": energy_value_cents(energy_mj, row_int(source, "energy_cents_per_gj")),
     }
+
+
+def deliver_biomass_shipment(
+    store: Store,
+    registry: SpecRegistry,
+    shipment_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Mark a dispatched shipment delivered; delivery is final."""
+    with store.transaction():
+        shipment = get_record(store, registry, "biomass-shipment", shipment_id)
+        if str(shipment["status"]) != "dispatched":
+            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+        delivered = transition_record(
+            store, registry, "biomass-shipment", shipment_id, "delivered", actor=actor
+        )
+    return {"shipment": delivered, "net_cents": row_int(shipment, "net_cents")}
+
+
+def void_biomass_shipment(
+    store: Store,
+    registry: SpecRegistry,
+    shipment_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Void a dispatched shipment, returning weight to its lot.
+
+    The returned weight must still fit the lot capacity, and a
+    depleted lot reopens to available, all in the transaction
+    that voids the shipment.
+    """
+    with store.transaction():
+        shipment = get_record(store, registry, "biomass-shipment", shipment_id)
+        if str(shipment["status"]) != "dispatched":
+            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+        product = str(shipment["product"])
+        entity = _LOT_ENTITY[product]
+        stock_lot_id = row_int(shipment, _LOT_FIELD[product])
+        lot = get_record(store, registry, entity, stock_lot_id)
+        if str(lot["status"]) not in ("available", "depleted"):
+            raise ConflictError(f"{product} lot {lot['code']} is {lot['status']}")
+        headroom = lot_headroom_g(row_int(lot, "capacity_g"), row_int(lot, "stock_g"))
+        net_g = row_int(shipment, "net_g")
+        if net_g > headroom:
+            raise ConflictError(
+                f"{product} lot {lot['code']} has {headroom} g headroom, cannot take back {net_g}"
+            )
+        restored = stock_after_g(row_int(lot, "stock_g"), net_g, 0)
+        lot = update_record(
+            store,
+            registry,
+            entity,
+            stock_lot_id,
+            {"stock_g": restored, "dry_g": dry_weight_g(restored, row_int(lot, "moisture_bp"))},
+            actor=actor,
+        )
+        if str(lot["status"]) == "depleted":
+            lot = transition_record(store, registry, entity, stock_lot_id, "available", actor=actor)
+        voided = transition_record(
+            store, registry, "biomass-shipment", shipment_id, "void", actor=actor
+        )
+    return {"shipment": voided, "stock_lot": lot}
+
+
+def assess_timber_target(
+    store: Store,
+    registry: SpecRegistry,
+    target_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Assess a target from accepted lots received in period.
+
+    Achieved weight is summed in SQL over accepted and
+    chipped lots at the target facility between its start and
+    end dates, attainment is floored basis points of the
+    target, and both are stored on the target in the same
+    transaction that read them.
+    """
+    with store.transaction():
+        target = get_record(store, registry, "timber-target", target_id)
+        if str(target["status"]) != "open":
+            raise ConflictError(f"target {target['code']} is {target['status']}")
+        row = store.query_one(
+            "SELECT COALESCE(SUM(net_g), 0) AS achieved_g FROM timber_lots "
+            "WHERE facility_id = ? AND status IN ('accepted', 'chipped') "
+            "AND received_on BETWEEN ? AND ?",
+            (row_int(target, "facility_id"), str(target["starts_on"]), str(target["ends_on"])),
+        )
+        achieved_g = int(row["achieved_g"]) if row is not None else 0
+        attainment_bp = target_attainment_bp(achieved_g, row_int(target, "target_g"))
+        target = update_record(
+            store,
+            registry,
+            "timber-target",
+            target_id,
+            {"achieved_g": achieved_g, "attainment_bp": attainment_bp},
+            actor=actor,
+        )
+    return {
+        "target": target,
+        "achieved_g": achieved_g,
+        "attainment_bp": attainment_bp,
+        "standing": target_standing(attainment_bp),
+    }
+
+
+def close_timber_target(
+    store: Store,
+    registry: SpecRegistry,
+    target_id: int,
+    *,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Close an open target after its final assessment."""
+    with store.transaction():
+        target = get_record(store, registry, "timber-target", target_id)
+        if str(target["status"]) != "open":
+            raise ConflictError(f"target {target['code']} is {target['status']}")
+        closed = transition_record(store, registry, "timber-target", target_id, "closed", actor=actor)
+    return {"target": closed, "attainment_bp": row_int(target, "attainment_bp")}
