@@ -125,3 +125,106 @@ def shipment_status_totals(store: Store) -> list[dict[str, object]]:
         "shipments",
         (("net_g", "net_g"), ("net_cents", "net_cents")),
     )
+
+
+def monthly_shipments(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> list[dict[str, object]]:
+    """Live shipments by month and product: weight, energy, value."""
+    clause, params = _facility_clause(facility_id, "facility_id")
+    return store.query(
+        "SELECT substr(shipped_on, 1, 7) AS month, product, "
+        "COUNT(*) AS shipments, SUM(net_g) AS net_g, "
+        "SUM(billable_g) AS billable_g, SUM(dry_g) AS dry_g, "
+        "SUM(energy_mj) AS energy_mj, SUM(gross_cents) AS gross_cents, "
+        "SUM(deduction_cents) AS deduction_cents, SUM(haul_cents) AS haul_cents, "
+        "SUM(net_cents) AS net_cents, "
+        "CASE WHEN SUM(billable_g) > 0 "
+        "THEN SUM(net_cents) * 1000000 / SUM(billable_g) ELSE 0 END "
+        "AS net_cents_per_tonne "
+        "FROM biomass_shipments WHERE status IN ('dispatched', 'delivered') "
+        f"{clause} GROUP BY month, product ORDER BY month, product",
+        params,
+    )
+
+
+def target_standings(
+    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+) -> list[dict[str, object]]:
+    """Targets with live attainment from accepted lots in period."""
+    clause, params = _facility_clause(facility_id, "t.facility_id")
+    return store.query(
+        "SELECT t.id AS target_id, t.code, t.label, t.facility_id, "
+        "t.starts_on, t.ends_on, t.target_g, t.status, "
+        "COALESCE(SUM(CASE WHEN l.status IN ('accepted', 'chipped') "
+        "AND l.received_on BETWEEN t.starts_on AND t.ends_on "
+        "THEN l.net_g ELSE 0 END), 0) AS achieved_g, "
+        "CASE WHEN t.target_g > 0 THEN "
+        "COALESCE(SUM(CASE WHEN l.status IN ('accepted', 'chipped') "
+        "AND l.received_on BETWEEN t.starts_on AND t.ends_on "
+        "THEN l.net_g ELSE 0 END), 0) * 10000 / t.target_g ELSE 0 END "
+        "AS attainment_bp, "
+        "CASE WHEN t.target_g > 0 AND "
+        "COALESCE(SUM(CASE WHEN l.status IN ('accepted', 'chipped') "
+        "AND l.received_on BETWEEN t.starts_on AND t.ends_on "
+        "THEN l.net_g ELSE 0 END), 0) * 10000 / t.target_g >= 10000 "
+        "THEN 'met' WHEN t.target_g > 0 AND "
+        "COALESCE(SUM(CASE WHEN l.status IN ('accepted', 'chipped') "
+        "AND l.received_on BETWEEN t.starts_on AND t.ends_on "
+        "THEN l.net_g ELSE 0 END), 0) * 10000 / t.target_g >= 8000 "
+        "THEN 'on_track' WHEN t.target_g > 0 AND "
+        "COALESCE(SUM(CASE WHEN l.status IN ('accepted', 'chipped') "
+        "AND l.received_on BETWEEN t.starts_on AND t.ends_on "
+        "THEN l.net_g ELSE 0 END), 0) * 10000 / t.target_g >= 5000 "
+        "THEN 'behind' ELSE 'at_risk' END AS standing "
+        "FROM timber_targets t "
+        "LEFT JOIN timber_lots l ON l.facility_id = t.facility_id "
+        f"WHERE 1 = 1 {clause} "
+        "GROUP BY t.id, t.code, t.label, t.facility_id, t.starts_on, "
+        "t.ends_on, t.target_g, t.status "
+        "ORDER BY t.starts_on, t.code",
+        params,
+    )
+
+
+def timber_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined timber report: lots, stock, shipments, targets."""
+    require_date("on_date", on_date)
+    totals = store.query_one(
+        "SELECT "
+        "(SELECT COALESCE(SUM(stock_g), 0) FROM chip_lots "
+        "WHERE status != 'closed') AS chip_stock_g, "
+        "(SELECT COALESCE(SUM(dry_g), 0) FROM chip_lots "
+        "WHERE status != 'closed') AS chip_dry_g, "
+        "(SELECT COALESCE(SUM(stock_g), 0) FROM mulch_lots "
+        "WHERE status != 'closed') AS mulch_stock_g, "
+        "(SELECT COALESCE(SUM(dry_g), 0) FROM mulch_lots "
+        "WHERE status != 'closed') AS mulch_dry_g, "
+        "(SELECT COALESCE(SUM(net_g), 0) FROM timber_lots "
+        "WHERE status IN ('accepted', 'chipped')) AS accepted_g, "
+        "(SELECT COALESCE(SUM(net_g), 0) FROM biomass_shipments "
+        "WHERE status IN ('dispatched', 'delivered')) AS shipped_g, "
+        "(SELECT COALESCE(SUM(energy_mj), 0) FROM biomass_shipments "
+        "WHERE status IN ('dispatched', 'delivered')) AS shipped_energy_mj, "
+        "(SELECT COALESCE(SUM(net_cents), 0) FROM biomass_shipments "
+        "WHERE status IN ('dispatched', 'delivered')) AS shipped_net_cents"
+    )
+    return {
+        "on_date": on_date,
+        "chip_stock_g": _summary_int(totals, "chip_stock_g"),
+        "chip_dry_g": _summary_int(totals, "chip_dry_g"),
+        "mulch_stock_g": _summary_int(totals, "mulch_stock_g"),
+        "mulch_dry_g": _summary_int(totals, "mulch_dry_g"),
+        "accepted_g": _summary_int(totals, "accepted_g"),
+        "shipped_g": _summary_int(totals, "shipped_g"),
+        "shipped_energy_mj": _summary_int(totals, "shipped_energy_mj"),
+        "shipped_net_cents": _summary_int(totals, "shipped_net_cents"),
+        "chip_lots": chip_lot_standings(store, registry),
+        "mulch_lots": mulch_lot_standings(store, registry),
+        "by_source": lots_by_source(store, registry),
+        "contamination": contamination_summary(store, registry),
+        "lot_statuses": lot_status_totals(store),
+        "shipment_statuses": shipment_status_totals(store),
+        "monthly_shipments": monthly_shipments(store, registry),
+        "targets": target_standings(store, registry),
+    }
