@@ -119,3 +119,87 @@ def test_duplicate_code_and_missing_ref_refused(store: Store, registry: SpecRegi
                 "gross_g": 20000000,
             },
         )
+
+
+def test_lot_stock_shipment_and_target_defaults(store: Store, registry: SpecRegistry) -> None:
+    facility_id, source_id = seed_base(store, registry)
+    lot = create_record(
+        store,
+        registry,
+        "timber-lot",
+        {
+            "code": "LOT-1",
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "supplier": "City Demolition",
+            "received_on": "2026-02-01",
+            "gross_g": 20500000,
+            "net_g": 20000000,
+        },
+    )
+    assert lot["status"] == "received"
+    assert lot["grade_band"] == "clean"
+    assert lot["dry_g"] == 0
+    chip_lot = create_record(
+        store,
+        registry,
+        "chip-lot",
+        {
+            "code": "CHIPLOT-1",
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "produced_on": "2026-02-03",
+            "net_g": 14000000,
+            "stock_g": 14000000,
+        },
+    )
+    assert chip_lot["status"] == "available"
+    assert chip_lot["capacity_g"] == 500000000
+    assert chip_lot["chip_batch_id"] is None
+    mulch_lot = create_record(
+        store,
+        registry,
+        "mulch-lot",
+        {
+            "code": "MULCH-1",
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "produced_on": "2026-02-03",
+            "net_g": 4000000,
+            "stock_g": 4000000,
+        },
+    )
+    assert mulch_lot["colour"] == "natural"
+    shipment = create_record(
+        store,
+        registry,
+        "biomass-shipment",
+        {
+            "code": "SHP-1",
+            "facility_id": facility_id,
+            "chip_lot_id": row_int(chip_lot, "id"),
+            "buyer": "Energy Plant",
+            "shipped_on": "2026-02-04",
+            "net_g": 10000000,
+        },
+    )
+    assert shipment["status"] == "dispatched"
+    assert shipment["product"] == "chip"
+    assert shipment["energy_mj"] == 0
+    assert shipment["net_cents"] == 0
+    target = create_record(
+        store,
+        registry,
+        "timber-target",
+        {
+            "code": "TGT-1",
+            "facility_id": facility_id,
+            "label": "February intake",
+            "starts_on": "2026-02-01",
+            "ends_on": "2026-02-28",
+            "target_g": 25000000,
+        },
+    )
+    assert target["status"] == "open"
+    assert target["achieved_g"] == 0
+    assert target["attainment_bp"] == 0
