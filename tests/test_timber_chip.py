@@ -109,3 +109,105 @@ def test_void_chip_batch_returns_lot(store: Store, registry: SpecRegistry) -> No
         operator="ruth",
     )
     assert cast(dict[str, object], restarted["batch"])["status"] == "chipping"
+
+
+def test_chip_guards(store: Store, registry: SpecRegistry) -> None:
+    facility_id, source_id = seed_base(store, registry)
+    rejected = seed_lot(store, registry, facility_id, source_id, code="LOT-R", moisture_bp=3600)
+    assert rejected["status"] == "rejected"
+    with pytest.raises(ConflictError):
+        start_chip_batch(
+            store,
+            registry,
+            code="CHIP-R",
+            facility_id=facility_id,
+            lot_id=row_int(rejected, "id"),
+            chipped_on="2026-02-02",
+            operator="ruth",
+        )
+    lot = seed_lot(store, registry, facility_id, source_id, code="LOT-2")
+    other = create_record(
+        store, registry, "facility", {"code": "MRF2", "name": "South", "city": "York"}
+    )
+    with pytest.raises(ConflictError):
+        start_chip_batch(
+            store,
+            registry,
+            code="CHIP-X",
+            facility_id=row_int(other, "id"),
+            lot_id=row_int(lot, "id"),
+            chipped_on="2026-02-02",
+            operator="ruth",
+        )
+    started = start_chip_batch(
+        store,
+        registry,
+        code="CHIP-1",
+        facility_id=facility_id,
+        lot_id=row_int(lot, "id"),
+        chipped_on="2026-02-02",
+        operator="ruth",
+    )
+    batch = cast(dict[str, object], started["batch"])
+    with pytest.raises(ValidationError):
+        run_chip(
+            store,
+            registry,
+            facility_id=facility_id,
+            chip_batch_id=row_int(batch, "id"),
+            run_on="2026-02-03",
+            chip_lot_code="CHIPLOT-1",
+            mulch_lot_code="MULCH-1",
+            chip_g=14000000,
+            mulch_g=4000000,
+            fines_g=1000000,
+            loss_g=999999,
+        )
+    still = get_record(store, registry, "chip-batch", row_int(batch, "id"))
+    assert still["status"] == "chipping"
+
+
+def test_painted_lot_cannot_become_mulch(store: Store, registry: SpecRegistry) -> None:
+    facility_id, source_id = seed_base(store, registry)
+    lot = seed_lot(store, registry, facility_id, source_id, paint_bp=500)
+    assert lot["grade_band"] == "painted"
+    started = start_chip_batch(
+        store,
+        registry,
+        code="CHIP-1",
+        facility_id=facility_id,
+        lot_id=row_int(lot, "id"),
+        chipped_on="2026-02-02",
+        operator="ruth",
+    )
+    batch = cast(dict[str, object], started["batch"])
+    with pytest.raises(ConflictError):
+        run_chip(
+            store,
+            registry,
+            facility_id=facility_id,
+            chip_batch_id=row_int(batch, "id"),
+            run_on="2026-02-03",
+            chip_lot_code="CHIPLOT-1",
+            mulch_lot_code="MULCH-1",
+            chip_g=14000000,
+            mulch_g=4000000,
+            fines_g=1000000,
+            loss_g=1000000,
+        )
+    result = run_chip(
+        store,
+        registry,
+        facility_id=facility_id,
+        chip_batch_id=row_int(batch, "id"),
+        run_on="2026-02-03",
+        chip_lot_code="CHIPLOT-1",
+        mulch_lot_code="MULCH-1",
+        chip_g=18000000,
+        mulch_g=0,
+        fines_g=1000000,
+        loss_g=1000000,
+        moisture_bp=2000,
+    )
+    assert result["chip_yield_bp"] == 9000
+    assert result["mulch_yield_bp"] == 0
