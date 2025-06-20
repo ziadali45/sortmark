@@ -103,3 +103,65 @@ def test_lots_by_source_and_contamination(store: Store, registry: SpecRegistry) 
     assert summary["avg_contamination_bp"] == 300
     assert summary["chip_lot_checks"] == 1
     assert summary["lot_checks"] == 0
+
+
+def test_monthly_shipments_and_combined_report(store: Store, registry: SpecRegistry) -> None:
+    seed_shipped(store, registry)
+    monthly = monthly_shipments(store, registry)
+    assert [row["product"] for row in monthly] == ["chip", "mulch"]
+    assert monthly[0]["month"] == "2026-02"
+    assert monthly[0]["net_g"] == 10000000
+    assert monthly[0]["energy_mj"] == 141120
+    assert monthly[0]["net_cents"] == 85000
+    assert monthly[0]["net_cents_per_tonne"] == 8500
+    assert monthly[1]["net_cents"] == 32000
+    assert monthly[1]["net_cents_per_tonne"] == 16000
+    report = timber_report(store, registry, on_date="2026-02-28")
+    assert report["on_date"] == "2026-02-28"
+    assert report["chip_stock_g"] == 4000000
+    assert report["chip_dry_g"] == 3200000
+    assert report["mulch_stock_g"] == 2000000
+    assert report["accepted_g"] == 20000000
+    assert report["shipped_g"] == 12000000
+    assert report["shipped_energy_mj"] == 141120
+    assert report["shipped_net_cents"] == 117000
+    assert len(cast(list[object], report["by_source"])) == 1
+    assert len(cast(list[object], report["monthly_shipments"])) == 2
+
+
+def test_target_assessment_and_standings(store: Store, registry: SpecRegistry) -> None:
+    facility_id, source_id = seed_base(store, registry)
+    seed_lot(store, registry, facility_id, source_id)
+    seed_lot(store, registry, facility_id, source_id, code="LOT-W", moisture_bp=3600)
+    target = create_record(
+        store,
+        registry,
+        "timber-target",
+        {
+            "code": "TGT-1",
+            "facility_id": facility_id,
+            "label": "February intake",
+            "starts_on": "2026-02-01",
+            "ends_on": "2026-02-28",
+            "target_g": 25000000,
+        },
+    )
+    result = assess_timber_target(store, registry, row_int(target, "id"))
+    assert result["achieved_g"] == 20000000
+    assert result["attainment_bp"] == 8000
+    assert result["standing"] == "on_track"
+    stored = cast(dict[str, object], result["target"])
+    assert stored["achieved_g"] == 20000000
+    assert stored["attainment_bp"] == 8000
+    rows = target_standings(store, registry, facility_id=facility_id)
+    assert len(rows) == 1
+    assert rows[0]["achieved_g"] == 20000000
+    assert rows[0]["attainment_bp"] == 8000
+    assert rows[0]["standing"] == "on_track"
+    closed = close_timber_target(store, registry, row_int(target, "id"))
+    assert cast(dict[str, object], closed["target"])["status"] == "closed"
+    assert closed["attainment_bp"] == 8000
+    with pytest.raises(ConflictError):
+        assess_timber_target(store, registry, row_int(target, "id"))
+    with pytest.raises(ConflictError):
+        close_timber_target(store, registry, row_int(target, "id"))
