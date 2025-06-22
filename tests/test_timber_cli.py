@@ -131,3 +131,142 @@ def test_cli_lot_chip_and_run(capsys: pytest.CaptureFixture[str], tmp_path: Path
     assert run["chip_yield_bp"] == 7000
     assert run["mulch_yield_bp"] == 2000
     assert run["loss_bp"] == 1000
+
+
+def test_cli_ship_target_report_and_error(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    db = tmp_path / "plant.db"
+    seed_cli(capsys, db)
+    invoke(
+        capsys,
+        db,
+        "chip-lot",
+        "add",
+        "--code",
+        "CHIPLOT-1",
+        "--facility-id",
+        "1",
+        "--source-id",
+        "1",
+        "--produced-on",
+        "2026-02-03",
+        "--net-g",
+        "14000000",
+        "--stock-g",
+        "14000000",
+        "--moisture-bp",
+        "2000",
+        "--ash-bp",
+        "200",
+    )
+    tested = invoke(
+        capsys,
+        db,
+        "record-contamination-check",
+        "--code",
+        "CHK-1",
+        "--facility-id",
+        "1",
+        "--checked-on",
+        "2026-02-03",
+        "--tester",
+        "amy",
+        "--sample-wet-g",
+        "1000",
+        "--sample-dry-g",
+        "800",
+        "--contaminant-g",
+        "30",
+        "--chip-lot-id",
+        "1",
+    )
+    assert tested["moisture_bp"] == 2000
+    assert tested["contamination_bp"] == 300
+    shipped = invoke(
+        capsys,
+        db,
+        "dispatch-biomass-shipment",
+        "--code",
+        "SHP-1",
+        "--facility-id",
+        "1",
+        "--product",
+        "chip",
+        "--stock-lot-id",
+        "1",
+        "--buyer",
+        "Energy Plant",
+        "--shipped-on",
+        "2026-02-04",
+        "--net-g",
+        "10000000",
+        "--moisture-bp",
+        "2000",
+        "--haul-cents",
+        "5000",
+    )
+    price = shipped["price"]
+    assert isinstance(price, dict)
+    assert price["net_cents"] == 85000
+    assert shipped["energy_mj"] == 141120
+    assert shipped["energy_cents"] == 84672
+    shown = invoke(capsys, db, "biomass-shipment", "show", "1")
+    assert shown["status"] == "dispatched"
+    assert shown["billable_g"] == 10000000
+    delivered = invoke(capsys, db, "deliver-biomass-shipment", "--shipment-id", "1")
+    assert delivered["net_cents"] == 85000
+    invoke(
+        capsys,
+        db,
+        "timber-target",
+        "add",
+        "--code",
+        "TGT-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "February intake",
+        "--starts-on",
+        "2026-02-01",
+        "--ends-on",
+        "2026-02-28",
+        "--target-g",
+        "25000000",
+    )
+    assessed = invoke(capsys, db, "assess-timber-target", "--target-id", "1")
+    assert assessed["achieved_g"] == 0
+    assert assessed["attainment_bp"] == 0
+    assert assessed["standing"] == "at_risk"
+    report = invoke(capsys, db, "timber-report", "--on", "2026-02-28")
+    assert report["chip_stock_g"] == 4000000
+    assert report["shipped_net_cents"] == 85000
+    assert report["shipped_energy_mj"] == 141120
+    assert (
+        main(
+            [
+                "--db",
+                str(db),
+                "dispatch-biomass-shipment",
+                "--code",
+                "SHP-X",
+                "--facility-id",
+                "1",
+                "--product",
+                "chip",
+                "--stock-lot-id",
+                "1",
+                "--buyer",
+                "Energy Plant",
+                "--shipped-on",
+                "2026-02-05",
+                "--net-g",
+                "4000001",
+                "--moisture-bp",
+                "2000",
+            ]
+        )
+        == 1
+    )
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "conflict"
