@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, summary_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.timber import (
@@ -228,7 +228,7 @@ def assess_timber_target(
             "AND received_on BETWEEN ? AND ?",
             (row_int(target, "facility_id"), str(target["starts_on"]), str(target["ends_on"])),
         )
-        achieved_g = int(row["achieved_g"]) if row is not None else 0
+        achieved_g = summary_int(row, "achieved_g")
         attainment_bp = target_attainment_bp(achieved_g, row_int(target, "target_g"))
         target = update_record(
             store,
@@ -258,5 +258,7 @@ def close_timber_target(
         target = get_record(store, registry, "timber-target", target_id)
         if str(target["status"]) != "open":
             raise ConflictError(f"target {target['code']} is {target['status']}")
-        closed = transition_record(store, registry, "timber-target", target_id, "closed", actor=actor)
+        closed = transition_record(
+            store, registry, "timber-target", target_id, "closed", actor=actor
+        )
     return {"target": closed, "attainment_bp": row_int(target, "attainment_bp")}

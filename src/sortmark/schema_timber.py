@@ -51,8 +51,7 @@ TIMBER_MIGRATIONS: tuple[Migration, ...] = (
             "treatment_bp INTEGER NOT NULL DEFAULT 0, "
             "grade_band TEXT NOT NULL DEFAULT 'clean', "
             "status TEXT NOT NULL DEFAULT 'received')",
-            "CREATE INDEX idx_timber_sources_facility "
-            "ON timber_sources (facility_id, status)",
+            "CREATE INDEX idx_timber_sources_facility ON timber_sources (facility_id, status)",
             "CREATE INDEX idx_timber_lots_facility ON timber_lots (facility_id, received_on)",
             "CREATE INDEX idx_timber_lots_source ON timber_lots (source_id, status)",
         ],
@@ -158,12 +157,9 @@ TIMBER_MIGRATIONS: tuple[Migration, ...] = (
             "status TEXT NOT NULL DEFAULT 'open')",
             "CREATE INDEX idx_biomass_shipments_facility "
             "ON biomass_shipments (facility_id, shipped_on)",
-            "CREATE INDEX idx_biomass_shipments_chip "
-            "ON biomass_shipments (chip_lot_id, status)",
-            "CREATE INDEX idx_biomass_shipments_mulch "
-            "ON biomass_shipments (mulch_lot_id, status)",
-            "CREATE INDEX idx_timber_targets_facility "
-            "ON timber_targets (facility_id, starts_on)",
+            "CREATE INDEX idx_biomass_shipments_chip ON biomass_shipments (chip_lot_id, status)",
+            "CREATE INDEX idx_biomass_shipments_mulch ON biomass_shipments (mulch_lot_id, status)",
+            "CREATE INDEX idx_timber_targets_facility ON timber_targets (facility_id, starts_on)",
         ],
     ),
 )

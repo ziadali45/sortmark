@@ -52,9 +52,7 @@ def test_dispatch_chip_shipment_exact_price_and_energy(
     assert lot["status"] == "available"
 
 
-def test_dispatch_mulch_shipment_priced_at_mulch_rate(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_dispatch_mulch_shipment_priced_at_mulch_rate(store: Store, registry: SpecRegistry) -> None:
     facility_id, source_id = seed_base(store, registry)
     _, mulch_lot = seed_stock_lots(store, registry, facility_id, source_id)
     result = dispatch_biomass_shipment(
@@ -115,9 +113,7 @@ def test_dispatch_guards(store: Store, registry: SpecRegistry) -> None:
     assert lot["stock_g"] == 14000000
 
 
-def test_void_shipment_returns_stock_and_reopens_lot(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_void_shipment_returns_stock_and_reopens_lot(store: Store, registry: SpecRegistry) -> None:
     facility_id, source_id = seed_base(store, registry)
     _, mulch_lot = seed_stock_lots(store, registry, facility_id, source_id)
     result = dispatch_biomass_shipment(
