@@ -195,7 +195,9 @@ def record_contamination_check(
                 contamination_bp > row_int(source, "contamination_limit_bp")
             )
             if lot_status == "accepted" and over:
-                lot = transition_record(store, registry, "timber-lot", lot_id, "rejected", actor=actor)
+                lot = transition_record(
+                    store, registry, "timber-lot", lot_id, "rejected", actor=actor
+                )
                 lot_status = str(lot["status"])
         if chip_lot is not None and chip_lot_id is not None:
             chip_lot = update_record(
