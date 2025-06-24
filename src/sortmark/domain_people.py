@@ -70,6 +70,7 @@ PERMISSIONS = (
     "paper.write",
     "ewaste.write",
     "tyres.write",
+    "timber.write",
     "record.read",
     "record.write",
     "data.admin",
