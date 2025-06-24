@@ -37,6 +37,7 @@ from sortmark.domain_safety import register_safety
 from sortmark.domain_services import register_services
 from sortmark.domain_stock import register_stock
 from sortmark.domain_textiles import register_textiles
+from sortmark.domain_timber import register_timber
 from sortmark.domain_tyres import register_tyres
 from sortmark.domain_warehouse import register_warehouse
 from sortmark.domain_water import register_water
@@ -72,6 +73,7 @@ from sortmark.schema_safety import SAFETY_MIGRATIONS
 from sortmark.schema_services import SERVICE_MIGRATIONS
 from sortmark.schema_stock import STOCK_MIGRATIONS
 from sortmark.schema_textiles import TEXTILES_MIGRATIONS
+from sortmark.schema_timber import TIMBER_MIGRATIONS
 from sortmark.schema_tyres import TYRES_MIGRATIONS
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
 from sortmark.schema_water import WATER_MIGRATIONS
@@ -116,6 +118,7 @@ def build_registry() -> SpecRegistry:
     register_paper(registry)
     register_ewaste(registry)
     register_tyres(registry)
+    register_timber(registry)
     return registry
 
 
@@ -157,6 +160,7 @@ def all_migrations() -> tuple[Migration, ...]:
         *PAPER_MIGRATIONS,
         *EWASTE_MIGRATIONS,
         *TYRES_MIGRATIONS,
+        *TIMBER_MIGRATIONS,
     )
 
 

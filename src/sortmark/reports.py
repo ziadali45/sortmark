@@ -138,6 +138,8 @@ STATUS_TOTAL_COLUMNS: dict[str, frozenset[str]] = {
     "paper_shipments": frozenset({"net_g", "billable_g", "gross_cents", "net_cents"}),
     "tyre_lots": frozenset({"gross_grams", "usable_grams", "total_cents"}),
     "crumb_lots": frozenset({"weight_grams", "total_cents"}),
+    "timber_lots": frozenset({"net_g", "dry_g"}),
+    "biomass_shipments": frozenset({"net_g", "billable_g", "gross_cents", "net_cents"}),
 }
 
 
