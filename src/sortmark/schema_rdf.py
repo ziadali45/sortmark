@@ -73,4 +73,87 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX idx_rdf_bales_facility ON rdf_bales (facility_id, status)",
         ],
     ),
+    (
+        103,
+        [
+            "CREATE TABLE aggregate_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "rdf_batch_id INTEGER REFERENCES rdf_batches(id), "
+            "label TEXT NOT NULL, "
+            "aggregate_type TEXT NOT NULL DEFAULT 'mixed_rubble', "
+            "grading TEXT NOT NULL DEFAULT 'medium', "
+            "grams INTEGER NOT NULL DEFAULT 0, "
+            "fines_bp INTEGER NOT NULL DEFAULT 0, "
+            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
+            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'stored')",
+            "CREATE TABLE fines_lots ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "rdf_batch_id INTEGER REFERENCES rdf_batches(id), "
+            "label TEXT NOT NULL, "
+            "grams INTEGER NOT NULL DEFAULT 0, "
+            "organic_bp INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "disposal_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'stored')",
+            "CREATE TABLE calorific_tests ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "rdf_bale_id INTEGER NOT NULL REFERENCES rdf_bales(id), "
+            "label TEXT NOT NULL, "
+            "method TEXT NOT NULL DEFAULT 'bomb', "
+            "tested_on TEXT NOT NULL, "
+            "calorific_kj_per_kg INTEGER NOT NULL DEFAULT 0, "
+            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
+            "chlorine_bp INTEGER NOT NULL DEFAULT 0, "
+            "ash_bp INTEGER NOT NULL DEFAULT 0, "
+            "fee_cents INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + DRAFT_STATUS,
+            "CREATE INDEX idx_aggregate_lots_facility ON aggregate_lots (facility_id, status)",
+            "CREATE INDEX idx_aggregate_lots_type ON aggregate_lots (aggregate_type, grading)",
+            "CREATE INDEX idx_fines_lots_facility ON fines_lots (facility_id, status)",
+            "CREATE INDEX idx_calorific_tests_bale ON calorific_tests (rdf_bale_id, status)",
+        ],
+    ),
+    (
+        104,
+        [
+            "CREATE TABLE rdf_shipments ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "label TEXT NOT NULL, "
+            "destination TEXT NOT NULL, "
+            "shipped_on TEXT NOT NULL, "
+            "grams INTEGER NOT NULL DEFAULT 0, "
+            "bales INTEGER NOT NULL DEFAULT 0, "
+            "value_cents INTEGER NOT NULL DEFAULT 0, "
+            "freight_cents INTEGER NOT NULL DEFAULT 0, "
+            "handling_bp INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + PLANNED_STATUS,
+            "CREATE TABLE rdf_targets ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + FACILITY_ID_COLUMN
+            + "label TEXT NOT NULL, "
+            "starts_on TEXT NOT NULL, "
+            "ends_on TEXT NOT NULL, "
+            "target_grams INTEGER NOT NULL DEFAULT 0, "
+            "achieved_grams INTEGER NOT NULL DEFAULT 0, "
+            "attainment_bp INTEGER NOT NULL DEFAULT 0, "
+            "bonus_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + TOTAL_CENTS_COLUMN
+            + DRAFT_STATUS,
+            "CREATE INDEX idx_rdf_shipments_facility ON rdf_shipments (facility_id, status)",
+            "CREATE INDEX idx_rdf_shipments_date ON rdf_shipments (shipped_on, status)",
+            "CREATE INDEX idx_rdf_targets_facility ON rdf_targets (facility_id, status)",
+            "CREATE INDEX idx_rdf_targets_period ON rdf_targets (starts_on, ends_on)",
+        ],
+    ),
 )
