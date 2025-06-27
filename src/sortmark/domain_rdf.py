@@ -217,3 +217,76 @@ CALORIFIC_TEST_SPEC = EntitySpec(
     },
     order_by="tested_on, id",
 )
+
+SHIPMENT_STATUSES = ("planned", "dispatched", "delivered", "cancelled")
+
+RDF_SHIPMENT_SPEC = EntitySpec(
+    name="rdf-shipment",
+    table="rdf_shipments",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_party_ref(),
+        text_field("label"),
+        text_field("destination"),
+        date_field("shipped_on"),
+        int_field("grams", minimum=0, default=0),
+        int_field("bales", minimum=0, default=0),
+        cents_field("value_cents"),
+        cents_field("freight_cents"),
+        bp_field("handling_bp"),
+        cents_field("total_cents"),
+        status_field(SHIPMENT_STATUSES, "planned"),
+    ),
+    transitions={
+        "planned": ("dispatched", "cancelled"),
+        "dispatched": ("delivered",),
+        "delivered": (),
+        "cancelled": (),
+    },
+    order_by="shipped_on, id",
+)
+
+TARGET_STATUSES = ("draft", "active", "met", "missed", "closed")
+
+RDF_TARGET_SPEC = EntitySpec(
+    name="rdf-target",
+    table="rdf_targets",
+    fields=(
+        code_field(),
+        facility_ref(),
+        text_field("label"),
+        date_field("starts_on"),
+        date_field("ends_on"),
+        int_field("target_grams", minimum=0, default=0),
+        int_field("achieved_grams", minimum=0, default=0),
+        bp_field("attainment_bp"),
+        int_field("bonus_cents_per_kg", minimum=0, default=0),
+        cents_field("total_cents"),
+        status_field(TARGET_STATUSES, "draft"),
+    ),
+    transitions={
+        "draft": ("active", "closed"),
+        "active": ("met", "missed", "closed"),
+        "met": ("closed",),
+        "missed": ("closed",),
+        "closed": (),
+    },
+    order_by="starts_on, id",
+)
+
+RDF_SPECS = (
+    RDF_FEEDSTOCK_SPEC,
+    RDF_BATCH_SPEC,
+    RDF_BALE_SPEC,
+    AGGREGATE_LOT_SPEC,
+    FINES_LOT_SPEC,
+    CALORIFIC_TEST_SPEC,
+    RDF_SHIPMENT_SPEC,
+    RDF_TARGET_SPEC,
+)
+
+
+def register_rdf(registry: SpecRegistry) -> None:
+    for spec in RDF_SPECS:
+        registry.register(spec)
