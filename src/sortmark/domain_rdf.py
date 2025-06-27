@@ -131,3 +131,89 @@ RDF_BALE_SPEC = EntitySpec(
     transitions=dict(LOT_TRANSITIONS),
     order_by="id",
 )
+
+AGGREGATE_TYPES = (
+    "crushed_concrete",
+    "brick",
+    "asphalt",
+    "glass_sand",
+    "mixed_rubble",
+    "soil",
+)
+AGGREGATE_GRADINGS = ("fine", "medium", "coarse", "oversize")
+
+AGGREGATE_LOT_SPEC = EntitySpec(
+    name="aggregate-lot",
+    table="aggregate_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("rdf_batch_id", "rdf-batch"),
+        text_field("label"),
+        choice_field("aggregate_type", AGGREGATE_TYPES, default="mixed_rubble"),
+        choice_field("grading", AGGREGATE_GRADINGS, default="medium"),
+        int_field("grams", minimum=0, default=0),
+        bp_field("fines_bp"),
+        bp_field("contamination_bp"),
+        int_field("price_cents_per_kg", minimum=0, default=0),
+        cents_field("total_cents"),
+        status_field(LOT_STATUSES, "stored"),
+    ),
+    transitions=dict(LOT_TRANSITIONS),
+    order_by="id",
+)
+
+FINES_STATUSES = ("stored", "quarantined", "manifested", "disposed")
+
+FINES_LOT_SPEC = EntitySpec(
+    name="fines-lot",
+    table="fines_lots",
+    fields=(
+        code_field(),
+        facility_ref(),
+        optional_ref_field("rdf_batch_id", "rdf-batch"),
+        text_field("label"),
+        int_field("grams", minimum=0, default=0),
+        bp_field("organic_bp"),
+        bp_field("moisture_bp"),
+        int_field("disposal_cents_per_kg", minimum=0, default=0),
+        cents_field("total_cents"),
+        status_field(FINES_STATUSES, "stored"),
+    ),
+    transitions={
+        "stored": ("quarantined", "manifested"),
+        "quarantined": ("stored", "manifested"),
+        "manifested": ("disposed",),
+        "disposed": (),
+    },
+    order_by="id",
+)
+
+TEST_METHODS = ("bomb", "proximate", "ultimate")
+TEST_STATUSES = ("draft", "issued", "revoked")
+
+CALORIFIC_TEST_SPEC = EntitySpec(
+    name="calorific-test",
+    table="calorific_tests",
+    fields=(
+        code_field(),
+        facility_ref(),
+        ref_field("rdf_bale_id", "rdf-bale"),
+        text_field("label"),
+        choice_field("method", TEST_METHODS, default="bomb"),
+        date_field("tested_on"),
+        int_field("calorific_kj_per_kg", minimum=0, default=0),
+        bp_field("moisture_bp"),
+        bp_field("chlorine_bp"),
+        bp_field("ash_bp"),
+        cents_field("fee_cents"),
+        cents_field("total_cents"),
+        status_field(TEST_STATUSES, "draft"),
+    ),
+    transitions={
+        "draft": ("issued", "revoked"),
+        "issued": ("revoked",),
+        "revoked": (),
+    },
+    order_by="tested_on, id",
+)
