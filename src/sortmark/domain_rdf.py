@@ -260,7 +260,7 @@ RDF_TARGET_SPEC = EntitySpec(
         date_field("ends_on"),
         int_field("target_grams", minimum=0, default=0),
         int_field("achieved_grams", minimum=0, default=0),
-        bp_field("attainment_bp"),
+        int_field("attainment_bp", minimum=0, default=0),
         int_field("bonus_cents_per_kg", minimum=0, default=0),
         cents_field("total_cents"),
         status_field(TARGET_STATUSES, "draft"),
