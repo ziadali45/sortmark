@@ -367,3 +367,114 @@ def aggregate_value_cents(
         raise ValidationError("aggregate deductions exceed the whole lot")
     numerator = grams * price_cents_per_kg * GRADING_FACTOR_BP[grading] * kept_bp
     return div_half_up(numerator, 100_000_000_000)
+
+
+# Fines disposal rate by organic share, cents per kilogram.
+# Organic fines gas and leach in landfill and are taxed at
+# the higher band; inert fines go as restoration fill.
+FINES_ORGANIC_HIGH_BP = 3000
+FINES_ORGANIC_MEDIUM_BP = 1500
+
+
+def fines_disposal_rate_cents_per_kg(organic_bp: int) -> int:
+    """Disposal rate for fines at an organic share."""
+    _require_bp("organic_bp", organic_bp)
+    if organic_bp > FINES_ORGANIC_HIGH_BP:
+        return 14
+    if organic_bp > FINES_ORGANIC_MEDIUM_BP:
+        return 9
+    return 5
+
+
+def fines_disposal_cents(grams: int, organic_bp: int, moisture_bp: int) -> int:
+    """Fines disposal cost, wet fines paying a surcharge.
+
+    Above thirty percent moisture a fifth is added for the
+    leachate handling, in the same numerator as the rate.
+    """
+    require_non_negative("grams", grams)
+    _require_bp("moisture_bp", moisture_bp)
+    rate = fines_disposal_rate_cents_per_kg(organic_bp)
+    surcharge_bp = 12000 if moisture_bp > 3000 else 10000
+    return div_half_up(grams * rate * surcharge_bp, 10_000_000)
+
+
+def fines_disposal_at_rate_cents(grams: int, rate_cents_per_kg: int) -> int:
+    """Fines disposal cost at an agreed per-kilogram rate."""
+    require_non_negative("grams", grams)
+    require_non_negative("rate_cents_per_kg", rate_cents_per_kg)
+    return div_half_up(grams * rate_cents_per_kg, 1000)
+
+
+# Calorific test fee by method, cents per test. An ultimate
+# analysis reports elemental composition as well as heat.
+TEST_FEE_CENTS = {
+    "bomb": 8500,
+    "proximate": 6200,
+    "ultimate": 14900,
+}
+
+
+def test_fee_cents(method: str) -> int:
+    """Fee for a calorific test method, in cents."""
+    require_choice("method", method, TEST_METHODS)
+    return TEST_FEE_CENTS[method]
+
+
+def test_verdict(
+    calorific_kj_per_kg: int, chlorine_bp: int, moisture_bp: int, ash_bp: int
+) -> str:
+    """Kiln acceptance verdict from a calorific test.
+
+    A pass needs standard heat, chlorine within spec and
+    manageable moisture and ash; a fail is substandard heat
+    or corrosion-level chlorine; between them the bale is
+    conditional and ships only blended.
+    """
+    require_non_negative("calorific_kj_per_kg", calorific_kj_per_kg)
+    _require_bp("chlorine_bp", chlorine_bp)
+    _require_bp("moisture_bp", moisture_bp)
+    _require_bp("ash_bp", ash_bp)
+    if calorific_kj_per_kg < CALORIFIC_LOW_KJ or chlorine_bp > 150:
+        return "fail"
+    if (
+        calorific_kj_per_kg >= CALORIFIC_STANDARD_KJ
+        and chlorine_bp <= 100
+        and moisture_bp <= 2500
+        and ash_bp <= 2000
+    ):
+        return "pass"
+    return "conditional"
+
+
+def shipment_handling_cents(value_cents: int, handling_bp: int) -> int:
+    """Handling charge on a shipment's gross value, half-up."""
+    require_non_negative("value_cents", value_cents)
+    _require_bp("handling_bp", handling_bp)
+    return div_half_up(value_cents * handling_bp, 10000)
+
+
+def shipment_net_cents(value_cents: int, freight_cents: int, handling_bp: int) -> int:
+    """Net shipment value after freight and handling, in cents.
+
+    A shipment whose costs eat the whole value nets negative
+    and is refused at dispatch rather than clamped to zero.
+    """
+    require_non_negative("value_cents", value_cents)
+    require_non_negative("freight_cents", freight_cents)
+    handling = shipment_handling_cents(value_cents, handling_bp)
+    return value_cents - freight_cents - handling
+
+
+def shipment_value_per_kg_cents(value_cents: int, grams: int) -> int:
+    """Gross value per kilogram of a shipment, rounded half-up."""
+    require_non_negative("value_cents", value_cents)
+    require_positive("grams", grams)
+    return div_half_up(value_cents * 1000, grams)
+
+
+def grams_per_bale(grams: int, bales: int) -> int:
+    """Mean grams per bale, rounded half-up; bales must exist."""
+    require_non_negative("grams", grams)
+    require_positive("bales", bales)
+    return div_half_up(grams, bales)
