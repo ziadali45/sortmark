@@ -234,3 +234,136 @@ def bale_price_cents_per_kg(grade: str) -> int:
     """Indicative bale price for a grade, cents per kilogram."""
     require_choice("grade", grade, BALE_GRADES)
     return BALE_PRICE_CENTS_PER_KG[grade]
+
+
+def bale_factor_bp(
+    calorific_kj_per_kg: int,
+    chlorine_bp: int,
+    moisture_bp: int,
+    density_kg_per_m3: int,
+) -> int:
+    """Combined bale price factor in basis points of base.
+
+    The calorific band premium and density bonus add to the
+    whole; chlorine and moisture deductions subtract. The
+    factor must stay positive or the bale has no fuel value.
+    """
+    factor = 10000 + CALORIFIC_ADJUSTMENT_BP[calorific_band(calorific_kj_per_kg)]
+    factor += density_adjustment_bp(density_kg_per_m3)
+    factor -= chlorine_deduction_bp(chlorine_bp)
+    factor -= moisture_deduction_bp(moisture_bp)
+    if factor <= 0:
+        raise ValidationError("bale deductions exceed its fuel value")
+    return factor
+
+
+def bale_value_cents(
+    grams: int,
+    price_cents_per_kg: int,
+    calorific_kj_per_kg: int,
+    chlorine_bp: int,
+    moisture_bp: int,
+    volume_litres: int,
+) -> int:
+    """Bale value at a base price with all adjustments exact.
+
+    Grams, base price and the combined factor enter one
+    numerator over grams-per-kilo times basis points; a
+    zero volume means density is unmeasured and neutral.
+    """
+    require_non_negative("grams", grams)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    require_non_negative("volume_litres", volume_litres)
+    density = bale_density_kg_per_m3(grams, volume_litres) if volume_litres else 450
+    factor = bale_factor_bp(calorific_kj_per_kg, chlorine_bp, moisture_bp, density)
+    return div_half_up(grams * price_cents_per_kg * factor, 10_000_000)
+
+
+def bale_value_at_grade_cents(
+    grams: int,
+    grade: str,
+    calorific_kj_per_kg: int,
+    chlorine_bp: int,
+    moisture_bp: int,
+    volume_litres: int,
+) -> int:
+    """Bale value at its grade's indicative base price."""
+    require_choice("grade", grade, BALE_GRADES)
+    return bale_value_cents(
+        grams,
+        BALE_PRICE_CENTS_PER_KG[grade],
+        calorific_kj_per_kg,
+        chlorine_bp,
+        moisture_bp,
+        volume_litres,
+    )
+
+
+# Aggregate base price by type, cents per kilogram. Washed
+# glass sand and crushed concrete sell into construction;
+# soil is mostly a disposal-avoidance credit.
+AGGREGATE_PRICE_CENTS_PER_KG = {
+    "crushed_concrete": 9,
+    "brick": 7,
+    "asphalt": 11,
+    "glass_sand": 13,
+    "mixed_rubble": 5,
+    "soil": 2,
+}
+# Grading factor: fine graded material is ready to lay,
+# oversize needs another pass through the crusher.
+GRADING_FACTOR_BP = {
+    "fine": 11000,
+    "medium": 10000,
+    "coarse": 9000,
+    "oversize": 7000,
+}
+
+
+def aggregate_price_cents_per_kg(aggregate_type: str) -> int:
+    """Indicative aggregate price for a type, cents per kg."""
+    require_choice("aggregate_type", aggregate_type, AGGREGATE_TYPES)
+    return AGGREGATE_PRICE_CENTS_PER_KG[aggregate_type]
+
+
+def aggregate_grade(fines_bp: int, contamination_bp: int) -> str:
+    """Quality grade for an aggregate lot from its shares.
+
+    Clean, low-fines lots are construction grade; heavy
+    contamination drops a lot to fill regardless of fines.
+    """
+    _require_bp("fines_bp", fines_bp)
+    _require_bp("contamination_bp", contamination_bp)
+    if contamination_bp > 1500:
+        return "fill"
+    if fines_bp <= 500 and contamination_bp <= 200:
+        return "construction"
+    if fines_bp <= 1500 and contamination_bp <= 800:
+        return "sub_base"
+    return "fill"
+
+
+def aggregate_value_cents(
+    grams: int,
+    price_cents_per_kg: int,
+    grading: str,
+    fines_bp: int,
+    contamination_bp: int,
+) -> int:
+    """Aggregate lot value with grading and deductions exact.
+
+    The grading factor scales the base price while fines
+    above a tenth and all contamination are deducted, all
+    in one numerator rounded half-up a single time.
+    """
+    require_non_negative("grams", grams)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    require_choice("grading", grading, AGGREGATE_GRADINGS)
+    _require_bp("fines_bp", fines_bp)
+    _require_bp("contamination_bp", contamination_bp)
+    excess_fines_bp = max(0, fines_bp - 1000)
+    kept_bp = 10000 - contamination_bp - excess_fines_bp
+    if kept_bp <= 0:
+        raise ValidationError("aggregate deductions exceed the whole lot")
+    numerator = grams * price_cents_per_kg * GRADING_FACTOR_BP[grading] * kept_bp
+    return div_half_up(numerator, 100_000_000_000)
