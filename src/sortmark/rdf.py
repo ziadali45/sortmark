@@ -478,3 +478,76 @@ def grams_per_bale(grams: int, bales: int) -> int:
     require_non_negative("grams", grams)
     require_positive("bales", bales)
     return div_half_up(grams, bales)
+
+
+def target_attainment_bp(achieved_grams: int, target_grams: int) -> int:
+    """Achieved share of a production target in basis points.
+
+    Over-achievement is reported above ten thousand rather
+    than clamped, so a bonus can be priced on the excess.
+    """
+    require_non_negative("achieved_grams", achieved_grams)
+    require_positive("target_grams", target_grams)
+    return div_half_up(achieved_grams * 10000, target_grams)
+
+
+def target_verdict(attainment_bp: int) -> str:
+    """Standing of a target from its attainment share."""
+    require_non_negative("attainment_bp", attainment_bp)
+    if attainment_bp >= 10000:
+        return "met"
+    if attainment_bp >= 9000:
+        return "near"
+    return "behind"
+
+
+def target_remaining_grams(achieved_grams: int, target_grams: int) -> int:
+    """Grams still to produce; zero once the target is met."""
+    require_non_negative("achieved_grams", achieved_grams)
+    require_non_negative("target_grams", target_grams)
+    return max(0, target_grams - achieved_grams)
+
+
+def target_bonus_cents(
+    achieved_grams: int, target_grams: int, bonus_cents_per_kg: int
+) -> int:
+    """Bonus on grams produced beyond target, in cents.
+
+    Only the excess over target earns the per-kilogram
+    bonus; a missed target earns nothing, never a penalty.
+    """
+    require_non_negative("achieved_grams", achieved_grams)
+    require_non_negative("target_grams", target_grams)
+    require_non_negative("bonus_cents_per_kg", bonus_cents_per_kg)
+    excess = max(0, achieved_grams - target_grams)
+    return div_half_up(excess * bonus_cents_per_kg, 1000)
+
+
+def blend_calorific_kj(parts: tuple[tuple[int, int], ...]) -> int:
+    """Gram-weighted calorific value of blended bales, kJ/kg."""
+    if not parts:
+        raise ValidationError("blend needs at least one part")
+    total_grams = 0
+    weighted = 0
+    for grams, calorific_kj_per_kg in parts:
+        require_non_negative("grams", grams)
+        require_non_negative("calorific_kj_per_kg", calorific_kj_per_kg)
+        total_grams += grams
+        weighted += grams * calorific_kj_per_kg
+    require_positive("total_grams", total_grams)
+    return div_half_up(weighted, total_grams)
+
+
+def blend_yield_bp(parts: tuple[tuple[int, str], ...]) -> int:
+    """Expected RDF yield of mixed feedstock, gram-weighted."""
+    if not parts:
+        raise ValidationError("blend needs at least one part")
+    total_grams = 0
+    weighted = 0
+    for grams, category in parts:
+        require_non_negative("grams", grams)
+        require_choice("category", category, FEEDSTOCK_CATEGORIES)
+        total_grams += grams
+        weighted += grams * CATEGORY_RDF_YIELD_BP[category]
+    require_positive("total_grams", total_grams)
+    return div_half_up(weighted, total_grams)
