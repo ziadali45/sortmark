@@ -24,7 +24,12 @@ from sortmark.rdf import (
     expected_rdf_grams,
     feedstock_value_cents,
     feedstock_verdict,
+    fines_disposal_at_rate_cents,
+    fines_disposal_cents,
+    fines_disposal_rate_cents_per_kg,
     rdf_yield_bp,
+    test_fee_cents,
+    test_verdict,
     yield_verdict,
 )
 from sortmark.records import create_record, get_record, require_at_facility, row_int
@@ -265,4 +270,106 @@ def book_aggregate_lot(
         "price_cents_per_kg": price,
         "total_cents": total,
         "quality_grade": aggregate_grade(fines_bp, contamination_bp),
+    }
+
+
+def manifest_fines_lot(
+    store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Manifest a fines lot at its organic-band disposal rate.
+
+    With no agreed rate the organic band rate stands, wet
+    fines paying the leachate surcharge; the stored total
+    and manifested status land together.
+    """
+    with store.transaction():
+        lot = get_record(store, registry, "fines-lot", lot_id)
+        if str(lot["status"]) not in ("stored", "quarantined"):
+            raise ConflictError(f"fines lot {lot['code']} is {lot['status']}")
+        grams = row_int(lot, "grams")
+        require_positive("grams", grams)
+        organic = row_int(lot, "organic_bp")
+        moisture = row_int(lot, "moisture_bp")
+        rate = row_int(lot, "disposal_cents_per_kg")
+        if rate == 0:
+            rate = fines_disposal_rate_cents_per_kg(organic)
+            total = fines_disposal_cents(grams, organic, moisture)
+        else:
+            total = fines_disposal_at_rate_cents(grams, rate)
+        update_record(
+            store,
+            registry,
+            "fines-lot",
+            lot_id,
+            {"disposal_cents_per_kg": rate, "total_cents": total},
+            actor=actor,
+        )
+        updated = transition_record(store, registry, "fines-lot", lot_id, "manifested", actor=actor)
+    return {"lot": updated, "disposal_cents_per_kg": rate, "total_cents": total}
+
+
+def issue_calorific_test(
+    store: Store, registry: SpecRegistry, test_id: int, *, actor: str = "cli"
+) -> dict[str, object]:
+    """Issue a draft calorific test and reprice its bale.
+
+    The bale must sit at the same facility; the test's heat,
+    moisture and chlorine overwrite the bale's estimates and
+    its total is repriced at its stored base price, all in
+    the transaction that issues the certificate.
+    """
+    with store.transaction():
+        test = get_record(store, registry, "calorific-test", test_id)
+        if str(test["status"]) != "draft":
+            raise ConflictError(f"calorific test {test['code']} is {test['status']}")
+        bale = get_record(store, registry, "rdf-bale", row_int(test, "rdf_bale_id"))
+        require_at_facility(bale, row_int(test, "facility_id"), "rdf bale")
+        if str(bale["status"]) not in ("stored", "reserved"):
+            raise ConflictError(f"rdf bale {bale['code']} is {bale['status']}")
+        calorific = row_int(test, "calorific_kj_per_kg")
+        require_positive("calorific_kj_per_kg", calorific)
+        moisture = row_int(test, "moisture_bp")
+        chlorine = row_int(test, "chlorine_bp")
+        ash = row_int(test, "ash_bp")
+        fee = row_int(test, "fee_cents")
+        if fee == 0:
+            fee = test_fee_cents(str(test["method"]))
+        bale_total = bale_value_cents(
+            row_int(bale, "grams"),
+            row_int(bale, "price_cents_per_kg"),
+            calorific,
+            chlorine,
+            moisture,
+            row_int(bale, "volume_litres"),
+        )
+        update_record(
+            store,
+            registry,
+            "rdf-bale",
+            row_int(bale, "id"),
+            {
+                "calorific_kj_per_kg": calorific,
+                "moisture_bp": moisture,
+                "chlorine_bp": chlorine,
+                "total_cents": bale_total,
+            },
+            actor=actor,
+        )
+        update_record(
+            store,
+            registry,
+            "calorific-test",
+            test_id,
+            {"fee_cents": fee, "total_cents": fee},
+            actor=actor,
+        )
+        updated = transition_record(
+            store, registry, "calorific-test", test_id, "issued", actor=actor
+        )
+    return {
+        "test": updated,
+        "verdict": test_verdict(calorific, chlorine, moisture, ash),
+        "calorific_band": calorific_band(calorific),
+        "fee_cents": fee,
+        "bale_total_cents": bale_total,
     }
