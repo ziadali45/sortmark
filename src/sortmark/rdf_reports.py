@@ -119,3 +119,119 @@ def bales_by_grade(store: Store) -> list[dict[str, object]]:
             }
         )
     return result
+
+
+def aggregates_by_type(store: Store) -> list[dict[str, object]]:
+    """Aggregate grams and value by type, grading and status."""
+    rows = store.query(
+        "SELECT aggregate_type, grading, status, COUNT(*) AS lots, "
+        "SUM(grams) AS grams, SUM(total_cents) AS total_cents, "
+        "SUM(grams * fines_bp) AS fines_weighted, "
+        "SUM(grams * contamination_bp) AS contamination_weighted "
+        "FROM aggregate_lots GROUP BY aggregate_type, grading, status "
+        "ORDER BY aggregate_type, grading, status"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        grams = row_int(row, "grams")
+        total = row_int(row, "total_cents")
+        result.append(
+            {
+                "aggregate_type": str(row["aggregate_type"]),
+                "grading": str(row["grading"]),
+                "status": str(row["status"]),
+                "lots": row_int(row, "lots"),
+                "grams": grams,
+                "total_cents": total,
+                "mean_cents_per_kg": div_half_up(total * 1000, grams) if grams else 0,
+                "mean_fines_bp": (
+                    div_half_up(row_int(row, "fines_weighted"), grams) if grams else 0
+                ),
+                "mean_contamination_bp": (
+                    div_half_up(row_int(row, "contamination_weighted"), grams) if grams else 0
+                ),
+            }
+        )
+    return result
+
+
+def fines_by_status(store: Store) -> list[dict[str, object]]:
+    """Fines grams, organic share and disposal cost by status."""
+    rows = store.query(
+        "SELECT status, COUNT(*) AS lots, SUM(grams) AS grams, "
+        "SUM(grams * organic_bp) AS organic_weighted, "
+        "SUM(total_cents) AS total_cents "
+        "FROM fines_lots GROUP BY status ORDER BY status"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        grams = row_int(row, "grams")
+        result.append(
+            {
+                "status": str(row["status"]),
+                "lots": row_int(row, "lots"),
+                "grams": grams,
+                "mean_organic_bp": (
+                    div_half_up(row_int(row, "organic_weighted"), grams) if grams else 0
+                ),
+                "total_cents": row_int(row, "total_cents"),
+            }
+        )
+    return result
+
+
+def tests_by_method(store: Store) -> list[dict[str, object]]:
+    """Issued calorific tests: heat, chlorine and fees by method."""
+    rows = store.query(
+        "SELECT method, COUNT(*) AS tests, "
+        "SUM(calorific_kj_per_kg) AS calorific_total, "
+        "SUM(chlorine_bp) AS chlorine_total, "
+        "SUM(total_cents) AS total_cents FROM calorific_tests "
+        "WHERE status = 'issued' GROUP BY method ORDER BY method"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        tests = row_int(row, "tests")
+        mean_calorific = div_half_up(row_int(row, "calorific_total"), tests) if tests else 0
+        result.append(
+            {
+                "method": str(row["method"]),
+                "tests": tests,
+                "mean_calorific_kj_per_kg": mean_calorific,
+                "calorific_band": calorific_band(mean_calorific),
+                "mean_chlorine_bp": (
+                    div_half_up(row_int(row, "chlorine_total"), tests) if tests else 0
+                ),
+                "total_cents": row_int(row, "total_cents"),
+            }
+        )
+    return result
+
+
+def shipments_by_status(store: Store) -> list[dict[str, object]]:
+    """Shipment grams, bales, gross and net value by status."""
+    rows = store.query(
+        "SELECT status, COUNT(*) AS shipments, SUM(grams) AS grams, "
+        "SUM(bales) AS bales, SUM(value_cents) AS value_cents, "
+        "SUM(freight_cents) AS freight_cents, SUM(total_cents) AS total_cents "
+        "FROM rdf_shipments GROUP BY status ORDER BY status"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        grams = row_int(row, "grams")
+        value = row_int(row, "value_cents")
+        bales = row_int(row, "bales")
+        result.append(
+            {
+                "status": str(row["status"]),
+                "shipments": row_int(row, "shipments"),
+                "grams": grams,
+                "bales": bales,
+                "grams_per_bale": div_half_up(grams, bales) if bales else 0,
+                "value_cents": value,
+                "freight_cents": row_int(row, "freight_cents"),
+                "total_cents": row_int(row, "total_cents"),
+                "value_cents_per_kg": div_half_up(value * 1000, grams) if grams else 0,
+            }
+        )
+    return result
