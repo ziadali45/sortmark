@@ -235,3 +235,86 @@ def shipments_by_status(store: Store) -> list[dict[str, object]]:
             }
         )
     return result
+
+
+def targets_by_status(store: Store) -> list[dict[str, object]]:
+    """Production targets, attainment and bonuses by status."""
+    rows = store.query(
+        "SELECT status, COUNT(*) AS targets, "
+        "SUM(target_grams) AS target_grams, "
+        "SUM(achieved_grams) AS achieved_grams, "
+        "SUM(total_cents) AS total_cents "
+        "FROM rdf_targets GROUP BY status ORDER BY status"
+    )
+    result: list[dict[str, object]] = []
+    for row in rows:
+        target_grams = row_int(row, "target_grams")
+        achieved = row_int(row, "achieved_grams")
+        attainment = div_half_up(achieved * 10000, target_grams) if target_grams else 0
+        result.append(
+            {
+                "status": str(row["status"]),
+                "targets": row_int(row, "targets"),
+                "target_grams": target_grams,
+                "achieved_grams": achieved,
+                "attainment_bp": attainment,
+                "verdict": target_verdict(attainment),
+                "total_cents": row_int(row, "total_cents"),
+            }
+        )
+    return result
+
+
+def open_feedstock(store: Store, *, on_date: str) -> list[dict[str, object]]:
+    """Received and quarantined feedstock awaiting a verdict."""
+    require_date("on_date", on_date)
+    rows = store.query(
+        "SELECT id, code, label, facility_id, category, received_on, "
+        "gross_grams, moisture_bp, chlorine_bp, status FROM rdf_feedstocks "
+        "WHERE status IN ('received', 'quarantined') ORDER BY received_on, id"
+    )
+    return [
+        {
+            "feedstock_id": row_int(row, "id"),
+            "code": str(row["code"]),
+            "label": str(row["label"]),
+            "facility_id": row_int(row, "facility_id"),
+            "category": str(row["category"]),
+            "received_on": str(row["received_on"]),
+            "days_waiting": days_between("received_on", str(row["received_on"]), "on_date", on_date),
+            "gross_grams": row_int(row, "gross_grams"),
+            "moisture_bp": row_int(row, "moisture_bp"),
+            "chlorine_bp": row_int(row, "chlorine_bp"),
+            "status": str(row["status"]),
+        }
+        for row in rows
+    ]
+
+
+def rdf_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+    """Combined RDF report for feedstock, bales, lots, targets."""
+    require_date("on_date", on_date)
+    feedstock = feedstock_by_category(store)
+    bales = bales_by_grade(store)
+    fines = fines_by_status(store)
+    waiting = open_feedstock(store, on_date=on_date)
+    return {
+        "on_date": on_date,
+        "feedstock_by_category": feedstock,
+        "feedstock_grams": sum(row_int(row, "gross_grams") for row in feedstock),
+        "batches": batch_summary(store),
+        "bales_by_grade": bales,
+        "stored_bale_grams": sum(
+            row_int(row, "grams") for row in bales if str(row["status"]) == "stored"
+        ),
+        "aggregates_by_type": aggregates_by_type(store),
+        "fines_by_status": fines,
+        "manifested_fines_grams": sum(
+            row_int(row, "grams") for row in fines if str(row["status"]) == "manifested"
+        ),
+        "tests_by_method": tests_by_method(store),
+        "shipments_by_status": shipments_by_status(store),
+        "targets_by_status": targets_by_status(store),
+        "open_feedstock": waiting,
+        "open_feedstock_count": len(waiting),
+    }
