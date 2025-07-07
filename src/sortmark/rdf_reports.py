@@ -281,7 +281,9 @@ def open_feedstock(store: Store, *, on_date: str) -> list[dict[str, object]]:
             "facility_id": row_int(row, "facility_id"),
             "category": str(row["category"]),
             "received_on": str(row["received_on"]),
-            "days_waiting": days_between("received_on", str(row["received_on"]), "on_date", on_date),
+            "days_waiting": days_between(
+                "received_on", str(row["received_on"]), "on_date", on_date
+            ),
             "gross_grams": row_int(row, "gross_grams"),
             "moisture_bp": row_int(row, "moisture_bp"),
             "chlorine_bp": row_int(row, "chlorine_bp"),
