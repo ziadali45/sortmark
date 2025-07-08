@@ -110,3 +110,74 @@ def add_rdf_commands(subparsers: SubParsers) -> None:
             "rdf_batch_id",
         ),
     )
+    add_domain_command(
+        subparsers,
+        "book-aggregate-lot",
+        "book an aggregate lot priced by type and grading",
+        (
+            CommandArg("--code", required=True),
+            CommandArg("--facility-id", kind=int, required=True),
+            CommandArg("--label", required=True),
+            CommandArg("--aggregate-type", required=True, choices=AGGREGATE_TYPES),
+            CommandArg("--grading", required=True, choices=AGGREGATE_GRADINGS),
+            CommandArg("--grams", kind=int, required=True),
+            CommandArg("--fines-bp", kind=int, default=0),
+            CommandArg("--contamination-bp", kind=int, default=0),
+            CommandArg("--price-cents-per-kg", kind=int, default=0),
+            CommandArg("--rdf-batch-id", kind=int),
+        ),
+        call_handler(
+            book_aggregate_lot,
+            "code",
+            "facility_id",
+            "label",
+            "aggregate_type",
+            "grading",
+            "grams",
+            "fines_bp",
+            "contamination_bp",
+            "price_cents_per_kg",
+            "rdf_batch_id",
+        ),
+    )
+    add_domain_command(
+        subparsers,
+        "manifest-fines-lot",
+        "manifest a fines lot at its organic disposal rate",
+        (CommandArg("--lot-id", kind=int, required=True),),
+        id_handler(manifest_fines_lot, "lot_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "issue-calorific-test",
+        "issue a calorific test and reprice its bale",
+        (CommandArg("--test-id", kind=int, required=True),),
+        id_handler(issue_calorific_test, "test_id"),
+    )
+    add_domain_command(
+        subparsers,
+        "dispatch-rdf-shipment",
+        "dispatch a planned RDF shipment at its net value",
+        (
+            CommandArg("--shipment-id", kind=int, required=True),
+            CommandArg("--shipped-on", help_text="ISO date"),
+        ),
+        id_handler(dispatch_rdf_shipment, "shipment_id", "shipped_on"),
+    )
+    add_domain_command(
+        subparsers,
+        "assess-rdf-target",
+        "assess an RDF target against grams produced",
+        (
+            CommandArg("--target-id", kind=int, required=True),
+            CommandArg("--achieved-grams", kind=int, required=True),
+        ),
+        id_handler(assess_rdf_target, "target_id", "achieved_grams"),
+    )
+    add_domain_command(
+        subparsers,
+        "rdf-report",
+        "RDF and aggregates production report",
+        (CommandArg("--on", required=True, help_text="ISO date"),),
+        _rdf_report,
+    )
