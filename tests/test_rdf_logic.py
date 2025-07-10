@@ -35,8 +35,8 @@ from sortmark.rdf import (
     target_bonus_cents,
     target_remaining_grams,
     target_verdict,
-    test_fee_cents,
-    test_verdict,
+    test_fee_cents as fee_cents_for,
+    test_verdict as verdict_for,
     yield_verdict,
 )
 
@@ -104,3 +104,80 @@ def test_density_bands() -> None:
     assert density_adjustment_bp(349) == -1000
     with pytest.raises(ValidationError):
         bale_density_kg_per_m3(1000, 0)
+
+
+def test_bale_pricing_exact() -> None:
+    assert bale_price_cents_per_kg("premium") == 52
+    assert bale_price_cents_per_kg("low") == 22
+    assert bale_factor_bp(19000, 40, 1000, 556) == 12300
+    assert bale_value_cents(1_000_000, 38, 19000, 40, 1000, 1800) == 46740
+    assert bale_value_at_grade_cents(500_000, "standard", 15000, 80, 2000, 1250) == 16910
+    assert bale_value_cents(1_000_000, 38, 16000, 40, 1000, 0) == 38000
+    with pytest.raises(ValidationError):
+        bale_price_cents_per_kg("gold")
+
+
+def test_aggregate_pricing_and_grade() -> None:
+    assert aggregate_price_cents_per_kg("glass_sand") == 13
+    assert aggregate_value_cents(2_000_000, 9, "fine", 400, 100) == 19602
+    assert aggregate_value_cents(1_000_000, 5, "oversize", 2000, 500) == 2975
+    assert aggregate_grade(400, 100) == "construction"
+    assert aggregate_grade(1000, 500) == "sub_base"
+    assert aggregate_grade(400, 2000) == "fill"
+    assert aggregate_grade(3000, 100) == "fill"
+    with pytest.raises(ValidationError):
+        aggregate_value_cents(1000, 5, "medium", 9000, 9000)
+
+
+def test_fines_disposal() -> None:
+    assert fines_disposal_rate_cents_per_kg(4000) == 14
+    assert fines_disposal_rate_cents_per_kg(2000) == 9
+    assert fines_disposal_rate_cents_per_kg(1000) == 5
+    assert fines_disposal_cents(800_000, 4000, 3500) == 13440
+    assert fines_disposal_cents(800_000, 1000, 2000) == 4000
+    assert fines_disposal_at_rate_cents(800_000, 20) == 16000
+
+
+def test_calorific_test_rules() -> None:
+    assert fee_cents_for("bomb") == 8500
+    assert fee_cents_for("ultimate") == 14900
+    assert verdict_for(16000, 80, 2000, 1500) == "pass"
+    assert verdict_for(12000, 80, 2000, 1500) == "conditional"
+    assert verdict_for(16000, 120, 2000, 1500) == "conditional"
+    assert verdict_for(9000, 80, 2000, 1500) == "fail"
+    assert verdict_for(16000, 200, 2000, 1500) == "fail"
+    with pytest.raises(ValidationError):
+        fee_cents_for("guess")
+
+
+def test_shipment_rules() -> None:
+    assert shipment_handling_cents(500_000, 250) == 12500
+    assert shipment_net_cents(500_000, 80_000, 250) == 407500
+    assert shipment_net_cents(10_000, 20_000, 0) == -10000
+    assert shipment_value_per_kg_cents(500_000, 20_000_000) == 25
+    assert grams_per_bale(20_000_000, 40) == 500_000
+    with pytest.raises(ValidationError):
+        grams_per_bale(1000, 0)
+
+
+def test_target_rules() -> None:
+    assert target_attainment_bp(1_100_000, 1_000_000) == 11000
+    assert target_attainment_bp(900_000, 1_000_000) == 9000
+    assert target_verdict(10000) == "met"
+    assert target_verdict(9000) == "near"
+    assert target_verdict(8999) == "behind"
+    assert target_remaining_grams(900_000, 1_000_000) == 100_000
+    assert target_remaining_grams(1_100_000, 1_000_000) == 0
+    assert target_bonus_cents(1_100_000, 1_000_000, 6) == 600
+    assert target_bonus_cents(900_000, 1_000_000, 6) == 0
+    with pytest.raises(ValidationError):
+        target_attainment_bp(1000, 0)
+
+
+def test_blends() -> None:
+    assert blend_calorific_kj(((1000, 18000), (3000, 14000))) == 15000
+    assert blend_yield_bp(((1000, "plastic_reject"), (1000, "mixed_msw"))) == 5900
+    with pytest.raises(ValidationError):
+        blend_calorific_kj(())
+    with pytest.raises(ValidationError):
+        blend_yield_bp(())
