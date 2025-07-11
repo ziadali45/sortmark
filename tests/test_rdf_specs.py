@@ -99,3 +99,116 @@ def test_feedstock_and_batch_defaults_and_transitions(
     )
     assert row_int(updated, "rdf_grams") == 1_500_000
     assert len(list_records(store, registry, "rdf-batch")) == 1
+
+
+def test_bale_lot_and_test_specs(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    bale = create_record(
+        store,
+        registry,
+        "rdf-bale",
+        {
+            "code": "BALE-1",
+            "facility_id": facility_id,
+            "label": "Kiln bale",
+            "grams": 1_000_000,
+            "volume_litres": 1800,
+        },
+    )
+    assert bale["grade"] == "standard"
+    assert bale["status"] == "stored"
+    assert bale["rdf_batch_id"] is None
+    for target in ("reserved", "shipped"):
+        moved = transition_record(store, registry, "rdf-bale", row_int(bale, "id"), target)
+        assert moved["status"] == target
+    aggregate = create_record(
+        store,
+        registry,
+        "aggregate-lot",
+        {"code": "AGG-1", "facility_id": facility_id, "label": "Crushed", "grams": 500_000},
+    )
+    assert aggregate["aggregate_type"] == "mixed_rubble"
+    assert aggregate["grading"] == "medium"
+    fines = create_record(
+        store,
+        registry,
+        "fines-lot",
+        {"code": "FIN-1", "facility_id": facility_id, "label": "Screen fines", "grams": 100_000},
+    )
+    assert fines["status"] == "stored"
+    moved_fines = transition_record(store, registry, "fines-lot", row_int(fines, "id"), "manifested")
+    assert moved_fines["status"] == "manifested"
+    test = create_record(
+        store,
+        registry,
+        "calorific-test",
+        {
+            "code": "CT-1",
+            "facility_id": facility_id,
+            "rdf_bale_id": row_int(bale, "id"),
+            "label": "March sample",
+            "tested_on": "2026-03-04",
+        },
+    )
+    assert test["method"] == "bomb"
+    assert test["status"] == "draft"
+
+
+def test_shipment_target_specs_and_validation(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    shipment = create_record(
+        store,
+        registry,
+        "rdf-shipment",
+        {
+            "code": "SHIP-1",
+            "facility_id": facility_id,
+            "label": "Kiln load",
+            "destination": "Cement works",
+            "shipped_on": "2026-03-05",
+            "grams": 20_000_000,
+            "bales": 40,
+        },
+    )
+    assert shipment["status"] == "planned"
+    target = create_record(
+        store,
+        registry,
+        "rdf-target",
+        {
+            "code": "TGT-1",
+            "facility_id": facility_id,
+            "label": "March target",
+            "starts_on": "2026-03-01",
+            "ends_on": "2026-03-31",
+            "target_grams": 1_000_000,
+        },
+    )
+    assert target["status"] == "draft"
+    assert row_int(target, "attainment_bp") == 0
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "rdf-bale",
+            {
+                "code": "BALE-2",
+                "facility_id": facility_id,
+                "label": "Bad grade",
+                "grade": "gold",
+                "grams": 1000,
+            },
+        )
+    with pytest.raises(ValidationError):
+        create_record(
+            store,
+            registry,
+            "rdf-feedstock",
+            {
+                "code": "FS-2",
+                "facility_id": facility_id,
+                "label": "Wet",
+                "received_on": "2026-03-02",
+                "moisture_bp": 10001,
+            },
+        )
