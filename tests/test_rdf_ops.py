@@ -222,3 +222,104 @@ def test_book_bale_and_aggregate(store: Store, registry: SpecRegistry) -> None:
         price_cents_per_kg=4,
     )
     assert agreed["total_cents"] == 4000
+
+
+def seed_fines(
+    store: Store,
+    registry: SpecRegistry,
+    facility_id: int,
+    *,
+    code: str = "FIN-1",
+    disposal_cents_per_kg: int = 0,
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "fines-lot",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": "Screen fines",
+            "grams": 800_000,
+            "organic_bp": 4000,
+            "moisture_bp": 3500,
+            "disposal_cents_per_kg": disposal_cents_per_kg,
+        },
+    )
+
+
+def test_manifest_fines_lot(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    lot = seed_fines(store, registry, facility_id)
+    result = manifest_fines_lot(store, registry, row_int(lot, "id"))
+    assert result["disposal_cents_per_kg"] == 14
+    assert result["total_cents"] == 13440
+    stored = get_record(store, registry, "fines-lot", row_int(lot, "id"))
+    assert stored["status"] == "manifested"
+    with pytest.raises(ConflictError):
+        manifest_fines_lot(store, registry, row_int(lot, "id"))
+    agreed = seed_fines(store, registry, facility_id, code="FIN-2", disposal_cents_per_kg=20)
+    assert manifest_fines_lot(store, registry, row_int(agreed, "id"))["total_cents"] == 16000
+
+
+def test_issue_calorific_test_reprices_bale(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    booked = book_rdf_bale(
+        store,
+        registry,
+        code="BALE-1",
+        facility_id=facility_id,
+        label="Kiln bale",
+        grade="standard",
+        grams=1_000_000,
+        volume_litres=2000,
+        calorific_kj_per_kg=15000,
+        moisture_bp=1000,
+        chlorine_bp=40,
+    )
+    bale = booked["bale"]
+    assert isinstance(bale, dict)
+    assert booked["total_cents"] == 38000
+    test = create_record(
+        store,
+        registry,
+        "calorific-test",
+        {
+            "code": "CT-1",
+            "facility_id": facility_id,
+            "rdf_bale_id": row_int(bale, "id"),
+            "label": "March sample",
+            "tested_on": "2026-03-04",
+            "calorific_kj_per_kg": 19000,
+            "moisture_bp": 1000,
+            "chlorine_bp": 40,
+            "ash_bp": 1200,
+        },
+    )
+    result = issue_calorific_test(store, registry, row_int(test, "id"))
+    assert result["verdict"] == "pass"
+    assert result["calorific_band"] == "premium"
+    assert result["fee_cents"] == 8500
+    assert result["bale_total_cents"] == 43700
+    stored_bale = get_record(store, registry, "rdf-bale", row_int(bale, "id"))
+    assert row_int(stored_bale, "calorific_kj_per_kg") == 19000
+    assert row_int(stored_bale, "total_cents") == 43700
+    assert get_record(store, registry, "calorific-test", row_int(test, "id"))["status"] == "issued"
+    with pytest.raises(ConflictError):
+        issue_calorific_test(store, registry, row_int(test, "id"))
+    foreign = create_record(
+        store,
+        registry,
+        "calorific-test",
+        {
+            "code": "CT-2",
+            "facility_id": other_id,
+            "rdf_bale_id": row_int(bale, "id"),
+            "label": "Foreign sample",
+            "tested_on": "2026-03-04",
+            "calorific_kj_per_kg": 16000,
+        },
+    )
+    with pytest.raises(ConflictError):
+        issue_calorific_test(store, registry, row_int(foreign, "id"))
