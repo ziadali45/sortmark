@@ -133,3 +133,92 @@ def test_complete_batch_yield_and_feedstock_transition(
     assert stored["status"] == "processed"
     with pytest.raises(ConflictError):
         complete_rdf_batch(store, registry, row_int(batch, "id"), rdf_grams=1)
+
+
+def test_complete_batch_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    feedstock = seed_feedstock(store, registry, facility_id)
+    unaccepted = seed_batch(store, registry, facility_id, row_int(feedstock, "id"), code="RB-2")
+    with pytest.raises(ConflictError):
+        complete_rdf_batch(store, registry, row_int(unaccepted, "id"), rdf_grams=1000)
+    assert get_record(store, registry, "rdf-batch", row_int(unaccepted, "id"))["status"] == (
+        "planned"
+    )
+    accept_rdf_feedstock(store, registry, row_int(feedstock, "id"))
+    foreign = seed_batch(store, registry, other_id, row_int(feedstock, "id"), code="RB-3")
+    with pytest.raises(ConflictError):
+        complete_rdf_batch(store, registry, row_int(foreign, "id"), rdf_grams=1000)
+    oversized = seed_batch(
+        store, registry, facility_id, row_int(feedstock, "id"), code="RB-4", input_grams=3_000_000
+    )
+    with pytest.raises(ValidationError):
+        complete_rdf_batch(store, registry, row_int(oversized, "id"), rdf_grams=1000)
+    batch = seed_batch(store, registry, facility_id, row_int(feedstock, "id"), code="RB-5")
+    with pytest.raises(ValidationError):
+        complete_rdf_batch(store, registry, row_int(batch, "id"), rdf_grams=2_000_001)
+    assert row_int(get_record(store, registry, "rdf-batch", row_int(batch, "id")), "rdf_grams") == 0
+
+
+def test_book_bale_and_aggregate(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    other_id = seed_facility(store, registry, code="MRF2")
+    batch = seed_batch(store, registry, facility_id, None)
+    result = book_rdf_bale(
+        store,
+        registry,
+        code="BALE-1",
+        facility_id=facility_id,
+        label="Kiln bale",
+        grade="standard",
+        grams=1_000_000,
+        volume_litres=1800,
+        calorific_kj_per_kg=19000,
+        moisture_bp=1000,
+        chlorine_bp=40,
+        rdf_batch_id=row_int(batch, "id"),
+    )
+    assert result["price_cents_per_kg"] == 38
+    assert result["total_cents"] == 46740
+    assert result["calorific_band"] == "premium"
+    assert result["density_kg_per_m3"] == 556
+    assert result["factor_bp"] == 12300
+    with pytest.raises(ConflictError):
+        book_rdf_bale(
+            store,
+            registry,
+            code="BALE-2",
+            facility_id=other_id,
+            label="Foreign",
+            grade="standard",
+            grams=1000,
+            rdf_batch_id=row_int(batch, "id"),
+        )
+    aggregate = book_aggregate_lot(
+        store,
+        registry,
+        code="AGG-1",
+        facility_id=facility_id,
+        label="Crushed concrete",
+        aggregate_type="crushed_concrete",
+        grading="fine",
+        grams=2_000_000,
+        fines_bp=400,
+        contamination_bp=100,
+        rdf_batch_id=row_int(batch, "id"),
+    )
+    assert aggregate["price_cents_per_kg"] == 9
+    assert aggregate["total_cents"] == 19602
+    assert aggregate["quality_grade"] == "construction"
+    agreed = book_aggregate_lot(
+        store,
+        registry,
+        code="AGG-2",
+        facility_id=facility_id,
+        label="Agreed price",
+        aggregate_type="soil",
+        grading="medium",
+        grams=1_000_000,
+        price_cents_per_kg=4,
+    )
+    assert agreed["total_cents"] == 4000
