@@ -323,3 +323,91 @@ def test_issue_calorific_test_reprices_bale(store: Store, registry: SpecRegistry
     )
     with pytest.raises(ConflictError):
         issue_calorific_test(store, registry, row_int(foreign, "id"))
+
+
+def seed_shipment(
+    store: Store,
+    registry: SpecRegistry,
+    facility_id: int,
+    *,
+    code: str = "SHIP-1",
+    freight_cents: int = 80_000,
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "rdf-shipment",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": "Kiln load",
+            "destination": "Cement works",
+            "shipped_on": "2026-03-05",
+            "grams": 20_000_000,
+            "bales": 40,
+            "value_cents": 500_000,
+            "freight_cents": freight_cents,
+            "handling_bp": 250,
+        },
+    )
+
+
+def test_dispatch_shipment_net_value(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    shipment = seed_shipment(store, registry, facility_id)
+    result = dispatch_rdf_shipment(
+        store, registry, row_int(shipment, "id"), shipped_on="2026-03-06"
+    )
+    assert result["net_cents"] == 407500
+    assert result["value_cents_per_kg"] == 25
+    assert result["grams_per_bale"] == 500_000
+    stored = get_record(store, registry, "rdf-shipment", row_int(shipment, "id"))
+    assert stored["status"] == "dispatched"
+    assert stored["shipped_on"] == "2026-03-06"
+    with pytest.raises(ConflictError):
+        dispatch_rdf_shipment(store, registry, row_int(shipment, "id"))
+    losing = seed_shipment(store, registry, facility_id, code="SHIP-2", freight_cents=600_000)
+    with pytest.raises(ValidationError):
+        dispatch_rdf_shipment(store, registry, row_int(losing, "id"))
+    assert get_record(store, registry, "rdf-shipment", row_int(losing, "id"))["status"] == "planned"
+
+
+def seed_target(
+    store: Store, registry: SpecRegistry, facility_id: int, *, code: str = "TGT-1"
+) -> dict[str, object]:
+    return create_record(
+        store,
+        registry,
+        "rdf-target",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": "March target",
+            "starts_on": "2026-03-01",
+            "ends_on": "2026-03-31",
+            "target_grams": 1_000_000,
+            "bonus_cents_per_kg": 6,
+        },
+    )
+
+
+def test_assess_target_met_and_missed(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_facility(store, registry)
+    target = seed_target(store, registry, facility_id)
+    result = assess_rdf_target(store, registry, row_int(target, "id"), achieved_grams=1_100_000)
+    assert result["attainment_bp"] == 11000
+    assert result["verdict"] == "met"
+    assert result["remaining_grams"] == 0
+    assert result["bonus_cents"] == 600
+    stored = get_record(store, registry, "rdf-target", row_int(target, "id"))
+    assert stored["status"] == "met"
+    assert row_int(stored, "attainment_bp") == 11000
+    with pytest.raises(ConflictError):
+        assess_rdf_target(store, registry, row_int(target, "id"), achieved_grams=1)
+    missed = seed_target(store, registry, facility_id, code="TGT-2")
+    short = assess_rdf_target(store, registry, row_int(missed, "id"), achieved_grams=900_000)
+    assert short["attainment_bp"] == 9000
+    assert short["verdict"] == "near"
+    assert short["remaining_grams"] == 100_000
+    assert short["bonus_cents"] == 0
+    assert get_record(store, registry, "rdf-target", row_int(missed, "id"))["status"] == "missed"
