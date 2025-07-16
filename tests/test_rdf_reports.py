@@ -23,7 +23,7 @@ from sortmark.rdf_reports import (
     rdf_report,
     shipments_by_status,
     targets_by_status,
-    tests_by_method,
+    tests_by_method as calorific_tests_by_method,
 )
 from sortmark.records import create_record, row_int
 from sortmark.specs import SpecRegistry
@@ -175,3 +175,71 @@ def seed_plant(store: Store, registry: SpecRegistry) -> int:
     )
     assess_rdf_target(store, registry, row_int(target, "id"), achieved_grams=1_100_000)
     return facility_id
+
+
+def test_feedstock_and_batch_reports(store: Store, registry: SpecRegistry) -> None:
+    seed_plant(store, registry)
+    feedstock = feedstock_by_category(store)
+    assert len(feedstock) == 1
+    assert feedstock[0]["category"] == "plastic_reject"
+    assert feedstock[0]["status"] == "processed"
+    assert feedstock[0]["gross_grams"] == 2_000_000
+    assert feedstock[0]["expected_rdf_grams"] == 1_520_000
+    assert feedstock[0]["mean_moisture_bp"] == 1000
+    assert feedstock[0]["mean_chlorine_bp"] == 40
+    assert feedstock[0]["total_cents"] == 72960
+    summary = batch_summary(store)
+    assert summary["batches"] == 1
+    assert summary["input_grams"] == 2_000_000
+    assert summary["rdf_grams"] == 1_520_000
+    assert summary["loss_grams"] == 30_000
+    assert summary["yield_bp"] == 7600
+    assert summary["aggregate_bp"] == 1000
+    assert summary["fines_bp"] == 750
+    assert summary["reject_bp"] == 500
+
+
+def test_bale_aggregate_and_fines_reports(store: Store, registry: SpecRegistry) -> None:
+    seed_plant(store, registry)
+    bales = bales_by_grade(store)
+    assert len(bales) == 1
+    assert bales[0]["grade"] == "standard"
+    assert bales[0]["grams"] == 1_000_000
+    assert bales[0]["total_cents"] == 46740
+    assert bales[0]["mean_cents_per_kg"] == 47
+    assert bales[0]["mean_calorific_kj_per_kg"] == 19000
+    assert bales[0]["calorific_band"] == "premium"
+    assert bales[0]["mean_chlorine_bp"] == 40
+    assert bales[0]["density_kg_per_m3"] == 556
+    aggregates = aggregates_by_type(store)
+    assert aggregates[0]["aggregate_type"] == "crushed_concrete"
+    assert aggregates[0]["grading"] == "fine"
+    assert aggregates[0]["total_cents"] == 19602
+    assert aggregates[0]["mean_fines_bp"] == 400
+    assert aggregates[0]["mean_contamination_bp"] == 100
+    fines = fines_by_status(store)
+    assert fines[0]["status"] == "manifested"
+    assert fines[0]["grams"] == 800_000
+    assert fines[0]["mean_organic_bp"] == 4000
+    assert fines[0]["total_cents"] == 13440
+
+
+def test_test_shipment_and_target_reports(store: Store, registry: SpecRegistry) -> None:
+    seed_plant(store, registry)
+    tests = calorific_tests_by_method(store)
+    assert tests[0]["method"] == "bomb"
+    assert tests[0]["tests"] == 1
+    assert tests[0]["mean_calorific_kj_per_kg"] == 19000
+    assert tests[0]["calorific_band"] == "premium"
+    assert tests[0]["mean_chlorine_bp"] == 40
+    assert tests[0]["total_cents"] == 8500
+    shipments = shipments_by_status(store)
+    assert shipments[0]["status"] == "dispatched"
+    assert shipments[0]["grams_per_bale"] == 500_000
+    assert shipments[0]["total_cents"] == 407500
+    assert shipments[0]["value_cents_per_kg"] == 25
+    targets = targets_by_status(store)
+    assert targets[0]["status"] == "met"
+    assert targets[0]["attainment_bp"] == 11000
+    assert targets[0]["verdict"] == "met"
+    assert targets[0]["total_cents"] == 600
