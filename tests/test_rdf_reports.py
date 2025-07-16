@@ -243,3 +243,53 @@ def test_test_shipment_and_target_reports(store: Store, registry: SpecRegistry) 
     assert targets[0]["attainment_bp"] == 11000
     assert targets[0]["verdict"] == "met"
     assert targets[0]["total_cents"] == 600
+
+
+def test_open_feedstock_and_combined_report(store: Store, registry: SpecRegistry) -> None:
+    facility_id = seed_plant(store, registry)
+    create_record(
+        store,
+        registry,
+        "rdf-feedstock",
+        {
+            "code": "FS-2",
+            "facility_id": facility_id,
+            "label": "Waiting load",
+            "category": "mixed_msw",
+            "received_on": "2026-03-01",
+            "gross_grams": 500_000,
+            "moisture_bp": 3000,
+            "chlorine_bp": 60,
+        },
+    )
+    waiting = open_feedstock(store, on_date="2026-03-06")
+    assert len(waiting) == 1
+    assert waiting[0]["code"] == "FS-2"
+    assert waiting[0]["days_waiting"] == 5
+    assert waiting[0]["status"] == "received"
+    report = rdf_report(store, registry, on_date="2026-03-06")
+    assert report["on_date"] == "2026-03-06"
+    assert report["feedstock_grams"] == 2_500_000
+    assert report["stored_bale_grams"] == 1_000_000
+    assert report["manifested_fines_grams"] == 800_000
+    assert report["open_feedstock_count"] == 1
+    batches = report["batches"]
+    assert isinstance(batches, dict)
+    assert batches["yield_bp"] == 7600
+    with pytest.raises(ValidationError):
+        rdf_report(store, registry, on_date="06-03-2026")
+
+
+def test_empty_reports(store: Store, registry: SpecRegistry) -> None:
+    assert feedstock_by_category(store) == []
+    assert bales_by_grade(store) == []
+    assert aggregates_by_type(store) == []
+    assert fines_by_status(store) == []
+    assert calorific_tests_by_method(store) == []
+    assert shipments_by_status(store) == []
+    assert targets_by_status(store) == []
+    summary = batch_summary(store)
+    assert summary == {"batches": 0, "input_grams": 0, "rdf_grams": 0, "yield_bp": 0}
+    report = rdf_report(store, registry, on_date="2026-03-06")
+    assert report["feedstock_grams"] == 0
+    assert report["open_feedstock_count"] == 0
