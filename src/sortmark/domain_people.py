@@ -69,6 +69,7 @@ PERMISSIONS = (
     "plastics.write",
     "paper.write",
     "ewaste.write",
+    "rdf.write",
     "record.read",
     "record.write",
     "data.admin",
