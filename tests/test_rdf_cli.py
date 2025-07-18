@@ -85,3 +85,81 @@ def seed_cli_plant(capsys: pytest.CaptureFixture[str], db: Path) -> None:
     )
     assert batch["id"] == 1
     assert batch["status"] == "planned"
+
+
+def test_rdf_cli_flow(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    db = tmp_path / "plant.db"
+    seed_cli_plant(capsys, db)
+    accepted = invoke(capsys, db, "accept-rdf-feedstock", "--feedstock-id", "1")
+    assert accepted["verdict"] == "accept"
+    assert accepted["expected_rdf_grams"] == 1_520_000
+    assert accepted["total_cents"] == 72960
+    completed = invoke(
+        capsys,
+        db,
+        "complete-rdf-batch",
+        "--batch-id",
+        "1",
+        "--rdf-grams",
+        "1520000",
+        "--aggregate-grams",
+        "200000",
+        "--fines-grams",
+        "150000",
+        "--reject-grams",
+        "100000",
+    )
+    assert completed["yield_bp"] == 7600
+    assert completed["loss_grams"] == 30_000
+    bale = invoke(
+        capsys,
+        db,
+        "book-rdf-bale",
+        "--code",
+        "BALE-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Kiln bale",
+        "--grade",
+        "standard",
+        "--grams",
+        "1000000",
+        "--volume-litres",
+        "1800",
+        "--calorific-kj-per-kg",
+        "19000",
+        "--moisture-bp",
+        "1000",
+        "--chlorine-bp",
+        "40",
+        "--rdf-batch-id",
+        "1",
+    )
+    assert bale["total_cents"] == 46740
+    assert bale["calorific_band"] == "premium"
+    aggregate = invoke(
+        capsys,
+        db,
+        "book-aggregate-lot",
+        "--code",
+        "AGG-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Crushed concrete",
+        "--aggregate-type",
+        "crushed_concrete",
+        "--grading",
+        "fine",
+        "--grams",
+        "2000000",
+        "--fines-bp",
+        "400",
+        "--contamination-bp",
+        "100",
+        "--rdf-batch-id",
+        "1",
+    )
+    assert aggregate["total_cents"] == 19602
+    assert aggregate["quality_grade"] == "construction"
