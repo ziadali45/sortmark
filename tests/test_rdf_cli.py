@@ -163,3 +163,140 @@ def test_rdf_cli_flow(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> Non
     )
     assert aggregate["total_cents"] == 19602
     assert aggregate["quality_grade"] == "construction"
+
+
+def test_rdf_cli_fines_test_shipment_target_report(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    db = tmp_path / "plant.db"
+    seed_cli_plant(capsys, db)
+    invoke(capsys, db, "accept-rdf-feedstock", "--feedstock-id", "1")
+    fines = invoke(
+        capsys,
+        db,
+        "fines-lot",
+        "add",
+        "--code",
+        "FIN-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Screen fines",
+        "--grams",
+        "800000",
+        "--organic-bp",
+        "4000",
+        "--moisture-bp",
+        "3500",
+    )
+    assert fines["id"] == 1
+    manifested = invoke(capsys, db, "manifest-fines-lot", "--lot-id", "1")
+    assert manifested["total_cents"] == 13440
+    bale = invoke(
+        capsys,
+        db,
+        "book-rdf-bale",
+        "--code",
+        "BALE-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Kiln bale",
+        "--grade",
+        "standard",
+        "--grams",
+        "1000000",
+        "--volume-litres",
+        "2000",
+        "--calorific-kj-per-kg",
+        "15000",
+    )
+    assert bale["total_cents"] == 38000
+    test = invoke(
+        capsys,
+        db,
+        "calorific-test",
+        "add",
+        "--code",
+        "CT-1",
+        "--facility-id",
+        "1",
+        "--rdf-bale-id",
+        "1",
+        "--label",
+        "March sample",
+        "--tested-on",
+        "2026-03-04",
+        "--calorific-kj-per-kg",
+        "19000",
+        "--moisture-bp",
+        "1000",
+        "--chlorine-bp",
+        "40",
+        "--ash-bp",
+        "1200",
+    )
+    assert test["id"] == 1
+    issued = invoke(capsys, db, "issue-calorific-test", "--test-id", "1")
+    assert issued["verdict"] == "pass"
+    assert issued["bale_total_cents"] == 43700
+    shipment = invoke(
+        capsys,
+        db,
+        "rdf-shipment",
+        "add",
+        "--code",
+        "SHIP-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "Kiln load",
+        "--destination",
+        "Cement works",
+        "--shipped-on",
+        "2026-03-05",
+        "--grams",
+        "20000000",
+        "--bales",
+        "40",
+        "--value-cents",
+        "500000",
+        "--freight-cents",
+        "80000",
+        "--handling-bp",
+        "250",
+    )
+    assert shipment["id"] == 1
+    dispatched = invoke(capsys, db, "dispatch-rdf-shipment", "--shipment-id", "1")
+    assert dispatched["net_cents"] == 407500
+    target = invoke(
+        capsys,
+        db,
+        "rdf-target",
+        "add",
+        "--code",
+        "TGT-1",
+        "--facility-id",
+        "1",
+        "--label",
+        "March target",
+        "--starts-on",
+        "2026-03-01",
+        "--ends-on",
+        "2026-03-31",
+        "--target-grams",
+        "1000000",
+        "--bonus-cents-per-kg",
+        "6",
+    )
+    assert target["id"] == 1
+    assessed = invoke(
+        capsys, db, "assess-rdf-target", "--target-id", "1", "--achieved-grams", "1100000"
+    )
+    assert assessed["attainment_bp"] == 11000
+    assert assessed["bonus_cents"] == 600
+    report = invoke(capsys, db, "rdf-report", "--on", "2026-03-06")
+    assert report["feedstock_grams"] == 2_000_000
+    assert report["stored_bale_grams"] == 1_000_000
+    assert report["manifested_fines_grams"] == 800_000
+    assert report["open_feedstock_count"] == 0
