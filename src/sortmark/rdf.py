@@ -421,9 +421,7 @@ def test_fee_cents(method: str) -> int:
     return TEST_FEE_CENTS[method]
 
 
-def test_verdict(
-    calorific_kj_per_kg: int, chlorine_bp: int, moisture_bp: int, ash_bp: int
-) -> str:
+def test_verdict(calorific_kj_per_kg: int, chlorine_bp: int, moisture_bp: int, ash_bp: int) -> str:
     """Kiln acceptance verdict from a calorific test.
 
     A pass needs standard heat, chlorine within spec and
@@ -508,9 +506,7 @@ def target_remaining_grams(achieved_grams: int, target_grams: int) -> int:
     return max(0, target_grams - achieved_grams)
 
 
-def target_bonus_cents(
-    achieved_grams: int, target_grams: int, bonus_cents_per_kg: int
-) -> int:
+def target_bonus_cents(achieved_grams: int, target_grams: int, bonus_cents_per_kg: int) -> int:
     """Bonus on grams produced beyond target, in cents.
 
     Only the excess over target earns the per-kilogram

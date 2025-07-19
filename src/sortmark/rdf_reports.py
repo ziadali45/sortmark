@@ -99,9 +99,7 @@ def bales_by_grade(store: Store) -> list[dict[str, object]]:
         grams = row_int(row, "grams")
         total = row_int(row, "total_cents")
         volume = row_int(row, "volume_litres")
-        mean_calorific = (
-            div_half_up(row_int(row, "calorific_weighted"), grams) if grams else 0
-        )
+        mean_calorific = div_half_up(row_int(row, "calorific_weighted"), grams) if grams else 0
         result.append(
             {
                 "grade": str(row["grade"]),
