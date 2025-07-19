@@ -147,9 +147,7 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             "target_grams INTEGER NOT NULL DEFAULT 0, "
             "achieved_grams INTEGER NOT NULL DEFAULT 0, "
             "attainment_bp INTEGER NOT NULL DEFAULT 0, "
-            "bonus_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            + TOTAL_CENTS_COLUMN
-            + DRAFT_STATUS,
+            "bonus_cents_per_kg INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + DRAFT_STATUS,
             "CREATE INDEX idx_rdf_shipments_facility ON rdf_shipments (facility_id, status)",
             "CREATE INDEX idx_rdf_shipments_date ON rdf_shipments (shipped_on, status)",
             "CREATE INDEX idx_rdf_targets_facility ON rdf_targets (facility_id, status)",

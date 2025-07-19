@@ -74,9 +74,7 @@ def accept_rdf_feedstock(
             {"expected_rdf_grams": expected, "total_cents": total},
             actor=actor,
         )
-        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[
-            verdict
-        ]
+        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
         if target == str(feedstock["status"]):
             updated = get_record(store, registry, "rdf-feedstock", feedstock_id)
         else:
