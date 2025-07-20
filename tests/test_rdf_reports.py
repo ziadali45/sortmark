@@ -23,8 +23,8 @@ from sortmark.rdf_reports import (
     rdf_report,
     shipments_by_status,
     targets_by_status,
-    tests_by_method as calorific_tests_by_method,
 )
+from sortmark.rdf_reports import tests_by_method as calorific_tests_by_method
 from sortmark.records import create_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
