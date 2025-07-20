@@ -19,9 +19,7 @@ def seed_facility(store: Store, registry: SpecRegistry) -> int:
     return row_int(facility, "id")
 
 
-def seed_feedstock(
-    store: Store, registry: SpecRegistry, facility_id: int
-) -> dict[str, object]:
+def seed_feedstock(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -62,9 +60,7 @@ def test_rdf_specs_registered_with_migrations(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_feedstock_and_batch_defaults_and_transitions(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_feedstock_and_batch_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
     facility_id = seed_facility(store, registry)
     feedstock = seed_feedstock(store, registry, facility_id)
     assert feedstock["status"] == "received"
@@ -136,7 +132,9 @@ def test_bale_lot_and_test_specs(store: Store, registry: SpecRegistry) -> None:
         {"code": "FIN-1", "facility_id": facility_id, "label": "Screen fines", "grams": 100_000},
     )
     assert fines["status"] == "stored"
-    moved_fines = transition_record(store, registry, "fines-lot", row_int(fines, "id"), "manifested")
+    moved_fines = transition_record(
+        store, registry, "fines-lot", row_int(fines, "id"), "manifested"
+    )
     assert moved_fines["status"] == "manifested"
     test = create_record(
         store,
