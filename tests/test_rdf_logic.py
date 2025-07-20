@@ -35,10 +35,10 @@ from sortmark.rdf import (
     target_bonus_cents,
     target_remaining_grams,
     target_verdict,
-    test_fee_cents as fee_cents_for,
-    test_verdict as verdict_for,
     yield_verdict,
 )
+from sortmark.rdf import test_fee_cents as fee_cents_for
+from sortmark.rdf import test_verdict as verdict_for
 
 
 def test_expected_rdf_and_gate_value() -> None:
