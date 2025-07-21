@@ -71,6 +71,7 @@ PERMISSIONS = (
     "ewaste.write",
     "tyres.write",
     "timber.write",
+    "rdf.write",
     "record.read",
     "record.write",
     "data.admin",
