@@ -109,7 +109,7 @@ def test_residual_specs_registered_with_migrations() -> None:
     assert [version for version, _ in RESIDUAL_MIGRATIONS] == [72, 73, 74]
     versions = [version for version, _ in all_migrations()]
     assert versions == sorted(versions)
-    assert versions[-1] == 95
+    assert versions[-1] == 104
 
 
 def test_stream_contractor_cell_defaults(store: Store, registry: SpecRegistry) -> None:
