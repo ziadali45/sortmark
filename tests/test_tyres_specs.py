@@ -27,7 +27,7 @@ def test_tyres_specs_registered_with_migrations(store: Store, registry: SpecRegi
         assert registry.get(spec.name) is spec
         assert spec.table in store.table_names()
     assert [version for version, _ in TYRES_MIGRATIONS] == [96, 97, 98]
-    assert store.applied_migrations()[-1] == 98
+    assert store.applied_migrations()[-1] == 104
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
 

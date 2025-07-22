@@ -57,7 +57,7 @@ def test_ewaste_specs_registered_with_migrations(store: Store) -> None:
     assert [version for version, _ in EWASTE_MIGRATIONS] == [93, 94, 95]
     versions = [version for version, _ in all_migrations()]
     assert versions == sorted(set(versions))
-    assert store.applied_migrations()[-3:] == [93, 94, 95]
+    assert store.applied_migrations()[-1] == 104
     assert store.integrity_check() == "ok"
     assert store.foreign_key_violations() == []
 
