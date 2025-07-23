@@ -27,10 +27,10 @@ def test_timber_specs_registered_with_migrations() -> None:
     ]
     for spec in TIMBER_SPECS:
         assert spec.name in registry.names()
-    assert len(registry.names()) == 253
+    assert len(registry.names()) == 269
     assert [version for version, _ in TIMBER_MIGRATIONS] == [99, 100, 101]
     versions = [version for version, _ in all_migrations()]
-    assert versions[-1] == 101
+    assert versions[-1] == 104
 
 
 def test_source_defaults(store: Store, registry: SpecRegistry) -> None:
