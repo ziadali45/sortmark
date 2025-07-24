@@ -1,6 +1,6 @@
 # Commands
 
-`sortmark` has 1601 leaf commands. Every command prints JSON to
+`sortmark` has 1749 leaf commands. Every command prints JSON to
 stdout; errors print a JSON object to stderr and exit 1. Global
 flags come before the command: `--db PATH` (default `sortmark.db`),
 `--actor NAME` (recorded in the audit log, default `cli`) and
@@ -105,6 +105,14 @@ Paper: `paper-grade`, `paper-bale`, `moisture-test`,
 E-waste: `device-intake`, `dismantle-batch`, `circuit-board-lot`,
 `battery-lot`, `cable-lot`, `hazardous-component`,
 `ewaste-shipment`, `data-destruction-cert`.
+Tyres: `tyre-source`, `tyre-lot`, `shred-batch`, `crumb-lot`,
+`steel-wire-lot`, `textile-fluff-lot`, `rubber-shipment`,
+`tyre-target`.
+Timber: `timber-source`, `timber-lot`, `chip-batch`, `chip-lot`,
+`mulch-lot`, `contamination-check`, `biomass-shipment`,
+`timber-target`.
+RDF: `rdf-feedstock`, `rdf-batch`, `rdf-bale`, `aggregate-lot`,
+`fines-lot`, `calorific-test`, `rdf-shipment`, `rdf-target`.
 
 Example:
 
@@ -583,6 +591,40 @@ sortmark --db plant.db bale list --limit 50
 - `issue-data-destruction-cert` — certify data destruction.
 - `ewaste-report` — intakes, dismantling, boards, batteries,
   cables, hazardous, shipments and destruction.
+- `receive-tyre-lot` — receive a tyre lot against an active
+  tyre source.
+- `shred-tyre-lot` — shred a received tyre lot.
+- `produce-crumb-lot` — produce a crumb lot from shredding.
+- `plan-rubber-shipment` / `dispatch-rubber-shipment` — plan
+  and dispatch a rubber shipment.
+- `set-tyre-target` / `assess-tyre-target` — set and assess a
+  tyre recovery target.
+- `tyres-report` — tyre lots, shredding, crumb, wire, fluff,
+  shipments and targets.
+- `receive-timber-lot` — receive a timber lot and judge it
+  against its source.
+- `record-contamination-check` — record a contamination check
+  on a timber lot.
+- `start-chip-batch` / `void-chip-batch` / `run-chip` — chip
+  batch lifecycle.
+- `dispatch-biomass-shipment` / `deliver-biomass-shipment` /
+  `void-biomass-shipment` — biomass shipment lifecycle.
+- `assess-timber-target` / `close-timber-target` — assess and
+  close a timber recovery target.
+- `timber-report` — timber lots, chipping, mulch, biomass
+  shipments and targets.
+- `accept-rdf-feedstock` — gate and value RDF feedstock on
+  chlorine and moisture.
+- `complete-rdf-batch` — complete an RDF batch with screened
+  outputs.
+- `book-rdf-bale` / `book-aggregate-lot` — book RDF bales and
+  aggregate lots.
+- `manifest-fines-lot` — manifest a fines lot for disposal.
+- `issue-calorific-test` — issue a calorific test result.
+- `dispatch-rdf-shipment` — dispatch an RDF shipment.
+- `assess-rdf-target` — assess an RDF recovery target.
+- `rdf-report` — feedstock, batches, bales, aggregates, fines,
+  calorific tests, shipments and targets.
 
 ## Reports and administration
 
