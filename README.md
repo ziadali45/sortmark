@@ -32,7 +32,7 @@ named volume.
 
 ## Commands
 
-1601 leaf commands in total. Entity groups (each with `add`, `list`,
+1749 leaf commands in total. Entity groups (each with `add`, `list`,
 `show`, `update`, and `transition` where the entity has a status):
 `facility`, `material`, `party`, `line`, `load`, `bale`, `shipment`,
 `equipment`, `incident`, `sample`, `work-order`, `invoice`,
@@ -104,7 +104,14 @@ named volume.
 `fibre-lot`, `repulp-run`, `paper-shipment`, `reject-load`,
 `device-intake`, `dismantle-batch`, `circuit-board-lot`,
 `battery-lot`, `cable-lot`, `hazardous-component`,
-`ewaste-shipment`, `data-destruction-cert`.
+`ewaste-shipment`, `data-destruction-cert`, `tyre-source`,
+`tyre-lot`, `shred-batch`, `crumb-lot`, `steel-wire-lot`,
+`textile-fluff-lot`, `rubber-shipment`, `tyre-target`,
+`timber-source`, `timber-lot`, `chip-batch`, `chip-lot`,
+`mulch-lot`, `contamination-check`, `biomass-shipment`,
+`timber-target`, `rdf-feedstock`, `rdf-batch`, `rdf-bale`,
+`aggregate-lot`, `fines-lot`, `calorific-test`, `rdf-shipment`,
+`rdf-target`.
 
 Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `price-shipment`, `assign-role`, `revoke-role`, `authorize`,
@@ -239,7 +246,18 @@ Domain commands: `receive-load`, `process-load`, `grade-bale`,
 `accept-device-intake`, `complete-dismantle-batch`,
 `book-circuit-board-lot`, `classify-battery-lot`, `book-cable-lot`,
 `manifest-hazardous-component`, `dispatch-ewaste-shipment`,
-`issue-data-destruction-cert`, `ewaste-report`.
+`issue-data-destruction-cert`, `ewaste-report`,
+`receive-tyre-lot`, `shred-tyre-lot`, `produce-crumb-lot`,
+`plan-rubber-shipment`, `dispatch-rubber-shipment`,
+`set-tyre-target`, `assess-tyre-target`, `tyres-report`,
+`receive-timber-lot`, `record-contamination-check`,
+`start-chip-batch`, `void-chip-batch`, `run-chip`,
+`dispatch-biomass-shipment`, `deliver-biomass-shipment`,
+`void-biomass-shipment`, `assess-timber-target`,
+`close-timber-target`, `timber-report`, `accept-rdf-feedstock`,
+`complete-rdf-batch`, `book-rdf-bale`, `book-aggregate-lot`,
+`manifest-fines-lot`, `issue-calorific-test`,
+`dispatch-rdf-shipment`, `assess-rdf-target`, `rdf-report`.
 See [docs/commands.md](docs/commands.md) for the full reference.
 
 ## Layout

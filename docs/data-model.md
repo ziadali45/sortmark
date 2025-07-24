@@ -261,6 +261,22 @@ below hold for every entity without per-entity code.
   `hazardous-component`, `ewaste-shipment` and
   `data-destruction-cert`.
 
+## Tyres, timber and RDF
+
+- Tyres: `tyre-source`, `tyre-lot` (gated on wear against its
+  source), `shred-batch`, `crumb-lot` (priced by purity band),
+  `steel-wire-lot`, `textile-fluff-lot`, `rubber-shipment`
+  and `tyre-target`.
+- Timber: `timber-source`, `timber-lot` (judged on moisture
+  and contamination against its source), `chip-batch`,
+  `chip-lot`, `mulch-lot`, `contamination-check`,
+  `biomass-shipment` and `timber-target`.
+- RDF and aggregates: `rdf-feedstock` (gated and valued on
+  chlorine and moisture), `rdf-batch` (screened into RDF,
+  aggregate, fines and reject outputs), `rdf-bale`,
+  `aggregate-lot`, `fines-lot`, `calorific-test`,
+  `rdf-shipment` and `rdf-target`.
+
 ## Migrations
 
 Schema changes are ordered, append-only migrations registered per
