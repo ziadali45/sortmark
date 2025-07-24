@@ -3,6 +3,24 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [0.11.0] - 2023-12-26
+
+### Added
+
+- Tyres and rubber recycling: tyre sources and lots gated on
+  wear, shred batches, crumb lots priced by purity band,
+  steel-wire and textile-fluff lots, rubber shipments, and
+  tyre recovery targets.
+- Timber and wood recycling: timber sources and lots judged
+  on moisture and contamination, chip batches and lots, mulch
+  lots, contamination checks, biomass shipments, and timber
+  recovery targets.
+- RDF and aggregates: feedstock gated and valued on chlorine
+  and moisture, batches screened into RDF, aggregate, fines
+  and reject outputs, RDF bales, aggregate and fines lots,
+  calorific tests, RDF shipments, and RDF targets
+  (1749 leaf commands).
+
 ## [0.10.0] - 2023-12-26
 
 ### Added
