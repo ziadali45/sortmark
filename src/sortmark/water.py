@@ -10,71 +10,24 @@ litres; pH and turbidity are tenths. Reports live in
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.money import ratio_bp, require_non_negative, require_positive
 from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import add_days, days_between, require_date
-
-PH_MIN_X10 = 60
-PH_MAX_X10 = 90
-TURBIDITY_MAX_NTU_X10 = 50
-CONDUCTIVITY_MAX_US_CM = 2500
-TANK_CLEAN_INTERVAL_DAYS = 180
-LEAK_SEVERITY_WEIGHTS = {"minor": 1, "major": 3, "burst": 9}
-
-
-def tank_fill_bp(capacity_litres: int, current_litres: int) -> int:
-    """Tank fill share in basis points, floored."""
-    require_positive("capacity_litres", capacity_litres)
-    require_non_negative("current_litres", current_litres)
-    if current_litres > capacity_litres:
-        raise ValidationError("current_litres cannot exceed capacity_litres")
-    return ratio_bp(current_litres, capacity_litres)
-
-
-def tank_standing(capacity_litres: int, current_litres: int, low_level_litres: int) -> str:
-    """Tank standing: empty, low, ok or full."""
-    require_non_negative("low_level_litres", low_level_litres)
-    fill = tank_fill_bp(capacity_litres, current_litres)
-    if current_litres == 0:
-        return "empty"
-    if current_litres <= low_level_litres:
-        return "low"
-    if fill >= 9500:
-        return "full"
-    return "ok"
-
-
-def days_of_supply(current_litres: int, daily_use_litres: int) -> int:
-    """Whole days a tank lasts at a daily draw, floored."""
-    require_non_negative("current_litres", current_litres)
-    require_positive("daily_use_litres", daily_use_litres)
-    return current_litres // daily_use_litres
-
-
-def source_headroom_bp(daily_limit_litres: int, used_litres: int) -> int:
-    """Share of a source daily limit still unused, in bp."""
-    require_positive("daily_limit_litres", daily_limit_litres)
-    require_non_negative("used_litres", used_litres)
-    if used_litres > daily_limit_litres:
-        raise ValidationError("used_litres cannot exceed daily_limit_litres")
-    return ratio_bp(daily_limit_litres - used_litres, daily_limit_litres)
-
-
-def water_cost_cents(litres: int, cost_cents_per_kilolitre: int) -> int:
-    """Cost of a volume at a per-kilolitre rate, rounded half up."""
-    require_non_negative("litres", litres)
-    require_non_negative("cost_cents_per_kilolitre", cost_cents_per_kilolitre)
-    return div_half_up(litres * cost_cents_per_kilolitre, 1000)
-
-
-def dust_rate_litres_per_minute(litres_used: int, duration_minutes: int) -> int:
-    """Dust suppression application rate, litres per minute floored."""
-    require_non_negative("litres_used", litres_used)
-    require_positive("duration_minutes", duration_minutes)
-    return litres_used // duration_minutes
+from sortmark.water_rules import CONDUCTIVITY_MAX_US_CM as CONDUCTIVITY_MAX_US_CM
+from sortmark.water_rules import LEAK_SEVERITY_WEIGHTS as LEAK_SEVERITY_WEIGHTS
+from sortmark.water_rules import PH_MAX_X10 as PH_MAX_X10
+from sortmark.water_rules import PH_MIN_X10 as PH_MIN_X10
+from sortmark.water_rules import TANK_CLEAN_INTERVAL_DAYS as TANK_CLEAN_INTERVAL_DAYS
+from sortmark.water_rules import TURBIDITY_MAX_NTU_X10 as TURBIDITY_MAX_NTU_X10
+from sortmark.water_rules import days_of_supply as days_of_supply
+from sortmark.water_rules import dust_rate_litres_per_minute as dust_rate_litres_per_minute
+from sortmark.water_rules import source_headroom_bp as source_headroom_bp
+from sortmark.water_rules import tank_fill_bp as tank_fill_bp
+from sortmark.water_rules import tank_standing as tank_standing
+from sortmark.water_rules import water_cost_cents as water_cost_cents
 
 
 def quality_verdict(ph_x10: int, turbidity_ntu_x10: int, conductivity_us_cm: int) -> str:
