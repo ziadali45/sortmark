@@ -3,19 +3,20 @@
 Checks and writes share one transaction so a tank cannot be
 drawn below empty, a source cannot be used while offline, and a
 target cannot close on a stale actual. Volumes are integer
-litres; pH and turbidity are tenths. Reports live in
-:mod:`sortmark.water_reports`.
+litres; pH and turbidity are tenths. Pure rules live in
+:mod:`sortmark.water_rules` and are re-exported here;
+reports live in :mod:`sortmark.water_reports`.
 """
 
 from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import ratio_bp, require_non_negative, require_positive
+from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.validation import add_days, days_between, require_date
+from sortmark.validation import days_between, require_date
 from sortmark.water_rules import CONDUCTIVITY_MAX_US_CM as CONDUCTIVITY_MAX_US_CM
 from sortmark.water_rules import LEAK_SEVERITY_WEIGHTS as LEAK_SEVERITY_WEIGHTS
 from sortmark.water_rules import PH_MAX_X10 as PH_MAX_X10
@@ -24,66 +25,14 @@ from sortmark.water_rules import TANK_CLEAN_INTERVAL_DAYS as TANK_CLEAN_INTERVAL
 from sortmark.water_rules import TURBIDITY_MAX_NTU_X10 as TURBIDITY_MAX_NTU_X10
 from sortmark.water_rules import days_of_supply as days_of_supply
 from sortmark.water_rules import dust_rate_litres_per_minute as dust_rate_litres_per_minute
+from sortmark.water_rules import leak_priority as leak_priority
+from sortmark.water_rules import quality_verdict as quality_verdict
 from sortmark.water_rules import source_headroom_bp as source_headroom_bp
+from sortmark.water_rules import tank_clean_due as tank_clean_due
 from sortmark.water_rules import tank_fill_bp as tank_fill_bp
 from sortmark.water_rules import tank_standing as tank_standing
+from sortmark.water_rules import target_progress_bp as target_progress_bp
 from sortmark.water_rules import water_cost_cents as water_cost_cents
-
-
-def quality_verdict(ph_x10: int, turbidity_ntu_x10: int, conductivity_us_cm: int) -> str:
-    """Water quality verdict: pass, marginal or fail.
-
-    Fail is any reading past its hard limit; marginal is a pass
-    within ten percent of a limit, so recycled water drifting
-    toward the edge is visible before it breaches.
-    """
-    require_non_negative("ph_x10", ph_x10)
-    require_non_negative("turbidity_ntu_x10", turbidity_ntu_x10)
-    require_non_negative("conductivity_us_cm", conductivity_us_cm)
-    if ph_x10 < PH_MIN_X10 or ph_x10 > PH_MAX_X10:
-        return "fail"
-    if turbidity_ntu_x10 > TURBIDITY_MAX_NTU_X10:
-        return "fail"
-    if conductivity_us_cm > CONDUCTIVITY_MAX_US_CM:
-        return "fail"
-    if ph_x10 <= PH_MIN_X10 + 3 or ph_x10 >= PH_MAX_X10 - 3:
-        return "marginal"
-    if turbidity_ntu_x10 * 10 >= TURBIDITY_MAX_NTU_X10 * 9:
-        return "marginal"
-    if conductivity_us_cm * 10 >= CONDUCTIVITY_MAX_US_CM * 9:
-        return "marginal"
-    return "pass"
-
-
-def leak_priority(severity: str, loss_litres_per_day: int, days_open: int) -> int:
-    """Leak priority points: severity weight times standing loss.
-
-    Standing loss is the daily rate accumulated over the days
-    open, so an old minor leak can outrank a fresh major one.
-    """
-    if severity not in LEAK_SEVERITY_WEIGHTS:
-        raise ValidationError(f"unknown leak severity {severity}")
-    require_non_negative("loss_litres_per_day", loss_litres_per_day)
-    require_non_negative("days_open", days_open)
-    return LEAK_SEVERITY_WEIGHTS[severity] * loss_litres_per_day * max(days_open, 1) // 100
-
-
-def target_progress_bp(target_litres: int, actual_litres: int) -> int:
-    """Share of a water target used, in bp, uncapped."""
-    require_positive("target_litres", target_litres)
-    require_non_negative("actual_litres", actual_litres)
-    return ratio_bp(actual_litres, target_litres)
-
-
-def tank_clean_due(cleaned_on: str, on_date: str) -> str:
-    """Tank cleaning standing: overdue, due_soon or ok."""
-    due_on = add_days("cleaned_on", cleaned_on, TANK_CLEAN_INTERVAL_DAYS)
-    days = days_between("on_date", on_date, "due_on", due_on)
-    if days < 0:
-        return "overdue"
-    if days <= 14:
-        return "due_soon"
-    return "ok"
 
 
 def record_tank_reading(
