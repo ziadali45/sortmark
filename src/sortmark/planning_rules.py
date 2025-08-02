@@ -13,6 +13,8 @@ from fractions import Fraction
 from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.validation import add_days
+from sortmark.validation import require_date as _require_date
 
 
 def variance_kg(planned_kg: int, actual_kg: int) -> int:
@@ -119,3 +121,87 @@ def mean_bias_bp(pairs: list[tuple[int, int]]) -> int:
             raise ValidationError("bias is undefined for a zero forecast")
         terms.append(Fraction(actual_kg - forecast_kg, forecast_kg))
     return _exact_mean_bp(terms)
+
+
+def coverage_bp(available_kg: int, committed_kg: int) -> int:
+    """Available feedstock as bp of committed demand, floored.
+
+    Below 10000 bp the plan promises more material than is
+    available; the shortfall itself is :func:`shortage_kg`.
+    """
+    return ratio_bp(available_kg, committed_kg)
+
+
+def shortage_kg(available_kg: int, committed_kg: int) -> int:
+    """Kilograms committed beyond availability, floored at zero."""
+    _require_non_negative("available_kg", available_kg)
+    _require_non_negative("committed_kg", committed_kg)
+    return max(0, committed_kg - available_kg)
+
+
+def required_minutes(planned_kg: int, capacity_kg_per_hour: int) -> int:
+    """Minutes a line needs for ``planned_kg`` at its rated rate.
+
+    Rounded up, never down: a plan that needs 61 minutes does
+    not fit a 60-minute reservation because of rounding.
+    """
+    _require_non_negative("planned_kg", planned_kg)
+    if isinstance(capacity_kg_per_hour, bool) or not isinstance(capacity_kg_per_hour, int):
+        raise ValidationError("capacity_kg_per_hour must be an integer")
+    if capacity_kg_per_hour <= 0:
+        raise ValidationError("capacity_kg_per_hour must be positive")
+    return -(-planned_kg * 60 // capacity_kg_per_hour)
+
+
+def dates_overlap(a_starts: str, a_ends: str, b_starts: str, b_ends: str) -> bool:
+    """Inclusive date-range overlap; touching end/start overlaps."""
+    for field, value in (
+        ("a_starts", a_starts),
+        ("a_ends", a_ends),
+        ("b_starts", b_starts),
+        ("b_ends", b_ends),
+    ):
+        _require_date(field, value)
+    if a_ends < a_starts or b_ends < b_starts:
+        raise ValidationError("ends_on must not be before starts_on")
+    return a_starts <= b_ends and b_starts <= a_ends
+
+
+def freeze_horizon(frozen_on: str, freeze_days: int) -> str:
+    """Last date inside the freeze window starting ``frozen_on``.
+
+    The window covers ``freeze_days`` whole days from the freeze
+    date inclusive, so a two-day freeze on Monday locks Monday
+    and Tuesday; plan lines starting inside it may not change.
+    """
+    _require_date("frozen_on", frozen_on)
+    _require_non_negative("freeze_days", freeze_days)
+    if freeze_days == 0:
+        return add_days("frozen_on", frozen_on, -1)
+    return add_days("frozen_on", frozen_on, freeze_days - 1)
+
+
+def is_within_freeze(frozen_on: str, freeze_days: int, target_on: str) -> bool:
+    """Whether ``target_on`` falls inside the freeze window."""
+    _require_date("target_on", target_on)
+    if freeze_days == 0:
+        _require_date("frozen_on", frozen_on)
+        return False
+    return frozen_on <= target_on <= freeze_horizon(frozen_on, freeze_days)
+
+
+def headroom_kg(effective_capacity_kg_value: int, planned_kg: int) -> int:
+    """Signed capacity headroom: negative means over-planned."""
+    _require_non_negative("effective_capacity_kg", effective_capacity_kg_value)
+    _require_non_negative("planned_kg", planned_kg)
+    return effective_capacity_kg_value - planned_kg
+
+
+def breach_threshold_bp(variance_value_bp: int, threshold_bp: int) -> bool:
+    """Whether a signed variance breaches a symmetric threshold."""
+    if isinstance(variance_value_bp, bool) or not isinstance(variance_value_bp, int):
+        raise ValidationError("variance_bp must be an integer")
+    _require_non_negative("threshold_bp", threshold_bp)
+    if threshold_bp > BP_WHOLE:
+        raise ValidationError("threshold_bp must be between 0 and 10000")
+    return abs(variance_value_bp) >= threshold_bp and variance_value_bp != 0
