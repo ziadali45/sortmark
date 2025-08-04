@@ -7,8 +7,10 @@ once. Tender, contract and amendment operations live in
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from sortmark.errors import ValidationError
-from sortmark.money import BP_WHOLE, div_half_up
+from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.validation import require_percent_bp
 
@@ -73,3 +75,65 @@ def indexed_price_cents(
     applied = max(-floor_bp, min(cap_bp, movement_bp))
     new_price = div_half_up(old_price_cents * (BP_WHOLE + applied), BP_WHOLE)
     return applied, new_price
+
+
+@dataclass(frozen=True)
+class CreditBreakdown:
+    """Itemised service credit for one missed milestone, in cents."""
+
+    milestone_value_cents: int
+    shortfall_kg: int
+    shortfall_cents: int
+    late_cents: int
+    amount_cents: int
+    kind: str
+
+
+def service_credit_cents(
+    *,
+    target_kg: int,
+    achieved_kg: int,
+    price_cents_per_tonne: int,
+    credit_rate_bp: int,
+    days_late: int,
+    late_rate_bp_per_day: int,
+) -> CreditBreakdown:
+    """Exact credit for a short and/or late milestone.
+
+    Shortfall: ``credit_rate_bp`` of the undelivered value. Late:
+    ``late_rate_bp_per_day`` per day (capped at 10000 bp) of the
+    milestone value. The total never exceeds that value.
+    """
+    _require_non_negative("target_kg", target_kg)
+    _require_non_negative("achieved_kg", achieved_kg)
+    _require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
+    _require_non_negative("days_late", days_late)
+    require_percent_bp("credit_rate_bp", credit_rate_bp)
+    require_percent_bp("late_rate_bp_per_day", late_rate_bp_per_day)
+    value = kg_value_cents(target_kg, price_cents_per_tonne)
+    shortfall_kg = max(0, target_kg - achieved_kg)
+    shortfall_basis = kg_value_cents(shortfall_kg, price_cents_per_tonne)
+    shortfall = bp_share_cents(shortfall_basis, credit_rate_bp)
+    late_rate = min(BP_WHOLE, days_late * late_rate_bp_per_day)
+    late = bp_share_cents(value, late_rate)
+    if shortfall > 0 and late > 0:
+        kind = "shortfall_and_late"
+    elif shortfall > 0:
+        kind = "shortfall"
+    elif late > 0:
+        kind = "late"
+    else:
+        kind = "other"
+    return CreditBreakdown(
+        milestone_value_cents=value,
+        shortfall_kg=shortfall_kg,
+        shortfall_cents=shortfall,
+        late_cents=late,
+        amount_cents=min(value, shortfall + late),
+        kind=kind,
+    )
+
+
+def fulfilment_bp(delivered_kg: int, committed_kg: int) -> int:
+    """Delivered share of a commitment in bp, floored, never overstated."""
+    return ratio_bp(delivered_kg, committed_kg)

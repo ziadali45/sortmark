@@ -1,95 +1,33 @@
-"""Contracts and tenders: award scoring, activation, milestones.
+"""Contracts and tenders: award, activation and milestones.
 
-Every figure is exact integer arithmetic through
-:mod:`sortmark.money`, rounded half-up once. Multi-step operations
-(award, activation, amendment application)
-run in one transaction and move records only through their
-declared status transitions, so a refused step leaves no
-half-awarded tender behind. Milestone settlement, periodic price
-reviews, the expiry sweep and reports live in
-:mod:`sortmark.contract_reports`.
+Pure scoring, indexation and service-credit rules live in
+:mod:`sortmark.contract_rules` and are re-exported here.
+Multi-step operations (award, activation, amendment
+application) run in one transaction and move records only
+through their declared status transitions, so a refused
+step leaves no half-awarded tender behind. Milestone
+settlement, periodic price reviews, the expiry sweep and
+reports live in :mod:`sortmark.contract_reports`.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from sortmark.contract_rules import CreditBreakdown as CreditBreakdown
+from sortmark.contract_rules import fulfilment_bp as fulfilment_bp
 from sortmark.contract_rules import indexed_price_cents as indexed_price_cents
 from sortmark.contract_rules import price_score_bp as price_score_bp
+from sortmark.contract_rules import service_credit_cents as service_credit_cents
 from sortmark.contract_rules import validate_weights as validate_weights
 from sortmark.contract_rules import weighted_score_bp as weighted_score_bp
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import BP_WHOLE, bp_share_cents, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import create_record, get_record, list_all_records, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
-from sortmark.validation import require_date, require_percent_bp
+from sortmark.validation import require_date
 
 LIVE_BID_STATUSES = ("submitted", "shortlisted")
-
-
-@dataclass(frozen=True)
-class CreditBreakdown:
-    """Itemised service credit for one missed milestone, in cents."""
-
-    milestone_value_cents: int
-    shortfall_kg: int
-    shortfall_cents: int
-    late_cents: int
-    amount_cents: int
-    kind: str
-
-
-def service_credit_cents(
-    *,
-    target_kg: int,
-    achieved_kg: int,
-    price_cents_per_tonne: int,
-    credit_rate_bp: int,
-    days_late: int,
-    late_rate_bp_per_day: int,
-) -> CreditBreakdown:
-    """Exact credit for a short and/or late milestone.
-
-    Shortfall: ``credit_rate_bp`` of the undelivered value. Late:
-    ``late_rate_bp_per_day`` per day (capped at 10000 bp) of the
-    milestone value. The total never exceeds that value.
-    """
-    _require_non_negative("target_kg", target_kg)
-    _require_non_negative("achieved_kg", achieved_kg)
-    _require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
-    _require_non_negative("days_late", days_late)
-    require_percent_bp("credit_rate_bp", credit_rate_bp)
-    require_percent_bp("late_rate_bp_per_day", late_rate_bp_per_day)
-    value = kg_value_cents(target_kg, price_cents_per_tonne)
-    shortfall_kg = max(0, target_kg - achieved_kg)
-    shortfall_basis = kg_value_cents(shortfall_kg, price_cents_per_tonne)
-    shortfall = bp_share_cents(shortfall_basis, credit_rate_bp)
-    late_rate = min(BP_WHOLE, days_late * late_rate_bp_per_day)
-    late = bp_share_cents(value, late_rate)
-    if shortfall > 0 and late > 0:
-        kind = "shortfall_and_late"
-    elif shortfall > 0:
-        kind = "shortfall"
-    elif late > 0:
-        kind = "late"
-    else:
-        kind = "other"
-    return CreditBreakdown(
-        milestone_value_cents=value,
-        shortfall_kg=shortfall_kg,
-        shortfall_cents=shortfall,
-        late_cents=late,
-        amount_cents=min(value, shortfall + late),
-        kind=kind,
-    )
-
-
-def fulfilment_bp(delivered_kg: int, committed_kg: int) -> int:
-    """Delivered share of a commitment in bp, floored, never overstated."""
-    return ratio_bp(delivered_kg, committed_kg)
 
 
 def _live_bids(store: Store, registry: SpecRegistry, tender_id: int) -> list[dict[str, object]]:
