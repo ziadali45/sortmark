@@ -10,11 +10,16 @@ re-exports these operations.
 from __future__ import annotations
 
 from sortmark.errors import ConflictError
-from sortmark.organics_rules import maturity_grade, maturity_points, windrow_age_days
-from sortmark.records import create_record, get_record
+from sortmark.organics_rules import (
+    maturity_grade,
+    maturity_points,
+    screening_shares_bp,
+    windrow_age_days,
+)
+from sortmark.records import create_record, get_record, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 
@@ -92,3 +97,61 @@ def mature_windrow(
             raise ConflictError(f"windrow {windrow['code']} is {age} days old, mature at 56")
         updated = transition_record(store, registry, "windrow", windrow_id, "mature", actor=actor)
     return {"windrow": updated, "age_days": age}
+
+
+def record_screening(
+    store: Store,
+    registry: SpecRegistry,
+    windrow_id: int,
+    *,
+    code: str,
+    screened_on: str,
+    operator: str,
+    input_kg: int,
+    fine_kg: int,
+    oversize_kg: int,
+    reject_kg: int,
+    screen_mm: int = 10,
+    actor: str = "cli",
+) -> dict[str, object]:
+    """Screen a mature windrow and restate what remains.
+
+    Outputs cannot exceed input, and input cannot exceed what
+    the windrow holds. The windrow keeps the fine and
+    oversize fractions; reject and screening loss leave the
+    pad in the same transaction.
+    """
+    require_date("screened_on", screened_on)
+    shares = screening_shares_bp(input_kg, fine_kg, oversize_kg, reject_kg)
+    with store.transaction():
+        windrow = get_record(store, registry, "windrow", windrow_id)
+        if str(windrow["status"]) != "mature":
+            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+        current_kg = row_int(windrow, "current_kg")
+        if input_kg > current_kg:
+            raise ConflictError(
+                f"windrow {windrow['code']} holds {current_kg} kg, cannot screen {input_kg}"
+            )
+        screening = create_record(
+            store,
+            registry,
+            "compost-screening",
+            {
+                "code": code,
+                "windrow_id": windrow_id,
+                "screened_on": screened_on,
+                "operator": operator,
+                "input_kg": input_kg,
+                "fine_kg": fine_kg,
+                "oversize_kg": oversize_kg,
+                "reject_kg": reject_kg,
+                "screen_mm": screen_mm,
+            },
+            actor=actor,
+        )
+        remaining = current_kg - reject_kg - int(str(shares["loss_kg"]))
+        update_record(
+            store, registry, "windrow", windrow_id, {"current_kg": remaining}, actor=actor
+        )
+        updated = transition_record(store, registry, "windrow", windrow_id, "screened", actor=actor)
+    return {"screening": screening, "windrow": updated, "shares": shares, "remaining_kg": remaining}
