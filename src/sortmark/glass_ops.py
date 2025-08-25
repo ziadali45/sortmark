@@ -28,12 +28,16 @@ from sortmark.glass import (
     virgin_displaced_kg,
 )
 from sortmark.money import require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
-
 
 check_facility = require_at_facility
 
