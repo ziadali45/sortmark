@@ -31,7 +31,6 @@ from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
-
 check_facility = require_at_facility
 
 
