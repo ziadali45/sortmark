@@ -57,9 +57,7 @@ from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
 
-def _expire(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _expire(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     return {"expired": expire_permits(store, registry, on_date=args.on, actor=args.actor)}
 
 
@@ -227,9 +225,7 @@ def _add_lockout_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _sweep(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _sweep(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     return {"overdue": overdue_actions_sweep(store, registry, on_date=args.on, actor=args.actor)}
 
 
