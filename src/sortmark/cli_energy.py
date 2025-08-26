@@ -97,9 +97,7 @@ def _parse_shares(raw: list[str]) -> tuple[AllocationShare, ...]:
     return tuple(shares)
 
 
-def _allocate(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _allocate(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     return {
         "allocations": allocate_bill(
             store, registry, args.bill_id, _parse_shares(args.share), actor=args.actor
@@ -357,15 +355,11 @@ def _certificate_remaining(
     }
 
 
-def _variance(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _variance(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     return _bill_variance(store, registry, args.bill_id)
 
 
-def _remaining(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _remaining(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     return _certificate_remaining(store, registry, args.certificate_id)
 
 

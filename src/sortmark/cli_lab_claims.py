@@ -26,9 +26,7 @@ from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
 
-def _valuation(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _valuation(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
     return asdict(claim_valuation(args.claimed_kg, args.price_cents_per_tonne, args.excess_bp))
 
 
