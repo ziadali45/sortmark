@@ -141,9 +141,7 @@ def _add_test_ops(subparsers: SubParsers) -> None:
             CommandArg("--parameter", required=True),
             CommandArg("--method", default="gravimetric"),
         ),
-        values_handler(
-            schedule_test, "code", "sample_id", "spec_limit_id", "parameter", "method"
-        ),
+        values_handler(schedule_test, "code", "sample_id", "spec_limit_id", "parameter", "method"),
     )
     add_domain_command(
         subparsers,
