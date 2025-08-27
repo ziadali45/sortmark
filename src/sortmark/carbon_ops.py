@@ -351,5 +351,3 @@ def issue_verification(
             suggested_opinion(reported, verified_kg, materiality) if reported else opinion
         ),
     }
-
-

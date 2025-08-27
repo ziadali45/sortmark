@@ -305,5 +305,3 @@ def weigh_round(
         "net_kg": net,
         "variance_kg": net - row_int(round_row, "collected_kg"),
     }
-
-
