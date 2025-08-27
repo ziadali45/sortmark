@@ -348,5 +348,3 @@ def receive_goods(
                 store, registry, "purchase-order", order_id, target, actor=actor
             )
     return {"receipt": posted, "order": order, "fill_bp": fill_bp(received_total, ordered_total)}
-
-

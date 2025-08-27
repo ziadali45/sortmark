@@ -347,5 +347,3 @@ def produce_crumb_lot(
         "total_cents": total,
         "value_per_tonne_cents": value_per_tonne_cents(total, weight_grams),
     }
-
-
