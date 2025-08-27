@@ -341,5 +341,3 @@ def lot_purchase_cents(
     """
     billable_g = corrected_weight_g(net_g, moisture_bp, target_moisture_bp)
     return gram_value_cents(billable_g, price_cents_per_tonne)
-
-
