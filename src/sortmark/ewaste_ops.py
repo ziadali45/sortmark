@@ -344,5 +344,3 @@ def manifest_hazardous_component(
         "disposal_cents_per_kg": rate,
         "total_cents": total,
     }
-
-

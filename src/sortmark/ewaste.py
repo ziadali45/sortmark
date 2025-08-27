@@ -342,5 +342,3 @@ def blend_recovery_bp(parts: tuple[tuple[int, str], ...]) -> int:
         weighted += grams * CATEGORY_RECOVERY_BP[category]
     require_positive("total_grams", total_grams)
     return div_half_up(weighted, total_grams)
-
-
