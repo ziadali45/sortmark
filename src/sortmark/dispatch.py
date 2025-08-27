@@ -301,5 +301,3 @@ def _dispatch_booking_checked(
                     actor=actor,
                 )
     return dispatched
-
-
