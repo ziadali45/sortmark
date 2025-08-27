@@ -12,9 +12,7 @@ from sortmark.validation import require_date, require_percent_bp
 
 
 def order_lines(store: Store, registry: SpecRegistry, order_id: int) -> list[dict[str, object]]:
-    return list_all_records(
-        store, registry, "purchase-order-line", filters={"order_id": order_id}
-    )
+    return list_all_records(store, registry, "purchase-order-line", filters={"order_id": order_id})
 
 
 def received_value_cents(store: Store, registry: SpecRegistry, order_id: int) -> int:
