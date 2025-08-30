@@ -13,15 +13,14 @@ from sortmark.planning import (
     breach_threshold_bp,
     coverage_bp,
     dates_overlap,
-    effective_capacity_kg,
     forecast_bias_bp,
     forecast_error_bp,
-    refresh_line_capacity,
     refresh_plan_totals,
     shortage_kg,
     variance_bp,
     variance_kg,
 )
+from sortmark.planning_downtime import approve_downtime_window as approve_downtime_window
 from sortmark.planning_summaries import forecast_accuracy as forecast_accuracy
 from sortmark.planning_summaries import line_utilisation as line_utilisation
 from sortmark.planning_summaries import material_coverage as material_coverage
@@ -290,60 +289,6 @@ def confirm_availability(
         return transition_record(
             store, registry, "material-availability", availability_id, "confirmed", actor=actor
         )
-
-
-def approve_downtime_window(
-    store: Store, registry: SpecRegistry, window_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Approve a downtime window: minutes join the capacity
-    row, exact kg impact stored, utilisation refreshed, all
-    atomically; downtime past available minutes is refused."""
-    window = get_record(store, registry, "downtime-window-plan", window_id)
-    if str(window["status"]) != "proposed":
-        raise ConflictError(f"downtime window {window['code']} is {window['status']}")
-    planned_minutes = row_int(window, "planned_minutes")
-    if planned_minutes <= 0:
-        raise ValidationError("planned_minutes must be positive to approve")
-    capacity = None
-    impact_kg = 0
-    if window["capacity_id"] is not None:
-        capacity = get_record(store, registry, "line-capacity", row_int(window, "capacity_id"))
-        if row_int(capacity, "line_id") != row_int(window, "line_id"):
-            raise ConflictError(f"capacity {capacity['code']} is for another line")
-        available = row_int(capacity, "available_minutes")
-        new_downtime = row_int(capacity, "downtime_minutes") + planned_minutes
-        if new_downtime > available:
-            raise ConflictError(
-                f"downtime {new_downtime} minutes exceeds available {available} minutes"
-            )
-        before = effective_capacity_kg(
-            row_int(capacity, "capacity_kg"), available, row_int(capacity, "downtime_minutes")
-        )
-        after = effective_capacity_kg(row_int(capacity, "capacity_kg"), available, new_downtime)
-        impact_kg = before - after
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "downtime-window-plan",
-            window_id,
-            {"capacity_impact_kg": impact_kg},
-            actor=actor,
-        )
-        approved = transition_record(
-            store, registry, "downtime-window-plan", window_id, "approved", actor=actor
-        )
-        if capacity is not None:
-            update_record(
-                store,
-                registry,
-                "line-capacity",
-                row_int(capacity, "id"),
-                {"downtime_minutes": row_int(capacity, "downtime_minutes") + planned_minutes},
-                actor=actor,
-            )
-            refresh_line_capacity(store, registry, row_int(capacity, "id"), actor=actor)
-    return approved
 
 
 def complete_plan(
