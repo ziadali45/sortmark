@@ -11,8 +11,6 @@ declared transitions. Periodic operations and reports live in
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from sortmark.energy_allocation import (
     CarbonFigures,
     allocate_largest_remainder,
@@ -23,12 +21,14 @@ from sortmark.energy_allocation import (
     share_bp_of_weights,
 )
 from sortmark.energy_billing import BandCharge as BandCharge
+from sortmark.energy_billing import ExpectedBill as ExpectedBill
 from sortmark.energy_billing import band_charge_cents as band_charge_cents
+from sortmark.energy_billing import bill_variance as bill_variance
 from sortmark.energy_billing import demand_charge_cents as demand_charge_cents
+from sortmark.energy_billing import expected_bill_cents as expected_bill_cents
 from sortmark.energy_billing import load_factor_bp as load_factor_bp
 from sortmark.energy_billing import standing_charge_cents as standing_charge_cents
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
 from sortmark.records import create_record, get_record, list_all_records, row_int
@@ -89,71 +89,6 @@ def period_days(period_start: str, period_end: str) -> int:
     if days < 1:
         raise ValidationError("period_end must not be before period_start")
     return days
-
-
-@dataclass(frozen=True)
-class ExpectedBill:
-    """What a bill should cost, itemised in exact cents."""
-
-    energy_cents: int
-    standing_cents: int
-    demand_cents: int
-    tax_cents: int
-    total_cents: int
-    excess_kw: int
-
-
-def expected_bill_cents(
-    *,
-    kwh: int,
-    days: int,
-    peak_kw: int,
-    contracted_kw: int,
-    band1_limit_kwh: int,
-    band1_millicents_per_kwh: int,
-    band2_millicents_per_kwh: int,
-    standing_charge_cents_per_day: int,
-    demand_cents_per_kw: int,
-    excess_demand_bp: int,
-    tax_bp: int,
-) -> ExpectedBill:
-    """Expected bill: bands + standing + demand, then tax half-up."""
-    if isinstance(tax_bp, bool) or not isinstance(tax_bp, int) or not 0 <= tax_bp <= 10_000:
-        raise ValidationError("tax_bp must be between 0 and 10000")
-    bands = band_charge_cents(
-        kwh,
-        band1_limit_kwh=band1_limit_kwh,
-        band1_millicents_per_kwh=band1_millicents_per_kwh,
-        band2_millicents_per_kwh=band2_millicents_per_kwh,
-    )
-    standing = standing_charge_cents(days, standing_charge_cents_per_day)
-    demand, excess_kw = demand_charge_cents(
-        peak_kw,
-        contracted_kw=contracted_kw,
-        demand_cents_per_kw=demand_cents_per_kw,
-        excess_demand_bp=excess_demand_bp,
-    )
-    pre_tax = bands.energy_cents + standing + demand
-    tax = div_half_up(pre_tax * tax_bp, 10_000)
-    return ExpectedBill(
-        energy_cents=bands.energy_cents,
-        standing_cents=standing,
-        demand_cents=demand,
-        tax_cents=tax,
-        total_cents=pre_tax + tax,
-        excess_kw=excess_kw,
-    )
-
-
-def bill_variance(billed_cents: int, expected_cents: int) -> tuple[int, int]:
-    """Signed variance cents and bp of expected, half away from
-    zero; zero expected with a bill reports 10000 bp."""
-    _require_non_negative("billed_cents", billed_cents)
-    _require_non_negative("expected_cents", expected_cents)
-    variance_cents = billed_cents - expected_cents
-    if expected_cents == 0:
-        return variance_cents, 10_000 if billed_cents else 0
-    return variance_cents, div_half_up(variance_cents * 10_000, expected_cents)
 
 
 def _meter_readings(store: Store, reg: SpecRegistry, meter_id: int) -> list[dict[str, object]]:
