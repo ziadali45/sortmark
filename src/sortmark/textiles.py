@@ -16,7 +16,6 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import (
     BP_WHOLE,
     div_half_up,
-    ratio_bp,
     require_non_negative,
     require_positive,
 )
@@ -27,12 +26,17 @@ from sortmark.store import Store
 from sortmark.textiles_pricing import bale_purity_band_bp as bale_purity_band_bp
 from sortmark.textiles_pricing import bale_value_cents as bale_value_cents
 from sortmark.textiles_pricing import effective_price_cents_per_kg as effective_price_cents_per_kg
+from sortmark.textiles_pricing import output_share_bp as output_share_bp
 from sortmark.textiles_pricing import rag_value_cents as rag_value_cents
 from sortmark.textiles_pricing import rag_waste_kg as rag_waste_kg
 from sortmark.textiles_pricing import rag_yield_bp as rag_yield_bp
+from sortmark.textiles_pricing import recovered_kg as recovered_kg
+from sortmark.textiles_pricing import sorting_residue_kg as sorting_residue_kg
+from sortmark.textiles_pricing import sorting_yield_bp as sorting_yield_bp
 from sortmark.textiles_pricing import target_attainment_bp as target_attainment_bp
 from sortmark.textiles_pricing import target_shortfall_kg as target_shortfall_kg
 from sortmark.textiles_pricing import target_standing as target_standing
+from sortmark.textiles_pricing import throughput_kg_per_hour as throughput_kg_per_hour
 from sortmark.textiles_pricing import weekly_rate_kg as weekly_rate_kg
 from sortmark.transitions import transition_record
 from sortmark.validation import require_date, require_percent_bp
@@ -156,51 +160,6 @@ def value_per_item_cents(total_cents: int, item_count: int) -> int:
     require_non_negative("total_cents", total_cents)
     require_positive("item_count", item_count)
     return div_half_up(total_cents, item_count)
-
-
-def recovered_kg(reuse_kg: int, rag_kg: int, fibre_kg: int) -> int:
-    """Kilograms a sorting run recovered across its three outputs."""
-    require_non_negative("reuse_kg", reuse_kg)
-    require_non_negative("rag_kg", rag_kg)
-    require_non_negative("fibre_kg", fibre_kg)
-    return reuse_kg + rag_kg + fibre_kg
-
-
-def sorting_residue_kg(input_kg: int, reuse_kg: int, rag_kg: int, fibre_kg: int) -> int:
-    """Unrecovered remainder of a sorting run.
-
-    Outputs past the input are refused rather than reported
-    as negative residue, so a run can never recover more
-    than the lot that fed it.
-    """
-    require_non_negative("input_kg", input_kg)
-    recovered = recovered_kg(reuse_kg, rag_kg, fibre_kg)
-    if recovered > input_kg:
-        raise ValidationError("sorting outputs cannot exceed input_kg")
-    return input_kg - recovered
-
-
-def sorting_yield_bp(input_kg: int, reuse_kg: int, rag_kg: int, fibre_kg: int) -> int:
-    """Recovered share of sorting input in bp, floored."""
-    require_positive("input_kg", input_kg)
-    sorting_residue_kg(input_kg, reuse_kg, rag_kg, fibre_kg)
-    return ratio_bp(recovered_kg(reuse_kg, rag_kg, fibre_kg), input_kg)
-
-
-def output_share_bp(output_kg: int, input_kg: int) -> int:
-    """One sorting output as a floored bp share of input."""
-    require_non_negative("output_kg", output_kg)
-    require_positive("input_kg", input_kg)
-    if output_kg > input_kg:
-        raise ValidationError("output_kg cannot exceed input_kg")
-    return ratio_bp(output_kg, input_kg)
-
-
-def throughput_kg_per_hour(input_kg: int, minutes: int) -> int:
-    """Sorting line throughput in kilograms per hour, half up."""
-    require_non_negative("input_kg", input_kg)
-    require_positive("minutes", minutes)
-    return div_half_up(input_kg * 60, minutes)
 
 
 def _lot_at_facility(
