@@ -126,3 +126,66 @@ def margin_bp(sale_cents: int, cost_cents: int) -> int:
     if sale_cents == 0:
         return 0
     return div_half_up((sale_cents - cost_cents) * BP_WHOLE, sale_cents)
+
+
+def flake_waste_kg(input_kg: int, flake_kg: int, fines_kg: int) -> int:
+    """Unrecovered remainder of a flaking batch.
+
+    Flake and fines past the input are refused rather than
+    reported as negative waste, so a batch can never yield
+    more than the washed bale that fed it.
+    """
+    require_non_negative("input_kg", input_kg)
+    require_non_negative("flake_kg", flake_kg)
+    require_non_negative("fines_kg", fines_kg)
+    if flake_kg + fines_kg > input_kg:
+        raise ValidationError("flake and fines cannot exceed input_kg")
+    return input_kg - flake_kg - fines_kg
+
+
+def flake_yield_bp(input_kg: int, flake_kg: int) -> int:
+    """Saleable flake share of batch input in bp, floored."""
+    require_positive("input_kg", input_kg)
+    require_non_negative("flake_kg", flake_kg)
+    if flake_kg > input_kg:
+        raise ValidationError("flake_kg cannot exceed input_kg")
+    return ratio_bp(flake_kg, input_kg)
+
+
+def fines_share_bp(input_kg: int, fines_kg: int) -> int:
+    """Fines share of batch input in bp, floored."""
+    require_positive("input_kg", input_kg)
+    require_non_negative("fines_kg", fines_kg)
+    if fines_kg > input_kg:
+        raise ValidationError("fines_kg cannot exceed input_kg")
+    return ratio_bp(fines_kg, input_kg)
+
+
+def dry_flake_kg(flake_kg: int, moisture_bp: int) -> int:
+    """Dry kilograms in a flake batch, rounded half up once."""
+    require_non_negative("flake_kg", flake_kg)
+    require_percent_bp("moisture_bp", moisture_bp)
+    return div_half_up(flake_kg * (BP_WHOLE - moisture_bp), BP_WHOLE)
+
+
+def flake_value_cents(flake_kg: int, price_cents_per_kg: int) -> int:
+    """Value of a flake batch at the resin flake price."""
+    require_non_negative("flake_kg", flake_kg)
+    require_non_negative("price_cents_per_kg", price_cents_per_kg)
+    return flake_kg * price_cents_per_kg
+
+
+def extrusion_scrap_kg(input_kg: int, pellet_kg: int) -> int:
+    """Extrusion scrap; pellets past input refused."""
+    require_non_negative("input_kg", input_kg)
+    require_non_negative("pellet_kg", pellet_kg)
+    if pellet_kg > input_kg:
+        raise ValidationError("pellet_kg cannot exceed input_kg")
+    return input_kg - pellet_kg
+
+
+def extrusion_yield_bp(input_kg: int, pellet_kg: int) -> int:
+    """Pellet share of extrusion input in bp, floored."""
+    require_positive("input_kg", input_kg)
+    extrusion_scrap_kg(input_kg, pellet_kg)
+    return ratio_bp(pellet_kg, input_kg)
