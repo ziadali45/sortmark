@@ -22,6 +22,9 @@ from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
+from sortmark.warehouse_slots import book_loading_slot as book_loading_slot
+from sortmark.warehouse_slots import slot_end_minute as slot_end_minute
+from sortmark.warehouse_slots import slots_overlap as slots_overlap
 
 
 def pile_kg(volume_m3_x10: int, density_kg_per_m3: int) -> int:
@@ -73,23 +76,6 @@ def count_variance(
     variance_bp = share_bp(variance, book_kg)
     variance_cents = div_half_up(variance * unit_value_cents_per_tonne, 1000)
     return CountVariance(book_kg, counted_kg, variance, variance_bp, variance_cents)
-
-
-def slot_end_minute(start_minute: int, duration_minutes: int) -> int:
-    """Minute of day a loading slot ends, capped at midnight."""
-    if isinstance(start_minute, bool) or not 0 <= start_minute <= 1439:
-        raise ValidationError("start_minute must be between 0 and 1439")
-    _require_positive("duration_minutes", duration_minutes)
-    return min(1440, start_minute + duration_minutes)
-
-
-def slots_overlap(
-    first_start: int, first_duration: int, second_start: int, second_duration: int
-) -> bool:
-    """Whether two loading slots on one bay overlap in time."""
-    first_end = slot_end_minute(first_start, first_duration)
-    second_end = slot_end_minute(second_start, second_duration)
-    return first_start < second_end and second_start < first_end
 
 
 def _bay_balance_after(bay: dict[str, object], delta_kg: int) -> int:
@@ -327,48 +313,3 @@ def release_quarantine_hold(
         )
         target = "disposed" if dispose else "released"
         return transition_record(store, registry, "quarantine-hold", hold_id, target, actor=actor)
-
-
-def book_loading_slot(
-    store: Store, registry: SpecRegistry, slot_id: int, *, quantity_kg: int, actor: str = "cli"
-) -> dict[str, object]:
-    """Book kilograms against an open loading slot.
-
-    Bookings accumulate up to slot capacity and the slot moves to
-    booked on the first booking; overlapping booked slots on the
-    same bay and day refuse a new booking at booking time.
-    """
-    _require_positive("quantity_kg", quantity_kg)
-    with store.transaction():
-        slot = get_record(store, registry, "loading-slot", slot_id)
-        if str(slot["status"]) not in ("open", "booked"):
-            raise ConflictError(f"loading slot {slot['code']} is {slot['status']}, not bookable")
-        booked = row_int(slot, "booked_kg") + quantity_kg
-        if booked > row_int(slot, "capacity_kg"):
-            raise ConflictError(
-                f"slot {slot['code']} capacity {slot['capacity_kg']} kg cannot take "
-                f"{quantity_kg} kg more"
-            )
-        same_day = list_all_records(
-            store, registry, "loading-slot", filters={"bay_id": row_int(slot, "bay_id")}
-        )
-        for other in same_day:
-            if row_int(other, "id") == slot_id or str(other["status"]) not in ("booked", "loading"):
-                continue
-            if str(other["slot_on"]) != str(slot["slot_on"]):
-                continue
-            if slots_overlap(
-                row_int(slot, "start_minute"),
-                row_int(slot, "duration_minutes"),
-                row_int(other, "start_minute"),
-                row_int(other, "duration_minutes"),
-            ):
-                raise ConflictError(f"slot {slot['code']} overlaps booked slot {other['code']}")
-        updated = update_record(
-            store, registry, "loading-slot", slot_id, {"booked_kg": booked}, actor=actor
-        )
-        if str(updated["status"]) == "open":
-            updated = transition_record(
-                store, registry, "loading-slot", slot_id, "booked", actor=actor
-            )
-    return updated
