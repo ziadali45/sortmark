@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sortmark.money import div_half_up, ratio_bp, require_non_negative
+from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative
 from sortmark.records import row_int
 from sortmark.reports import status_totals
 from sortmark.store import Store
@@ -92,3 +92,90 @@ def inspection_scores_by_facility(store: Store) -> list[dict[str, object]]:
         }
         for row in rows
     ]
+
+
+def drill_compliance_bp(participants: int, expected_participants: int) -> int:
+    """Turnout share in bp, floored and capped at 10000.
+
+    Extra attendees beyond the expected roster are welcome on the
+    day but do not inflate compliance past 100%.
+    """
+    require_non_negative("participants", participants)
+    require_non_negative("expected_participants", expected_participants)
+    return min(ratio_bp(participants, expected_participants), BP_WHOLE)
+
+
+def drill_compliance_by_facility(store: Store) -> list[dict[str, object]]:
+    """Conducted drills and turnout compliance bp per facility."""
+    rows = store.query(
+        "SELECT facility_id, COUNT(*) AS drills, "
+        "SUM(expected_participants) AS expected_participants, "
+        "SUM(participants) AS participants "
+        "FROM safety_drills WHERE status = 'conducted' "
+        "GROUP BY facility_id ORDER BY facility_id"
+    )
+    return [
+        {
+            **row,
+            "compliance_bp": drill_compliance_bp(
+                row_int(row, "participants"), row_int(row, "expected_participants")
+            ),
+        }
+        for row in rows
+    ]
+
+
+def ppe_cost_by_item(store: Store) -> list[dict[str, object]]:
+    """Issued PPE quantity and exact spend in cents per item."""
+    return store.query(
+        "SELECT item, COUNT(*) AS issues, SUM(quantity) AS quantity, "
+        "SUM(total_cents) AS total_cents FROM ppe_issues "
+        "WHERE status = 'issued' GROUP BY item ORDER BY item"
+    )
+
+
+def trainings_expiring(
+    store: Store, *, on_date: str, within_days: int = 30
+) -> list[dict[str, object]]:
+    """Completed training expiring within the window, soonest first."""
+    require_date("on_date", on_date)
+    require_non_negative("within_days", within_days)
+    horizon = add_days("on_date", on_date, within_days)
+    return store.query(
+        "SELECT code, user_id, course, expires_on, score_bp, "
+        "CAST(julianday(expires_on) - julianday(?) AS INTEGER) AS days_left "
+        "FROM safety_trainings WHERE status = 'completed' "
+        "AND expires_on >= ? AND expires_on <= ? ORDER BY expires_on, code",
+        (on_date, on_date, horizon),
+    )
+
+
+def safety_summary(store: Store, *, on_date: str) -> dict[str, object]:
+    """One-screen compliance position on ``on_date``.
+
+    Counts only what needs attention or proves cover: active
+    permits, permits expiring within a week, overdue actions,
+    uncontrolled hazards, applied lockouts, overdue drills and
+    training expiring within a month.
+    """
+    require_date("on_date", on_date)
+
+    def count(sql: str, params: tuple[object, ...] = ()) -> int:
+        return int(str(store.scalar(sql, params)))
+
+    return {
+        "on_date": on_date,
+        "active_permits": count("SELECT COUNT(*) FROM safety_permits WHERE status = 'active'"),
+        "permits_expiring_7d": len(permits_expiring(store, on_date=on_date, within_days=7)),
+        "overdue_actions": len(overdue_incident_actions(store, on_date=on_date)),
+        "uncontrolled_hazards": count("SELECT COUNT(*) FROM hazards WHERE status = 'identified'"),
+        "active_lockouts": count("SELECT COUNT(*) FROM lockout_tagouts WHERE status = 'applied'"),
+        "overdue_drills": count(
+            "SELECT COUNT(*) FROM safety_drills WHERE status = 'scheduled' AND scheduled_on < ?",
+            (on_date,),
+        ),
+        "trainings_expiring_30d": len(trainings_expiring(store, on_date=on_date, within_days=30)),
+        "approved_risk_assessments": count(
+            "SELECT COUNT(*) FROM risk_assessments WHERE status = 'approved'"
+        ),
+    }
