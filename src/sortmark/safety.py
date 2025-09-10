@@ -14,6 +14,9 @@ from __future__ import annotations
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.safety_actions import open_action_count as open_action_count
+from sortmark.safety_actions import overdue_actions_sweep as overdue_actions_sweep
+from sortmark.safety_actions import resolve_incident as resolve_incident
 from sortmark.safety_lockouts import active_lockout as active_lockout
 from sortmark.safety_lockouts import apply_lockout as apply_lockout
 from sortmark.safety_lockouts import release_lockout as release_lockout
@@ -315,57 +318,3 @@ def complete_incident_action(
             actor=actor,
         )
         return transition_record(store, registry, "incident-action", action_id, "done", actor=actor)
-
-
-def overdue_actions_sweep(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> list[dict[str, object]]:
-    """Move open/in-progress actions past their due date to overdue."""
-    require_date("on_date", on_date)
-    rows = store.query(
-        "SELECT id FROM incident_actions WHERE status IN ('open', 'in_progress') "
-        "AND due_on < ? ORDER BY due_on, id",
-        (on_date,),
-    )
-    swept: list[dict[str, object]] = []
-    with store.transaction():
-        for row in rows:
-            swept.append(
-                transition_record(
-                    store,
-                    registry,
-                    "incident-action",
-                    row_int(row, "id"),
-                    "overdue",
-                    actor=actor,
-                )
-            )
-    return swept
-
-
-def open_action_count(store: Store, incident_id: int) -> int:
-    """Actions on one incident that are neither done nor cancelled."""
-    return int(
-        str(
-            store.scalar(
-                "SELECT COUNT(*) FROM incident_actions WHERE incident_id = ? "
-                "AND status IN ('open', 'in_progress', 'overdue')",
-                (incident_id,),
-            )
-        )
-    )
-
-
-def resolve_incident(
-    store: Store,
-    registry: SpecRegistry,
-    incident_id: int,
-    *,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Resolve an incident only once every action is closed out."""
-    incident = get_record(store, registry, "incident", incident_id)
-    outstanding = open_action_count(store, incident_id)
-    if outstanding:
-        raise ConflictError(f"incident {incident['code']} still has {outstanding} open action(s)")
-    return transition_record(store, registry, "incident", incident_id, "resolved", actor=actor)
