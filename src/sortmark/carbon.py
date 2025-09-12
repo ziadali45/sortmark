@@ -14,7 +14,6 @@ reports live in :mod:`sortmark.carbon_reports`.
 from __future__ import annotations
 
 from sortmark.carbon_ops import (
-    _record_in_status,
     close_carbon_target,
     issue_verification,
     purchase_offset_credit,
@@ -55,6 +54,7 @@ from sortmark.carbon_rules import (
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative
 from sortmark.records import create_record, get_record, row_int
+from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
