@@ -18,32 +18,16 @@ from sortmark.carbon import (
     retirement_share_bp,
     saving_share_bp,
     scope_share_bp,
-    target_progress_bp,
-    target_standing,
 )
+from sortmark.carbon_standings import factor_catalogue as factor_catalogue
+from sortmark.carbon_standings import grouped_rows as _grouped_rows
+from sortmark.carbon_standings import target_standings as target_standings
+from sortmark.carbon_standings import verification_summary as verification_summary
 from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store, filter_params
 
 LIVE_ACTIVITY = "status IN ('recorded', 'verified')"
-
-
-def _grouped_rows(
-    store: Store, sql: str, fields: tuple[str, ...], text_fields: tuple[str, ...]
-) -> list[dict[str, object]]:
-    """Shape a SQL GROUP BY result into typed report rows.
-
-    Grouped aggregates come back as untyped dicts; this spells
-    the text/integer conversion once for every grouped report
-    instead of a comprehension per query.
-    """
-    return [
-        {
-            field: str(row[field]) if field in text_fields else row_int(row, field)
-            for field in fields
-        }
-        for row in store.query(sql)
-    ]
 
 
 def scope_totals(
@@ -274,74 +258,6 @@ def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
         ("kind",),
     )
     return {"by_status": by_status, "by_kind": by_kind}
-
-
-def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
-    """Carbon targets with progress against each ceiling."""
-    rows = store.query(
-        "SELECT id, code, facility_id, label, base_year, base_kg, target_year, "
-        "reduction_bp, target_kg, current_kg, status FROM carbon_targets "
-        "ORDER BY target_year, code"
-    )
-    standings: list[dict[str, object]] = []
-    for row in rows:
-        base = row_int(row, "base_kg")
-        target = row_int(row, "target_kg")
-        current = row_int(row, "current_kg")
-        standings.append(
-            {
-                "target_id": row_int(row, "id"),
-                "code": str(row["code"]),
-                "facility_id": row_int(row, "facility_id"),
-                "label": str(row["label"]),
-                "base_year": row_int(row, "base_year"),
-                "base_kg": base,
-                "target_year": row_int(row, "target_year"),
-                "reduction_bp": row_int(row, "reduction_bp"),
-                "target_kg": target,
-                "current_kg": current,
-                "headroom_kg": target - current,
-                "progress_bp": target_progress_bp(base, target, current) if base > target else 0,
-                "standing": target_standing(base, target, current) if base > target else "behind",
-                "status": str(row["status"]),
-            }
-        )
-    return standings
-
-
-def verification_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
-    """Issued verification opinions and discrepancies, summed in SQL."""
-    by_opinion = _grouped_rows(
-        store,
-        "SELECT opinion, COUNT(*) AS statements, "
-        "COALESCE(SUM(verified_kg), 0) AS verified_kg, "
-        "COALESCE(SUM(discrepancy_kg), 0) AS discrepancy_kg "
-        "FROM verification_statements WHERE status = 'issued' "
-        "GROUP BY opinion ORDER BY opinion",
-        ("opinion", "statements", "verified_kg", "discrepancy_kg"),
-        ("opinion",),
-    )
-    totals = store.query_one(
-        "SELECT COUNT(*) AS statements, "
-        "COALESCE(SUM(discrepancy_kg), 0) AS discrepancy_kg "
-        "FROM verification_statements WHERE status = 'issued'"
-    )
-    return {
-        "by_opinion": by_opinion,
-        "issued": row_int(totals, "statements") if totals else 0,
-        "discrepancy_kg": row_int(totals, "discrepancy_kg") if totals else 0,
-    }
-
-
-def factor_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
-    """Emission factors counted by scope and standing, in SQL."""
-    return _grouped_rows(
-        store,
-        "SELECT scope, status, COUNT(*) AS factors FROM emission_factors "
-        "GROUP BY scope, status ORDER BY scope, status",
-        ("scope", "status", "factors"),
-        ("scope", "status"),
-    )
 
 
 def carbon_report(
