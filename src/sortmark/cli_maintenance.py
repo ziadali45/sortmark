@@ -16,10 +16,10 @@ from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
-    call_handler,
     id_handler,
     values_handler,
 )
+from sortmark.cli_maintenance_spares import add_spare_ops
 from sortmark.downtime import record_downtime, verify_downtime
 from sortmark.maintenance import (
     cancel_work_order,
@@ -39,7 +39,6 @@ from sortmark.maintenance_reports import (
     maintenance_summary,
     overdue_work_orders,
 )
-from sortmark.spares import adjust_spare_stock, issue_spare, receive_spare, return_spare
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 
@@ -194,78 +193,6 @@ def _add_schedule_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _add_spare_ops(subparsers: SubParsers) -> None:
-    add_domain_command(
-        subparsers,
-        "receive-spare",
-        "receive spare stock, blended cost",
-        (
-            CommandArg("--code", required=True, help_text="movement code"),
-            CommandArg("--spare-part-id", kind=int, required=True),
-            CommandArg("--qty", kind=int, required=True),
-            CommandArg("--unit-cost-cents", kind=int, required=True),
-            CommandArg("--occurred-on", required=True, help_text="ISO date"),
-            CommandArg("--reference", default=""),
-        ),
-        call_handler(
-            receive_spare,
-            "code",
-            "spare_part_id",
-            "qty",
-            "unit_cost_cents",
-            "occurred_on",
-            "reference",
-        ),
-    )
-    add_domain_command(
-        subparsers,
-        "issue-spare",
-        "issue spares to a work order",
-        (
-            CommandArg("--code", required=True, help_text="part line code"),
-            CommandArg("--work-order-id", kind=int, required=True),
-            CommandArg("--spare-part-id", kind=int, required=True),
-            CommandArg("--qty", kind=int, required=True),
-            CommandArg("--issued-on", required=True, help_text="ISO date"),
-        ),
-        call_handler(issue_spare, "code", "work_order_id", "spare_part_id", "qty", "issued_on"),
-    )
-    add_domain_command(
-        subparsers,
-        "return-spare",
-        "return unused spares to stock",
-        (
-            CommandArg("--line-id", kind=int, required=True),
-            CommandArg("--code", required=True, help_text="movement code"),
-            CommandArg("--qty", kind=int, required=True),
-            CommandArg("--returned-on", required=True, help_text="ISO date"),
-        ),
-        id_handler(return_spare, "line_id", "code", "qty", "returned_on"),
-    )
-    add_domain_command(
-        subparsers,
-        "adjust-spare",
-        "stocktake correction or write-off",
-        (
-            CommandArg("--code", required=True, help_text="movement code"),
-            CommandArg("--spare-part-id", kind=int, required=True),
-            CommandArg("--qty-delta", kind=int, required=True),
-            CommandArg("--occurred-on", required=True, help_text="ISO date"),
-            CommandArg("--kind", default="adjustment"),
-            CommandArg("--reference", default=""),
-        ),
-        call_handler(
-            adjust_spare_stock,
-            "code",
-            "spare_part_id",
-            "qty_delta",
-            "occurred_on",
-            "kind",
-            "reference",
-        ),
-    )
-
-
 def _add_downtime_ops(subparsers: SubParsers) -> None:
     add_domain_command(
         subparsers,
@@ -354,6 +281,6 @@ def add_maintenance_commands(subparsers: SubParsers) -> None:
     _add_open_work_order(subparsers)
     _add_work_order_moves(subparsers)
     _add_schedule_ops(subparsers)
-    _add_spare_ops(subparsers)
+    add_spare_ops(subparsers)
     _add_downtime_ops(subparsers)
     _add_maintenance_reports(subparsers)
