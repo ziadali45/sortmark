@@ -21,6 +21,8 @@ from sortmark.spare_rules import (
     weighted_average_cost_cents,
 )
 from sortmark.spare_rules import require_positive_qty as _require_positive_qty
+from sortmark.spares_ledger import record_movement as _record_movement
+from sortmark.spares_ledger import work_order_parts_cents as work_order_parts_cents
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transitions import transition_record, update_record
@@ -33,37 +35,6 @@ __all__ = [
     "suggested_reorder_qty",
     "weighted_average_cost_cents",
 ]
-
-
-def _record_movement(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    spare_part_id: int,
-    work_order_id: int | None,
-    kind: str,
-    qty_delta: int,
-    balance_after: int,
-    unit_cost_cents: int,
-    occurred_on: str,
-    reference: str = "",
-    actor: str,
-) -> dict[str, object]:
-    values: dict[str, object] = {
-        "code": code,
-        "spare_part_id": spare_part_id,
-        "kind": kind,
-        "qty_delta": qty_delta,
-        "balance_after": balance_after,
-        "unit_cost_cents": unit_cost_cents,
-        "value_cents": qty_delta * unit_cost_cents,
-        "reference": reference,
-        "occurred_on": occurred_on,
-    }
-    if work_order_id is not None:
-        values["work_order_id"] = work_order_id
-    return create_record(store, registry, "spare-movement", values, actor=actor)
 
 
 def receive_spare(
@@ -162,15 +133,6 @@ def adjust_spare_stock(
             actor=actor,
         )
     return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
-
-
-def work_order_parts_cents(store: Store, work_order_id: int) -> int:
-    """Net parts cost from issued lines, after returns, in cents."""
-    total = store.scalar(
-        "SELECT COALESCE(SUM(line_cost_cents), 0) FROM work_order_parts WHERE work_order_id = ?",
-        (work_order_id,),
-    )
-    return int(str(total))
 
 
 def issue_spare(
