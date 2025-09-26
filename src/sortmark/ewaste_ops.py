@@ -10,7 +10,7 @@ figures come from :mod:`sortmark.ewaste`.
 
 from __future__ import annotations
 
-from sortmark.domain_ewaste import BOARD_GRADES, CABLE_TYPES
+from sortmark.domain_ewaste import BOARD_GRADES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.ewaste import (
     battery_disposal_fee_cents,
@@ -18,15 +18,11 @@ from sortmark.ewaste import (
     battery_risk_score,
     board_price_cents_per_kg,
     board_value_at_price_cents,
-    cable_price_cents_per_kg,
-    cable_value_cents,
     damaged_share_bp,
     data_bearing_share_bp,
     dismantle_loss_grams,
     expected_recovered_grams,
     grams_per_unit,
-    hazardous_disposal_cents,
-    hazardous_rate_cents_per_kg,
     intake_value_cents,
     intake_verdict,
     recovery_yield_bp,
@@ -34,7 +30,10 @@ from sortmark.ewaste import (
 )
 from sortmark.ewaste_dispatch import dispatch_ewaste_shipment as dispatch_ewaste_shipment
 from sortmark.ewaste_dispatch import issue_destruction_cert as issue_destruction_cert
-from sortmark.money import div_half_up, require_non_negative, require_positive
+from sortmark.ewaste_lots import batch_at_facility as _batch_at_facility
+from sortmark.ewaste_lots import book_cable_lot as book_cable_lot
+from sortmark.ewaste_lots import manifest_hazardous_component as manifest_hazardous_component
+from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, require_at_facility, row_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
@@ -171,16 +170,6 @@ def complete_dismantle_batch(
     }
 
 
-def _batch_at_facility(
-    store: Store, registry: SpecRegistry, batch_id: int | None, facility_id: int
-) -> None:
-    """Refuse a lot booked against another facility's batch."""
-    if batch_id is None:
-        return
-    batch = get_record(store, registry, "dismantle-batch", batch_id)
-    require_at_facility(batch, facility_id, "dismantle batch")
-
-
 def book_circuit_board_lot(
     store: Store,
     registry: SpecRegistry,
@@ -262,85 +251,4 @@ def classify_battery_lot(
         "risk_score": battery_risk_score(chemistry, damaged, units, charge),
         "damaged_share_bp": damaged_share_bp(damaged, units),
         "disposal_fee_cents": fee,
-    }
-
-
-def book_cable_lot(
-    store: Store,
-    registry: SpecRegistry,
-    *,
-    code: str,
-    facility_id: int,
-    label: str,
-    cable_type: str,
-    grams: int,
-    copper_bp: int = 0,
-    insulation_bp: int = 0,
-    dismantle_batch_id: int | None = None,
-    actor: str = "cli",
-) -> dict[str, object]:
-    """Book a cable lot valued on its metal content.
-
-    The stored per-kilogram rate is the effective rate from
-    the same content rule, so rate and total always agree.
-    """
-    require_choice("cable_type", cable_type, CABLE_TYPES)
-    require_positive("grams", grams)
-    total = cable_value_cents(grams, cable_type, copper_bp, insulation_bp)
-    price = cable_price_cents_per_kg(cable_type, copper_bp, insulation_bp)
-    with store.transaction():
-        _batch_at_facility(store, registry, dismantle_batch_id, facility_id)
-        values: dict[str, object] = {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "cable_type": cable_type,
-            "grams": grams,
-            "copper_bp": copper_bp,
-            "insulation_bp": insulation_bp,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if dismantle_batch_id is not None:
-            values["dismantle_batch_id"] = dismantle_batch_id
-        lot = create_record(store, registry, "cable-lot", values, actor=actor)
-    return {"lot": lot, "price_cents_per_kg": price, "total_cents": total}
-
-
-def manifest_hazardous_component(
-    store: Store, registry: SpecRegistry, component_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
-    """Manifest a hazardous component at its disposal rate.
-
-    With no agreed rate the kind's indicative rate stands;
-    the stored total and the manifested status land together.
-    """
-    with store.transaction():
-        component = get_record(store, registry, "hazardous-component", component_id)
-        if str(component["status"]) not in ("stored", "quarantined"):
-            raise ConflictError(f"hazardous component {component['code']} is {component['status']}")
-        kind = str(component["kind"])
-        grams = row_int(component, "grams")
-        require_positive("grams", grams)
-        rate = row_int(component, "disposal_cents_per_kg")
-        if rate == 0:
-            rate = hazardous_rate_cents_per_kg(kind)
-            total = hazardous_disposal_cents(grams, kind)
-        else:
-            total = div_half_up(grams * rate, 1000)
-        update_record(
-            store,
-            registry,
-            "hazardous-component",
-            component_id,
-            {"disposal_cents_per_kg": rate, "total_cents": total},
-            actor=actor,
-        )
-        updated = transition_record(
-            store, registry, "hazardous-component", component_id, "manifested", actor=actor
-        )
-    return {
-        "component": updated,
-        "disposal_cents_per_kg": rate,
-        "total_cents": total,
     }
