@@ -70,9 +70,9 @@ def test_error_tracking_is_off_without_a_dsn(monkeypatch: pytest.MonkeyPatch) ->
 def test_health_command_exit_code_reflects_status(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from sortmark import cli
+    from sortmark import cli, cli_core
 
     db = str(tmp_path / "plant.db")
     assert cli.main(["--db", db, "health"]) == 0
-    monkeypatch.setattr(cli, "health", lambda store: {"status": "degraded"})
+    monkeypatch.setattr(cli_core, "health", lambda store: {"status": "degraded"})
     assert cli.main(["--db", db, "health"]) == 1
