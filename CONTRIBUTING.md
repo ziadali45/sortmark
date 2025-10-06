@@ -63,7 +63,10 @@ and commit it in its own commit.
 ```
 
 All four must pass. CI also runs `pip-audit` against the pinned
-dependencies and builds the Docker image.
+dependencies and builds the Docker image. An `.editorconfig`
+pins whitespace conventions, and `.pre-commit-config.yaml`
+mirrors the lint/format/type gates locally
+(`pre-commit install` once).
 
 ## Commits
 
