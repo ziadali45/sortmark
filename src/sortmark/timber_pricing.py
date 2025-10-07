@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from sortmark.errors import ValidationError
 from sortmark.money import (
-    bp_share_cents,
+    contamination_deduction_cents,
     div_half_up,
     ratio_bp,
+    require_bp,
     require_non_negative,
     require_positive,
 )
+
+__all__ = ["contamination_deduction_cents", "require_bp"]
 
 GRAMS_PER_TONNE = 1_000_000
 DEDUCTION_CAP_BP = 5000
@@ -18,34 +21,11 @@ DEDUCTION_CAP_BP = 5000
 MJ_PER_KG_DRY_WOOD = 18
 
 
-def require_bp(name: str, value: int) -> int:
-    """Validate a basis-point value for operations and reports."""
-    require_non_negative(name, value)
-    if value > 10000:
-        raise ValidationError(f"{name} must be between 0 and 10000")
-    return value
-
-
 def gram_value_cents(grams: int, cents_per_tonne: int) -> int:
     """Value of a gram weight at a per-tonne price, half up."""
     require_non_negative("grams", grams)
     require_non_negative("cents_per_tonne", cents_per_tonne)
     return div_half_up(grams * cents_per_tonne, GRAMS_PER_TONNE)
-
-
-def contamination_deduction_cents(
-    gross_cents: int, contamination_bp: int, allowance_bp: int
-) -> int:
-    """Deduction for contamination past the source allowance.
-
-    The excess share of the gross value is deducted, capped at
-    half the gross so a dirty shipment is cheap, not free.
-    Within the allowance the deduction is exactly zero.
-    """
-    require_bp("contamination_bp", contamination_bp)
-    require_bp("allowance_bp", allowance_bp)
-    excess = max(contamination_bp - allowance_bp, 0)
-    return bp_share_cents(gross_cents, min(excess, DEDUCTION_CAP_BP))
 
 
 def biomass_energy_mj(dry_g: int, ash_bp: int = 0) -> int:

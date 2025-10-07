@@ -10,15 +10,13 @@ price is applied.
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
-from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-
-
-def require_bp(name: str, value: int) -> int:
-    """Validate a basis-point value for operations and reports."""
-    require_non_negative(name, value)
-    if value > 10000:
-        raise ValidationError(f"{name} must be between 0 and 10000")
-    return value
+from sortmark.money import (
+    div_half_up,
+    ratio_bp,
+    require_non_negative,
+    require_positive,
+)
+from sortmark.money import require_bp as require_bp
 
 
 def net_weight_g(gross_g: int, tare_g: int) -> int:
