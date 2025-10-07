@@ -18,17 +18,18 @@ from sortmark.glass_colour import colour_mix_total_bp as colour_mix_total_bp
 from sortmark.glass_colour import dominant_colour as dominant_colour
 from sortmark.glass_colour import grade_accepts_colour as grade_accepts_colour
 from sortmark.glass_colour import grade_limits_bp as grade_limits_bp
-from sortmark.glass_colour import require_bp as _require_bp
-from sortmark.glass_colour import require_bp as require_bp
 from sortmark.glass_colour import validate_colour_mix as validate_colour_mix
 from sortmark.money import (
-    bp_share_cents,
+    contamination_deduction_cents,
     div_half_up,
     kg_value_cents,
     ratio_bp,
     require_non_negative,
     require_positive,
 )
+from sortmark.money import require_bp as require_bp
+
+_require_bp = require_bp
 
 MOISTURE_LIMIT_BP = 500
 MOISTURE_MARGINAL_BP = 400
@@ -157,21 +158,6 @@ def stock_after_kg(stock_kg: int, in_kg: int, out_kg: int) -> int:
     if result < 0:
         raise ValidationError(f"stock would go negative: {stock_kg} + {in_kg} - {out_kg}")
     return result
-
-
-def contamination_deduction_cents(
-    gross_cents: int, contamination_bp: int, allowance_bp: int
-) -> int:
-    """Deduction for contamination past the grade allowance.
-
-    The excess share of the gross value is deducted, capped at
-    half the gross so a dirty shipment is cheap, not free.
-    Within the allowance the deduction is exactly zero.
-    """
-    _require_bp("contamination_bp", contamination_bp)
-    _require_bp("allowance_bp", allowance_bp)
-    excess = max(contamination_bp - allowance_bp, 0)
-    return bp_share_cents(gross_cents, min(excess, DEDUCTION_CAP_BP))
 
 
 def price_cullet_shipment(

@@ -44,6 +44,29 @@ def kg_value_cents(kg: int, cents_per_tonne: int) -> int:
     return div_half_up(kg * cents_per_tonne, KG_PER_TONNE)
 
 
+def require_bp(name: str, value: int) -> int:
+    """Validate a basis-point value: integer in 0..10000."""
+    require_non_negative(name, value)
+    if value > BP_WHOLE:
+        raise ValidationError(f"{name} must be between 0 and 10000")
+    return value
+
+
+def contamination_deduction_cents(
+    gross_cents: int, contamination_bp: int, allowance_bp: int, cap_bp: int = 5000
+) -> int:
+    """Deduction for contamination past the allowance.
+
+    The excess share of the gross value is deducted, capped so a
+    dirty shipment is cheap, not free. Within the allowance the
+    deduction is exactly zero.
+    """
+    require_bp("contamination_bp", contamination_bp)
+    require_bp("allowance_bp", allowance_bp)
+    excess = max(contamination_bp - allowance_bp, 0)
+    return bp_share_cents(gross_cents, min(excess, cap_bp))
+
+
 def bp_share_cents(cents: int, rate_bp: int) -> int:
     """``rate_bp`` share of ``cents``, rounded half-up; rate 0..10000."""
     require_non_negative("cents", cents)
