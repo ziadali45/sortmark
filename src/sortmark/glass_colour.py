@@ -7,7 +7,7 @@ names. Shares are integer basis points.
 from __future__ import annotations
 
 from sortmark.errors import ValidationError
-from sortmark.money import div_half_up, require_non_negative
+from sortmark.money import div_half_up, require_bp, require_non_negative
 
 DOMINANT_COLOUR_MIN_BP = 6000
 
@@ -33,14 +33,6 @@ GRADE_COLOURS: dict[str, tuple[str, ...]] = {
     "mixed_melt": ("clear", "green", "amber", "mixed"),
     "aggregate": ("clear", "green", "amber", "mixed"),
 }
-
-
-def require_bp(name: str, value: int) -> int:
-    """Validate a basis-point value for operations and reports."""
-    require_non_negative(name, value)
-    if value > 10000:
-        raise ValidationError(f"{name} must be between 0 and 10000")
-    return value
 
 
 def colour_mix_total_bp(clear_bp: int, green_bp: int, amber_bp: int, other_bp: int) -> int:
