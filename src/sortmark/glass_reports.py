@@ -9,18 +9,12 @@ Python rules cannot drift apart silently.
 from __future__ import annotations
 
 from sortmark.glass import GRADE_LIMITS_BP, MOISTURE_LIMIT_BP, MOISTURE_MARGINAL_BP
+from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
-
-
-def _facility_clause(facility_id: int | None, column: str) -> tuple[str, tuple[object, ...]]:
-    """Optional facility filter clause with its bound parameter."""
-    if facility_id is None:
-        return "", ()
-    return f"AND {column} = ?", (facility_id,)
 
 
 def bunker_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
