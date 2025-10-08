@@ -8,7 +8,8 @@ Python rules cannot drift apart silently.
 
 from __future__ import annotations
 
-from sortmark.records import row_int
+from sortmark.records import facility_clause as _facility_clause
+from sortmark.records import summary_int as _summary_int
 from sortmark.residual import (
     FLARE_MARGINAL_METHANE_BP,
     FLARE_MARGINAL_TEMP_C,
@@ -23,18 +24,6 @@ from sortmark.residual import (
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
-
-
-def _summary_int(row: dict[str, object] | None, field: str) -> int:
-    """One aggregate column as an int; a missing row reads zero."""
-    return row_int(row, field) if row is not None else 0
-
-
-def _facility_clause(facility_id: int | None, column: str) -> tuple[str, tuple[object, ...]]:
-    """Optional facility filter clause with its bound parameter."""
-    if facility_id is None:
-        return "", ()
-    return f"AND {column} = ?", (facility_id,)
 
 
 def cell_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:

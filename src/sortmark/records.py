@@ -159,6 +159,16 @@ def require_at_facility(row: dict[str, object], facility_id: int, noun: str) -> 
         raise ConflictError(f"{noun} {row['code']} is at another facility")
 
 
+def facility_clause(facility_id: int | None, column: str) -> tuple[str, tuple[object, ...]]:
+    """Optional facility filter clause with its bound parameter.
+
+    ``column`` is always a literal from report code, never input.
+    """
+    if facility_id is None:
+        return "", ()
+    return f"AND {column} = ?", (facility_id,)
+
+
 def summary_int(row: dict[str, object] | None, field: str) -> int:
     """One aggregate column as an int; missing row or NULL reads zero."""
     if row is None or row[field] is None:
