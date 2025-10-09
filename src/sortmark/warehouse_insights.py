@@ -63,20 +63,24 @@ def bay_valuations(store: Store, registry: SpecRegistry) -> list[BayValuation]:
 
 
 def yard_valuation(store: Store, registry: SpecRegistry) -> dict[str, int]:
-    """Total valued and unvalued kilograms across every bay."""
-    valued_kg = 0
-    unvalued_kg = 0
-    total_cents = 0
-    for valuation in bay_valuations(store, registry):
-        total_cents += valuation.value_cents
-        if valuation.material_id is None:
-            unvalued_kg += valuation.current_kg
-        else:
-            valued_kg += valuation.current_kg
+    """Total valued and unvalued kilograms across every bay.
+
+    Aggregated in SQL; the per-bay half-up rounding matches
+    :func:`bay_valuations` exactly for non-negative weights.
+    """
+    row = store.query_one(
+        "SELECT COALESCE(SUM(CASE WHEN b.material_id IS NULL "
+        "THEN 0 ELSE b.current_kg END), 0) AS valued_kg, "
+        "COALESCE(SUM(CASE WHEN b.material_id IS NULL "
+        "THEN b.current_kg ELSE 0 END), 0) AS unvalued_kg, "
+        "COALESCE(SUM((b.current_kg * COALESCE(m.price_cents_per_tonne, 0) "
+        "+ 500) / 1000), 0) AS value_cents "
+        "FROM storage_bays b LEFT JOIN materials m ON m.id = b.material_id"
+    )
     return {
-        "valued_kg": valued_kg,
-        "unvalued_kg": unvalued_kg,
-        "value_cents": total_cents,
+        "valued_kg": row_int(row, "valued_kg"),
+        "unvalued_kg": row_int(row, "unvalued_kg"),
+        "value_cents": row_int(row, "value_cents"),
     }
 
 
