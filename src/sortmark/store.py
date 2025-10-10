@@ -17,6 +17,12 @@ from sortmark.errors import IntegrityError
 
 Migration = tuple[int, Sequence[str]]
 
+# One stored entity row, as every operation and report returns it.
+# Spelling the mapping once keeps signatures readable and gives the
+# row shape a name domain code can annotate against.
+Record = dict[str, object]
+Records = list[Record]
+
 # Shared column fragments for CREATE TABLE statements, spelled once
 # so every schema module declares the same keys the same way.
 ID_COLUMN = "id INTEGER PRIMARY KEY, "
@@ -143,11 +149,11 @@ class Store:
     def execute(self, sql: str, params: Sequence[object] = ()) -> sqlite3.Cursor:
         return self._conn.execute(sql, params)
 
-    def query(self, sql: str, params: Sequence[object] = ()) -> list[dict[str, object]]:
+    def query(self, sql: str, params: Sequence[object] = ()) -> Records:
         rows = self._conn.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
 
-    def query_one(self, sql: str, params: Sequence[object] = ()) -> dict[str, object] | None:
+    def query_one(self, sql: str, params: Sequence[object] = ()) -> Record | None:
         row = self._conn.execute(sql, params).fetchone()
         return dict(row) if row is not None else None
 
@@ -190,5 +196,5 @@ class Store:
     def integrity_check(self) -> str:
         return str(self.scalar("PRAGMA integrity_check"))
 
-    def foreign_key_violations(self) -> list[dict[str, object]]:
+    def foreign_key_violations(self) -> Records:
         return self.query("PRAGMA foreign_key_check")

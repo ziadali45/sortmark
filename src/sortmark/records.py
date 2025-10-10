@@ -5,21 +5,19 @@ Identifiers (table/column names) come only from specs defined in
 code, never from caller input; values are always bound parameters.
 """
 
-from __future__ import annotations
-
 import sqlite3
 
 from sortmark.audit import record_audit
 from sortmark.errors import ConflictError, NotFoundError, TransitionError, ValidationError
 from sortmark.observability import RECORDS_CREATED
 from sortmark.specs import EntitySpec, SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 
 
-def row_int(row: dict[str, object], field: str) -> int:
+def row_int(row: Record, field: str) -> int:
     """Integer column from a record row, in one place.
 
-    Rows come back as ``dict[str, object]``; every domain module
+    Rows come back as ``Record`` mappings; every domain module
     used to spell the cast ``int(str(row[field]))`` inline. The
     helper keeps that conversion (and its failure mode on a
     non-integer column) identical everywhere it is used.
@@ -27,7 +25,7 @@ def row_int(row: dict[str, object], field: str) -> int:
     return int(str(row[field]))
 
 
-def drop_none(values: dict[str, object]) -> dict[str, object]:
+def drop_none(values: Record) -> Record:
     """Copy of ``values`` without ``None`` entries.
 
     Domain operations accept optional overrides where ``None``
@@ -38,10 +36,8 @@ def drop_none(values: dict[str, object]) -> dict[str, object]:
     return {key: value for key, value in values.items() if value is not None}
 
 
-def _clean_values(
-    spec: EntitySpec, values: dict[str, object], *, partial: bool
-) -> dict[str, object]:
-    cleaned: dict[str, object] = {}
+def _clean_values(spec: EntitySpec, values: Record, *, partial: bool) -> Record:
+    cleaned: Record = {}
     unknown = set(values) - set(spec.field_names())
     if unknown:
         raise ValidationError(f"{spec.name} has no field(s): {', '.join(sorted(unknown))}")
@@ -59,7 +55,7 @@ def _clean_values(
 
 
 def _check_references(
-    store: Store, registry: SpecRegistry, spec: EntitySpec, values: dict[str, object]
+    store: Store, registry: SpecRegistry, spec: EntitySpec, values: Record
 ) -> None:
     # One query per referenced table, not one per reference field:
     # collect the ids wanted from each table, fetch those present,
@@ -90,10 +86,10 @@ def create_record(
     store: Store,
     registry: SpecRegistry,
     entity: str,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     spec = registry.get(entity)
     cleaned = _clean_values(spec, values, partial=False)
     if spec.status_field is not None and spec.status_field in values:
@@ -128,9 +124,7 @@ def create_record(
     return get_record(store, registry, entity, record_id)
 
 
-def get_record(
-    store: Store, registry: SpecRegistry, entity: str, record_id: int
-) -> dict[str, object]:
+def get_record(store: Store, registry: SpecRegistry, entity: str, record_id: int) -> Record:
     spec = registry.get(entity)
     row = store.query_one(f"SELECT * FROM {spec.table} WHERE id = ?", (record_id,))
     if row is None:
@@ -145,7 +139,7 @@ def record_in_status(
     record_id: int,
     allowed: tuple[str, ...],
     noun: str,
-) -> dict[str, object]:
+) -> Record:
     """Fetch a record, refusing when its status forbids the operation."""
     record = get_record(store, registry, entity, record_id)
     if str(record["status"]) not in allowed:
@@ -153,7 +147,7 @@ def record_in_status(
     return record
 
 
-def require_at_facility(row: dict[str, object], facility_id: int, noun: str) -> None:
+def require_at_facility(row: Record, facility_id: int, noun: str) -> None:
     """Refuse a record that belongs to another facility."""
     if row_int(row, "facility_id") != facility_id:
         raise ConflictError(f"{noun} {row['code']} is at another facility")
@@ -169,14 +163,14 @@ def facility_clause(facility_id: int | None, column: str) -> tuple[str, tuple[ob
     return f"AND {column} = ?", (facility_id,)
 
 
-def summary_int(row: dict[str, object] | None, field: str) -> int:
+def summary_int(row: Record | None, field: str) -> int:
     """One aggregate column as an int; missing row or NULL reads zero."""
     if row is None or row[field] is None:
         return 0
     return row_int(row, field)
 
 
-def get_by_code(store: Store, registry: SpecRegistry, entity: str, code: str) -> dict[str, object]:
+def get_by_code(store: Store, registry: SpecRegistry, entity: str, code: str) -> Record:
     spec = registry.get(entity)
     if spec.code_field is None:
         raise ValidationError(f"{entity} has no code field")
@@ -193,10 +187,10 @@ def list_records(
     registry: SpecRegistry,
     entity: str,
     *,
-    filters: dict[str, object] | None = None,
+    filters: Record | None = None,
     limit: int = 100,
     offset: int = 0,
-) -> list[dict[str, object]]:
+) -> Records:
     spec = registry.get(entity)
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
         raise ValidationError("limit must be a non-negative integer")
@@ -220,16 +214,16 @@ def list_all_records(
     registry: SpecRegistry,
     entity: str,
     *,
-    filters: dict[str, object] | None = None,
+    filters: Record | None = None,
     page_size: int = 1000,
-) -> list[dict[str, object]]:
+) -> Records:
     """Every matching record, paged so no table size truncates silently.
 
     Domain code that filters or aggregates in Python must use this
     instead of ``list_records(..., limit=1000)``, which would drop
     rows past the cap without any signal.
     """
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     offset = 0
     while True:
         page = list_records(
@@ -243,14 +237,14 @@ def list_all_records(
 
 def rows_by_status(
     store: Store, registry: SpecRegistry, entity: str, statuses: tuple[str, ...]
-) -> list[dict[str, object]]:
+) -> Records:
     """Every record of an entity in any of ``statuses``, status by status.
 
     The status filter is pushed into SQL per status, so a report
     over open states never reads closed rows into Python. Order
     is grouped by the given status order, then the spec order.
     """
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for status in statuses:
         rows.extend(list_all_records(store, registry, entity, filters={"status": status}))
     return rows
@@ -259,3 +253,81 @@ def rows_by_status(
 def count_records(store: Store, registry: SpecRegistry, entity: str) -> int:
     spec = registry.get(entity)
     return int(str(store.scalar(f"SELECT COUNT(*) FROM {spec.table}")))
+
+
+def update_record(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    record_id: int,
+    values: Record,
+    *,
+    actor: str = "cli",
+) -> Record:
+    """Partial update; status moves only via :func:`transition_record`."""
+    spec = registry.get(entity)
+    if spec.status_field is not None and spec.status_field in values:
+        raise TransitionError(f"{entity} status changes via transition, not update")
+    cleaned = _clean_values(spec, values, partial=True)
+    if not cleaned:
+        raise ConflictError(f"no fields to update on {entity} {record_id}")
+    assignments = ", ".join(f"{name} = ?" for name in cleaned)
+    try:
+        with store.transaction() as conn:
+            # Existence and reference checks run under the write
+            # lock, so neither can change before the update lands.
+            get_record(store, registry, entity, record_id)
+            _check_references(store, registry, spec, cleaned)
+            conn.execute(
+                f"UPDATE {spec.table} SET {assignments} WHERE id = ?",
+                (*cleaned.values(), record_id),
+            )
+            record_audit(
+                conn,
+                actor=actor,
+                action="update",
+                entity=entity,
+                record_id=record_id,
+                detail=cleaned,
+            )
+    except sqlite3.IntegrityError as exc:
+        raise ConflictError(f"{entity} update conflicts: {exc}") from exc
+    return get_record(store, registry, entity, record_id)
+
+
+def transition_record(
+    store: Store,
+    registry: SpecRegistry,
+    entity: str,
+    record_id: int,
+    target: str,
+    *,
+    actor: str = "cli",
+) -> Record:
+    """Move a record along its spec state machine, audited atomically."""
+    spec = registry.get(entity)
+    if spec.status_field is None:
+        raise TransitionError(f"{entity} has no status field")
+    with store.transaction() as conn:
+        # The current status is read under the write lock: two
+        # concurrent transitions cannot both pass the same check.
+        current_row = get_record(store, registry, entity, record_id)
+        current = str(current_row[spec.status_field])
+        if target not in spec.allowed_transitions(current):
+            allowed = ", ".join(spec.allowed_transitions(current)) or "none"
+            raise TransitionError(
+                f"{entity} cannot move {current} -> {target} (allowed: {allowed})"
+            )
+        conn.execute(
+            f"UPDATE {spec.table} SET {spec.status_field} = ? WHERE id = ?",
+            (target, record_id),
+        )
+        record_audit(
+            conn,
+            actor=actor,
+            action="transition",
+            entity=entity,
+            record_id=record_id,
+            detail={"from": current, "to": target},
+        )
+    return get_record(store, registry, entity, record_id)
