@@ -16,10 +16,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeAlias
 
-from sortmark.records import count_records, create_record, get_record, list_records
+from sortmark.records import (
+    count_records,
+    create_record,
+    get_record,
+    list_records,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import EntitySpec, SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 Handler = Callable[[Store, SpecRegistry, argparse.Namespace], object]
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
@@ -42,6 +48,36 @@ class CommandArg:
     choices: tuple[str, ...] | None = None
     append: bool = False
     dest: str | None = None
+
+
+def code_arg() -> CommandArg:
+    """The required ``--code`` flag every create command carries."""
+    return CommandArg("--code", required=True)
+
+
+def facility_arg() -> CommandArg:
+    """The required ``--facility-id`` flag scoping a command to a plant."""
+    return CommandArg("--facility-id", kind=int, required=True)
+
+
+def on_arg() -> CommandArg:
+    """The required ``--on`` report date flag."""
+    return CommandArg("--on", required=True, help_text="ISO date")
+
+
+def operator_arg() -> CommandArg:
+    """The required ``--operator`` flag naming who ran an operation."""
+    return CommandArg("--operator", required=True)
+
+
+def label_arg() -> CommandArg:
+    """The required ``--label`` flag naming a configured entity."""
+    return CommandArg("--label", required=True)
+
+
+def party_arg() -> CommandArg:
+    """The optional ``--party-id`` counterparty filter flag."""
+    return CommandArg("--party-id", kind=int)
 
 
 def add_domain_command(
@@ -120,6 +156,26 @@ def id_handler(operation: Callable[..., object], id_name: str, *names: str) -> H
     return handler
 
 
+def report_handler(operation: Callable[..., object], *names: str) -> Handler:
+    """Handler calling a read-only ``operation(store, registry, **flags)``.
+
+    Reports take no actor, so unlike :func:`call_handler` nothing
+    is injected; the declaration lists each flag name once instead
+    of a forwarding function per report. A name may rename the
+    flag destination as ``"on_date=on"`` when the report parameter
+    and the flag differ.
+    """
+
+    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+        values = {}
+        for name in names:
+            parameter, _, destination = name.partition("=")
+            values[parameter] = getattr(args, destination or parameter)
+        return operation(store, registry, **values)
+
+    return handler
+
+
 def _add_field_flags(parser: argparse.ArgumentParser, spec: EntitySpec) -> None:
     for field_spec in spec.fields:
         if field_spec.name == spec.status_field:
@@ -133,8 +189,8 @@ def _add_field_flags(parser: argparse.ArgumentParser, spec: EntitySpec) -> None:
         )
 
 
-def _values_from_args(spec: EntitySpec, args: argparse.Namespace) -> dict[str, object]:
-    values: dict[str, object] = {}
+def _values_from_args(spec: EntitySpec, args: argparse.Namespace) -> Record:
+    values: Record = {}
     for field_spec in spec.fields:
         value = getattr(args, field_spec.name, None)
         if value is not None:
