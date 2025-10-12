@@ -1,154 +1,57 @@
-"""Shared field-spec builders used by every domain module.
+"""Shared field-spec builders, now defined with the specs.
 
-Domain modules declare entities as data. These builders keep the
-declarations short and consistent: every code field validates the
-same way, every kilogram field is a non-negative integer CLI flag,
-and so on. Adding a field kind here is the one place its validation
-and CLI type are decided.
+The builders live in :mod:`sortmark.specs`; this module re-exports
+them for domain modules that have not moved to the specs import yet.
 """
 
-from __future__ import annotations
-
-from functools import partial
-
-from sortmark.specs import FieldSpec
-from sortmark.validation import (
-    optional_text,
-    require_cents,
-    require_choice,
-    require_code,
-    require_date,
-    require_int,
-    require_kg,
-    require_percent_bp,
-    require_text,
+from sortmark.specs import (
+    ACTIVE_TRANSITIONS,
+    RECORDED_TRANSITIONS,
+    bp_field,
+    cents_field,
+    choice_field,
+    code_field,
+    date_field,
+    facility_ref,
+    int_field,
+    kg_field,
+    material_ref,
+    minute_of_day_field,
+    optional_facility_ref,
+    optional_material_ref,
+    optional_party_ref,
+    optional_ref_field,
+    optional_text_field,
+    party_ref,
+    recorded_status_field,
+    ref_field,
+    status_field,
+    text_field,
+    total_cents_field,
 )
 
-
-def code_field() -> FieldSpec:
-    """The unique human code every entity carries."""
-    return FieldSpec("code", require_code)
-
-
-def text_field(name: str) -> FieldSpec:
-    return FieldSpec(name, require_text)
-
-
-def optional_text_field(name: str) -> FieldSpec:
-    return FieldSpec(name, optional_text, required=False, default="")
-
-
-def choice_field(name: str, choices: tuple[str, ...], *, default: str | None = None) -> FieldSpec:
-    if default is None:
-        return FieldSpec(name, partial(require_choice, choices=choices))
-    return FieldSpec(
-        name,
-        partial(require_choice, choices=choices),
-        required=False,
-        default=default,
-    )
-
-
-def int_field(name: str, *, minimum: int | None = None, default: int | None = None) -> FieldSpec:
-    validator = partial(require_int, minimum=minimum) if minimum is not None else require_int
-    if default is None:
-        return FieldSpec(name, validator, cli_type=int)
-    return FieldSpec(name, validator, required=False, default=default, cli_type=int)
-
-
-def kg_field(name: str, *, default: int | None = None) -> FieldSpec:
-    if default is None:
-        return FieldSpec(name, require_kg, cli_type=int)
-    return FieldSpec(name, require_kg, required=False, default=default, cli_type=int)
-
-
-def cents_field(name: str, *, default: int = 0) -> FieldSpec:
-    return FieldSpec(name, require_cents, required=False, default=default, cli_type=int)
-
-
-def bp_field(name: str, *, default: int = 0) -> FieldSpec:
-    """Basis-point percentage field, 0..10000."""
-    return FieldSpec(name, require_percent_bp, required=False, default=default, cli_type=int)
-
-
-def date_field(name: str) -> FieldSpec:
-    return FieldSpec(name, require_date)
-
-
-def ref_field(name: str, entity: str) -> FieldSpec:
-    """A required foreign-key field referencing another entity."""
-    return FieldSpec(name, partial(require_int, minimum=1), reference=entity, cli_type=int)
-
-
-def facility_ref() -> FieldSpec:
-    """The facility an entity belongs to; nearly every entity has one."""
-    return ref_field("facility_id", "facility")
-
-
-def material_ref() -> FieldSpec:
-    """The material stream an entity concerns."""
-    return ref_field("material_id", "material")
-
-
-def party_ref() -> FieldSpec:
-    """The counterparty an entity concerns."""
-    return ref_field("party_id", "party")
-
-
-def optional_ref_field(name: str, entity: str) -> FieldSpec:
-    """An optional foreign-key field; omitted means NULL."""
-    return FieldSpec(
-        name,
-        partial(require_int, minimum=1),
-        required=False,
-        default=None,
-        reference=entity,
-        cli_type=int,
-    )
-
-
-def optional_facility_ref() -> FieldSpec:
-    """Optional facility link; omitted means plant-wide."""
-    return optional_ref_field("facility_id", "facility")
-
-
-def optional_material_ref() -> FieldSpec:
-    """Optional material link; omitted means all streams."""
-    return optional_ref_field("material_id", "material")
-
-
-def optional_party_ref() -> FieldSpec:
-    """Optional counterparty link; omitted means internal."""
-    return optional_ref_field("party_id", "party")
-
-
-def minute_of_day_field(name: str) -> FieldSpec:
-    """Minutes since midnight, 0..1439; overnight ends wrap in logic."""
-    return FieldSpec(
-        name,
-        partial(require_int, minimum=0, maximum=1439),
-        cli_type=int,
-    )
-
-
-def status_field(choices: tuple[str, ...], default: str) -> FieldSpec:
-    return FieldSpec(
-        "status",
-        partial(require_choice, choices=choices),
-        required=False,
-        default=default,
-    )
-
-
-RECORDED_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "recorded": ("verified", "void"),
-    "verified": ("void",),
-    "void": (),
-}
-"""Lifecycle shared by readings and samples: recorded, then verified
-or voided; a verified record can still be voided, never edited back."""
-
-
-def recorded_status_field() -> FieldSpec:
-    """Status field for the recorded/verified/void lifecycle."""
-    return status_field(("recorded", "verified", "void"), "recorded")
+__all__ = [
+    "ACTIVE_TRANSITIONS",
+    "RECORDED_TRANSITIONS",
+    "bp_field",
+    "cents_field",
+    "choice_field",
+    "code_field",
+    "date_field",
+    "facility_ref",
+    "int_field",
+    "kg_field",
+    "material_ref",
+    "minute_of_day_field",
+    "optional_facility_ref",
+    "optional_material_ref",
+    "optional_party_ref",
+    "optional_ref_field",
+    "optional_text_field",
+    "party_ref",
+    "recorded_status_field",
+    "ref_field",
+    "status_field",
+    "text_field",
+    "total_cents_field",
+]
