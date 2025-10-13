@@ -1,7 +1,5 @@
 """Application assembly: registry, migrations, store opening."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from sortmark.audit import AUDIT_MIGRATION
