@@ -5,18 +5,16 @@ detail payload, so a change and its audit row commit or roll back
 together. The table is never updated or deleted by application code.
 """
 
-from __future__ import annotations
-
 import json
 import sqlite3
 
-from sortmark.store import Migration, Store
+from sortmark.store import ID_COLUMN, Migration, Record, Records, Store
 
 AUDIT_MIGRATION: Migration = (
     1,
     [
         "CREATE TABLE audit_log ("
-        "id INTEGER PRIMARY KEY, "
+        f"{ID_COLUMN}"
         "actor TEXT NOT NULL, "
         "action TEXT NOT NULL, "
         "entity TEXT NOT NULL, "
@@ -35,7 +33,7 @@ def record_audit(
     action: str,
     entity: str,
     record_id: int | None,
-    detail: dict[str, object] | None = None,
+    detail: Record | None = None,
 ) -> None:
     conn.execute(
         "INSERT INTO audit_log (actor, action, entity, record_id, detail) VALUES (?, ?, ?, ?, ?)",
@@ -43,9 +41,7 @@ def record_audit(
     )
 
 
-def audit_trail(
-    store: Store, *, entity: str | None = None, limit: int = 100
-) -> list[dict[str, object]]:
+def audit_trail(store: Store, *, entity: str | None = None, limit: int = 100) -> Records:
     if entity is None:
         rows = store.query("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,))
     else:
@@ -58,7 +54,7 @@ def audit_trail(
     return rows
 
 
-def audit_counts(store: Store) -> list[dict[str, object]]:
+def audit_counts(store: Store) -> Records:
     return store.query(
         "SELECT entity, action, COUNT(*) AS events FROM audit_log "
         "GROUP BY entity, action ORDER BY entity, action"
