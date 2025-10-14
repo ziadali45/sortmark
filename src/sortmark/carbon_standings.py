@@ -6,17 +6,15 @@ derived from those exact aggregates through the shared
 arithmetic in :mod:`sortmark.carbon`.
 """
 
-from __future__ import annotations
-
 from sortmark.carbon import target_progress_bp, target_standing
 from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 
 
 def grouped_rows(
     store: Store, sql: str, fields: tuple[str, ...], text_fields: tuple[str, ...]
-) -> list[dict[str, object]]:
+) -> Records:
     """Shape a SQL GROUP BY result into typed report rows.
 
     Grouped aggregates come back as untyped dicts; this spells
@@ -32,14 +30,14 @@ def grouped_rows(
     ]
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def target_standings(store: Store, registry: SpecRegistry) -> Records:
     """Carbon targets with progress against each ceiling."""
     rows = store.query(
         "SELECT id, code, facility_id, label, base_year, base_kg, target_year, "
         "reduction_bp, target_kg, current_kg, status FROM carbon_targets "
         "ORDER BY target_year, code"
     )
-    standings: list[dict[str, object]] = []
+    standings: Records = []
     for row in rows:
         base = row_int(row, "base_kg")
         target = row_int(row, "target_kg")
@@ -65,7 +63,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return standings
 
 
-def verification_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def verification_summary(store: Store, registry: SpecRegistry) -> Record:
     """Issued verification opinions and discrepancies, summed in SQL."""
     by_opinion = grouped_rows(
         store,
@@ -89,7 +87,7 @@ def verification_summary(store: Store, registry: SpecRegistry) -> dict[str, obje
     }
 
 
-def factor_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def factor_catalogue(store: Store, registry: SpecRegistry) -> Records:
     """Emission factors counted by scope and standing, in SQL."""
     return grouped_rows(
         store,
