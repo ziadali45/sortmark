@@ -5,8 +5,6 @@ name. Checks and writes share one transaction, so a
 verification opinion can never be stored half-applied.
 """
 
-from __future__ import annotations
-
 from sortmark.carbon_rules import (
     discrepancy_bp,
     discrepancy_kg,
@@ -16,10 +14,9 @@ from sortmark.carbon_rules import (
 from sortmark.errors import ValidationError
 from sortmark.money import require_non_negative
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.records import row_int
+from sortmark.records import row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def issue_verification(
@@ -30,7 +27,7 @@ def issue_verification(
     verified_kg: int,
     opinion: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue a verification statement against a closed inventory.
 
     The discrepancy against the inventory total is computed

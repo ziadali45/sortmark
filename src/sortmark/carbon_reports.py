@@ -8,8 +8,6 @@ the shared arithmetic in :mod:`sortmark.carbon`. Void activities
 and retirements never count toward a total.
 """
 
-from __future__ import annotations
-
 from sortmark.carbon import (
     annualised_kg,
     net_emissions_kg,
@@ -25,14 +23,12 @@ from sortmark.carbon_standings import target_standings as target_standings
 from sortmark.carbon_standings import verification_summary as verification_summary
 from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store, filter_params
+from sortmark.store import Record, Records, Store, filter_params
 
 LIVE_ACTIVITY = "status IN ('recorded', 'verified')"
 
 
-def scope_totals(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> dict[str, object]:
+def scope_totals(store: Store, registry: SpecRegistry, *, facility_id: int | None = None) -> Record:
     """Live activity kilograms by scope, with shares of gross."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     rows = store.query(
@@ -42,7 +38,7 @@ def scope_totals(
     )
     by_scope = {str(row["scope"]): row for row in rows}
     gross = sum(row_int(row, "kg") for row in rows)
-    scopes: list[dict[str, object]] = []
+    scopes: Records = []
     for scope in ("scope1", "scope2", "scope3"):
         row = by_scope.get(scope)
         kg = row_int(row, "kg") if row else 0
@@ -59,7 +55,7 @@ def scope_totals(
 
 def emissions_by_category(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Live emissions grouped by activity category, heaviest first."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     rows = store.query(
@@ -82,7 +78,7 @@ def emissions_by_category(
     ]
 
 
-def emissions_by_facility(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def emissions_by_facility(store: Store, registry: SpecRegistry) -> Records:
     """Live emissions per facility, heaviest first."""
     rows = store.query(
         "SELECT a.facility_id AS facility_id, f.code AS facility_code, "
@@ -111,7 +107,7 @@ def emissions_by_facility(store: Store, registry: SpecRegistry) -> list[dict[str
     ]
 
 
-def inventory_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def inventory_standings(store: Store, registry: SpecRegistry) -> Records:
     """Inventories with live activity sums beside closed totals.
 
     The activity aggregate is a SQL left join, so an open
@@ -129,7 +125,7 @@ def inventory_standings(store: Store, registry: SpecRegistry) -> list[dict[str, 
         "ON a.inventory_id = i.id AND a.status IN ('recorded', 'verified') "
         "GROUP BY i.id ORDER BY i.period_start, i.code"
     )
-    standings: list[dict[str, object]] = []
+    standings: Records = []
     for row in rows:
         live = row_int(row, "live_kg")
         standings.append(
@@ -153,7 +149,7 @@ def inventory_standings(store: Store, registry: SpecRegistry) -> list[dict[str, 
     return standings
 
 
-def offset_portfolio(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def offset_portfolio(store: Store, registry: SpecRegistry) -> Record:
     """Offset credits by standing, with balance and coverage.
 
     Credit quantities, retirements and cost are summed in SQL
@@ -167,7 +163,7 @@ def offset_portfolio(store: Store, registry: SpecRegistry) -> dict[str, object]:
         "COALESCE(SUM(total_cost_cents), 0) AS total_cost_cents "
         "FROM offset_credits GROUP BY status ORDER BY status"
     )
-    by_status: list[dict[str, object]] = []
+    by_status: Records = []
     for row in rows:
         quantity = row_int(row, "quantity_kg")
         retired = row_int(row, "retired_kg")
@@ -209,7 +205,7 @@ def offset_portfolio(store: Store, registry: SpecRegistry) -> dict[str, object]:
     }
 
 
-def retirements_by_year(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def retirements_by_year(store: Store, registry: SpecRegistry) -> Records:
     """Live retirements grouped by retirement year, oldest first."""
     return _grouped_rows(
         store,
@@ -222,7 +218,7 @@ def retirements_by_year(store: Store, registry: SpecRegistry) -> list[dict[str, 
     )
 
 
-def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def project_pipeline(store: Store, registry: SpecRegistry) -> Record:
     """Reduction projects by status and kind, summed in SQL."""
     status_rows = store.query(
         "SELECT status, COUNT(*) AS projects, "
@@ -232,7 +228,7 @@ def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
         "COALESCE(SUM(annual_saving_cents), 0) AS annual_saving_cents "
         "FROM reduction_projects GROUP BY status ORDER BY status"
     )
-    by_status: list[dict[str, object]] = []
+    by_status: Records = []
     for row in status_rows:
         expected = row_int(row, "expected_kg")
         realised = row_int(row, "realised_kg")
@@ -262,7 +258,7 @@ def project_pipeline(store: Store, registry: SpecRegistry) -> dict[str, object]:
 
 def carbon_report(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> dict[str, object]:
+) -> Record:
     """Combined carbon report: scopes, offsets, projects, targets."""
     scopes = scope_totals(store, registry, facility_id=facility_id)
     portfolio = offset_portfolio(store, registry)
