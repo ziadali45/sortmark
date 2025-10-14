@@ -1,7 +1,5 @@
 """Carbon reduction targets: setting and closing."""
 
-from __future__ import annotations
-
 from sortmark.carbon_rules import (
     reduction_achieved_bp,
     target_kg_from_reduction,
@@ -10,11 +8,10 @@ from sortmark.carbon_rules import (
 )
 from sortmark.errors import ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record, update_record
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def set_carbon_target(
@@ -29,7 +26,7 @@ def set_carbon_target(
     target_year: int,
     reduction_bp: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Set a reduction target, deriving its kilogram ceiling.
 
     The ceiling is computed once from base and reduction share
@@ -67,7 +64,7 @@ def close_carbon_target(
     *,
     current_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close a target met or missed on its current emissions."""
     require_non_negative("current_kg", current_kg)
     with store.transaction():
