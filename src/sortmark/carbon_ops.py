@@ -8,8 +8,6 @@ credit balance, project saving, verification opinion or
 target outcome can never be stored half-applied.
 """
 
-from __future__ import annotations
-
 from sortmark.carbon_rules import (
     abatement_cost_cents_per_tonne,
     credit_cost_cents,
@@ -24,11 +22,10 @@ from sortmark.carbon_targets import set_carbon_target as set_carbon_target
 from sortmark.carbon_verification import issue_verification as issue_verification
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 __all__ = [
@@ -45,11 +42,11 @@ __all__ = [
 def _restate_credit(
     store: Store,
     registry: SpecRegistry,
-    credit: dict[str, object],
+    credit: Record,
     retired_kg: int,
     *,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     """Store a credit's retired total and move its standing to match.
 
     Expired and cancelled credits keep their standing; only
@@ -80,7 +77,7 @@ def purchase_offset_credit(
     purchased_on: str,
     expires_on: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Buy an offset credit, pricing the whole quantity in cents.
 
     The total cost is computed from quantity and per-tonne
@@ -130,7 +127,7 @@ def retire_offsets(
     reason: str,
     inventory_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Retire part or all of a credit against an inventory.
 
     Retirement, the credit's retired total and its standing
@@ -163,7 +160,7 @@ def retire_offsets(
             inventory = get_record(store, registry, "ghg-inventory", inventory_id)
             if row_int(inventory, "facility_id") != row_int(credit, "facility_id"):
                 raise ConflictError(f"inventory {inventory['code']} is at another facility")
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "credit_id": credit_id,
             "retired_on": retired_on,
@@ -194,7 +191,7 @@ def void_offset_retirement(
     retirement_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a retirement, restoring the credit balance it took.
 
     The void, the restored retired total and the credit's
@@ -231,7 +228,7 @@ def record_project_saving(
     *,
     saving_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record realised saving against an active reduction project.
 
     Savings accumulate on the project; reaching the expected

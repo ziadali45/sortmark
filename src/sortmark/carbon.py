@@ -11,8 +11,6 @@ live in :mod:`sortmark.carbon_ops` and are re-exported here;
 reports live in :mod:`sortmark.carbon_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.carbon_ops import (
     close_carbon_target,
     issue_verification,
@@ -53,11 +51,10 @@ from sortmark.carbon_rules import (
 )
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 __all__ = [
@@ -109,7 +106,7 @@ def record_carbon_activity(
     quantity_milliunits: int,
     inventory_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record measured activity and compute its emissions.
 
     The factor must be active and valid on the activity date,
@@ -137,7 +134,7 @@ def record_carbon_activity(
                 raise ConflictError(f"inventory {inventory['code']} is at another facility")
         factor_milli = row_int(factor, "factor_milli_kg_per_unit")
         kg = emissions_kg(quantity_milliunits, factor_milli)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "factor_id": factor_id,
@@ -173,7 +170,7 @@ def close_ghg_inventory(
     inventory_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close an open inventory on its aggregated scope totals.
 
     Totals are summed in SQL from live activities and written
