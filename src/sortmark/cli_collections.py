@@ -6,11 +6,15 @@ Write commands need the ``collections.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    code_arg,
+    id_handler,
+    on_arg,
+    report_handler,
+)
 from sortmark.collections import (
     collect_service_point,
     collect_stop,
@@ -23,8 +27,6 @@ from sortmark.collections import (
     weigh_round,
 )
 from sortmark.collections_reports import collections_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 COLLECTIONS_COMMAND_PERMISSIONS = {
     "start-round": "collections.write",
@@ -38,12 +40,6 @@ COLLECTIONS_COMMAND_PERMISSIONS = {
     "collect-service-point": "collections.write",
     "collections-report": "report.view",
 }
-
-
-def _collections_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return collections_report(store, reg, on_date=args.on)
 
 
 def add_collections_commands(subparsers: SubParsers) -> None:
@@ -71,7 +67,7 @@ def add_collections_commands(subparsers: SubParsers) -> None:
         "miss one collection stop",
         (
             CommandArg("--stop-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--reported-on", required=True, help_text="ISO date"),
             CommandArg("--reason", required=True),
         ),
@@ -97,7 +93,7 @@ def add_collections_commands(subparsers: SubParsers) -> None:
         "weigh a collection round",
         (
             CommandArg("--round-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--weighed-on", required=True, help_text="ISO date"),
             CommandArg("--gross-kg", kind=int, required=True),
             CommandArg("--tare-kg", kind=int, required=True),
@@ -138,6 +134,6 @@ def add_collections_commands(subparsers: SubParsers) -> None:
         subparsers,
         "collections-report",
         "collections report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _collections_report,
+        (on_arg(),),
+        report_handler(collections_report, "on_date=on"),
     )
