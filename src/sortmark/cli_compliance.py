@@ -8,11 +8,15 @@ run the gated domain operations. Write commands need
 ``report.view``.
 """
 
-from __future__ import annotations
-
-import argparse
-
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    code_arg,
+    id_handler,
+    on_arg,
+    report_handler,
+)
 from sortmark.compliance import (
     complete_regulator_visit,
     fulfil_obligation,
@@ -22,8 +26,6 @@ from sortmark.compliance import (
     submit_regulatory_submission,
 )
 from sortmark.compliance_reports import compliance_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 COMPLIANCE_COMMAND_PERMISSIONS = {
     "issue-evidence-note": "compliance.write",
@@ -36,10 +38,6 @@ COMPLIANCE_COMMAND_PERMISSIONS = {
 }
 
 
-def _report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return compliance_report(store, registry, args.on)
-
-
 def add_compliance_commands(subparsers: SubParsers) -> None:
     """Register compliance domain commands on the parser."""
     add_domain_command(
@@ -48,7 +46,7 @@ def add_compliance_commands(subparsers: SubParsers) -> None:
         "issue evidence against an accreditation",
         (
             CommandArg("--accreditation-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--material-id", kind=int, required=True),
             CommandArg("--party-id", kind=int, required=True),
             CommandArg("--issued-on", required=True, help_text="ISO date"),
@@ -119,6 +117,6 @@ def add_compliance_commands(subparsers: SubParsers) -> None:
         subparsers,
         "compliance-report",
         "combined compliance report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _report,
+        (on_arg(),),
+        report_handler(compliance_report, "on_date=on"),
     )

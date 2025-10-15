@@ -5,16 +5,14 @@ handler returns JSON-serialisable data and records ``--actor`` in
 the audit log through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, call_handler
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, call_handler, code_arg
 from sortmark.invoicing import invoice_for_shipment
 from sortmark.payments import allocate_payment, apply_credit_note
 from sortmark.settlements import build_settlement
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
 def _add_allocate_payment(subparsers: SubParsers) -> None:
@@ -48,7 +46,7 @@ def _add_build_settlement(subparsers: SubParsers) -> None:
         "build-settlement",
         "build a settlement from delivered shipments",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--party-id", kind=int, required=True),
             CommandArg("--material-id", kind=int, required=True),
             CommandArg("--period-start", required=True, help_text="ISO date"),
@@ -83,7 +81,7 @@ def _add_invoice_shipment(subparsers: SubParsers) -> None:
         "invoice-shipment",
         "invoice a priced shipment",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--shipment-id", kind=int, required=True),
             CommandArg("--tax-bp", kind=int, required=True),
             CommandArg("--issued-on", required=True, help_text="ISO date"),
@@ -92,9 +90,7 @@ def _add_invoice_shipment(subparsers: SubParsers) -> None:
     )
 
 
-def _apply_credit_note(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _apply_credit_note(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return apply_credit_note(
         store, registry, args.credit_note_id, args.invoice_id, args.amount_cents, actor=args.actor
     )
