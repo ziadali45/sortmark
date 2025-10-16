@@ -10,10 +10,9 @@ from sortmark.plastics_ops import (
     record_extrusion_run,
     record_wash_run,
 )
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def _record_id(result: dict[str, object], key: str) -> int:
