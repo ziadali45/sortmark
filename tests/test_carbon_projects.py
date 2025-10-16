@@ -12,10 +12,9 @@ from sortmark.carbon import (
     set_carbon_target,
 )
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def test_record_project_saving_accumulates_and_completes(
