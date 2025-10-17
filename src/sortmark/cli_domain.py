@@ -5,26 +5,22 @@ explicit commands that run domain rules and reports on top of the
 record engine. Every handler returns JSON-serialisable data.
 """
 
-from __future__ import annotations
-
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, on_arg, party_arg
 from sortmark.commercial_reports import receivables_ageing, settlements_by_party_month
 from sortmark.env_reports import diversion_summary, permit_conditions_due
 from sortmark.gate import expire_gate_passes
 from sortmark.people import assign_role, authorize, revoke_role
 from sortmark.people_reports import headcount_by_role, overdue_passes
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.visitors import overdue_visitors
 
 
-def _assign_role(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _assign_role(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return assign_role(
-        store, registry, args.user_id, args.role_id, on_date=args.on_date, actor=args.actor
+        store, registry, args.user_id, args.role_id, on_date=args.on, actor=args.actor
     )
 
 
@@ -36,17 +32,15 @@ def _add_assign_role(subparsers: SubParsers) -> None:
         (
             CommandArg("--user-id", kind=int, required=True),
             CommandArg("--role-id", kind=int, required=True),
-            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            on_arg(),
         ),
         _assign_role,
     )
 
 
-def _revoke_role(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _revoke_role(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return revoke_role(
-        store, registry, args.user_id, args.role_id, on_date=args.on_date, actor=args.actor
+        store, registry, args.user_id, args.role_id, on_date=args.on, actor=args.actor
     )
 
 
@@ -58,13 +52,13 @@ def _add_revoke_role(subparsers: SubParsers) -> None:
         (
             CommandArg("--user-id", kind=int, required=True),
             CommandArg("--role-id", kind=int, required=True),
-            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            on_arg(),
         ),
         _revoke_role,
     )
 
 
-def _authorize(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _authorize(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "user_id": args.user_id,
         "permission": args.permission,
@@ -85,22 +79,16 @@ def _add_authorize(subparsers: SubParsers) -> None:
     )
 
 
-def _expire_passes(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    expired = expire_gate_passes(store, registry, on_date=args.on_date, actor=args.actor)
+def _expire_passes(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    expired = expire_gate_passes(store, registry, on_date=args.on, actor=args.actor)
     return {"expired": expired}
 
 
-def _overdue_passes(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return {"passes": overdue_passes(store, args.on_date)}
+def _overdue_passes(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    return {"passes": overdue_passes(store, args.on)}
 
 
-def _overdue_visitors(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _overdue_visitors(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     visitors = overdue_visitors(store, args.now, max_dwell_minutes=args.max_dwell_minutes)
     return {"visitors": visitors}
 
@@ -110,14 +98,14 @@ def _add_gate_commands(subparsers: SubParsers) -> None:
         subparsers,
         "expire-passes",
         "expire gate passes past validity",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _expire_passes,
     )
     add_domain_command(
         subparsers,
         "overdue-passes",
         "issued passes past validity",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _overdue_passes,
     )
     add_domain_command(
@@ -132,14 +120,12 @@ def _add_gate_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _diversion(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _diversion(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"rows": diversion_summary(store, args.facility_id, args.month)}
 
 
-def _permit_due(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return {"conditions": permit_conditions_due(store, args.on_date, args.within_days)}
+def _permit_due(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    return {"conditions": permit_conditions_due(store, args.on, args.within_days)}
 
 
 def _add_env_commands(subparsers: SubParsers) -> None:
@@ -158,7 +144,7 @@ def _add_env_commands(subparsers: SubParsers) -> None:
         "permit-due",
         "permit conditions due soon",
         (
-            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            on_arg(),
             CommandArg("--within-days", kind=int, default=30),
         ),
         _permit_due,
@@ -173,13 +159,11 @@ def _receivables_ageing(
     )
 
 
-def _settlements_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _settlements_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"rows": settlements_by_party_month(store)}
 
 
-def _headcount(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _headcount(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"rows": headcount_by_role(store)}
 
 
@@ -191,7 +175,7 @@ def _add_commercial_commands(subparsers: SubParsers) -> None:
         (
             CommandArg("--as-of", required=True, help_text="ISO date"),
             CommandArg("--terms-days", kind=int, default=30),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
         ),
         _receivables_ageing,
     )

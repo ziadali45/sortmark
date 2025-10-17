@@ -8,8 +8,6 @@ library-only. Every handler returns JSON-serialisable data and
 records ``--actor`` in the audit log through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -17,7 +15,9 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
     id_handler,
+    on_arg,
 )
 from sortmark.contract_reports import (
     apply_price_review,
@@ -43,12 +43,10 @@ from sortmark.contracts import (
     sign_amendment,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
-def _score_tender(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _score_tender(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"ranked_bids": score_tender_bids(store, registry, args.tender_id, actor=args.actor)}
 
 
@@ -87,10 +85,8 @@ def _add_award_tender(subparsers: SubParsers) -> None:
     )
 
 
-def _contract_blockers(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    blockers = activation_blockers(store, registry, args.contract_id, on_date=args.on_date)
+def _contract_blockers(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    blockers = activation_blockers(store, registry, args.contract_id, on_date=args.on)
     return {"blockers": list(blockers)}
 
 
@@ -111,7 +107,7 @@ def _add_activate_contract(subparsers: SubParsers) -> None:
         "list why a contract cannot activate",
         (
             CommandArg("--contract-id", kind=int, required=True),
-            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            on_arg(),
         ),
         _contract_blockers,
     )
@@ -175,7 +171,7 @@ def _add_price_review(subparsers: SubParsers) -> None:
         "apply-price-review",
         "apply an index-linked price review",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--contract-id", kind=int, required=True),
             CommandArg("--reviewed-on", required=True, help_text="ISO date"),
             CommandArg("--effective-on", required=True, help_text="ISO date"),
@@ -211,9 +207,7 @@ def _add_sweep_contracts(subparsers: SubParsers) -> None:
     )
 
 
-def _contracts_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _contracts_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "committed_vs_delivered": committed_vs_delivered(store),
         "contract_status": contract_status_totals(store),
