@@ -6,13 +6,10 @@ reject threshold, otherwise reject. Shipment value is integer cents:
 kilograms times cents-per-tonne, divided by 1000, rounded half up.
 """
 
-from __future__ import annotations
-
 from sortmark.money import kg_value_cents
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def grade_for(contamination_bp: int, target_bp: int, reject_bp: int) -> str:
@@ -25,9 +22,7 @@ def grade_for(contamination_bp: int, target_bp: int, reject_bp: int) -> str:
     return "reject"
 
 
-def grade_bale(
-    store: Store, registry: SpecRegistry, bale_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+def grade_bale(store: Store, registry: SpecRegistry, bale_id: int, *, actor: str = "cli") -> Record:
     bale = get_record(store, registry, "bale", bale_id)
     material = get_record(store, registry, "material", row_int(bale, "material_id"))
     grade = grade_for(
@@ -49,7 +44,7 @@ def shipment_value_cents(total_kg: int, price_cents_per_tonne: int) -> int:
 
 def price_shipment(
     store: Store, registry: SpecRegistry, shipment_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     shipment = get_record(store, registry, "shipment", shipment_id)
     total = shipment_value_cents(
         row_int(shipment, "total_kg"),

@@ -6,10 +6,6 @@ commands need the ``carbon.write`` permission; the combined
 report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.carbon import (
     close_carbon_target,
     close_ghg_inventory,
@@ -27,10 +23,12 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    label_arg,
+    report_handler,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 CARBON_COMMAND_PERMISSIONS = {
     "record-carbon-activity": "carbon.write",
@@ -46,10 +44,6 @@ CARBON_COMMAND_PERMISSIONS = {
 }
 
 
-def _carbon_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return carbon_report(store, reg, facility_id=args.facility_id)
-
-
 def add_carbon_commands(subparsers: SubParsers) -> None:
     """Register carbon domain commands on the parser."""
     add_domain_command(
@@ -57,8 +51,8 @@ def add_carbon_commands(subparsers: SubParsers) -> None:
         "record-carbon-activity",
         "record activity and compute its emissions",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--factor-id", kind=int, required=True),
             CommandArg("--activity-on", required=True, help_text="ISO date"),
             CommandArg("--quantity-milliunits", kind=int, required=True),
@@ -86,9 +80,9 @@ def add_carbon_commands(subparsers: SubParsers) -> None:
         "purchase-offset-credit",
         "buy an offset credit at a per-tonne price",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--registry-name", required=True),
             CommandArg("--vintage-year", kind=int, required=True),
             CommandArg("--quantity-kg", kind=int, required=True),
@@ -115,7 +109,7 @@ def add_carbon_commands(subparsers: SubParsers) -> None:
         "retire offset credit kilograms against an inventory",
         (
             CommandArg("--credit-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--retired-on", required=True, help_text="ISO date"),
             CommandArg("--quantity-kg", kind=int, required=True),
             CommandArg("--beneficiary", required=True),
@@ -170,9 +164,9 @@ def add_carbon_commands(subparsers: SubParsers) -> None:
         "set-carbon-target",
         "set a reduction target from a base year",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--base-year", kind=int, required=True),
             CommandArg("--base-kg", kind=int, required=True),
             CommandArg("--target-year", kind=int, required=True),
@@ -204,5 +198,5 @@ def add_carbon_commands(subparsers: SubParsers) -> None:
         "carbon-report",
         "carbon accounting report",
         (CommandArg("--facility-id", kind=int),),
-        _carbon_report,
+        report_handler(carbon_report, "facility_id"),
     )
