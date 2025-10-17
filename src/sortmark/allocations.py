@@ -6,8 +6,6 @@ outstanding cents by how far past terms they are. Nothing here
 touches the store: ``payments`` supplies the open invoices.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError

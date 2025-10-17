@@ -5,10 +5,9 @@ import pytest
 from carbon_seed import seed_facility, seed_factor, seed_inventory
 from sortmark.carbon import close_ghg_inventory, inventory_scope_totals, record_carbon_activity
 from sortmark.errors import ConflictError
-from sortmark.records import get_record, list_records, row_int
+from sortmark.records import get_record, list_records, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def seed_three_scopes(store: Store, registry: SpecRegistry) -> tuple[int, int, dict[str, int]]:

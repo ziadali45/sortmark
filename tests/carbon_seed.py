@@ -6,10 +6,9 @@ CLI would, so tests start from states the system can reach.
 """
 
 from sortmark.carbon import purchase_offset_credit
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> int:

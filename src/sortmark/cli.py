@@ -12,8 +12,6 @@ active and hold the permission through a role. Without it the CLI
 runs under the local trust model in ``docs/security.md``.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import os
