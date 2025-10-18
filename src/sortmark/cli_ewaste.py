@@ -6,16 +6,17 @@ Write commands need the ``ewaste.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    label_arg,
+    on_arg,
+    report_handler,
 )
 from sortmark.domain_ewaste import BOARD_GRADES, CABLE_TYPES
 from sortmark.ewaste_ops import (
@@ -29,8 +30,6 @@ from sortmark.ewaste_ops import (
     manifest_hazardous_component,
 )
 from sortmark.ewaste_reports import ewaste_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 EWASTE_COMMAND_PERMISSIONS = {
     "accept-device-intake": "ewaste.write",
@@ -43,10 +42,6 @@ EWASTE_COMMAND_PERMISSIONS = {
     "issue-data-destruction-cert": "ewaste.write",
     "ewaste-report": "report.view",
 }
-
-
-def _ewaste_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return ewaste_report(store, reg, on_date=args.on)
 
 
 def add_ewaste_commands(subparsers: SubParsers) -> None:
@@ -83,9 +78,9 @@ def add_ewaste_commands(subparsers: SubParsers) -> None:
         "book-circuit-board-lot",
         "book a circuit-board lot priced by grade",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--grade", required=True, choices=BOARD_GRADES),
             CommandArg("--grams", kind=int, required=True),
             CommandArg("--contamination-bp", kind=int, default=0),
@@ -116,9 +111,9 @@ def add_ewaste_commands(subparsers: SubParsers) -> None:
         "book-cable-lot",
         "book a cable lot valued on its metal content",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--cable-type", required=True, choices=CABLE_TYPES),
             CommandArg("--grams", kind=int, required=True),
             CommandArg("--copper-bp", kind=int, default=0),
@@ -165,6 +160,6 @@ def add_ewaste_commands(subparsers: SubParsers) -> None:
         subparsers,
         "ewaste-report",
         "e-waste dismantling and recovery report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _ewaste_report,
+        (on_arg(),),
+        report_handler(ewaste_report, "on_date=on"),
     )
