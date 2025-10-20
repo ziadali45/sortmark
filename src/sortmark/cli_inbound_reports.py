@@ -5,11 +5,9 @@ these alongside scorecard, audit, finding, appeal and
 sampling commands. Handlers return JSON-serialisable data.
 """
 
-from __future__ import annotations
-
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, on_arg
 from sortmark.inbound_reports import (
     appeal_outcomes,
     contamination_trend,
@@ -19,12 +17,10 @@ from sortmark.inbound_reports import (
     supplier_quality,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
-def _supplier_quality(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _supplier_quality(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "rows": supplier_quality(
             store,
@@ -35,33 +31,23 @@ def _supplier_quality(
     }
 
 
-def _contamination_trend(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _contamination_trend(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"rows": contamination_trend(store, args.facility_id)}
 
 
-def _published_scorecards(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _published_scorecards(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"rows": published_scorecards(store, args.facility_id)}
 
 
-def _findings_summary(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return findings_summary(store, args.on_date)
+def _findings_summary(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    return findings_summary(store, args.on)
 
 
-def _appeal_outcomes(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _appeal_outcomes(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return appeal_outcomes(store)
 
 
-def _sampling_compliance(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _sampling_compliance(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"rows": sampling_compliance(store, args.facility_id)}
 
 
@@ -95,7 +81,7 @@ def add_report_commands(subparsers: SubParsers) -> None:
         subparsers,
         "findings-summary",
         "open and overdue findings",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _findings_summary,
     )
     add_domain_command(
