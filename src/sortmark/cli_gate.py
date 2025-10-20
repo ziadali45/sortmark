@@ -5,11 +5,9 @@ handler returns JSON-serialisable data and records ``--actor`` in
 the audit log through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, facility_arg, id_handler
 from sortmark.gate import (
     check_in_vehicle,
     check_out_vehicle,
@@ -17,13 +15,11 @@ from sortmark.gate import (
     revoke_gate_pass,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.visitors import sign_in_visitor, sign_out_visitor
 
 
-def _check_in_vehicle(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _check_in_vehicle(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return check_in_vehicle(
         store,
         registry,
@@ -44,7 +40,7 @@ def add_gate_commands(subparsers: SubParsers) -> None:
         "check a vehicle in",
         (
             CommandArg("--vehicle-id", kind=int, required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            facility_arg(),
             CommandArg("--gross-kg", kind=int, required=True),
             CommandArg("--at", required=True, help_text="ISO datetime"),
             CommandArg("--pass-id", kind=int),
