@@ -6,16 +6,17 @@ commands need the ``glass.write`` permission; the combined
 report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    operator_arg,
+    report_handler,
 )
 from sortmark.glass_dispatch import (
     close_glass_target,
@@ -31,8 +32,6 @@ from sortmark.glass_ops import (
     void_furnace_feed,
 )
 from sortmark.glass_reports import glass_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 GLASS_COMMAND_PERMISSIONS = {
     "receive-cullet-lot": "glass.write",
@@ -48,10 +47,6 @@ GLASS_COMMAND_PERMISSIONS = {
 }
 
 
-def _glass_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return glass_report(store, reg, on_date=args.on)
-
-
 def add_glass_commands(subparsers: SubParsers) -> None:
     """Register glass domain commands on the parser."""
     add_domain_command(
@@ -59,8 +54,8 @@ def add_glass_commands(subparsers: SubParsers) -> None:
         "receive-cullet-lot",
         "receive a cullet lot and judge it at the gate",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--source-id", kind=int, required=True),
             CommandArg("--received-on", required=True, help_text="ISO date"),
             CommandArg("--net-kg", kind=int, required=True),
@@ -91,12 +86,12 @@ def add_glass_commands(subparsers: SubParsers) -> None:
         "run-colour-sort",
         "run a lot over the optical sorter into a bunker",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--lot-id", kind=int, required=True),
             CommandArg("--bunker-id", kind=int, required=True),
             CommandArg("--run-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--target-colour", required=True),
             CommandArg("--input-kg", kind=int, required=True),
             CommandArg("--accepted-kg", kind=int, required=True),
@@ -125,8 +120,8 @@ def add_glass_commands(subparsers: SubParsers) -> None:
         "record-cullet-check",
         "record a contamination check against a furnace grade",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--checked-on", required=True, help_text="ISO date"),
             CommandArg("--checker", required=True),
             CommandArg("--grade", required=True),
@@ -157,8 +152,8 @@ def add_glass_commands(subparsers: SubParsers) -> None:
         "feed-furnace-batch",
         "feed a bunker drawdown into a furnace batch",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--bunker-id", kind=int, required=True),
             CommandArg("--fed-on", required=True, help_text="ISO date"),
             CommandArg("--grade", required=True),
@@ -188,8 +183,8 @@ def add_glass_commands(subparsers: SubParsers) -> None:
         "dispatch-cullet-shipment",
         "dispatch a priced cullet shipment from a bunker",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--bunker-id", kind=int, required=True),
             CommandArg("--buyer", required=True),
             CommandArg("--grade", required=True),
@@ -242,6 +237,6 @@ def add_glass_commands(subparsers: SubParsers) -> None:
         subparsers,
         "glass-report",
         "glass cullet stock sorting shipment and target report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _glass_report,
+        (on_arg(),),
+        report_handler(glass_report, "on_date=on"),
     )
