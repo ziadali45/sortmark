@@ -1,7 +1,5 @@
 """Lab claim CLI commands."""
 
-from __future__ import annotations
-
 import argparse
 from dataclasses import asdict
 
@@ -9,6 +7,7 @@ from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    code_arg,
     id_handler,
     values_handler,
 )
@@ -23,10 +22,10 @@ from sortmark.lab_claims import (
     verify_claim_evidence,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
-def _valuation(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _valuation(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return asdict(claim_valuation(args.claimed_kg, args.price_cents_per_tonne, args.excess_bp))
 
 
@@ -47,7 +46,7 @@ def add_claim_ops(subparsers: SubParsers) -> None:
         "open-claim",
         "open a priced buyer claim",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--shipment-id", kind=int, required=True),
             CommandArg("--party-id", kind=int, required=True),
             CommandArg("--material-id", kind=int, required=True),
@@ -77,7 +76,7 @@ def add_claim_ops(subparsers: SubParsers) -> None:
         "add-claim-evidence",
         "attach evidence to a claim",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--claim-id", kind=int, required=True),
             CommandArg("--sample-id", kind=int),
             CommandArg("--result-id", kind=int),
