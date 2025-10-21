@@ -9,8 +9,6 @@ JSON-serialisable data and records ``--actor`` in the audit log
 through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 from dataclasses import asdict
 
@@ -18,6 +16,8 @@ from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    code_arg,
+    facility_arg,
     id_handler,
     values_handler,
 )
@@ -38,12 +38,10 @@ from sortmark.logistics_reports import (
     overdue_bookings,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
-def _quote_haulage(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _quote_haulage(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     quote = quote_haulage(
         args.kg,
         args.distance_km,
@@ -76,12 +74,12 @@ def _add_book_dispatch(subparsers: SubParsers) -> None:
         "book-dispatch",
         "book a confirmed shipment with a carrier",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--shipment-id", kind=int, required=True),
             CommandArg("--carrier-id", kind=int, required=True),
             CommandArg("--rate-id", kind=int),
             CommandArg("--unit-id", kind=int),
-            CommandArg("--facility-id", kind=int, required=True),
+            facility_arg(),
             CommandArg("--destination", required=True),
             CommandArg("--destination-country", default=""),
             CommandArg("--export-flag", default="domestic"),
@@ -105,9 +103,7 @@ def _add_book_dispatch(subparsers: SubParsers) -> None:
     )
 
 
-def _allocate_bale(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _allocate_bale(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return allocate_bale(
         store, registry, args.booking_id, args.bale_id, code=args.code, actor=args.actor
     )
@@ -119,7 +115,7 @@ def _add_allocate_bale(subparsers: SubParsers) -> None:
         "allocate-bale",
         "allocate a stored bale to a booking",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--booking-id", kind=int, required=True),
             CommandArg("--bale-id", kind=int, required=True),
         ),
@@ -168,9 +164,7 @@ def _add_dispatch_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _export_checklist(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _export_checklist(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     documents = create_export_checklist(
         store,
         registry,
@@ -223,9 +217,7 @@ def _add_export_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _logistics_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _logistics_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "cost_by_carrier": haulage_cost_by_carrier(store),
         "carrier_utilisation": carrier_utilisation(store),

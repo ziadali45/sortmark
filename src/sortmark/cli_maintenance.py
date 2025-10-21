@@ -8,15 +8,15 @@ library-only. Every handler returns JSON-serialisable data and
 records ``--actor`` through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    code_arg,
     id_handler,
+    on_arg,
     values_handler,
 )
 from sortmark.cli_maintenance_spares import add_spare_ops
@@ -40,7 +40,7 @@ from sortmark.maintenance_reports import (
     overdue_work_orders,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
 def _add_open_work_order(subparsers: SubParsers) -> None:
@@ -49,7 +49,7 @@ def _add_open_work_order(subparsers: SubParsers) -> None:
         "open-work-order",
         "open work with a priority due date",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--equipment-id", kind=int, required=True),
             CommandArg("--title", required=True),
             CommandArg("--kind", default="corrective"),
@@ -130,30 +130,22 @@ def _add_work_order_moves(subparsers: SubParsers) -> None:
     )
 
 
-def _generate_due_work(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _generate_due_work(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "created": generate_due_work_orders(
-            store, registry, on_date=args.on_date, code_prefix=args.code_prefix, actor=args.actor
+            store, registry, on_date=args.on, code_prefix=args.code_prefix, actor=args.actor
         )
     }
 
 
-def _escalate_work_orders(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _escalate_work_orders(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
-        "raised": escalate_overdue_work_orders(
-            store, registry, on_date=args.on_date, actor=args.actor
-        )
+        "raised": escalate_overdue_work_orders(store, registry, on_date=args.on, actor=args.actor)
     }
 
 
-def _overdue_schedules(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return {"schedules": overdue_schedules(store, args.on_date)}
+def _overdue_schedules(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    return {"schedules": overdue_schedules(store, args.on)}
 
 
 def _add_schedule_ops(subparsers: SubParsers) -> None:
@@ -162,7 +154,7 @@ def _add_schedule_ops(subparsers: SubParsers) -> None:
         "generate-due-work",
         "raise preventive work for due schedules",
         (
-            CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),
+            on_arg(),
             CommandArg("--code-prefix", required=True),
         ),
         _generate_due_work,
@@ -171,7 +163,7 @@ def _add_schedule_ops(subparsers: SubParsers) -> None:
         subparsers,
         "escalate-work-orders",
         "raise priority on overdue open work",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _escalate_work_orders,
     )
     add_domain_command(
@@ -188,7 +180,7 @@ def _add_schedule_ops(subparsers: SubParsers) -> None:
         subparsers,
         "overdue-schedules",
         "schedules past due",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _overdue_schedules,
     )
 
@@ -199,7 +191,7 @@ def _add_downtime_ops(subparsers: SubParsers) -> None:
         "record-downtime",
         "record a downtime event",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--equipment-id", kind=int, required=True),
             CommandArg("--work-order-id", kind=int),
             CommandArg("--kind", default="unplanned"),
@@ -233,26 +225,20 @@ def _add_downtime_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _low_stock(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _low_stock(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"parts": low_stock_report(store)}
 
 
-def _availability(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _availability(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"equipment": availability_by_equipment(store)}
 
 
-def _overdue_work_orders(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return {"work_orders": overdue_work_orders(store, args.on_date)}
+def _overdue_work_orders(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    return {"work_orders": overdue_work_orders(store, args.on)}
 
 
-def _maintenance_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return maintenance_summary(store, args.on_date)
+def _maintenance_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    return maintenance_summary(store, args.on)
 
 
 def _add_maintenance_reports(subparsers: SubParsers) -> None:
@@ -264,14 +250,14 @@ def _add_maintenance_reports(subparsers: SubParsers) -> None:
         subparsers,
         "overdue-work-orders",
         "open work past due",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _overdue_work_orders,
     )
     add_domain_command(
         subparsers,
         "maintenance-report",
         "maintenance summary for a date",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _maintenance_report,
     )
 
