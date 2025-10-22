@@ -6,8 +6,6 @@ Write commands need the ``organics.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -15,7 +13,13 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    label_arg,
+    on_arg,
+    operator_arg,
+    report_handler,
 )
 from sortmark.organics import (
     accept_feedstock,
@@ -35,7 +39,7 @@ from sortmark.organics import (
 )
 from sortmark.organics_reports import organics_report
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 ORGANICS_COMMAND_PERMISSIONS = {
     "accept-feedstock": "organics.write",
@@ -56,7 +60,7 @@ ORGANICS_COMMAND_PERMISSIONS = {
 }
 
 
-def _form_windrow(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _form_windrow(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return form_windrow(
         store,
         reg,
@@ -68,12 +72,6 @@ def _form_windrow(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> 
         length_m=args.length_m,
         actor=args.actor,
     )
-
-
-def _organics_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return organics_report(store, reg, on_date=args.on)
 
 
 def add_organics_commands(subparsers: SubParsers) -> None:
@@ -90,9 +88,9 @@ def add_organics_commands(subparsers: SubParsers) -> None:
         "form-windrow",
         "form a windrow from accepted feedstock batches",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--formed-on", required=True, help_text="ISO date"),
             CommandArg("--batch-id", kind=int, append=True, dest="batch_ids", required=True),
             CommandArg("--length-m", kind=int, default=0),
@@ -112,9 +110,9 @@ def add_organics_commands(subparsers: SubParsers) -> None:
         "record a windrow turning and any watering",
         (
             CommandArg("--windrow-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--turned-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--temp-before-c-x10", kind=int, required=True),
             CommandArg("--temp-after-c-x10", kind=int, required=True),
             CommandArg("--moisture-bp", kind=int, required=True),
@@ -148,7 +146,7 @@ def add_organics_commands(subparsers: SubParsers) -> None:
         "record a compost quality test against a windrow",
         (
             CommandArg("--windrow-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--tested-on", required=True, help_text="ISO date"),
             CommandArg("--tester", required=True),
             CommandArg("--moisture-bp", kind=int, required=True),
@@ -190,9 +188,9 @@ def add_organics_commands(subparsers: SubParsers) -> None:
         "screen a mature windrow into fine and oversize",
         (
             CommandArg("--windrow-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--screened-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--input-kg", kind=int, required=True),
             CommandArg("--fine-kg", kind=int, required=True),
             CommandArg("--oversize-kg", kind=int, required=True),
@@ -238,8 +236,8 @@ def add_organics_commands(subparsers: SubParsers) -> None:
         "record-biogas",
         "record a biogas reading with energy and flare standing",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--read-on", required=True, help_text="ISO date"),
             CommandArg("--reader", required=True),
             CommandArg("--methane-bp", kind=int, required=True),
@@ -266,8 +264,8 @@ def add_organics_commands(subparsers: SubParsers) -> None:
         "book-compost-dispatch",
         "book a compost dispatch against a screened windrow",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--party-id", kind=int, required=True),
             CommandArg("--dispatched-on", required=True, help_text="ISO date"),
             CommandArg("--kg", kind=int, required=True),
@@ -316,6 +314,6 @@ def add_organics_commands(subparsers: SubParsers) -> None:
         subparsers,
         "organics-report",
         "organics and composting report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _organics_report,
+        (on_arg(),),
+        report_handler(organics_report, "on_date=on"),
     )

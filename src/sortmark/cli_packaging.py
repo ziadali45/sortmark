@@ -6,16 +6,17 @@ Write commands need the ``packaging.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    party_arg,
+    report_handler,
 )
 from sortmark.packaging import (
     credit_supplier_return,
@@ -27,8 +28,6 @@ from sortmark.packaging import (
     use_labels,
 )
 from sortmark.packaging_reports import packaging_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 PACKAGING_COMMAND_PERMISSIONS = {
     "receive-packaging-batch": "packaging.write",
@@ -42,12 +41,6 @@ PACKAGING_COMMAND_PERMISSIONS = {
 }
 
 
-def _packaging_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return packaging_report(store, reg, since=args.since, on_date=args.on)
-
-
 def add_packaging_commands(subparsers: SubParsers) -> None:
     """Register packaging domain commands on the parser."""
     add_domain_command(
@@ -56,11 +49,11 @@ def add_packaging_commands(subparsers: SubParsers) -> None:
         "receive a packaging batch",
         (
             CommandArg("--item-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--received-on", required=True, help_text="ISO date"),
             CommandArg("--quantity", kind=int, required=True),
             CommandArg("--unit-cost-cents", kind=int, required=True),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
             CommandArg("--expires-on", default=""),
         ),
         id_handler(
@@ -80,7 +73,7 @@ def add_packaging_commands(subparsers: SubParsers) -> None:
         "issue packaging oldest batch first",
         (
             CommandArg("--item-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--used-on", required=True, help_text="ISO date"),
             CommandArg("--quantity", kind=int, required=True),
             CommandArg("--bales-produced", kind=int, default=0),
@@ -132,8 +125,8 @@ def add_packaging_commands(subparsers: SubParsers) -> None:
         "record-wrap-check",
         "record a bale wrap check",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--checked-on", required=True, help_text="ISO date"),
             CommandArg("--checker", required=True),
             CommandArg("--layers", kind=int, required=True),
@@ -169,7 +162,7 @@ def add_packaging_commands(subparsers: SubParsers) -> None:
         "packaging stock and usage report",
         (
             CommandArg("--since", required=True, help_text="ISO date, usage period start"),
-            CommandArg("--on", required=True, help_text="ISO date"),
+            on_arg(),
         ),
-        _packaging_report,
+        report_handler(packaging_report, "since", "on_date=on"),
     )
