@@ -6,16 +6,17 @@ commands need the ``paper.write`` permission; the combined
 report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    operator_arg,
+    report_handler,
 )
 from sortmark.paper_dispatch import (
     deliver_paper_shipment,
@@ -31,8 +32,6 @@ from sortmark.paper_ops import (
     void_pulper_batch,
 )
 from sortmark.paper_reports import paper_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 PAPER_COMMAND_PERMISSIONS = {
     "receive-paper-bale": "paper.write",
@@ -48,10 +47,6 @@ PAPER_COMMAND_PERMISSIONS = {
 }
 
 
-def _paper_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return paper_report(store, reg, on_date=args.on)
-
-
 def add_paper_commands(subparsers: SubParsers) -> None:
     """Register paper domain commands on the parser."""
     add_domain_command(
@@ -59,8 +54,8 @@ def add_paper_commands(subparsers: SubParsers) -> None:
         "receive-paper-bale",
         "receive a paper bale and judge it against its grade",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--grade-id", kind=int, required=True),
             CommandArg("--supplier", required=True),
             CommandArg("--received-on", required=True, help_text="ISO date"),
@@ -89,8 +84,8 @@ def add_paper_commands(subparsers: SubParsers) -> None:
         "record-moisture-test",
         "record an oven moisture test on a bale or fibre lot",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--tested-on", required=True, help_text="ISO date"),
             CommandArg("--tester", required=True),
             CommandArg("--sample-wet-g", kind=int, required=True),
@@ -115,11 +110,11 @@ def add_paper_commands(subparsers: SubParsers) -> None:
         "charge-pulper-batch",
         "charge an accepted bale into the pulper",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--bale-id", kind=int, required=True),
             CommandArg("--charged-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--water-litres", kind=int, default=0),
         ),
         call_handler(
@@ -144,11 +139,11 @@ def add_paper_commands(subparsers: SubParsers) -> None:
         "run-repulp",
         "screen a pulper batch into fibre and rejects",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--pulper-batch-id", kind=int, required=True),
             CommandArg("--run-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--fibre-lot-code", required=True),
             CommandArg("--reject-code", required=True),
             CommandArg("--destination", required=True),
@@ -182,8 +177,8 @@ def add_paper_commands(subparsers: SubParsers) -> None:
         "dispatch-paper-shipment",
         "dispatch a priced paper shipment from a fibre lot",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--fibre-lot-id", kind=int, required=True),
             CommandArg("--buyer", required=True),
             CommandArg("--shipped-on", required=True, help_text="ISO date"),
@@ -232,6 +227,6 @@ def add_paper_commands(subparsers: SubParsers) -> None:
         subparsers,
         "paper-report",
         "paper bale fibre repulp shipment and reject report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _paper_report,
+        (on_arg(),),
+        report_handler(paper_report, "on_date=on"),
     )
