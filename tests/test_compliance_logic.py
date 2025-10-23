@@ -31,10 +31,9 @@ from sortmark.compliance import (
 )
 from sortmark.compliance_reports import compliance_report
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
