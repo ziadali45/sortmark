@@ -35,11 +35,17 @@ from sortmark.energy_reports import (
     unpaid_bills,
 )
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, list_records, row_int
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    list_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_energy import ENERGY_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()
