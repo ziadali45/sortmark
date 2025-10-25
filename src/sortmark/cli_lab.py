@@ -8,8 +8,6 @@ returns JSON-serialisable data and records ``--actor`` in the
 audit log through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -17,6 +15,8 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
     values_handler,
 )
@@ -51,7 +51,7 @@ from sortmark.lab_reports import (
     turnaround_by_material,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
 def _add_sample_ops(subparsers: SubParsers) -> None:
@@ -60,8 +60,8 @@ def _add_sample_ops(subparsers: SubParsers) -> None:
         "register-sample",
         "register a lab sample",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--material-id", kind=int, required=True),
             CommandArg("--bale-id", kind=int),
             CommandArg("--shipment-id", kind=int),
@@ -135,7 +135,7 @@ def _add_test_ops(subparsers: SubParsers) -> None:
         "schedule-test",
         "queue a lab test on a sample",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--sample-id", kind=int, required=True),
             CommandArg("--spec-limit-id", kind=int),
             CommandArg("--parameter", required=True),
@@ -160,7 +160,7 @@ def _add_test_ops(subparsers: SubParsers) -> None:
         "record a judged test result",
         (
             CommandArg("--test-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--measured-value", kind=int, required=True),
             CommandArg("--recorded-on", required=True, help_text="ISO date"),
         ),
@@ -181,7 +181,7 @@ def _add_certificate_ops(subparsers: SubParsers) -> None:
         "issue-certificate",
         "issue a certificate on passing verified results",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--shipment-id", kind=int, required=True),
             CommandArg("--issued-on", required=True, help_text="ISO date"),
             CommandArg("--expires-on", default=""),
@@ -203,8 +203,8 @@ def _add_calibration_ops(subparsers: SubParsers) -> None:
         "record-calibration",
         "record a calibration check",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--equipment-id", kind=int),
             CommandArg("--instrument-name", required=True),
             CommandArg("--parameter", required=True),
@@ -239,9 +239,7 @@ def _add_calibration_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _lab_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _lab_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "compliance": lab_compliance(store, on_date=args.on, sla_days=args.sla_days),
         "sample_status": sample_status_totals(store),

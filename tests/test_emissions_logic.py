@@ -42,11 +42,10 @@ from sortmark.env_reports import (
     residue_status_counts,
 )
 from sortmark.errors import NotFoundError, ValidationError
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record, update_record
 from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()

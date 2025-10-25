@@ -40,10 +40,15 @@ from sortmark.energy_reports import (
     void_bill_allocations,
 )
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_records,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from test_energy_specs import seed_bill, seed_facility, seed_meter, seed_tariff
 
 
