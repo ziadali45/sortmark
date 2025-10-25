@@ -6,16 +6,16 @@ commands need the ``fire.write`` permission; the combined
 report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    report_handler,
 )
 from sortmark.fire import (
     clear_thermal_alarm,
@@ -28,8 +28,6 @@ from sortmark.fire import (
     sweep_overdue_extinguishers,
 )
 from sortmark.fire_reports import fire_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 FIRE_COMMAND_PERMISSIONS = {
     "record-alarm-test": "fire.write",
@@ -44,10 +42,6 @@ FIRE_COMMAND_PERMISSIONS = {
 }
 
 
-def _fire_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return fire_report(store, reg, on_date=args.on)
-
-
 def add_fire_commands(subparsers: SubParsers) -> None:
     """Register fire prevention domain commands on the parser."""
     add_domain_command(
@@ -55,8 +49,8 @@ def add_fire_commands(subparsers: SubParsers) -> None:
         "record-alarm-test",
         "record a fire alarm test",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--tested-on", required=True, help_text="ISO date"),
             CommandArg("--tester", required=True),
             CommandArg("--devices-tested", kind=int, required=True),
@@ -98,7 +92,7 @@ def add_fire_commands(subparsers: SubParsers) -> None:
         "raise a thermal camera alarm",
         (
             CommandArg("--camera-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--raised-on", required=True, help_text="ISO date"),
             CommandArg("--peak-celsius-x10", kind=int, required=True),
         ),
@@ -150,6 +144,6 @@ def add_fire_commands(subparsers: SubParsers) -> None:
         subparsers,
         "fire-report",
         "fire prevention report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _fire_report,
+        (on_arg(),),
+        report_handler(fire_report, "on_date=on"),
     )

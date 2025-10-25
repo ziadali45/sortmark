@@ -6,16 +6,19 @@ Write commands need the ``metals.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    label_arg,
+    on_arg,
+    operator_arg,
+    party_arg,
+    report_handler,
 )
 from sortmark.domain_metals import METAL_TYPES
 from sortmark.metals import accept_metal_lot, record_eddy_run, record_magnet_run
@@ -27,8 +30,6 @@ from sortmark.metals_trading import (
     close_metal_target,
     complete_shear_order,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 METALS_COMMAND_PERMISSIONS = {
     "accept-metal-lot": "metals.write",
@@ -41,10 +42,6 @@ METALS_COMMAND_PERMISSIONS = {
     "close-metal-target": "metals.write",
     "metals-report": "report.view",
 }
-
-
-def _metals_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return metals_report(store, reg, on_date=args.on)
 
 
 def add_metals_commands(subparsers: SubParsers) -> None:
@@ -62,9 +59,9 @@ def add_metals_commands(subparsers: SubParsers) -> None:
         "run an accepted lot over the magnet into ferrous and rest",
         (
             CommandArg("--lot-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--run-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--input-kg", kind=int, required=True),
             CommandArg("--ferrous-kg", kind=int, required=True),
             CommandArg("--nonferrous-kg", kind=int, required=True),
@@ -90,9 +87,9 @@ def add_metals_commands(subparsers: SubParsers) -> None:
         "run the non-ferrous fraction over the eddy separator",
         (
             CommandArg("--lot-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--run-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--input-kg", kind=int, required=True),
             CommandArg("--recovered-kg", kind=int, required=True),
             CommandArg("--residue-kg", kind=int, required=True),
@@ -135,9 +132,9 @@ def add_metals_commands(subparsers: SubParsers) -> None:
         "bale-metal",
         "book a metal bale with density and total priced",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--metal-type", required=True, choices=METAL_TYPES),
             CommandArg("--baled-on", required=True, help_text="ISO date"),
             CommandArg("--kg", kind=int, required=True),
@@ -147,7 +144,7 @@ def add_metals_commands(subparsers: SubParsers) -> None:
             CommandArg("--price-cents-per-kg", kind=int, default=0),
             CommandArg("--metal-lot-id", kind=int),
             CommandArg("--metal-grade-id", kind=int),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
         ),
         call_handler(
             bale_metal,
@@ -194,6 +191,6 @@ def add_metals_commands(subparsers: SubParsers) -> None:
         subparsers,
         "metals-report",
         "scrap metals sorting and trading report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _metals_report,
+        (on_arg(),),
+        report_handler(metals_report, "on_date=on"),
     )

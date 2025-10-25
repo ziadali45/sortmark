@@ -1,12 +1,11 @@
 """Finance CLI capex commands: submit through completion."""
 
-from __future__ import annotations
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
     id_handler,
 )
 from sortmark.finance_reports import (
@@ -58,7 +57,7 @@ def _add_capex_commands(subparsers: SubParsers) -> None:
         "record-capex-spend",
         "record capex spend",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--project-id", kind=int, required=True),
             CommandArg("--description", required=True),
             CommandArg("--amount-cents", kind=int, required=True),

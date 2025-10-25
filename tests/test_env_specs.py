@@ -3,11 +3,10 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_env import register_env
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import create_record, list_records
+from sortmark.records import create_record, list_records, transition_record
 from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 @pytest.fixture()

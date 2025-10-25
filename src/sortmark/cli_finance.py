@@ -21,8 +21,6 @@ the command line are always integer cents, never decimal money,
 so a typed figure cannot round differently from a stored one.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -30,7 +28,9 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
     id_handler,
+    report_handler,
 )
 from sortmark.cli_finance_capex import _add_capex_commands
 from sortmark.finance import (
@@ -51,7 +51,7 @@ from sortmark.finance_reports import (
     run_depreciation,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 FINANCE_COMMAND_PERMISSIONS = {
     "approve-budget": "finance.write",
@@ -77,9 +77,7 @@ FINANCE_COMMAND_PERMISSIONS = {
 }
 
 
-def _budget_blockers(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _budget_blockers(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"blockers": list(budget_blockers(store, registry, args.budget_id))}
 
 
@@ -117,15 +115,7 @@ def _add_budget_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _forecast_rollup(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return forecast_rollup(store, registry, args.budget_id)
-
-
-def _allocate_costs(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _allocate_costs(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"allocations": allocate_to_cost_centres(store, registry, total_cents=args.total_cents)}
 
 
@@ -135,7 +125,7 @@ def _add_forecast_commands(subparsers: SubParsers) -> None:
         "apply-forecast-revision",
         "restate a budget line forecast",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--line-id", kind=int, required=True),
             CommandArg("--revised-on", required=True, help_text="ISO date"),
             CommandArg("--reason", required=True),
@@ -155,7 +145,7 @@ def _add_forecast_commands(subparsers: SubParsers) -> None:
         "forecast-rollup",
         "planned actual forecast totals",
         (CommandArg("--budget-id", kind=int, required=True),),
-        _forecast_rollup,
+        report_handler(forecast_rollup, "budget_id"),
     )
     add_domain_command(
         subparsers,
@@ -172,7 +162,7 @@ def _add_accrual_commands(subparsers: SubParsers) -> None:
         "post-accrual",
         "post an accrual",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--cost-centre-id", kind=int, required=True),
             CommandArg("--description", required=True),
             CommandArg("--amount-cents", kind=int, required=True),
@@ -206,9 +196,7 @@ def _add_accrual_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _finance_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _finance_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return finance_summary(store, on_date=args.on_date)
 
 
@@ -218,7 +206,7 @@ def _add_asset_commands(subparsers: SubParsers) -> None:
         "capitalise-capex",
         "capitalise a completed project as a fixed asset",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--project-id", kind=int, required=True),
             CommandArg("--name", required=True),
             CommandArg("--acquired-on", required=True, help_text="ISO date"),
@@ -242,7 +230,7 @@ def _add_asset_commands(subparsers: SubParsers) -> None:
         "run-depreciation",
         "post a depreciation entry for an asset",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--asset-id", kind=int, required=True),
             CommandArg("--period-start", required=True, help_text="ISO date"),
             CommandArg("--period-end", required=True, help_text="ISO date"),
