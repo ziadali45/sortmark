@@ -47,11 +47,16 @@ from sortmark.finance_reports import (
     submit_capex,
     void_capex_spend,
 )
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_records,
+    row_int,
+    transition_record,
+)
 from sortmark.schema_finance import FINANCE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
