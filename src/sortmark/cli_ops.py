@@ -7,8 +7,6 @@ is library-only. Every handler returns JSON-serialisable data and
 records ``--actor`` in the audit log through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_commercial import add_commercial_commands
@@ -16,7 +14,11 @@ from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    party_arg,
     values_handler,
 )
 from sortmark.cli_gate import add_gate_commands
@@ -31,7 +33,7 @@ from sortmark.residue import (
 )
 from sortmark.shifts import schedule_shift
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
 def _add_schedule_shift(subparsers: SubParsers) -> None:
@@ -40,9 +42,9 @@ def _add_schedule_shift(subparsers: SubParsers) -> None:
         "schedule-shift",
         "roster a shift with overlap checks",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--user-id", kind=int, required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            facility_arg(),
             CommandArg("--line-id", kind=int),
             CommandArg("--shift-date", required=True, help_text="ISO date"),
             CommandArg("--start-minute", kind=int, required=True),
@@ -98,11 +100,11 @@ def _add_residue_ops(subparsers: SubParsers) -> None:
         "plan-residue",
         "plan a residue load with estimated cost",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--disposal-site-id", kind=int, required=True),
             CommandArg("--material-id", kind=int),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
             CommandArg("--gross-kg", kind=int, required=True),
             CommandArg("--tare-kg", kind=int, required=True),
             CommandArg("--dispatched-on", required=True, help_text="ISO date"),
@@ -145,10 +147,8 @@ def _add_residue_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _overdue_retests(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return {"samples": overdue_retests(store, args.on_date)}
+def _overdue_retests(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+    return {"samples": overdue_retests(store, args.on)}
 
 
 def _add_env_ops(subparsers: SubParsers) -> None:
@@ -157,8 +157,8 @@ def _add_env_ops(subparsers: SubParsers) -> None:
         "record-emission",
         "record an emission reading, classified",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--parameter", required=True),
             CommandArg("--value-milli", kind=int, required=True),
             CommandArg("--limit-milli", kind=int, required=True),
@@ -181,8 +181,8 @@ def _add_env_ops(subparsers: SubParsers) -> None:
         "record-effluent",
         "record an effluent sample, assessed",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--parameter", required=True),
             CommandArg("--value-milli", kind=int, required=True),
             CommandArg("--limit-milli", kind=int, required=True),
@@ -202,14 +202,12 @@ def _add_env_ops(subparsers: SubParsers) -> None:
         subparsers,
         "overdue-retests",
         "samples past their retest date",
-        (CommandArg("--on", required=True, help_text="ISO date", dest="on_date"),),
+        (on_arg(),),
         _overdue_retests,
     )
 
 
-def _record_effluent(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _record_effluent(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     sample, classification = record_sample(
         store,
         reg,

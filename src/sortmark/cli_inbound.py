@@ -7,13 +7,13 @@ return JSON-serialisable data and record ``--actor`` through the
 domain functions.
 """
 
-from __future__ import annotations
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
     values_handler,
 )
@@ -46,9 +46,9 @@ def _add_scorecard_commands(subparsers: SubParsers) -> None:
         "build-scorecard",
         "build a supplier scorecard",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--party-id", kind=int, required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            facility_arg(),
             CommandArg("--material-id", kind=int),
             CommandArg("--period-start", required=True, help_text="ISO date"),
             CommandArg("--period-end", required=True, help_text="ISO date"),
@@ -105,7 +105,7 @@ def _add_audit_commands(subparsers: SubParsers) -> None:
         "raise-finding",
         "raise an audit finding",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--audit-id", kind=int, required=True),
             CommandArg("--load-id", kind=int),
             CommandArg("--sample-id", kind=int),
@@ -178,7 +178,7 @@ def _add_appeal_commands(subparsers: SubParsers) -> None:
         "lodge-appeal",
         "appeal a rejected load",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--load-id", kind=int, required=True),
             CommandArg("--grounds", required=True),
             CommandArg("--lodged-on", required=True, help_text="ISO date"),

@@ -10,8 +10,6 @@ audit log through the domain functions. Write commands need the
 ``energy.write`` permission; the report needs ``report.view``.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -19,7 +17,10 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
 )
 from sortmark.cli_energy_queries import _add_query_ops
 from sortmark.energy import activate_tariff, reconcile_bill, record_reading, verify_reading
@@ -49,7 +50,7 @@ from sortmark.energy_reports import (
 )
 from sortmark.errors import ValidationError
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 ENERGY_COMMAND_PERMISSIONS = {
     "record-meter-reading": "energy.write",
@@ -90,7 +91,7 @@ def _parse_shares(raw: list[str]) -> tuple[AllocationShare, ...]:
     return tuple(shares)
 
 
-def _allocate(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _allocate(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "allocations": allocate_bill(
             store, registry, args.bill_id, _parse_shares(args.share), actor=args.actor
@@ -104,7 +105,7 @@ def _add_reading_ops(subparsers: SubParsers) -> None:
         "record-meter-reading",
         "record a register reading",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--meter-id", kind=int, required=True),
             CommandArg("--read-on", required=True, help_text="ISO date"),
             CommandArg("--register-kwh", kind=int, required=True),
@@ -173,9 +174,7 @@ def _add_allocate_bill(subparsers: SubParsers) -> None:
     )
 
 
-def _sweep_certificates(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _sweep_certificates(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return sweep_expired_certificates(store, registry, on_date=args.on, actor=args.actor)
 
 
@@ -185,7 +184,7 @@ def _add_demand_and_certificate_ops(subparsers: SubParsers) -> None:
         "record-demand-event",
         "record peak demand",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--meter-id", kind=int, required=True),
             CommandArg("--occurred-on", required=True, help_text="ISO date"),
             CommandArg("--peak-kw", kind=int, required=True),
@@ -219,7 +218,7 @@ def _add_demand_and_certificate_ops(subparsers: SubParsers) -> None:
         subparsers,
         "sweep-certificates",
         "expire old certificates",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
+        (on_arg(),),
         _sweep_certificates,
     )
 
@@ -230,8 +229,8 @@ def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
         "post-carbon-entry",
         "post a carbon entry",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--period-start", required=True, help_text="ISO date"),
             CommandArg("--period-end", required=True, help_text="ISO date"),
             CommandArg("--energy-kwh", kind=int, required=True),
@@ -255,7 +254,7 @@ def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
         "retire and replace a meter",
         (
             CommandArg("--meter-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--name", required=True),
             CommandArg("--installed-on", required=True, help_text="ISO date"),
             CommandArg("--serial-ref", default=""),
@@ -264,9 +263,7 @@ def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _energy_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _energy_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "consumption_by_utility": consumption_by_utility(store, month=args.month),
         "bill_status": bill_status_totals(store),

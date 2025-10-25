@@ -7,8 +7,6 @@ Every handler returns JSON-serialisable data and records
 :mod:`sortmark.spares`.
 """
 
-from __future__ import annotations
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,

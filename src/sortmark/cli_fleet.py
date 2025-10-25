@@ -6,12 +6,17 @@ need the ``fleet.write`` permission; the combined report is a
 read.
 """
 
-from __future__ import annotations
-
 import argparse
 from dataclasses import asdict
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import (
+    CommandArg,
+    SubParsers,
+    add_domain_command,
+    code_arg,
+    id_handler,
+    on_arg,
+)
 from sortmark.fleet import (
     ServiceDue,
     complete_fleet_service,
@@ -31,7 +36,7 @@ from sortmark.fleet_reports import (
     tyre_alerts,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 FLEET_COMMAND_PERMISSIONS = {
     "receive-fuel-delivery": "fleet.write",
@@ -44,7 +49,7 @@ FLEET_COMMAND_PERMISSIONS = {
 }
 
 
-def _serviced(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _serviced(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     result = complete_fleet_service(
         store,
         reg,
@@ -65,13 +70,11 @@ def _serviced(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict
     }
 
 
-def _sweep_driver_checks(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _sweep_driver_checks(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return sweep_driver_checks(store, reg, on_date=args.on, actor=args.actor)
 
 
-def _fleet_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _fleet_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "tank_levels": tank_levels(store, reg),
         "fuel_consumption": fuel_consumption(store, reg),
@@ -98,7 +101,7 @@ def add_fleet_commands(subparsers: SubParsers) -> None:
         "issue fuel to a vehicle",
         (
             CommandArg("--tank-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--vehicle-id", kind=int, required=True),
             CommandArg("--issued-on", required=True, help_text="ISO date"),
             CommandArg("--litres", kind=int, required=True),
@@ -122,7 +125,7 @@ def add_fleet_commands(subparsers: SubParsers) -> None:
         "record an odometer reading",
         (
             CommandArg("--vehicle-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--read-on", required=True, help_text="ISO date"),
             CommandArg("--odometer-km", kind=int, required=True),
             CommandArg("--source", default="manual"),
@@ -159,7 +162,7 @@ def add_fleet_commands(subparsers: SubParsers) -> None:
         subparsers,
         "sweep-driver-checks",
         "expire licence checks by date",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
+        (on_arg(),),
         _sweep_driver_checks,
     )
     add_domain_command(

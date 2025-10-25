@@ -1,7 +1,5 @@
 """Core CLI commands: database, loads, bales, reports, transfer."""
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.audit import audit_counts, audit_trail
