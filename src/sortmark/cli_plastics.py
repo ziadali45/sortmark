@@ -6,16 +6,16 @@ Write commands need the ``plastics.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    party_arg,
+    report_handler,
 )
 from sortmark.plastics import receive_plastic_bale, record_contamination_sample
 from sortmark.plastics_ops import (
@@ -28,8 +28,6 @@ from sortmark.plastics_ops import (
     void_wash_run,
 )
 from sortmark.plastics_reports import plastics_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 PLASTICS_COMMAND_PERMISSIONS = {
     "receive-plastic-bale": "plastics.write",
@@ -45,12 +43,6 @@ PLASTICS_COMMAND_PERMISSIONS = {
 }
 
 
-def _plastics_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return plastics_report(store, reg, facility_id=args.facility_id)
-
-
 def add_plastics_commands(subparsers: SubParsers) -> None:
     """Register plastics domain commands on the parser."""
     add_domain_command(
@@ -58,13 +50,13 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "receive-plastic-bale",
         "receive a plastic bale against an active resin type",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--resin-id", kind=int, required=True),
             CommandArg("--received-on", required=True, help_text="ISO date"),
             CommandArg("--gross-kg", kind=int, required=True),
             CommandArg("--contamination-bp", kind=int, required=True),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
         ),
         call_handler(
             receive_plastic_bale,
@@ -82,8 +74,8 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "record-contamination-sample",
         "sample a graded bale and verdict it against its resin",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--bale-id", kind=int, required=True),
             CommandArg("--sampled-on", required=True, help_text="ISO date"),
             CommandArg("--sample-grams", kind=int, required=True),
@@ -104,8 +96,8 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "record-wash-run",
         "wash a graded bale recording loss and throughput",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--bale-id", kind=int, required=True),
             CommandArg("--run-on", required=True, help_text="ISO date"),
             CommandArg("--input-kg", kind=int, required=True),
@@ -135,8 +127,8 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "produce-flake-batch",
         "flake a washed bale into a stored batch",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--bale-id", kind=int, required=True),
             CommandArg("--produced-on", required=True, help_text="ISO date"),
             CommandArg("--input-kg", kind=int, required=True),
@@ -161,8 +153,8 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "record-extrusion-run",
         "extrude a stored flake batch into pellets",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--flake-batch-id", kind=int, required=True),
             CommandArg("--run-on", required=True, help_text="ISO date"),
             CommandArg("--input-kg", kind=int, required=True),
@@ -185,8 +177,8 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "produce-pellet-lot",
         "produce a pellet lot priced by an active resin",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--resin-id", kind=int, required=True),
             CommandArg("--produced-on", required=True, help_text="ISO date"),
             CommandArg("--weight-kg", kind=int, required=True),
@@ -211,13 +203,13 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "plan-plastic-shipment",
         "plan a shipment against a stored pellet lot",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--planned-on", required=True, help_text="ISO date"),
             CommandArg("--weight-kg", kind=int, required=True),
             CommandArg("--price-cents-per-kg", kind=int, required=True),
             CommandArg("--pellet-lot-id", kind=int),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
         ),
         call_handler(
             plan_plastic_shipment,
@@ -242,5 +234,5 @@ def add_plastics_commands(subparsers: SubParsers) -> None:
         "plastics-report",
         "plastics recycling report",
         (CommandArg("--facility-id", kind=int),),
-        _plastics_report,
+        report_handler(plastics_report, "facility_id"),
     )
