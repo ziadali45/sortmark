@@ -8,12 +8,10 @@ report is a read. Receipt deliveries are given as comma-separated
 ``line-id:received:rejected`` triples.
 """
 
-from __future__ import annotations
-
 import argparse
 from dataclasses import asdict
 
-from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, id_handler
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, code_arg, id_handler
 from sortmark.errors import ValidationError
 from sortmark.procurement import (
     MatchDecision,
@@ -37,7 +35,7 @@ from sortmark.procurement_reports import (
     supplier_spend,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 PROCUREMENT_COMMAND_PERMISSIONS = {
     "submit-requisition": "procurement.write",
@@ -67,7 +65,7 @@ def parse_deliveries(text: str) -> list[tuple[int, int, int]]:
     return deliveries
 
 
-def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     result = convert_requisition(
         store,
         reg,
@@ -87,7 +85,7 @@ def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dic
     }
 
 
-def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return receive_goods(
         store,
         reg,
@@ -101,7 +99,7 @@ def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict
     )
 
 
-def _matched(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _matched(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     result = match_supplier_invoice(
         store,
         reg,
@@ -119,9 +117,7 @@ def _matched(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[
     }
 
 
-def _procurement_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _procurement_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "open_orders": open_orders(store, reg),
         "overdue_deliveries": overdue_deliveries(store, reg, on_date=args.on),
@@ -158,7 +154,7 @@ def add_procurement_commands(subparsers: SubParsers) -> None:
         "convert to a purchase order",
         (
             CommandArg("--requisition-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--party-id", kind=int, required=True),
             CommandArg("--ordered-on", required=True, help_text="ISO date"),
             CommandArg("--promised-on", required=True, help_text="ISO date"),
@@ -186,7 +182,7 @@ def add_procurement_commands(subparsers: SubParsers) -> None:
         "post a goods receipt",
         (
             CommandArg("--order-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--received-on", required=True, help_text="ISO date"),
             CommandArg("--receiver", required=True),
             CommandArg("--deliveries", required=True, help_text="line-id:received:rejected,..."),
@@ -200,7 +196,7 @@ def add_procurement_commands(subparsers: SubParsers) -> None:
         "three-way match an invoice",
         (
             CommandArg("--invoice-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--matched-on", required=True, help_text="ISO date"),
             CommandArg("--tolerance-bp", kind=int, default=100),
         ),

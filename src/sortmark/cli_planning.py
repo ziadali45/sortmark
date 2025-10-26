@@ -11,8 +11,6 @@ functions. Write commands need ``planning.write``; the report
 and blocker listings need ``report.view``.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -20,7 +18,10 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
     id_handler,
+    on_arg,
+    report_handler,
 )
 from sortmark.planning import (
     assert_plan_line_editable,
@@ -44,7 +45,7 @@ from sortmark.planning_reports import (
     sweep_reservations,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 PLANNING_COMMAND_PERMISSIONS = {
     "plan-blockers": "report.view",
@@ -63,12 +64,8 @@ PLANNING_COMMAND_PERMISSIONS = {
 }
 
 
-def _blockers(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _blockers(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"blockers": list(plan_blockers(store, reg, args.plan_id))}
-
-
-def _editable(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
-    return assert_plan_line_editable(store, reg, args.plan_line_id, on_date=args.on)
 
 
 def _actual(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
@@ -83,7 +80,7 @@ def _actual(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object
     )
 
 
-def _review(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _review(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "review": raise_variance_review(
             store,
@@ -102,9 +99,7 @@ def _sweep(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
     return sweep_reservations(store, reg, on_date=args.on, actor=args.actor)
 
 
-def _planning_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _planning_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "plans": plan_summary(store),
         "line_utilisation": line_utilisation(store),
@@ -139,9 +134,9 @@ def add_planning_commands(subparsers: SubParsers) -> None:
         "check a plan line against the freeze window",
         (
             CommandArg("--plan-line-id", kind=int, required=True),
-            CommandArg("--on", required=True, help_text="ISO date"),
+            on_arg(),
         ),
-        _editable,
+        report_handler(assert_plan_line_editable, "plan_line_id", "on_date=on"),
     )
     add_domain_command(
         subparsers,
@@ -155,7 +150,7 @@ def add_planning_commands(subparsers: SubParsers) -> None:
         "reserve-capacity",
         "hold line minutes for a plan line",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--plan-line-id", kind=int, required=True),
             CommandArg("--reserved-minutes", kind=int, required=True),
             CommandArg("--reserved-kg", kind=int, required=True),
@@ -181,7 +176,7 @@ def add_planning_commands(subparsers: SubParsers) -> None:
         (
             CommandArg("--plan-line-id", kind=int, required=True),
             CommandArg("--actual-kg", kind=int, required=True),
-            CommandArg("--on", required=True, help_text="ISO date"),
+            on_arg(),
             CommandArg("--complete", store_true=True),
         ),
         _actual,
@@ -192,7 +187,7 @@ def add_planning_commands(subparsers: SubParsers) -> None:
         "open a review if variance breaches threshold",
         (
             CommandArg("--plan-line-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--reviewed-on", required=True, help_text="ISO date"),
             CommandArg("--cause", default="other"),
             CommandArg("--action", default=""),
@@ -234,7 +229,7 @@ def add_planning_commands(subparsers: SubParsers) -> None:
         subparsers,
         "sweep-reservations",
         "expire stale held reservations",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
+        (on_arg(),),
         _sweep,
     )
     add_domain_command(
