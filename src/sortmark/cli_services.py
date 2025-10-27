@@ -10,8 +10,6 @@ log through the domain functions. Write commands need the
 ``services.write`` permission; the combined report is a read.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -19,7 +17,9 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
     id_handler,
+    party_arg,
 )
 from sortmark.services import (
     complete_inspection,
@@ -44,7 +44,7 @@ from sortmark.services_reports import (
     uniform_balances,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 SERVICES_COMMAND_PERMISSIONS = {
     "generate-due-visits": "services.write",
@@ -131,11 +131,11 @@ def _add_key_ops(subparsers: SubParsers) -> None:
         "loan a site key copy",
         (
             CommandArg("--key-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--holder-name", required=True),
             CommandArg("--loaned-on", required=True, help_text="ISO date"),
             CommandArg("--due-back-on", required=True, help_text="ISO date"),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
         ),
         id_handler(
             loan_key, "key_id", "code", "holder_name", "loaned_on", "due_back_on", "party_id"
@@ -167,7 +167,7 @@ def _add_uniform_ops(subparsers: SubParsers) -> None:
         "issue uniforms from stock",
         (
             CommandArg("--item-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--holder-name", required=True),
             CommandArg("--quantity", kind=int, required=True),
             CommandArg("--issued-on", required=True, help_text="ISO date"),
@@ -187,9 +187,7 @@ def _add_uniform_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _services_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _services_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "schedule_performance": schedule_performance(store, registry),
         "service_credits": service_credit_totals(store, registry),

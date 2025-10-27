@@ -6,16 +6,17 @@ commands need the ``rdf.write`` permission; the combined
 report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    label_arg,
+    on_arg,
+    report_handler,
 )
 from sortmark.domain_rdf import AGGREGATE_GRADINGS, AGGREGATE_TYPES, BALE_GRADES
 from sortmark.rdf_ops import (
@@ -29,8 +30,6 @@ from sortmark.rdf_ops import (
     manifest_fines_lot,
 )
 from sortmark.rdf_reports import rdf_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 RDF_COMMAND_PERMISSIONS = {
     "accept-rdf-feedstock": "rdf.write",
@@ -43,10 +42,6 @@ RDF_COMMAND_PERMISSIONS = {
     "assess-rdf-target": "rdf.write",
     "rdf-report": "report.view",
 }
-
-
-def _rdf_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return rdf_report(store, reg, on_date=args.on)
 
 
 def add_rdf_commands(subparsers: SubParsers) -> None:
@@ -83,9 +78,9 @@ def add_rdf_commands(subparsers: SubParsers) -> None:
         "book-rdf-bale",
         "book an RDF bale priced on heat purity and density",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--grade", required=True, choices=BALE_GRADES),
             CommandArg("--grams", kind=int, required=True),
             CommandArg("--volume-litres", kind=int, default=0),
@@ -115,9 +110,9 @@ def add_rdf_commands(subparsers: SubParsers) -> None:
         "book-aggregate-lot",
         "book an aggregate lot priced by type and grading",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--aggregate-type", required=True, choices=AGGREGATE_TYPES),
             CommandArg("--grading", required=True, choices=AGGREGATE_GRADINGS),
             CommandArg("--grams", kind=int, required=True),
@@ -178,6 +173,6 @@ def add_rdf_commands(subparsers: SubParsers) -> None:
         subparsers,
         "rdf-report",
         "RDF and aggregates production report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _rdf_report,
+        (on_arg(),),
+        report_handler(rdf_report, "on_date=on"),
     )

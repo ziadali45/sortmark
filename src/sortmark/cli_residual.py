@@ -6,16 +6,17 @@ commands need the ``residual.write`` permission; the combined
 report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    operator_arg,
+    report_handler,
 )
 from sortmark.residual import (
     accept_disposal_load,
@@ -31,8 +32,6 @@ from sortmark.residual import (
     void_disposal_load,
 )
 from sortmark.residual_reports import residual_report
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 
 RESIDUAL_COMMAND_PERMISSIONS = {
     "dispatch-disposal-load": "residual.write",
@@ -50,12 +49,6 @@ RESIDUAL_COMMAND_PERMISSIONS = {
 }
 
 
-def _residual_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return residual_report(store, reg, on_date=args.on)
-
-
 def add_residual_commands(subparsers: SubParsers) -> None:
     """Register residual domain commands on the parser."""
     add_domain_command(
@@ -63,8 +56,8 @@ def add_residual_commands(subparsers: SubParsers) -> None:
         "dispatch-disposal-load",
         "dispatch a priced residual load",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--stream-id", kind=int, required=True),
             CommandArg("--contractor-id", kind=int, required=True),
             CommandArg("--dispatched-on", required=True, help_text="ISO date"),
@@ -110,8 +103,8 @@ def add_residual_commands(subparsers: SubParsers) -> None:
         "issue-diversion-credit",
         "issue a priced diversion credit",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--scheme", required=True),
             CommandArg("--credited-on", required=True, help_text="ISO date"),
             CommandArg("--diverted-kg", kind=int, required=True),
@@ -158,8 +151,8 @@ def add_residual_commands(subparsers: SubParsers) -> None:
         "record-leachate-sample",
         "record a leachate sample for a cell",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--cell-id", kind=int, required=True),
             CommandArg("--sampled-on", required=True, help_text="ISO date"),
             CommandArg("--sampler", required=True),
@@ -184,11 +177,11 @@ def add_residual_commands(subparsers: SubParsers) -> None:
         "record-gas-flare-reading",
         "record a landfill gas flare reading",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--cell-id", kind=int, required=True),
             CommandArg("--read-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--methane-bp", kind=int, required=True),
             CommandArg("--flow-m3-per-hour", kind=int, required=True),
             CommandArg("--flare-temp-c", kind=int, required=True),
@@ -229,6 +222,6 @@ def add_residual_commands(subparsers: SubParsers) -> None:
         subparsers,
         "residual-report",
         "residual disposal and diversion report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _residual_report,
+        (on_arg(),),
+        report_handler(residual_report, "on_date=on"),
     )

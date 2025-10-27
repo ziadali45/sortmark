@@ -4,8 +4,6 @@ Handlers return JSON-serialisable data and record ``--actor``
 through the domain functions in :mod:`sortmark.inbound_sampling`.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
@@ -13,7 +11,10 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    party_arg,
     values_handler,
 )
 from sortmark.inbound_sampling import (
@@ -27,12 +28,10 @@ from sortmark.inbound_sampling import (
     waive_sampling_event,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
-def _schedule_sampling(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _schedule_sampling(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "events": schedule_sampling_events(
             store,
@@ -45,9 +44,7 @@ def _schedule_sampling(
     }
 
 
-def _sweep_missed_samples(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _sweep_missed_samples(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "missed": sweep_missed_sampling_events(
             store, registry, on_date=args.on_date, actor=args.actor
@@ -61,10 +58,10 @@ def add_sampling_commands(subparsers: SubParsers) -> None:
         "create-sampling-plan",
         "create a band-sized plan",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--material-id", kind=int, required=True),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
             CommandArg("--expected-period-kg", kind=int, required=True),
             CommandArg("--period-days", kind=int, default=30),
             CommandArg("--min-load-kg", kind=int, default=0),
@@ -103,7 +100,7 @@ def add_sampling_commands(subparsers: SubParsers) -> None:
         "assign-sample",
         "assign one sampling event",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--plan-id", kind=int, required=True),
             CommandArg("--due-on", required=True, help_text="ISO date"),
             CommandArg("--load-id", kind=int),
