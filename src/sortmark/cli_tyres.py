@@ -6,19 +6,18 @@ Write commands need the ``tyres.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    label_arg,
+    party_arg,
+    report_handler,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import (
     assess_tyre_target,
@@ -42,10 +41,6 @@ TYRES_COMMAND_PERMISSIONS = {
 }
 
 
-def _tyres_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return tyres_report(store, reg, facility_id=args.facility_id)
-
-
 def add_tyres_commands(subparsers: SubParsers) -> None:
     """Register tyre domain commands on the parser."""
     add_domain_command(
@@ -53,14 +48,14 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
         "receive-tyre-lot",
         "receive a tyre lot against an active tyre source",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--source-id", kind=int, required=True),
             CommandArg("--received-on", required=True, help_text="ISO date"),
             CommandArg("--tyre-count", kind=int, required=True),
             CommandArg("--gross-grams", kind=int, required=True),
             CommandArg("--wear-bp", kind=int, required=True),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
         ),
         call_handler(
             receive_tyre_lot,
@@ -79,11 +74,11 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
         "shred-tyre-lot",
         "shred a graded lot into crumb steel and fluff lots",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--crumb-code", required=True),
             CommandArg("--steel-code", required=True),
             CommandArg("--fluff-code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            facility_arg(),
             CommandArg("--tyre-lot-id", kind=int, required=True),
             CommandArg("--shredded-on", required=True, help_text="ISO date"),
             CommandArg("--input-grams", kind=int, required=True),
@@ -121,8 +116,8 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
         "produce-crumb-lot",
         "produce a crumb lot priced by an active source",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--source-id", kind=int, required=True),
             CommandArg("--produced-on", required=True, help_text="ISO date"),
             CommandArg("--weight-grams", kind=int, required=True),
@@ -147,8 +142,8 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
         "plan-rubber-shipment",
         "plan a shipment against a stored crumb lot",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--planned-on", required=True, help_text="ISO date"),
             CommandArg("--weight-grams", kind=int, required=True),
             CommandArg("--price-cents-per-kg", kind=int, required=True),
@@ -158,7 +153,7 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
                 choices=("crumb", "steel_wire", "textile_fluff", "whole_tyre"),
             ),
             CommandArg("--crumb-lot-id", kind=int),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
         ),
         call_handler(
             plan_rubber_shipment,
@@ -184,9 +179,9 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
         "set-tyre-target",
         "set a usable grams recovery target for a period",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--period-start", required=True, help_text="ISO date"),
             CommandArg("--period-days", kind=int, required=True),
             CommandArg("--target-grams", kind=int, required=True),
@@ -213,5 +208,5 @@ def add_tyres_commands(subparsers: SubParsers) -> None:
         "tyres-report",
         "tyre and rubber recycling report",
         (CommandArg("--facility-id", kind=int),),
-        _tyres_report,
+        report_handler(tyres_report, "facility_id"),
     )
