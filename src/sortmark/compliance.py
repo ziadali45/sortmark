@@ -8,14 +8,18 @@ shortfall rather than hiding it. Reports live in
 :mod:`sortmark.compliance_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import kg_value_cents, ratio_bp, require_non_negative, require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import days_between, require_date
 
 
@@ -96,7 +100,7 @@ def issue_evidence_note(
     quantity_kg: int,
     price_cents_per_tonne: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue an evidence note against an active accreditation.
 
     The accreditation's annual limit caps total issued tonnage;
@@ -160,7 +164,7 @@ def redeem_evidence(
     return_line_id: int,
     quantity_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Redeem evidence against a producer return line.
 
     Note remainder, line evidenced total and line shortfall move
@@ -203,7 +207,7 @@ def redeem_evidence(
 
 def submit_producer_return(
     store: Store, registry: SpecRegistry, return_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Submit a draft producer return, totalling its lines."""
     with store.transaction():
         ret = get_record(store, registry, "producer-return", return_id)
@@ -243,7 +247,7 @@ def submit_regulatory_submission(
     *,
     submitted_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Submit a regulatory submission, stating any lateness."""
     require_date("submitted_on", submitted_on)
     with store.transaction():
@@ -275,7 +279,7 @@ def complete_regulator_visit(
     findings: int,
     major_findings: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a regulator visit under its findings outcome."""
     outcome = visit_outcome(findings, major_findings)
     with store.transaction():
@@ -303,7 +307,7 @@ def fulfil_obligation(
     *,
     quantity_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Fulfil part or all of an open obligation."""
     require_positive("quantity_kg", quantity_kg)
     with store.transaction():
