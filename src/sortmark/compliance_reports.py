@@ -5,8 +5,6 @@ groups in one sweep, so a report never queries per row. Values
 are exact integer kilograms, cents and basis points.
 """
 
-from __future__ import annotations
-
 from sortmark.compliance import (
     accreditation_headroom_kg,
     evidence_value_cents,
@@ -17,14 +15,12 @@ from sortmark.compliance import (
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 
 
-def accreditation_report(
-    store: Store, registry: SpecRegistry, on_date: str
-) -> list[dict[str, object]]:
+def accreditation_report(store: Store, registry: SpecRegistry, on_date: str) -> Records:
     """Every accreditation with headroom and expiry standing."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for row in list_all_records(store, registry, "accreditation"):
         rows.append(
             {
@@ -43,7 +39,7 @@ def accreditation_report(
     return rows
 
 
-def evidence_balance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def evidence_balance(store: Store, registry: SpecRegistry) -> Records:
     """Outstanding evidence value by material."""
     totals: dict[int, dict[str, int]] = {}
     for row in rows_by_status(store, registry, "evidence-note", ("issued", "partially_redeemed")):
@@ -58,9 +54,9 @@ def evidence_balance(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return [{"material_id": material_id, **totals[material_id]} for material_id in sorted(totals)]
 
 
-def return_shortfalls(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def return_shortfalls(store: Store, registry: SpecRegistry) -> Records:
     """Submitted producer returns with evidenced share and gap."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for row in rows_by_status(store, registry, "producer-return", ("submitted",)):
         declared = row_int(row, "declared_kg")
         evidenced = row_int(row, "evidenced_kg")
@@ -77,11 +73,9 @@ def return_shortfalls(store: Store, registry: SpecRegistry) -> list[dict[str, ob
     return rows
 
 
-def submission_deadlines(
-    store: Store, registry: SpecRegistry, on_date: str
-) -> list[dict[str, object]]:
+def submission_deadlines(store: Store, registry: SpecRegistry, on_date: str) -> Records:
     """Draft submissions still owed, flagged overdue."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for row in rows_by_status(store, registry, "regulatory-submission", ("draft",)):
         rows.append(
             {
@@ -95,9 +89,9 @@ def submission_deadlines(
     return rows
 
 
-def obligation_report(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def obligation_report(store: Store, registry: SpecRegistry) -> Records:
     """Open and overdue obligations with fulfilment share."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for row in rows_by_status(store, registry, "obligation", ("open", "overdue")):
         rows.append(
             {
@@ -115,9 +109,9 @@ def obligation_report(store: Store, registry: SpecRegistry) -> list[dict[str, ob
     return rows
 
 
-def visit_report(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def visit_report(store: Store, registry: SpecRegistry) -> Records:
     """Regulator visits with actions still open."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for row in rows_by_status(store, registry, "regulator-visit", ("actions_open",)):
         rows.append(
             {
@@ -132,9 +126,9 @@ def visit_report(store: Store, registry: SpecRegistry) -> list[dict[str, object]
     return rows
 
 
-def permit_return_report(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def permit_return_report(store: Store, registry: SpecRegistry) -> Records:
     """Permit returns still in draft, with tonnage and breaches."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for row in rows_by_status(store, registry, "permit-return", ("draft",)):
         rows.append(
             {
@@ -150,7 +144,7 @@ def permit_return_report(store: Store, registry: SpecRegistry) -> list[dict[str,
     return rows
 
 
-def compliance_report(store: Store, registry: SpecRegistry, on_date: str) -> dict[str, object]:
+def compliance_report(store: Store, registry: SpecRegistry, on_date: str) -> Record:
     """Combined compliance picture for one date."""
     return {
         "accreditations": accreditation_report(store, registry, on_date),

@@ -8,8 +8,6 @@ collection that actually happened. Reports live in
 :mod:`sortmark.collections_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.collections_crew import STANDARD_SHIFT_MINUTES as STANDARD_SHIFT_MINUTES
 from sortmark.collections_crew import collect_service_point as collect_service_point
 from sortmark.collections_crew import complete_crew_shift as complete_crew_shift
@@ -18,10 +16,16 @@ from sortmark.collections_crew import overtime_minutes as overtime_minutes
 from sortmark.collections_crew import reschedule_missed as reschedule_missed
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import days_between, require_date
 
 
@@ -88,7 +92,7 @@ def overdue_days(next_due_on: str, on_date: str) -> int:
 
 def start_round(
     store: Store, registry: SpecRegistry, round_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Start a planned collection round."""
     with store.transaction():
         round_row = get_record(store, registry, "collection-round", round_id)
@@ -106,7 +110,7 @@ def collect_stop(
     *,
     collected_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Collect one stop and roll its weight into the round totals."""
     require_non_negative("collected_kg", collected_kg)
     with store.transaction():
@@ -150,7 +154,7 @@ def miss_stop(
     reported_on: str,
     reason: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Miss one stop and raise its missed-collection record."""
     require_date("reported_on", reported_on)
     with store.transaction():
@@ -182,7 +186,7 @@ def miss_stop(
 
 def complete_round(
     store: Store, registry: SpecRegistry, round_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Complete a round once no stop is still pending."""
     with store.transaction():
         round_row = get_record(store, registry, "collection-round", round_id)
@@ -206,7 +210,7 @@ def complete_round(
 
 def complete_container_delivery(
     store: Store, registry: SpecRegistry, delivery_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Complete a container delivery, exchange or removal.
 
     Deliver puts an available container on site for the party,
@@ -278,7 +282,7 @@ def weigh_round(
     gross_kg: int,
     tare_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Weigh a round back at the plant and store the net."""
     require_date("weighed_on", weighed_on)
     net = net_weight_kg(gross_kg, tare_kg)
