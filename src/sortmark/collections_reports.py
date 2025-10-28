@@ -6,8 +6,6 @@ Missed stops group by reason so a blocked street is visible
 beside a contaminated bin.
 """
 
-from __future__ import annotations
-
 from sortmark.collections import (
     completion_bp,
     container_fill_bp,
@@ -19,13 +17,13 @@ from sortmark.collections import (
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def round_performance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def round_performance(store: Store, registry: SpecRegistry) -> Records:
     """Completed rounds with completion, yield and kg per stop."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for round_row in rows_by_status(store, registry, "collection-round", ("completed",)):
         completed = row_int(round_row, "completed_stops")
         planned = row_int(round_row, "planned_stops")
@@ -49,9 +47,9 @@ def round_performance(store: Store, registry: SpecRegistry) -> list[dict[str, ob
     return rows
 
 
-def missed_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def missed_summary(store: Store, registry: SpecRegistry) -> Records:
     """Missed collections grouped by reason with open counts."""
-    grouped: dict[str, dict[str, object]] = {}
+    grouped: dict[str, Record] = {}
     for missed in list_all_records(store, registry, "missed-collection"):
         reason = str(missed["reason"])
         entry = grouped.setdefault(
@@ -69,9 +67,9 @@ def missed_summary(store: Store, registry: SpecRegistry) -> list[dict[str, objec
     return rows
 
 
-def container_status(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def container_status(store: Store, registry: SpecRegistry) -> Records:
     """Every container with fill share, fullest first."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for container in list_all_records(store, registry, "container-asset"):
         capacity = row_int(container, "capacity_kg")
         current = row_int(container, "current_kg")
@@ -91,9 +89,9 @@ def container_status(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return rows
 
 
-def crew_hours(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def crew_hours(store: Store, registry: SpecRegistry) -> Records:
     """Worked crew minutes and overtime grouped by member."""
-    grouped: dict[str, dict[str, object]] = {}
+    grouped: dict[str, Record] = {}
     for crew in rows_by_status(store, registry, "collection-crew", ("worked",)):
         member = str(crew["member"])
         entry = grouped.setdefault(
@@ -109,12 +107,10 @@ def crew_hours(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
     return rows
 
 
-def service_points_due(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def service_points_due(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Active service points due on or before a date, most overdue first."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for point in rows_by_status(store, registry, "service-point", ("active",)):
         due = str(point["next_due_on"])
         if not due or due > on_date:
@@ -135,9 +131,9 @@ def service_points_due(
     return rows
 
 
-def weighing_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def weighing_summary(store: Store, registry: SpecRegistry) -> Records:
     """Round weighings grouped by round with net totals."""
-    grouped: dict[int, dict[str, object]] = {}
+    grouped: dict[int, Record] = {}
     weighings = rows_by_status(store, registry, "round-weighing", ("recorded", "verified"))
     for weighing in weighings:
         round_id = row_int(weighing, "round_id")
@@ -149,7 +145,7 @@ def weighing_summary(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return rows
 
 
-def collections_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def collections_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined collections report for one date."""
     require_date("on_date", on_date)
     rounds = round_performance(store, registry)
