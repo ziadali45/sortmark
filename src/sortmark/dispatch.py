@@ -10,18 +10,22 @@ half-dispatched load. Delivery, cancellation and standalone unit
 movements close the loop.
 """
 
-from __future__ import annotations
-
 from sortmark.dispatch_delivery import active_allocations as active_allocations
 from sortmark.dispatch_delivery import cancel_booking as cancel_booking
 from sortmark.dispatch_delivery import deliver_booking as deliver_booking
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.export_docs import document_blockers, shipment_documents
 from sortmark.logistics import carrier_blockers
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.unit_movements import arrive_unit_movement, record_unit_movement
 from sortmark.validation import require_date
 
@@ -36,7 +40,7 @@ def allocate_bale(
     *,
     code: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Allocate a bale; checks and writes share one transaction."""
     with store.transaction():
         return _allocate_bale(store, registry, booking_id, bale_id, code=code, actor=actor)
@@ -50,7 +54,7 @@ def _allocate_bale(
     *,
     code: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Allocate a stored bale to a booking, reserving it atomically.
 
     The bale must match the shipment's facility and material, must
@@ -114,7 +118,7 @@ def remove_bale(
     allocation_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Remove an allocated bale, releasing it back to stored."""
     allocation = get_record(store, registry, "booking-bale", allocation_id)
     if allocation["status"] not in ("allocated", "loaded"):
@@ -145,7 +149,7 @@ def remove_bale(
 
 def start_loading(
     store: Store, registry: SpecRegistry, booking_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move a booked load to loading: unit and bales follow atomically."""
     booking = get_record(store, registry, "dispatch-booking", booking_id)
     allocations = active_allocations(store, registry, booking_id)
@@ -185,7 +189,7 @@ def dispatch_booking(
     dispatched_on: str,
     movement_code: str | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a loading booking through every gate, atomically.
 
     The carrier must still be compliant on the dispatch date, the
@@ -216,7 +220,7 @@ def _dispatch_booking_checked(
     dispatched_on: str,
     movement_code: str | None,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     require_date("dispatched_on", dispatched_on)
     booking = get_record(store, registry, "dispatch-booking", booking_id)
     if booking["status"] != "loading":
