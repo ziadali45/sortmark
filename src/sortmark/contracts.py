@@ -10,8 +10,6 @@ settlement, periodic price reviews, the expiry sweep and
 reports live in :mod:`sortmark.contract_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.contract_amendments import apply_amendment as apply_amendment
 from sortmark.contract_amendments import sign_amendment as sign_amendment
 from sortmark.contract_rules import CreditBreakdown as CreditBreakdown
@@ -23,23 +21,29 @@ from sortmark.contract_rules import validate_weights as validate_weights
 from sortmark.contract_rules import weighted_score_bp as weighted_score_bp
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 LIVE_BID_STATUSES = ("submitted", "shortlisted")
 
 
-def _live_bids(store: Store, registry: SpecRegistry, tender_id: int) -> list[dict[str, object]]:
+def _live_bids(store: Store, registry: SpecRegistry, tender_id: int) -> Records:
     bids = list_all_records(store, registry, "tender-bid", filters={"tender_id": tender_id})
     return [bid for bid in bids if str(bid["status"]) in LIVE_BID_STATUSES]
 
 
 def score_tender_bids(
     store: Store, registry: SpecRegistry, tender_id: int, *, actor: str = "cli"
-) -> list[dict[str, object]]:
+) -> Records:
     """Score every live bid (price relative to the cheapest) and store it.
 
     Tender must be open or evaluating, weights summing to 10000 bp.
@@ -57,7 +61,7 @@ def score_tender_bids(
     if not bids:
         raise ConflictError(f"tender {tender['code']} has no live bids to score")
     lowest = min(row_int(bid, "price_cents_per_tonne") for bid in bids)
-    scored: list[dict[str, object]] = []
+    scored: Records = []
     with store.transaction():
         for bid in bids:
             price_bp = price_score_bp(row_int(bid, "price_cents_per_tonne"), lowest)
@@ -98,7 +102,7 @@ def award_tender(
     ends_on: str,
     min_kg_per_month: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Award an evaluating tender to its highest-scored live bid.
 
     One transaction: re-score, create the draft contract and its
@@ -165,9 +169,7 @@ def award_tender(
     return {"tender": awarded, "contract": contract, "line": line, "winner": winner}
 
 
-def _contract_rows(
-    store: Store, registry: SpecRegistry, entity: str, contract_id: int
-) -> list[dict[str, object]]:
+def _contract_rows(store: Store, registry: SpecRegistry, entity: str, contract_id: int) -> Records:
     return list_all_records(store, registry, entity, filters={"contract_id": contract_id})
 
 
@@ -210,7 +212,7 @@ def activation_blockers(
 
 def activate_contract(
     store: Store, registry: SpecRegistry, contract_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Activate a draft contract and its pending lines atomically."""
     blockers = activation_blockers(store, registry, contract_id, on_date=on_date)
     if blockers:
@@ -235,7 +237,7 @@ def record_delivery(
     kg: int,
     on_date: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record delivered kg against an active line of an active contract.
 
     ``on_date`` must fall inside the line term; reaching the
