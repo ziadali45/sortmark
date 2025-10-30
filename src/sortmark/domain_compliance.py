@@ -9,9 +9,9 @@ permit returns run to fixed deadlines. Weights are integer
 kilograms and money integer cents.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     cents_field,
     choice_field,
     code_field,
@@ -27,7 +27,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 ACCREDITATION_SCHEMES = ("packaging", "weee", "batteries", "vehicles")
 ACCREDITATION_STATUSES = ("active", "suspended", "expired", "withdrawn")
@@ -227,5 +226,4 @@ COMPLIANCE_SPECS = (
 
 
 def register_compliance(registry: SpecRegistry) -> None:
-    for spec in COMPLIANCE_SPECS:
-        registry.register(spec)
+    registry.register_all(COMPLIANCE_SPECS)

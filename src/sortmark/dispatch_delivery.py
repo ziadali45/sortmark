@@ -1,18 +1,19 @@
 """Dispatch delivery and cancellation."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, list_all_records, row_int
+from sortmark.records import (
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def active_allocations(
-    store: Store, registry: SpecRegistry, booking_id: int
-) -> list[dict[str, object]]:
+def active_allocations(store: Store, registry: SpecRegistry, booking_id: int) -> Records:
     """Bale allocations still counting against a booking's capacity."""
     return store.query(
         "SELECT * FROM booking_bales WHERE booking_id = ? "
@@ -28,7 +29,7 @@ def deliver_booking(
     *,
     delivered_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Deliver a dispatched booking; shipment and unit follow."""
     require_date("delivered_on", delivered_on)
     booking = get_record(store, registry, "dispatch-booking", booking_id)
@@ -89,7 +90,7 @@ def deliver_booking(
 
 def cancel_booking(
     store: Store, registry: SpecRegistry, booking_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Cancel a booking before dispatch, releasing bales and unit."""
     booking = get_record(store, registry, "dispatch-booking", booking_id)
     if booking["status"] not in ("draft", "booked", "loading"):
