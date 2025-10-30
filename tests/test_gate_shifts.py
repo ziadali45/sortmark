@@ -25,7 +25,7 @@ from sortmark.people_reports import (
     vehicles_on_site_by_facility,
     visitors_on_site_by_facility,
 )
-from sortmark.records import create_record
+from sortmark.records import create_record, transition_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.shift_reports import (
     crew_on_line,
@@ -53,7 +53,6 @@ from sortmark.shifts import (
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from sortmark.visitors import (
     overdue_visitors,
     sign_in_visitor,

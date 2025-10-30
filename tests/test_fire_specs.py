@@ -8,11 +8,17 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_fire import FIRE_SPECS, register_fire
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, list_records, row_int
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    list_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_fire import FIRE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 def fire_registry() -> SpecRegistry:

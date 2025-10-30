@@ -31,10 +31,9 @@ from sortmark.fire import (
     zone_stock_bp,
 )
 from sortmark.fire_reports import fire_report
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
