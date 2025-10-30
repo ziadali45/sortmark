@@ -10,10 +10,9 @@ from sortmark.glass_ops import (
     record_cullet_check,
     void_furnace_feed,
 )
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 def accepted_lot(

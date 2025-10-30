@@ -5,10 +5,9 @@ import pytest
 from glass_seed import seed_base, seed_bunker
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass_ops import receive_cullet_lot, run_colour_sort
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def receive(
