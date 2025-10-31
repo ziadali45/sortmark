@@ -12,10 +12,9 @@ from sortmark.glass_dispatch import (
     dispatch_cullet_shipment,
     void_cullet_shipment,
 )
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, update_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import update_record
 
 
 def stocked_bunker(store: Store, registry: SpecRegistry) -> tuple[int, int]:
