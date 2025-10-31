@@ -60,11 +60,10 @@ from sortmark.inbound_sampling import (
     verify_sampling_event,
     waive_sampling_event,
 )
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, transition_record
 from sortmark.reports import status_counts
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from test_inbound_specs import make_audit, make_load, seed_plant
 
 
