@@ -4,12 +4,9 @@ Kept apart from :mod:`sortmark.cli`, which owns the permission
 map, the parser skeleton and the entry point.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_carbon import add_carbon_commands
 from sortmark.cli_collections import add_collections_commands
+from sortmark.cli_common import SubParsers
 from sortmark.cli_compliance import add_compliance_commands
 from sortmark.cli_contracts import add_contract_commands
 from sortmark.cli_core import add_core_commands
@@ -43,9 +40,7 @@ from sortmark.cli_warehouse import add_warehouse_commands
 from sortmark.cli_water import add_water_commands
 
 
-def register_domain_commands(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
+def register_domain_commands(subparsers: SubParsers) -> None:
     """Attach every domain command group to the parser."""
     add_core_commands(subparsers)
     add_domain_commands(subparsers)

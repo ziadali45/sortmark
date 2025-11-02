@@ -6,19 +6,18 @@ Write commands need the ``timber.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    operator_arg,
+    report_handler,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 from sortmark.timber_dispatch import (
     assess_timber_target,
     close_timber_target,
@@ -50,10 +49,6 @@ TIMBER_COMMAND_PERMISSIONS = {
 }
 
 
-def _timber_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return timber_report(store, reg, on_date=args.on)
-
-
 def add_timber_commands(subparsers: SubParsers) -> None:
     """Register timber domain commands on the parser."""
     add_domain_command(
@@ -61,8 +56,8 @@ def add_timber_commands(subparsers: SubParsers) -> None:
         "receive-timber-lot",
         "receive a timber lot and judge it against its source",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--source-id", kind=int, required=True),
             CommandArg("--supplier", required=True),
             CommandArg("--received-on", required=True, help_text="ISO date"),
@@ -93,8 +88,8 @@ def add_timber_commands(subparsers: SubParsers) -> None:
         "record-contamination-check",
         "record a picked-sample check on a lot or chip lot",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--checked-on", required=True, help_text="ISO date"),
             CommandArg("--tester", required=True),
             CommandArg("--sample-wet-g", kind=int, required=True),
@@ -121,11 +116,11 @@ def add_timber_commands(subparsers: SubParsers) -> None:
         "start-chip-batch",
         "feed an accepted timber lot into the chipper",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--lot-id", kind=int, required=True),
             CommandArg("--chipped-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--screen-mm", kind=int, default=0),
         ),
         call_handler(
@@ -150,7 +145,7 @@ def add_timber_commands(subparsers: SubParsers) -> None:
         "run-chip",
         "screen a chip batch into chip and mulch lots",
         (
-            CommandArg("--facility-id", kind=int, required=True),
+            facility_arg(),
             CommandArg("--chip-batch-id", kind=int, required=True),
             CommandArg("--run-on", required=True, help_text="ISO date"),
             CommandArg("--chip-lot-code", required=True),
@@ -184,8 +179,8 @@ def add_timber_commands(subparsers: SubParsers) -> None:
         "dispatch-biomass-shipment",
         "dispatch a priced chip or mulch shipment from stock",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--product", required=True),
             CommandArg("--stock-lot-id", kind=int, required=True),
             CommandArg("--buyer", required=True),
@@ -243,6 +238,6 @@ def add_timber_commands(subparsers: SubParsers) -> None:
         subparsers,
         "timber-report",
         "timber lot stock shipment and target report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _timber_report,
+        (on_arg(),),
+        report_handler(timber_report, "on_date=on"),
     )

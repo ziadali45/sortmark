@@ -10,10 +10,10 @@ reduction projects and targets track the way down. Kilograms of
 CO2e, cents and basis points are integers throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -30,7 +30,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SCOPES = ("scope1", "scope2", "scope3")
 FACTOR_STATUSES = ("draft", "active", "superseded", "retired")
@@ -253,5 +252,4 @@ CARBON_SPECS = (
 
 
 def register_carbon(registry: SpecRegistry) -> None:
-    for spec in CARBON_SPECS:
-        registry.register(spec)
+    registry.register_all(CARBON_SPECS)

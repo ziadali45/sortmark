@@ -6,8 +6,6 @@ Write commands need the ``warehouse.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
 import argparse
 from dataclasses import asdict
 
@@ -16,10 +14,11 @@ from sortmark.cli_common import (
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
     id_handler,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.warehouse import (
     book_loading_slot,
     move_stock,
@@ -49,9 +48,7 @@ WAREHOUSE_COMMAND_PERMISSIONS = {
 }
 
 
-def _warehouse_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _warehouse_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
     since = args.since or args.on
     return {
         **warehouse_report(store, reg, as_of=args.on),
@@ -76,7 +73,7 @@ def add_warehouse_commands(subparsers: SubParsers) -> None:
         "move-stock",
         "move stock between bays or in/out",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--material-id", kind=int, required=True),
             CommandArg("--moved-on", required=True, help_text="ISO date"),
             CommandArg("--quantity-kg", kind=int, required=True),
@@ -101,7 +98,7 @@ def add_warehouse_commands(subparsers: SubParsers) -> None:
         "survey a stockpile volume",
         (
             CommandArg("--stockpile-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--surveyed-on", required=True, help_text="ISO date"),
             CommandArg("--surveyor", required=True),
             CommandArg("--volume-m3-x10", kind=int, required=True),

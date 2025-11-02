@@ -10,12 +10,11 @@ from sortmark.app import build_registry
 from sortmark.cli import main
 from sortmark.errors import IntegrityError, TransitionError, ValidationError
 from sortmark.lab_reports import _turnaround
-from sortmark.records import create_record
+from sortmark.records import create_record, transition_record, update_record
 from sortmark.reports import status_counts
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transfer import import_data
-from sortmark.transitions import transition_record, update_record
 
 
 def test_status_counts_rejects_unknown_table_with_typed_error(store: Store) -> None:

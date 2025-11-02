@@ -8,9 +8,10 @@ round is weighed back at the plant. Weights are integer
 kilograms and crew time whole minutes.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     choice_field,
     code_field,
     date_field,
@@ -28,7 +29,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 ROUND_STATUSES = ("planned", "in_progress", "completed", "cancelled")
 
@@ -192,11 +192,7 @@ ROUND_WEIGHING_SPEC = EntitySpec(
         kg_field("net_kg", default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=dict(RECORDED_TRANSITIONS),
     order_by="weighed_on, id",
 )
 
@@ -238,5 +234,4 @@ COLLECTIONS_SPECS = (
 
 
 def register_collections(registry: SpecRegistry) -> None:
-    for spec in COLLECTIONS_SPECS:
-        registry.register(spec)
+    registry.register_all(COLLECTIONS_SPECS)

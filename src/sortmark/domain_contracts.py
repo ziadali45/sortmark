@@ -15,9 +15,9 @@ commercial domain — a contract line is a commitment, not an
 invoice.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -35,7 +35,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 TENDER_KINDS = ("offtake", "supply", "service")
 
@@ -254,5 +253,4 @@ CONTRACT_SPECS = (
 
 
 def register_contracts(registry: SpecRegistry) -> None:
-    for spec in CONTRACT_SPECS:
-        registry.register(spec)
+    registry.register_all(CONTRACT_SPECS)

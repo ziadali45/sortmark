@@ -6,19 +6,18 @@ commands need the ``water.write`` permission; the combined
 report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    operator_arg,
+    report_handler,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 from sortmark.water import (
     clean_tank,
     close_water_target,
@@ -44,10 +43,6 @@ WATER_COMMAND_PERMISSIONS = {
 }
 
 
-def _water_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
-    return water_report(store, reg, on_date=args.on)
-
-
 def add_water_commands(subparsers: SubParsers) -> None:
     """Register water domain commands on the parser."""
     add_domain_command(
@@ -56,7 +51,7 @@ def add_water_commands(subparsers: SubParsers) -> None:
         "record a tank level reading",
         (
             CommandArg("--tank-id", kind=int, required=True),
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--read-on", required=True, help_text="ISO date"),
             CommandArg("--reader", required=True),
             CommandArg("--level-litres", kind=int, required=True),
@@ -68,11 +63,11 @@ def add_water_commands(subparsers: SubParsers) -> None:
         "record-dust-run",
         "record a dust suppression run",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--area", required=True),
             CommandArg("--run-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--duration-minutes", kind=int, required=True),
             CommandArg("--litres-used", kind=int, required=True),
             CommandArg("--tank-id", kind=int),
@@ -94,11 +89,11 @@ def add_water_commands(subparsers: SubParsers) -> None:
         "record-washdown",
         "record a washdown event",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--area", required=True),
             CommandArg("--washed-on", required=True, help_text="ISO date"),
-            CommandArg("--operator", required=True),
+            operator_arg(),
             CommandArg("--litres-used", kind=int, required=True),
             CommandArg("--detergent-ml", kind=int, default=0),
             CommandArg("--tank-id", kind=int),
@@ -120,8 +115,8 @@ def add_water_commands(subparsers: SubParsers) -> None:
         "record-quality-test",
         "record a water quality test",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--tested-on", required=True, help_text="ISO date"),
             CommandArg("--tester", required=True),
             CommandArg("--ph-x10", kind=int, required=True),
@@ -187,6 +182,6 @@ def add_water_commands(subparsers: SubParsers) -> None:
         subparsers,
         "water-report",
         "water management report",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
-        _water_report,
+        (on_arg(),),
+        report_handler(water_report, "on_date=on"),
     )

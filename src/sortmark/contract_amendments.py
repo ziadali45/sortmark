@@ -5,13 +5,10 @@ names. Application runs in one transaction and moves records
 only through their declared status transitions.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -23,7 +20,7 @@ def sign_amendment(
     signed_on: str,
     insurance_expires_on: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Sign a draft amendment, recording signature and insurance dates."""
     require_date("signed_on", signed_on)
     if insurance_expires_on:
@@ -31,7 +28,7 @@ def sign_amendment(
     amendment = get_record(store, registry, "contract-amendment", amendment_id)
     if str(amendment["status"]) != "draft":
         raise ConflictError(f"amendment {amendment['code']} is {amendment['status']}, not draft")
-    values: dict[str, object] = {"signed_on": signed_on}
+    values: Record = {"signed_on": signed_on}
     if insurance_expires_on:
         values["insurance_expires_on"] = insurance_expires_on
     with store.transaction():
@@ -43,7 +40,7 @@ def sign_amendment(
 
 def apply_amendment(
     store: Store, registry: SpecRegistry, amendment_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Apply a signed amendment to its contract (or line) atomically.
 
     Extensions move ``ends_on`` forward only; price changes need a
