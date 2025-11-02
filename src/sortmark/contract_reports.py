@@ -11,8 +11,6 @@ Committed volume counts lines that are pending, active or
 fulfilled — a cancelled line is no longer a commitment.
 """
 
-from __future__ import annotations
-
 from sortmark.contract_queries import COMMITTED_LINE_STATUSES as COMMITTED_LINE_STATUSES
 from sortmark.contract_queries import bid_rankings as bid_rankings
 from sortmark.contract_queries import committed_vs_delivered as committed_vs_delivered
@@ -23,10 +21,15 @@ from sortmark.contract_queries import tender_pipeline as tender_pipeline
 from sortmark.contracts import indexed_price_cents, service_credit_cents
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import kg_value_cents
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 
@@ -39,7 +42,7 @@ def complete_milestone(
     completed_on: str,
     credit_code: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Settle a pending milestone against what was actually delivered.
 
     Met only when the target volume arrived by the due date. A
@@ -134,7 +137,7 @@ def apply_price_review(
     floor_bp: int,
     price_index_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Apply an index-linked price review to an active contract.
 
     The movement is clamped to the cap/floor collar, the review is
@@ -159,7 +162,7 @@ def apply_price_review(
     applied, new_price = indexed_price_cents(
         old_price, index_movement_bp, cap_bp=cap_bp, floor_bp=floor_bp
     )
-    values: dict[str, object] = {
+    values: Record = {
         "code": code,
         "contract_id": contract_id,
         "reviewed_on": reviewed_on,
@@ -210,7 +213,7 @@ def sweep_contracts(
     on_date: str,
     renew_within_days: int = 30,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Expire active contracts past their term; list renewal candidates.
 
     Expiry is a status transition, never a delete. Contracts still
@@ -222,7 +225,7 @@ def sweep_contracts(
         raise ValidationError("renew_within_days must be an integer")
     if renew_within_days < 0:
         raise ValidationError("renew_within_days must be non-negative")
-    expired: list[dict[str, object]] = []
+    expired: Records = []
     with store.transaction():
         stale = store.query(
             "SELECT id FROM contracts WHERE status = 'active' AND ends_on < ? ORDER BY ends_on, id",
@@ -243,7 +246,7 @@ def sweep_contracts(
     return {"expired": expired, "renewal_candidates": renewals}
 
 
-def overdue_milestones(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def overdue_milestones(store: Store, *, on_date: str) -> Records:
     """Pending milestones whose due date has passed, oldest first."""
     require_date("on_date", on_date)
     return store.query(
@@ -255,7 +258,7 @@ def overdue_milestones(store: Store, *, on_date: str) -> list[dict[str, object]]
     )
 
 
-def service_credit_totals(store: Store) -> list[dict[str, object]]:
+def service_credit_totals(store: Store) -> Records:
     """Service credit count and exact cents per status and kind."""
     return store.query(
         "SELECT status, kind, COUNT(*) AS credits, SUM(basis_cents) AS basis_cents, "
@@ -264,9 +267,7 @@ def service_credit_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def expiring_contracts(
-    store: Store, *, on_date: str, within_days: int = 30
-) -> list[dict[str, object]]:
+def expiring_contracts(store: Store, *, on_date: str, within_days: int = 30) -> Records:
     """Active contracts ending within the window, soonest first."""
     require_date("on_date", on_date)
     if isinstance(within_days, bool) or not isinstance(within_days, int) or within_days < 0:
@@ -281,7 +282,7 @@ def expiring_contracts(
     )
 
 
-def party_contract_exposure(store: Store) -> list[dict[str, object]]:
+def party_contract_exposure(store: Store) -> Records:
     """Active committed volume and exact value per counterparty.
 
     Value is summed line by line through ``kg_value_cents`` so the
@@ -293,7 +294,7 @@ def party_contract_exposure(store: Store) -> list[dict[str, object]]:
         f"WHERE c.status = 'active' AND l.{COMMITTED_LINE_STATUSES} "
         "ORDER BY c.party_id, l.id"
     )
-    exposure: dict[int, dict[str, object]] = {}
+    exposure: dict[int, Record] = {}
     for row in rows:
         party_id = row_int(row, "party_id")
         entry = exposure.setdefault(
@@ -315,7 +316,7 @@ def party_contract_exposure(store: Store) -> list[dict[str, object]]:
     return [exposure[party_id] for party_id in sorted(exposure)]
 
 
-def price_review_history(store: Store, contract_id: int) -> list[dict[str, object]]:
+def price_review_history(store: Store, contract_id: int) -> Records:
     """Every price review on one contract, oldest first."""
     return store.query(
         "SELECT id AS review_id, code, price_index_id, reviewed_on, effective_on, "
@@ -326,7 +327,7 @@ def price_review_history(store: Store, contract_id: int) -> list[dict[str, objec
     )
 
 
-def unsigned_amendments(store: Store) -> list[dict[str, object]]:
+def unsigned_amendments(store: Store) -> Records:
     """Draft amendments still waiting for a signature, oldest first."""
     return store.query(
         "SELECT id AS amendment_id, code, contract_id, kind, summary, effective_on "

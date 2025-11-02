@@ -9,9 +9,9 @@ three specs. All specs use the shared field builders so validation
 and CLI types stay consistent with the core domains.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -26,7 +26,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 PAYMENT_METHODS = ("bank_transfer", "card", "cash", "cheque", "direct_debit")
 
@@ -208,5 +207,4 @@ COMMERCIAL_SPECS = (
 
 
 def register_commercial(registry: SpecRegistry) -> None:
-    for spec in COMMERCIAL_SPECS:
-        registry.register(spec)
+    registry.register_all(COMMERCIAL_SPECS)

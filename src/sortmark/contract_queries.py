@@ -1,16 +1,14 @@
 """Contract report queries: fulfilment, tenders, milestones."""
 
-from __future__ import annotations
-
 from sortmark.contracts import fulfilment_bp
 from sortmark.money import kg_value_cents
 from sortmark.records import row_int
-from sortmark.store import Store
+from sortmark.store import Records, Store
 
 COMMITTED_LINE_STATUSES = "status IN ('pending', 'active', 'fulfilled')"
 
 
-def committed_vs_delivered(store: Store) -> list[dict[str, object]]:
+def committed_vs_delivered(store: Store) -> Records:
     """Committed versus delivered kg per contract, with fulfilment bp.
 
     Shortfall is floored at zero per contract; over-delivery shows
@@ -25,7 +23,7 @@ def committed_vs_delivered(store: Store) -> list[dict[str, object]]:
         f"ON l.contract_id = c.id AND l.{COMMITTED_LINE_STATUSES} "
         "GROUP BY c.id ORDER BY c.code"
     )
-    report: list[dict[str, object]] = []
+    report: Records = []
     for row in rows:
         committed = row_int(row, "committed_kg")
         delivered = row_int(row, "delivered_kg")
@@ -39,7 +37,7 @@ def committed_vs_delivered(store: Store) -> list[dict[str, object]]:
     return report
 
 
-def line_fulfilment(store: Store, contract_id: int) -> list[dict[str, object]]:
+def line_fulfilment(store: Store, contract_id: int) -> Records:
     """Per-line committed/delivered/shortfall for one contract."""
     rows = store.query(
         "SELECT id AS line_id, code, material_id, facility_id, committed_kg, "
@@ -62,7 +60,7 @@ def line_fulfilment(store: Store, contract_id: int) -> list[dict[str, object]]:
     ]
 
 
-def contract_status_totals(store: Store) -> list[dict[str, object]]:
+def contract_status_totals(store: Store) -> Records:
     """Contract count and committed kg per lifecycle status."""
     return store.query(
         "SELECT c.status, COUNT(DISTINCT c.id) AS contracts, "
@@ -74,7 +72,7 @@ def contract_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def tender_pipeline(store: Store) -> list[dict[str, object]]:
+def tender_pipeline(store: Store) -> Records:
     """Tender count, estimated kg and live bids per tender status."""
     return store.query(
         "SELECT t.status, COUNT(*) AS tenders, SUM(t.estimated_kg) AS estimated_kg, "
@@ -88,7 +86,7 @@ def tender_pipeline(store: Store) -> list[dict[str, object]]:
     )
 
 
-def bid_rankings(store: Store, tender_id: int) -> list[dict[str, object]]:
+def bid_rankings(store: Store, tender_id: int) -> Records:
     """Stored bid scores for one tender, in award order."""
     return store.query(
         "SELECT id AS bid_id, code, party_id, price_cents_per_tonne, offered_kg, "
@@ -99,7 +97,7 @@ def bid_rankings(store: Store, tender_id: int) -> list[dict[str, object]]:
     )
 
 
-def milestone_outcomes(store: Store) -> list[dict[str, object]]:
+def milestone_outcomes(store: Store) -> Records:
     """Milestone count, target and achieved kg per outcome status."""
     return store.query(
         "SELECT status, COUNT(*) AS milestones, SUM(target_kg) AS target_kg, "
