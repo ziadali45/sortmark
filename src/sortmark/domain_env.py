@@ -8,10 +8,10 @@ Concentrations are integer milli-units (value times 1000) and noise
 is integer tenths of a decibel, matching the schema.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -29,7 +29,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SITE_KINDS = ("landfill", "incinerator", "compost", "digestion", "transfer")
 
@@ -212,5 +211,4 @@ ENV_SPECS = (
 
 
 def register_env(registry: SpecRegistry) -> None:
-    for spec in ENV_SPECS:
-        registry.register(spec)
+    registry.register_all(ENV_SPECS)

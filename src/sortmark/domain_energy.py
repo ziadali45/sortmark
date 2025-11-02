@@ -16,9 +16,10 @@ carbon entries turn kWh and processed kilograms into an intensity
 per tonne. Status moves only through the declared transitions.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -32,7 +33,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 UTILITIES = ("electricity", "gas", "water", "diesel")
 
@@ -78,11 +78,7 @@ METER_READING_SPEC = EntitySpec(
         choice_field("kind", READING_KINDS, default="actual"),
         status_field(READING_STATUSES, "recorded"),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="read_on, id",
 )
 
@@ -296,5 +292,4 @@ ENERGY_SPECS = (
 
 
 def register_energy(registry: SpecRegistry) -> None:
-    for spec in ENERGY_SPECS:
-        registry.register(spec)
+    registry.register_all(ENERGY_SPECS)
