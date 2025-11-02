@@ -5,8 +5,6 @@ once. Tender, contract and amendment operations live in
 :mod:`sortmark.contracts`, which re-exports these names.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError

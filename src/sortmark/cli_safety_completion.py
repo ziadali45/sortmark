@@ -1,11 +1,10 @@
 """Safety CLI completion commands: inspections, drills, PPE, training."""
 
-from __future__ import annotations
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    code_arg,
     id_handler,
     values_handler,
 )
@@ -48,7 +47,7 @@ def _add_completion_commands(subparsers: SubParsers) -> None:
         "issue-ppe",
         "issue PPE to an active user",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--user-id", kind=int, required=True),
             CommandArg("--facility-id", kind=int),
             CommandArg("--item", required=True),

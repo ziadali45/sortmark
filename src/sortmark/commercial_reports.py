@@ -7,17 +7,13 @@ bucketing and summing all happen in the query, so report cost
 tracks the number of groups returned, not the ledger size.
 """
 
-from __future__ import annotations
-
 from sortmark.allocations import AGEING_BUCKETS
 from sortmark.records import row_int
-from sortmark.store import Store
+from sortmark.store import Records, Store
 from sortmark.validation import require_date
 
 
-def settlements_by_party_month(
-    store: Store, *, include_cancelled: bool = False
-) -> list[dict[str, object]]:
+def settlements_by_party_month(store: Store, *, include_cancelled: bool = False) -> Records:
     """Settlement count, kg and cents per party per period month."""
     clause = "" if include_cancelled else "WHERE status != 'cancelled' "
     return store.query(
@@ -31,7 +27,7 @@ def settlements_by_party_month(
     )
 
 
-def settlement_status_totals(store: Store) -> list[dict[str, object]]:
+def settlement_status_totals(store: Store) -> Records:
     return store.query(
         "SELECT status, COUNT(*) AS settlements, SUM(total_kg) AS total_kg, "
         "SUM(net_cents) AS net_cents FROM settlements "
@@ -41,7 +37,7 @@ def settlement_status_totals(store: Store) -> list[dict[str, object]]:
 
 def payments_by_method(
     store: Store, *, period_start: str | None = None, period_end: str | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Received and allocated cents per payment method, ex-reversed."""
     clauses = ["status != 'reversed'"]
     params: list[object] = []
@@ -61,7 +57,7 @@ def payments_by_method(
     )
 
 
-def rebate_accrued(store: Store) -> list[dict[str, object]]:
+def rebate_accrued(store: Store) -> Records:
     """Rebate cents still accruing or earned, per party and material."""
     return store.query(
         "SELECT party_id, material_id, COUNT(*) AS rebates, "
@@ -71,7 +67,7 @@ def rebate_accrued(store: Store) -> list[dict[str, object]]:
     )
 
 
-def deductions_by_kind(store: Store) -> list[dict[str, object]]:
+def deductions_by_kind(store: Store) -> Records:
     """Applied deduction cents per kind; waived/proposed excluded."""
     return store.query(
         "SELECT kind, COUNT(*) AS deductions, SUM(amount_cents) AS amount_cents, "
@@ -80,7 +76,7 @@ def deductions_by_kind(store: Store) -> list[dict[str, object]]:
     )
 
 
-def credit_notes_outstanding(store: Store) -> list[dict[str, object]]:
+def credit_notes_outstanding(store: Store) -> Records:
     """Unapplied credit per party from issued credit notes."""
     return store.query(
         "SELECT party_id, COUNT(*) AS credit_notes, "

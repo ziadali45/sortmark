@@ -1,13 +1,10 @@
 """Collections crew and service points: reschedule, shifts, dues."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import add_days, require_date
 
 STANDARD_SHIFT_MINUTES = 480
@@ -32,7 +29,7 @@ def reschedule_missed(
     *,
     rescheduled_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Reschedule a reported missed collection."""
     require_date("rescheduled_on", rescheduled_on)
     with store.transaction():
@@ -61,7 +58,7 @@ def complete_crew_shift(
     *,
     minutes_worked: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a rostered crew shift with its worked minutes."""
     require_non_negative("minutes_worked", minutes_worked)
     if minutes_worked > 1440:
@@ -91,7 +88,7 @@ def collect_service_point(
     *,
     collected_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Collect a service point and roll its next due date."""
     require_date("collected_on", collected_on)
     with store.transaction():

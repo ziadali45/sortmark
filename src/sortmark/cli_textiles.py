@@ -6,19 +6,17 @@ Write commands need the ``textiles.write`` permission; the
 combined report is a read.
 """
 
-from __future__ import annotations
-
-import argparse
-
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
     call_handler,
+    code_arg,
+    facility_arg,
     id_handler,
+    label_arg,
+    report_handler,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Store
 from sortmark.textiles import receive_textile_lot, record_sorting_run, void_sorting_run
 from sortmark.textiles_ops import (
     close_textile_target,
@@ -44,12 +42,6 @@ TEXTILES_COMMAND_PERMISSIONS = {
 }
 
 
-def _textiles_report(
-    store: Store, reg: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
-    return textiles_report(store, reg, facility_id=args.facility_id)
-
-
 def add_textiles_commands(subparsers: SubParsers) -> None:
     """Register textile domain commands on the parser."""
     add_domain_command(
@@ -57,8 +49,8 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
         "receive-textile-lot",
         "receive a textile lot against an active source",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--source-id", kind=int, required=True),
             CommandArg("--received-on", required=True, help_text="ISO date"),
             CommandArg("--gross-kg", kind=int, required=True),
@@ -87,8 +79,8 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
         "record-sorting-run",
         "sort a received lot into reuse rag and fibre",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--lot-id", kind=int, required=True),
             CommandArg("--run-on", required=True, help_text="ISO date"),
             CommandArg("--input-kg", kind=int, required=True),
@@ -122,8 +114,8 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
         "grade-garment-batch",
         "grade wearable garments by wear score",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--lot-id", kind=int, required=True),
             CommandArg("--graded-on", required=True, help_text="ISO date"),
             CommandArg("--wear-score-bp", kind=int, required=True),
@@ -146,8 +138,8 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
         "plan-rag-cutting",
         "plan a rag cutting order against a sorted lot",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--lot-id", kind=int, required=True),
             CommandArg("--ordered-on", required=True, help_text="ISO date"),
             CommandArg("--input-kg", kind=int, required=True),
@@ -178,8 +170,8 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
         "press-fibre-bale",
         "press a fibre bale priced by an active grade",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--grade-id", kind=int, required=True),
             CommandArg("--produced-on", required=True, help_text="ISO date"),
             CommandArg("--weight-kg", kind=int, required=True),
@@ -202,9 +194,9 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
         "set-textile-target",
         "set a recovered kilogram target for a period",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
-            CommandArg("--label", required=True),
+            code_arg(),
+            facility_arg(),
+            label_arg(),
             CommandArg("--period-start", required=True, help_text="ISO date"),
             CommandArg("--period-days", kind=int, required=True),
             CommandArg("--target-kg", kind=int, required=True),
@@ -234,5 +226,5 @@ def add_textiles_commands(subparsers: SubParsers) -> None:
         "textiles-report",
         "textile and fibre recovery report",
         (CommandArg("--facility-id", kind=int),),
-        _textiles_report,
+        report_handler(textiles_report, "facility_id"),
     )

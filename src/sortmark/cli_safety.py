@@ -8,15 +8,17 @@ returns JSON-serialisable data and records ``--actor`` in the audit
 log through the domain functions.
 """
 
-from __future__ import annotations
-
 import argparse
 
 from sortmark.cli_common import (
     CommandArg,
     SubParsers,
     add_domain_command,
+    code_arg,
+    facility_arg,
     id_handler,
+    on_arg,
+    party_arg,
     values_handler,
 )
 from sortmark.cli_safety_completion import _add_completion_commands
@@ -51,10 +53,10 @@ from sortmark.safety_reports import (
     trainings_expiring,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
-def _expire(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _expire(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"expired": expire_permits(store, registry, on_date=args.on, actor=args.actor)}
 
 
@@ -64,11 +66,11 @@ def _add_permit_commands(subparsers: SubParsers) -> None:
         "issue-permit",
         "issue an active safety permit",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--equipment-id", kind=int),
             CommandArg("--holder-user-id", kind=int),
-            CommandArg("--party-id", kind=int),
+            party_arg(),
             CommandArg("--permit-type", default="general"),
             CommandArg("--title", required=True),
             CommandArg("--valid-from", required=True, help_text="ISO date"),
@@ -101,30 +103,24 @@ def _add_permit_commands(subparsers: SubParsers) -> None:
         subparsers,
         "expire-permits",
         "expire permits past their window",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
+        (on_arg(),),
         _expire,
     )
 
 
-def _risk_score(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _risk_score(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     score = risk_score(args.likelihood, args.consequence)
     return {"risk_score": score, "band": risk_band(score)}
 
 
-def _severity_score(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _severity_score(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     score = incident_severity_score(
         args.severity, injuries=args.injuries, lost_days=args.lost_days, near_miss=args.near_miss
     )
     return {"severity_score": score, "band": severity_band(score)}
 
 
-def _approve_risk(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _approve_risk(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return approve_risk_assessment(
         store, registry, args.assessment_id, on_date=args.on, actor=args.actor
     )
@@ -146,8 +142,8 @@ def _add_risk_commands(subparsers: SubParsers) -> None:
         "assess-risk",
         "record a scored risk assessment",
         (
-            CommandArg("--code", required=True),
-            CommandArg("--facility-id", kind=int, required=True),
+            code_arg(),
+            facility_arg(),
             CommandArg("--equipment-id", kind=int),
             CommandArg("--assessor-user-id", kind=int, required=True),
             CommandArg("--title", required=True),
@@ -175,7 +171,7 @@ def _add_risk_commands(subparsers: SubParsers) -> None:
         "approve a risk assessment",
         (
             CommandArg("--assessment-id", kind=int, required=True),
-            CommandArg("--on", required=True, help_text="ISO date"),
+            on_arg(),
         ),
         _approve_risk,
     )
@@ -199,7 +195,7 @@ def _add_lockout_commands(subparsers: SubParsers) -> None:
         "apply-lockout",
         "lock out a machine",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--equipment-id", kind=int, required=True),
             CommandArg("--applied-by-user-id", kind=int, required=True),
             CommandArg("--reason", required=True),
@@ -222,7 +218,7 @@ def _add_lockout_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _sweep(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> dict[str, object]:
+def _sweep(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {"overdue": overdue_actions_sweep(store, registry, on_date=args.on, actor=args.actor)}
 
 
@@ -232,7 +228,7 @@ def _add_action_commands(subparsers: SubParsers) -> None:
         "create-incident-action",
         "open a corrective action on an incident",
         (
-            CommandArg("--code", required=True),
+            code_arg(),
             CommandArg("--incident-id", kind=int, required=True),
             CommandArg("--owner-user-id", kind=int, required=True),
             CommandArg("--title", required=True),
@@ -263,7 +259,7 @@ def _add_action_commands(subparsers: SubParsers) -> None:
         subparsers,
         "overdue-actions-sweep",
         "mark actions past due as overdue",
-        (CommandArg("--on", required=True, help_text="ISO date"),),
+        (on_arg(),),
         _sweep,
     )
     add_domain_command(
@@ -275,9 +271,7 @@ def _add_action_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _safety_report(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
-) -> dict[str, object]:
+def _safety_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
     return {
         "summary": safety_summary(store, on_date=args.on),
         "permit_status": permit_status_totals(store),
