@@ -10,9 +10,10 @@ checks expire on a known date. Volumes are whole litres, tread is
 tenths of a millimetre, money integer cents.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -26,8 +27,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 FUEL_KINDS = ("diesel", "petrol", "adblue", "kerosene")
 TANK_STATUSES = ("active", "maintenance", "retired")
@@ -65,7 +66,7 @@ FUEL_DELIVERY_SPEC = EntitySpec(
         date_field("delivered_on"),
         int_field("litres", minimum=1, default=1),
         cents_field("unit_cost_cents"),
-        cents_field("total_cents"),
+        total_cents_field(),
         optional_text_field("delivery_ref"),
         status_field(DELIVERY_STATUSES, "scheduled"),
     ),
@@ -91,11 +92,7 @@ FUEL_ISSUE_SPEC = EntitySpec(
         cents_field("cost_cents"),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="issued_on, id",
 )
 
@@ -112,11 +109,7 @@ ODOMETER_READING_SPEC = EntitySpec(
         choice_field("source", ODOMETER_SOURCES, default="manual"),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="read_on, id",
 )
 
@@ -235,5 +228,4 @@ FLEET_SPECS = (
 
 
 def register_fleet(registry: SpecRegistry) -> None:
-    for spec in FLEET_SPECS:
-        registry.register(spec)
+    registry.register_all(FLEET_SPECS)
