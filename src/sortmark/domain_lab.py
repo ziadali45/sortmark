@@ -15,14 +15,15 @@ results were reading true. Bales, shipments, materials, facilities,
 parties and equipment are referenced, never duplicated.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_lab_claims import BUYER_CLAIM_SPEC as BUYER_CLAIM_SPEC
 from sortmark.domain_lab_claims import CLAIM_EVIDENCE_SPEC as CLAIM_EVIDENCE_SPEC
 from sortmark.domain_lab_claims import CLAIM_KINDS as CLAIM_KINDS
 from sortmark.domain_lab_claims import CLAIM_STATUSES as CLAIM_STATUSES
 from sortmark.domain_lab_claims import EVIDENCE_KINDS as EVIDENCE_KINDS
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     choice_field,
     code_field,
     date_field,
@@ -37,7 +38,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 LAB_PARAMETERS = (
     "contamination",
@@ -178,11 +178,7 @@ TEST_RESULT_SPEC = EntitySpec(
         date_field("recorded_on"),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="recorded_on, id",
 )
 
@@ -233,11 +229,7 @@ CALIBRATION_CHECK_SPEC = EntitySpec(
         optional_text_field("next_due_on"),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="checked_on, id",
 )
 
@@ -254,5 +246,4 @@ LAB_SPECS = (
 
 
 def register_lab(registry: SpecRegistry) -> None:
-    for spec in LAB_SPECS:
-        registry.register(spec)
+    registry.register_all(LAB_SPECS)
