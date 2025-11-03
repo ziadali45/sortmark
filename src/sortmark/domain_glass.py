@@ -9,10 +9,11 @@ never diluted by a green one. Weights are integer kilograms,
 money integer cents and shares integer basis points throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -27,7 +28,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 CULLET_COLOURS = ("clear", "green", "amber", "mixed")
 SOURCE_KINDS = (
@@ -54,11 +54,7 @@ CULLET_SOURCE_SPEC = EntitySpec(
         cents_field("purchase_cents_per_tonne"),
         status_field(SOURCE_STATUSES, "active"),
     ),
-    transitions={
-        "active": ("paused", "retired"),
-        "paused": ("active", "retired"),
-        "retired": (),
-    },
+    transitions=ACTIVE_TRANSITIONS,
     order_by="label, id",
 )
 
@@ -252,5 +248,4 @@ GLASS_SPECS = (
 
 
 def register_glass(registry: SpecRegistry) -> None:
-    for spec in GLASS_SPECS:
-        registry.register(spec)
+    registry.register_all(GLASS_SPECS)
