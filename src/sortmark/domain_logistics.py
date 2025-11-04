@@ -11,9 +11,9 @@ are referenced, never duplicated: logistics moves what operations
 produced and commercial sold.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -29,8 +29,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 CARRIER_MODES = ("road", "rail", "sea")
 
@@ -138,7 +138,7 @@ DISPATCH_BOOKING_SPEC = EntitySpec(
         int_field("bale_count", minimum=0, default=0),
         cents_field("quoted_cents"),
         cents_field("surcharge_cents"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(BOOKING_STATUSES, "draft"),
     ),
     transitions={
@@ -245,5 +245,4 @@ LOGISTICS_SPECS = (
 
 
 def register_logistics(registry: SpecRegistry) -> None:
-    for spec in LOGISTICS_SPECS:
-        registry.register(spec)
+    registry.register_all(LOGISTICS_SPECS)

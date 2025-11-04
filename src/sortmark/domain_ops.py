@@ -1,8 +1,8 @@
 """Operations entity specs: load, bale, shipment, equipment, incident."""
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -17,8 +17,8 @@ from sortmark.spec_helpers import (
     party_ref,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 LOAD_SPEC = EntitySpec(
     name="load",
@@ -76,7 +76,7 @@ SHIPMENT_SPEC = EntitySpec(
         int_field("bale_count", default=0),
         kg_field("total_kg", default=0),
         cents_field("price_cents_per_tonne"),
-        cents_field("total_cents"),
+        total_cents_field(),
         optional_text_field("shipped_on"),
         status_field(("draft", "confirmed", "dispatched", "delivered", "cancelled"), "draft"),
     ),
@@ -133,5 +133,4 @@ INCIDENT_SPEC = EntitySpec(
 
 
 def register_ops(registry: SpecRegistry) -> None:
-    for spec in (LOAD_SPEC, BALE_SPEC, SHIPMENT_SPEC, EQUIPMENT_SPEC, INCIDENT_SPEC):
-        registry.register(spec)
+    registry.register_all((LOAD_SPEC, BALE_SPEC, SHIPMENT_SPEC, EQUIPMENT_SPEC, INCIDENT_SPEC))
