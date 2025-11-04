@@ -7,9 +7,11 @@ Money is integer cents, durations integer minutes and stock integer
 units throughout, matching the schema.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    ACTIVE_TRANSITIONS,
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     cents_field,
     choice_field,
     code_field,
@@ -20,11 +22,11 @@ from sortmark.spec_helpers import (
     minute_of_day_field,
     optional_ref_field,
     optional_text_field,
+    recorded_status_field,
     ref_field,
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 PRIORITIES = ("low", "normal", "high", "urgent", "critical")
 OPEN_WORK_ORDER_STATUSES = ("open", "in_progress", "on_hold")
@@ -78,11 +80,7 @@ SCHEDULE_SPEC = EntitySpec(
         optional_ref_field("assigned_user_id", "user"),
         status_field(("active", "paused", "retired"), "active"),
     ),
-    transitions={
-        "active": ("paused", "retired"),
-        "paused": ("active", "retired"),
-        "retired": (),
-    },
+    transitions=ACTIVE_TRANSITIONS,
 )
 
 WORK_ORDER_SPEC = EntitySpec(
@@ -201,9 +199,9 @@ DOWNTIME_SPEC = EntitySpec(
         int_field("duration_minutes", minimum=0, default=0),
         int_field("planned_minutes", minimum=0, default=0),
         kg_field("lost_kg", default=0),
-        status_field(("recorded", "verified", "void"), "recorded"),
+        recorded_status_field(),
     ),
-    transitions={"recorded": ("verified", "void"), "verified": ("void",), "void": ()},
+    transitions=RECORDED_TRANSITIONS,
 )
 
 MAINTENANCE_SPECS = (
@@ -217,5 +215,4 @@ MAINTENANCE_SPECS = (
 
 
 def register_maintenance(registry: SpecRegistry) -> None:
-    for spec in MAINTENANCE_SPECS:
-        registry.register(spec)
+    registry.register_all(MAINTENANCE_SPECS)

@@ -8,9 +8,10 @@ pallet pools track deposits, and counts reconcile book against
 shelf. Quantities are whole units of each item's own measure.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     cents_field,
     choice_field,
     code_field,
@@ -28,7 +29,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 PACKAGING_KINDS = ("film", "wire", "strapping", "pallet", "label", "bag")
 PACKAGING_UNITS = ("roll", "kg", "each", "box")
@@ -90,11 +90,7 @@ PACKAGING_USAGE_SPEC = EntitySpec(
         int_field("waste_quantity", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="used_on, id",
 )
 
@@ -153,11 +149,7 @@ WRAP_CHECK_SPEC = EntitySpec(
         choice_field("result", WRAP_RESULTS, default="pass"),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="checked_on, id",
 )
 
@@ -222,5 +214,4 @@ PACKAGING_SPECS = (
 
 
 def register_packaging(registry: SpecRegistry) -> None:
-    for spec in PACKAGING_SPECS:
-        registry.register(spec)
+    registry.register_all(PACKAGING_SPECS)
