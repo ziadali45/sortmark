@@ -15,9 +15,9 @@ reserve minutes for stopping on purpose, and variance reviews
 close the loop when actuals drift beyond the plan's threshold.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     choice_field,
     code_field,
@@ -32,7 +32,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 PLAN_HORIZONS = ("daily", "weekly", "monthly", "rolling")
 
@@ -285,5 +284,4 @@ PLANNING_SPECS = (
 
 
 def register_planning(registry: SpecRegistry) -> None:
-    for spec in PLANNING_SPECS:
-        registry.register(spec)
+    registry.register_all(PLANNING_SPECS)
