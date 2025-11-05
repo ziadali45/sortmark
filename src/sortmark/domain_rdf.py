@@ -8,9 +8,9 @@ against production targets. Weights are integer grams,
 shares integer basis points and money integer cents.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -23,8 +23,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 FEEDSTOCK_CATEGORIES = (
     "mixed_msw",
@@ -59,7 +59,7 @@ RDF_FEEDSTOCK_SPEC = EntitySpec(
         bp_field("chlorine_bp"),
         bp_field("inert_bp"),
         int_field("expected_rdf_grams", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(FEEDSTOCK_STATUSES, "received"),
     ),
     transitions={
@@ -125,7 +125,7 @@ RDF_BALE_SPEC = EntitySpec(
         bp_field("moisture_bp"),
         bp_field("chlorine_bp"),
         int_field("price_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(LOT_STATUSES, "stored"),
     ),
     transitions=dict(LOT_TRANSITIONS),
@@ -156,7 +156,7 @@ AGGREGATE_LOT_SPEC = EntitySpec(
         bp_field("fines_bp"),
         bp_field("contamination_bp"),
         int_field("price_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(LOT_STATUSES, "stored"),
     ),
     transitions=dict(LOT_TRANSITIONS),
@@ -177,7 +177,7 @@ FINES_LOT_SPEC = EntitySpec(
         bp_field("organic_bp"),
         bp_field("moisture_bp"),
         int_field("disposal_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(FINES_STATUSES, "stored"),
     ),
     transitions={
@@ -207,7 +207,7 @@ CALORIFIC_TEST_SPEC = EntitySpec(
         bp_field("chlorine_bp"),
         bp_field("ash_bp"),
         cents_field("fee_cents"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(TEST_STATUSES, "draft"),
     ),
     transitions={
@@ -235,7 +235,7 @@ RDF_SHIPMENT_SPEC = EntitySpec(
         cents_field("value_cents"),
         cents_field("freight_cents"),
         bp_field("handling_bp"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(SHIPMENT_STATUSES, "planned"),
     ),
     transitions={
@@ -262,7 +262,7 @@ RDF_TARGET_SPEC = EntitySpec(
         int_field("achieved_grams", minimum=0, default=0),
         int_field("attainment_bp", minimum=0, default=0),
         int_field("bonus_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(TARGET_STATUSES, "draft"),
     ),
     transitions={
@@ -288,5 +288,4 @@ RDF_SPECS = (
 
 
 def register_rdf(registry: SpecRegistry) -> None:
-    for spec in RDF_SPECS:
-        registry.register(spec)
+    registry.register_all(RDF_SPECS)
