@@ -9,10 +9,11 @@ permitted capacity. Weights are integer kilograms, money integer
 cents and shares integer basis points throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -27,8 +28,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 STREAM_KINDS = (
     "fines",
@@ -53,11 +54,7 @@ RESIDUAL_STREAM_SPEC = EntitySpec(
         bp_field("divertible_bp", default=0),
         status_field(STREAM_STATUSES, "active"),
     ),
-    transitions={
-        "active": ("paused", "retired"),
-        "paused": ("active", "retired"),
-        "retired": (),
-    },
+    transitions=ACTIVE_TRANSITIONS,
     order_by="label, id",
 )
 
@@ -126,7 +123,7 @@ DISPOSAL_LOAD_SPEC = EntitySpec(
         cents_field("haul_cents"),
         cents_field("tax_cents"),
         cents_field("surcharge_cents"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(LOAD_STATUSES, "dispatched"),
     ),
     transitions={
@@ -238,5 +235,4 @@ RESIDUAL_SPECS = (
 
 
 def register_residual(registry: SpecRegistry) -> None:
-    for spec in RESIDUAL_SPECS:
-        registry.register(spec)
+    registry.register_all(RESIDUAL_SPECS)

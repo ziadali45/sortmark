@@ -5,9 +5,8 @@ these names. Facilities, equipment and users are
 referenced, never duplicated.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
     bp_field,
     choice_field,
     code_field,
@@ -19,7 +18,6 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
 )
-from sortmark.specs import EntitySpec
 
 INSPECTION_TYPES = ("routine", "pre_shift", "monthly", "annual", "post_incident")
 

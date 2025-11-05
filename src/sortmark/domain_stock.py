@@ -1,8 +1,8 @@
 """Stock movement, line run and contract entity specs."""
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     cents_field,
     choice_field,
     code_field,
@@ -16,7 +16,6 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 MOVEMENT_SPEC = EntitySpec(
     name="movement",
@@ -77,5 +76,4 @@ CONTRACT_SPEC = EntitySpec(
 
 
 def register_stock(registry: SpecRegistry) -> None:
-    for spec in (MOVEMENT_SPEC, RUN_SPEC, CONTRACT_SPEC):
-        registry.register(spec)
+    registry.register_all((MOVEMENT_SPEC, RUN_SPEC, CONTRACT_SPEC))
