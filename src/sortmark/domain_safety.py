@@ -12,8 +12,6 @@ and training records are declared below; facilities, equipment,
 users, parties and incidents are referenced, never duplicated.
 """
 
-from __future__ import annotations
-
 from functools import partial
 
 from sortmark.domain_safety_checks import DRILL_TYPES as DRILL_TYPES
@@ -22,7 +20,10 @@ from sortmark.domain_safety_checks import SAFETY_DRILL_SPEC as SAFETY_DRILL_SPEC
 from sortmark.domain_safety_checks import SAFETY_INSPECTION_SPEC as SAFETY_INSPECTION_SPEC
 from sortmark.domain_safety_checks import SAFETY_TRAINING_SPEC as SAFETY_TRAINING_SPEC
 from sortmark.domain_safety_checks import TRAINING_COURSES as TRAINING_COURSES
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    FieldSpec,
+    SpecRegistry,
     cents_field,
     choice_field,
     code_field,
@@ -36,8 +37,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, FieldSpec, SpecRegistry
 from sortmark.validation import require_int
 
 PERMIT_TYPES = (
@@ -206,7 +207,7 @@ PPE_ISSUE_SPEC = EntitySpec(
         choice_field("item", PPE_ITEMS),
         int_field("quantity", minimum=1, default=1),
         cents_field("unit_cost_cents"),
-        cents_field("total_cents"),
+        total_cents_field(),
         date_field("issued_on"),
         optional_text_field("expires_on"),
         optional_text_field("returned_on"),
@@ -256,5 +257,4 @@ SAFETY_SPECS = (
 
 
 def register_safety(registry: SpecRegistry) -> None:
-    for spec in SAFETY_SPECS:
-        registry.register(spec)
+    registry.register_all(SAFETY_SPECS)
