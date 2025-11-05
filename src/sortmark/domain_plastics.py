@@ -8,10 +8,10 @@ grade and value each stage. Kilograms (sample grams), cents
 and basis points are integers throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -26,8 +26,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 RESIN_CODES = ("pet", "hdpe", "pvc", "ldpe", "pp", "ps", "other")
 RESIN_STATUSES = ("draft", "active", "retired")
@@ -71,7 +71,7 @@ PLASTIC_BALE_SPEC = EntitySpec(
         kg_field("net_kg", default=0),
         choice_field("bale_grade", BALE_GRADES, default="standard"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(BALE_STATUSES, "received"),
     ),
     transitions={
@@ -141,7 +141,7 @@ FLAKE_BATCH_SPEC = EntitySpec(
         bp_field("yield_bp"),
         bp_field("moisture_bp"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(FLAKE_STATUSES, "produced"),
     ),
     transitions={
@@ -189,7 +189,7 @@ PELLET_LOT_SPEC = EntitySpec(
         bp_field("purity_bp"),
         int_field("melt_flow_tenths", minimum=0, default=0),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(PELLET_STATUSES, "produced"),
     ),
     transitions={
@@ -214,7 +214,7 @@ PLASTIC_SHIPMENT_SPEC = EntitySpec(
         date_field("planned_on"),
         kg_field("weight_kg", default=0),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(SHIPMENT_STATUSES, "planned"),
     ),
     transitions={
@@ -240,5 +240,4 @@ PLASTICS_SPECS = (
 
 
 def register_plastics(registry: SpecRegistry) -> None:
-    for spec in PLASTICS_SPECS:
-        registry.register(spec)
+    registry.register_all(PLASTICS_SPECS)
