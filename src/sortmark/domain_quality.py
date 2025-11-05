@@ -1,9 +1,9 @@
 """Quality and invoicing entity specs."""
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     code_field,
@@ -15,8 +15,8 @@ from sortmark.spec_helpers import (
     party_ref,
     recorded_status_field,
     status_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SAMPLE_SPEC = EntitySpec(
     name="sample",
@@ -43,7 +43,7 @@ INVOICE_SPEC = EntitySpec(
         optional_ref_field("shipment_id", "shipment"),
         cents_field("amount_cents"),
         bp_field("tax_bp"),
-        cents_field("total_cents"),
+        total_cents_field(),
         date_field("issued_on"),
         status_field(("draft", "issued", "paid", "void"), "draft"),
     ),
@@ -57,5 +57,4 @@ INVOICE_SPEC = EntitySpec(
 
 
 def register_quality(registry: SpecRegistry) -> None:
-    for spec in (SAMPLE_SPEC, INVOICE_SPEC):
-        registry.register(spec)
+    registry.register_all((SAMPLE_SPEC, INVOICE_SPEC))

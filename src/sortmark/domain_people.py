@@ -6,10 +6,11 @@ new capability to a role is a record update, not a code change.
 The wildcard ``*`` grants every permission.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    FieldSpec,
+    SpecRegistry,
     choice_field,
     code_field,
     date_field,
@@ -25,7 +26,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, FieldSpec, SpecRegistry
 from sortmark.validation import optional_text, require_text
 
 PERMISSIONS = (
@@ -238,5 +238,4 @@ PEOPLE_SPECS = (
 
 
 def register_people(registry: SpecRegistry) -> None:
-    for spec in PEOPLE_SPECS:
-        registry.register(spec)
+    registry.register_all(PEOPLE_SPECS)

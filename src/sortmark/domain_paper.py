@@ -10,10 +10,11 @@ grade at the gate and fibre lots carry the stock shipments
 draw down.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -28,7 +29,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 GRADE_FAMILIES = (
     "occ",
@@ -55,11 +55,7 @@ PAPER_GRADE_SPEC = EntitySpec(
         cents_field("base_price_cents_per_tonne"),
         status_field(GRADE_STATUSES, "active"),
     ),
-    transitions={
-        "active": ("paused", "retired"),
-        "paused": ("active", "retired"),
-        "retired": (),
-    },
+    transitions=ACTIVE_TRANSITIONS,
     order_by="label, id",
 )
 
@@ -247,5 +243,4 @@ PAPER_SPECS = (
 
 
 def register_paper(registry: SpecRegistry) -> None:
-    for spec in PAPER_SPECS:
-        registry.register(spec)
+    registry.register_all(PAPER_SPECS)
