@@ -10,10 +10,11 @@ lots are judged against their source at the gate and chip and
 mulch lots carry the stock shipments draw down.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -28,7 +29,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SOURCE_KINDS = (
     "construction",
@@ -58,11 +58,7 @@ TIMBER_SOURCE_SPEC = EntitySpec(
         cents_field("energy_cents_per_gj"),
         status_field(SOURCE_STATUSES, "active"),
     ),
-    transitions={
-        "active": ("paused", "retired"),
-        "paused": ("active", "retired"),
-        "retired": (),
-    },
+    transitions=ACTIVE_TRANSITIONS,
     order_by="label, id",
 )
 
@@ -260,5 +256,4 @@ TIMBER_SPECS = (
 
 
 def register_timber(registry: SpecRegistry) -> None:
-    for spec in TIMBER_SPECS:
-        registry.register(spec)
+    registry.register_all(TIMBER_SPECS)
