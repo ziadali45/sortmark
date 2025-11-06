@@ -9,10 +9,11 @@ and recovered fibre is pressed into bales priced by grade.
 Kilograms, cents and basis points are integers throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -27,8 +28,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SOURCE_KINDS = (
     "charity_bank",
@@ -52,11 +53,7 @@ TEXTILE_SOURCE_SPEC = EntitySpec(
         bp_field("contamination_limit_bp", default=1500),
         status_field(SOURCE_STATUSES, "active"),
     ),
-    transitions={
-        "active": ("paused", "retired"),
-        "paused": ("active", "retired"),
-        "retired": (),
-    },
+    transitions=ACTIVE_TRANSITIONS,
     order_by="kind, id",
 )
 
@@ -148,7 +145,7 @@ GARMENT_REUSE_SPEC = EntitySpec(
         int_field("item_count", minimum=0, default=0),
         kg_field("weight_kg", default=0),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(REUSE_STATUSES, "graded"),
     ),
     transitions={
@@ -175,7 +172,7 @@ RAG_ORDER_SPEC = EntitySpec(
         kg_field("waste_kg", default=0),
         bp_field("yield_bp"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(RAG_STATUSES, "planned"),
     ),
     transitions={
@@ -201,7 +198,7 @@ FIBRE_BALE_SPEC = EntitySpec(
         kg_field("weight_kg", default=0),
         bp_field("purity_bp"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(BALE_STATUSES, "pressed"),
     ),
     transitions={
@@ -250,5 +247,4 @@ TEXTILES_SPECS = (
 
 
 def register_textiles(registry: SpecRegistry) -> None:
-    for spec in TEXTILES_SPECS:
-        registry.register(spec)
+    registry.register_all(TEXTILES_SPECS)
