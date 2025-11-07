@@ -8,14 +8,11 @@ noncompliant sample earns a prompt one. Retest dates are exact
 calendar arithmetic on the sampled date.
 """
 
-from __future__ import annotations
-
 from sortmark.emission_rules import utilisation_bp
 from sortmark.errors import ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import add_days
 
 PH_MIN_MILLI = 6_500
@@ -72,7 +69,7 @@ def assess_sample(
     sample_id: int,
     *,
     actor: str = "cli",
-) -> tuple[dict[str, object], str]:
+) -> tuple[Record, str]:
     """Classify a recorded sample, move its status, set retest date.
 
     Marginal samples count as compliant for status purposes but
@@ -98,10 +95,10 @@ def assess_sample(
 def record_sample(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> tuple[dict[str, object], str]:
+) -> tuple[Record, str]:
     """Store a sample and assess it in one step."""
     classify_effluent(
         str(values.get("parameter", "")),
@@ -119,14 +116,14 @@ def schedule_retest(
     sample_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Move a noncompliant sample to retest_pending."""
     return transition_record(
         store, registry, "effluent-sample", sample_id, "retest_pending", actor=actor
     )
 
 
-def overdue_retests(store: Store, on_date: str) -> list[dict[str, object]]:
+def overdue_retests(store: Store, on_date: str) -> Records:
     """Samples whose retest date has passed without resolution."""
     return store.query(
         "SELECT id, code, facility_id, parameter, sampled_on, retest_due_on, status "
