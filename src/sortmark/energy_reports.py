@@ -6,8 +6,6 @@ aggregate in SQL and only divide in Python. Void and waived
 records never count.
 """
 
-from __future__ import annotations
-
 from sortmark.energy import certificate_coverage_bp, cost_per_tonne_cents
 from sortmark.energy_ops import (
     AllocationShare,
@@ -31,7 +29,7 @@ from sortmark.energy_summaries import (
 )
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 
 __all__ = [
     "AllocationShare",
@@ -53,7 +51,7 @@ __all__ = [
 ]
 
 
-def certificate_coverage_by_facility(store: Store) -> list[dict[str, object]]:
+def certificate_coverage_by_facility(store: Store) -> Records:
     """Held/retired certificate kWh; coverage is retired as floored
     bp of verified electricity consumption per facility."""
     rows = store.query(
@@ -91,7 +89,7 @@ def certificate_coverage_by_facility(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def carbon_by_facility(store: Store) -> list[dict[str, object]]:
+def carbon_by_facility(store: Store) -> Records:
     """Posted carbon totals per facility; intensity recomputes
     from summed grams/kg, not an average of period figures."""
     rows = store.query(
@@ -101,7 +99,7 @@ def carbon_by_facility(store: Store) -> list[dict[str, object]]:
         "FROM carbon_entries WHERE status = 'posted' "
         "GROUP BY facility_id ORDER BY facility_id"
     )
-    report: list[dict[str, object]] = []
+    report: Records = []
     for row in rows:
         processed = row_int(row, "processed_kg")
         grams = row_int(row, "co2_grams")
@@ -112,7 +110,7 @@ def carbon_by_facility(store: Store) -> list[dict[str, object]]:
     return report
 
 
-def meter_status_totals(store: Store) -> list[dict[str, object]]:
+def meter_status_totals(store: Store) -> Records:
     """Meter count per utility and lifecycle status."""
     return store.query(
         "SELECT utility, status, COUNT(*) AS meters FROM energy_meters "
@@ -120,7 +118,7 @@ def meter_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def energy_cost_per_tonne(store: Store, *, processed_kg: int) -> dict[str, object]:
+def energy_cost_per_tonne(store: Store, *, processed_kg: int) -> Record:
     """Paid bill cents per tonne processed, exact half-up."""
     row = store.query_one(
         "SELECT COALESCE(SUM(billed_cents), 0) AS paid_cents, "
@@ -137,7 +135,7 @@ def energy_cost_per_tonne(store: Store, *, processed_kg: int) -> dict[str, objec
     }
 
 
-def reading_quality_by_meter(store: Store) -> list[dict[str, object]]:
+def reading_quality_by_meter(store: Store) -> Records:
     """Verified readings per meter with estimated share in bp.
 
     A high estimated share means bills reconcile against guesses;
@@ -162,7 +160,7 @@ def reading_quality_by_meter(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def target_outcomes(store: Store) -> list[dict[str, object]]:
+def target_outcomes(store: Store) -> Records:
     """Target count and target/actual kWh per lifecycle status."""
     return store.query(
         "SELECT status, COUNT(*) AS targets, SUM(target_kwh) AS target_kwh, "
