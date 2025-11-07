@@ -1,7 +1,5 @@
 """Energy billing rules: band, standing and demand charges."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError
