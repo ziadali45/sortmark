@@ -9,8 +9,6 @@ declared transitions. Periodic operations and reports live in
 :mod:`sortmark.energy_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.energy_allocation import (
     CarbonFigures,
     allocate_largest_remainder,
@@ -31,10 +29,16 @@ from sortmark.energy_billing import standing_charge_cents as standing_charge_cen
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 __all__ = [
@@ -91,7 +95,7 @@ def period_days(period_start: str, period_end: str) -> int:
     return days
 
 
-def _meter_readings(store: Store, reg: SpecRegistry, meter_id: int) -> list[dict[str, object]]:
+def _meter_readings(store: Store, reg: SpecRegistry, meter_id: int) -> Records:
     return list_all_records(store, reg, "meter-reading", filters={"meter_id": meter_id})
 
 
@@ -105,7 +109,7 @@ def record_reading(
     register_kwh: int,
     kind: str = "actual",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a reading; duplicate checks and write share one transaction."""
     with store.transaction():
         return _record_reading(
@@ -130,7 +134,7 @@ def _record_reading(
     register_kwh: int,
     kind: str = "actual",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a reading on an active meter, computing consumption
     from the latest prior live reading; first is a zero baseline.
     A second live reading on the same date is refused."""
@@ -186,7 +190,7 @@ def _record_reading(
 
 def verify_reading(
     store: Store, registry: SpecRegistry, reading_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Verify a recorded reading; only verified kWh bills reconcile.
 
     The status check runs inside the write transaction so the
@@ -220,7 +224,7 @@ def metered_kwh(
 
 def activate_tariff(
     store: Store, registry: SpecRegistry, tariff_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Activate a draft tariff, retiring any other active tariff
     for the same facility and utility in one transaction."""
     tariff = get_record(store, registry, "utility-tariff", tariff_id)
@@ -258,7 +262,7 @@ def reconcile_bill(
     *,
     tolerance_bp: int = 200,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Reconcile a received/disputed bill: price verified metered
     kWh through its tariff, store variance, reconcile within
     ``tolerance_bp`` else dispute, all in one transaction."""
