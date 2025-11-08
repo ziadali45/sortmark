@@ -56,7 +56,7 @@ from sortmark.maintenance_reports import (
     work_orders_by_priority,
     work_orders_by_status,
 )
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, transition_record
 from sortmark.spares import (
     adjust_spare_stock,
     issue_spare,
@@ -71,7 +71,6 @@ from sortmark.spares import (
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.transfer import export_data, import_data
-from sortmark.transitions import transition_record
 
 
 def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
