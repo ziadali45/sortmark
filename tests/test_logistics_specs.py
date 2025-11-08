@@ -3,11 +3,16 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_logistics import LOGISTICS_SPECS, register_logistics
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, list_records
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    list_records,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_logistics import LOGISTICS_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
