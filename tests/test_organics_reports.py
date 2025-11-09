@@ -17,10 +17,9 @@ from sortmark.organics_reports import (
     turning_compliance,
     windrow_standings,
 )
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()
