@@ -34,10 +34,9 @@ from sortmark.packaging import (
     wrap_verdict,
 )
 from sortmark.packaging_reports import packaging_report
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 @pytest.fixture()
