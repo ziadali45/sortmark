@@ -5,8 +5,6 @@ names. Shares are integer basis points and money integer
 cents, rounded half-up once.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_ewaste import BATTERY_CHEMISTRIES, HAZARD_CLASSES
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative

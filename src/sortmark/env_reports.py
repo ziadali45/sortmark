@@ -7,14 +7,12 @@ and month, and the basis-point rate is integer division in SQL, so
 it matches the floored arithmetic in :mod:`sortmark.residue`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
-from sortmark.store import Store, filter_params
+from sortmark.store import Records, Store, filter_params
 from sortmark.validation import require_month as _check_month
 
 
-def residue_by_site_month(store: Store) -> list[dict[str, object]]:
+def residue_by_site_month(store: Store) -> Records:
     """Accepted residue kg, loads and cost per disposal site/month."""
     return store.query(
         "SELECT s.code AS site_code, s.kind AS site_kind, "
@@ -27,9 +25,7 @@ def residue_by_site_month(store: Store) -> list[dict[str, object]]:
     )
 
 
-def residue_by_facility_month(
-    store: Store, facility_id: int | None = None
-) -> list[dict[str, object]]:
+def residue_by_facility_month(store: Store, facility_id: int | None = None) -> Records:
     """Accepted residue kg and cost per facility/month."""
     clause = "AND r.facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
@@ -49,7 +45,7 @@ def residue_by_facility_month(
 
 def diversion_summary(
     store: Store, facility_id: int | None = None, month: str | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Inbound vs residue per facility/month with diversion in bp.
 
     Months with inbound but no residue report full diversion; months
@@ -88,7 +84,7 @@ def diversion_summary(
     )
 
 
-def residue_status_counts(store: Store) -> list[dict[str, object]]:
+def residue_status_counts(store: Store) -> Records:
     """Residue loads by status with total net kg and cost."""
     return store.query(
         "SELECT status, COUNT(*) AS loads, "
@@ -98,9 +94,7 @@ def residue_status_counts(store: Store) -> list[dict[str, object]]:
     )
 
 
-def exceedances_by_parameter(
-    store: Store, facility_id: int | None = None
-) -> list[dict[str, object]]:
+def exceedances_by_parameter(store: Store, facility_id: int | None = None) -> Records:
     """Emission readings per parameter, split by classification."""
     clause = "AND facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
@@ -118,9 +112,7 @@ def exceedances_by_parameter(
     )
 
 
-def emission_monthly_average(
-    store: Store, facility_id: int, parameter: str
-) -> list[dict[str, object]]:
+def emission_monthly_average(store: Store, facility_id: int, parameter: str) -> Records:
     """Monthly mean and peak for one emission parameter."""
     return store.query(
         "SELECT substr(measured_on, 1, 7) AS month, COUNT(*) AS readings, "
@@ -133,7 +125,7 @@ def emission_monthly_average(
     )
 
 
-def effluent_by_parameter(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
+def effluent_by_parameter(store: Store, facility_id: int | None = None) -> Records:
     """Effluent samples per parameter, split by assessed status."""
     clause = "AND facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
@@ -149,7 +141,7 @@ def effluent_by_parameter(store: Store, facility_id: int | None = None) -> list[
     )
 
 
-def noise_exceedances(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
+def noise_exceedances(store: Store, facility_id: int | None = None) -> Records:
     """Noise readings over their limit, grouped by period."""
     clause = "AND facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
@@ -164,9 +156,7 @@ def noise_exceedances(store: Store, facility_id: int | None = None) -> list[dict
     )
 
 
-def permit_conditions_due(
-    store: Store, on_date: str, within_days: int = 30
-) -> list[dict[str, object]]:
+def permit_conditions_due(store: Store, on_date: str, within_days: int = 30) -> Records:
     """Open permit conditions due by a horizon, soonest first.
 
     Includes anything already overdue; met and waived conditions are
@@ -185,7 +175,7 @@ def permit_conditions_due(
     )
 
 
-def permit_conditions_by_category(store: Store) -> list[dict[str, object]]:
+def permit_conditions_by_category(store: Store) -> Records:
     """Permit conditions per category, split by status."""
     return store.query(
         "SELECT category, COUNT(*) AS conditions, "
