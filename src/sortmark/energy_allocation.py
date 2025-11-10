@@ -7,8 +7,6 @@ per tonne processed. No database access here; operations live
 in :mod:`sortmark.energy`.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError

@@ -11,9 +11,9 @@ are integer basis points, weights integer kilograms and fees integer
 cents throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -32,7 +32,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SCORECARD_GRADES = ("ungraded", "a", "b", "c", "d")
 
@@ -212,5 +211,4 @@ INBOUND_SPECS = (
 
 
 def register_inbound(registry: SpecRegistry) -> None:
-    for spec in INBOUND_SPECS:
-        registry.register(spec)
+    registry.register_all(INBOUND_SPECS)

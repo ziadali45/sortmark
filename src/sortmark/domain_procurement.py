@@ -11,9 +11,9 @@ against received value within a declared tolerance before anyone
 approves them for payment. Money is integer cents throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -29,8 +29,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 REQUISITION_PRIORITIES = ("low", "normal", "high", "urgent")
 REQUISITION_STATUSES = ("draft", "submitted", "approved", "rejected", "converted", "cancelled")
@@ -100,7 +100,7 @@ PURCHASE_ORDER_SPEC = EntitySpec(
         cents_field("subtotal_cents"),
         bp_field("tax_bp"),
         cents_field("tax_cents"),
-        cents_field("total_cents"),
+        total_cents_field(),
         optional_text_field("delivery_note"),
         status_field(ORDER_STATUSES, "draft"),
     ),
@@ -241,5 +241,4 @@ PROCUREMENT_SPECS = (
 
 
 def register_procurement(registry: SpecRegistry) -> None:
-    for spec in PROCUREMENT_SPECS:
-        registry.register(spec)
+    registry.register_all(PROCUREMENT_SPECS)

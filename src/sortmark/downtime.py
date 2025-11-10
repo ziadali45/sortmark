@@ -7,15 +7,12 @@ engine in single transactions, so recording an event also
 accumulates its duration onto a linked work order as one unit.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
-from sortmark.records import create_record, drop_none, get_record
+from sortmark.records import create_record, drop_none, get_record, transition_record, update_record
 from sortmark.records import row_int as _row_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def availability_bp(planned_minutes: int, downtime_minutes: int) -> int:
@@ -74,10 +71,10 @@ def downtime_end_minute(start_minute: int, duration_minutes: int) -> int:
 def record_downtime(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a downtime event, accumulating onto its work order.
 
     Duration cannot exceed the planned minutes it is measured
@@ -93,7 +90,7 @@ def record_downtime(
         raise ValidationError("duration_minutes cannot exceed planned_minutes")
     start_minute = _row_int(prepared, "start_minute") if "start_minute" in prepared else 0
     downtime_end_minute(start_minute, duration)
-    order: dict[str, object] | None = None
+    order: Record | None = None
     if prepared.get("work_order_id") is not None:
         order = get_record(store, registry, "work-order", _row_int(prepared, "work_order_id"))
         if _row_int(order, "equipment_id") != _row_int(prepared, "equipment_id"):
@@ -118,6 +115,6 @@ def record_downtime(
 
 def verify_downtime(
     store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Verify a recorded downtime event for reporting."""
     return transition_record(store, registry, "downtime-event", event_id, "verified", actor=actor)

@@ -9,9 +9,10 @@ Temperatures are tenths of a degree Celsius and pressures tenths
 of a bar, so every reading is an exact integer.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     choice_field,
     code_field,
     date_field,
@@ -27,7 +28,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 ZONE_RATINGS = ("low", "medium", "high")
 ZONE_STATUSES = ("active", "restricted", "closed")
@@ -93,11 +93,7 @@ FIRE_ALARM_TEST_SPEC = EntitySpec(
         int_field("devices_failed", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="tested_on, id",
 )
 
@@ -114,11 +110,7 @@ HYDRANT_CHECK_SPEC = EntitySpec(
         int_field("pressure_bar_x10", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="checked_on, id",
 )
 
@@ -233,5 +225,4 @@ FIRE_SPECS = (
 
 
 def register_fire(registry: SpecRegistry) -> None:
-    for spec in FIRE_SPECS:
-        registry.register(spec)
+    registry.register_all(FIRE_SPECS)
