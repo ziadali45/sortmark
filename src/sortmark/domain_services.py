@@ -13,9 +13,9 @@ moves only through the declared transitions; the gated operations in
 :mod:`sortmark.services` own scoring, credits and stock movement.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -31,7 +31,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SCHEDULE_KINDS = ("cleaning", "pest_control", "waste_round", "security", "inspection", "other")
 
@@ -235,5 +234,4 @@ SERVICE_SPECS = (
 
 
 def register_services(registry: SpecRegistry) -> None:
-    for spec in SERVICE_SPECS:
-        registry.register(spec)
+    registry.register_all(SERVICE_SPECS)

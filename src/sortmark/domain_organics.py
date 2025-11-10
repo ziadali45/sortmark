@@ -9,12 +9,11 @@ and gas shares are integer basis points; temperatures are
 tenths of a degree; money is integer cents per tonne.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
-    cents_field,
     choice_field,
     code_field,
     date_field,
@@ -28,8 +27,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 FEEDSTOCK_KINDS = ("food_waste", "green_waste", "manure", "woodchip", "sludge", "mixed")
 FEEDSTOCK_STATUSES = ("received", "accepted", "quarantined", "rejected", "consumed")
@@ -203,7 +202,7 @@ COMPOST_DISPATCH_SPEC = EntitySpec(
         kg_field("kg", default=0),
         choice_field("grade", COMPOST_GRADES, default="standard"),
         int_field("price_cents_per_tonne", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(DISPATCH_STATUSES, "planned"),
     ),
     transitions={
@@ -229,5 +228,4 @@ ORGANICS_SPECS = (
 
 
 def register_organics(registry: SpecRegistry) -> None:
-    for spec in ORGANICS_SPECS:
-        registry.register(spec)
+    registry.register_all(ORGANICS_SPECS)

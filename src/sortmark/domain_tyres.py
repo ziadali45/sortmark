@@ -9,10 +9,10 @@ value each stage. Grams, cents and basis points are integers
 throughout; prices are cents per kilogram.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -26,8 +26,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SOURCE_KINDS = ("garage", "fleet", "retailer", "scrapyard", "manufacturer")
 SOURCE_STATUSES = ("draft", "active", "retired")
@@ -73,7 +73,7 @@ TYRE_LOT_SPEC = EntitySpec(
         int_field("usable_grams", minimum=0, default=0),
         choice_field("wear_grade", WEAR_GRADES, default="standard"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(TYRE_LOT_STATUSES, "received"),
     ),
     transitions={
@@ -130,7 +130,7 @@ CRUMB_LOT_SPEC = EntitySpec(
         int_field("mesh_size", minimum=0, default=0),
         bp_field("purity_bp"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(PRODUCT_LOT_STATUSES, "produced"),
     ),
     transitions=dict(PRODUCT_LOT_TRANSITIONS),
@@ -148,7 +148,7 @@ STEEL_WIRE_LOT_SPEC = EntitySpec(
         int_field("weight_grams", minimum=0, default=0),
         bp_field("purity_bp"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(PRODUCT_LOT_STATUSES, "produced"),
     ),
     transitions=dict(PRODUCT_LOT_TRANSITIONS),
@@ -166,7 +166,7 @@ TEXTILE_FLUFF_LOT_SPEC = EntitySpec(
         int_field("weight_grams", minimum=0, default=0),
         bp_field("moisture_bp"),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(PRODUCT_LOT_STATUSES, "produced"),
     ),
     transitions=dict(PRODUCT_LOT_TRANSITIONS),
@@ -188,7 +188,7 @@ RUBBER_SHIPMENT_SPEC = EntitySpec(
         date_field("planned_on"),
         int_field("weight_grams", minimum=0, default=0),
         cents_field("price_cents_per_kg"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(SHIPMENT_STATUSES, "planned"),
     ),
     transitions={
@@ -239,5 +239,4 @@ TYRES_SPECS = (
 
 
 def register_tyres(registry: SpecRegistry) -> None:
-    for spec in TYRES_SPECS:
-        registry.register(spec)
+    registry.register_all(TYRES_SPECS)

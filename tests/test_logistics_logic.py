@@ -47,10 +47,9 @@ from sortmark.logistics_reports import (
     overdue_bookings,
     unit_status_totals,
 )
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, transition_record, update_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 from test_logistics_specs import seed_base, seed_carrier
 
 

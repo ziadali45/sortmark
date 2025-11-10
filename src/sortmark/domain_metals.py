@@ -9,12 +9,11 @@ contamination and ferrous shares are integer basis points;
 money is integer cents per kilogram.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
     RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     bp_field,
-    cents_field,
     choice_field,
     code_field,
     date_field,
@@ -27,8 +26,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 METAL_TYPES = (
     "steel",
@@ -97,7 +96,7 @@ METAL_LOT_SPEC = EntitySpec(
         bp_field("contamination_bp"),
         bp_field("ferrous_bp"),
         int_field("price_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(LOT_STATUSES, "received"),
     ),
     transitions={
@@ -230,7 +229,7 @@ METAL_BALE_SPEC = EntitySpec(
         int_field("height_mm", minimum=0, default=0),
         int_field("density_kg_per_m3", minimum=0, default=0),
         int_field("price_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(BALE_STATUSES, "stored"),
     ),
     transitions={
@@ -281,5 +280,4 @@ METALS_SPECS = (
 
 
 def register_metals(registry: SpecRegistry) -> None:
-    for spec in METALS_SPECS:
-        registry.register(spec)
+    registry.register_all(METALS_SPECS)

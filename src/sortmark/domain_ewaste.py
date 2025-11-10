@@ -7,9 +7,9 @@ get a destruction certificate. Weights are integer grams, shares
 integer basis points and money integer cents.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -22,8 +22,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 DEVICE_CATEGORIES = (
     "computer",
@@ -63,7 +63,7 @@ DEVICE_INTAKE_SPEC = EntitySpec(
         bp_field("hazardous_bp"),
         bp_field("contamination_bp"),
         int_field("expected_recovered_grams", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(INTAKE_STATUSES, "received"),
     ),
     transitions={
@@ -126,7 +126,7 @@ CIRCUIT_BOARD_LOT_SPEC = EntitySpec(
         int_field("grams", minimum=0, default=0),
         bp_field("contamination_bp"),
         int_field("price_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(LOT_STATUSES, "stored"),
     ),
     transitions=dict(LOT_TRANSITIONS),
@@ -159,7 +159,7 @@ BATTERY_LOT_SPEC = EntitySpec(
         int_field("damaged_units", minimum=0, default=0),
         bp_field("state_of_charge_bp"),
         choice_field("hazard_class", HAZARD_CLASSES, default="low"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(BATTERY_STATUSES, "stored"),
     ),
     transitions={
@@ -186,7 +186,7 @@ CABLE_LOT_SPEC = EntitySpec(
         bp_field("copper_bp"),
         bp_field("insulation_bp"),
         int_field("price_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(LOT_STATUSES, "stored"),
     ),
     transitions=dict(LOT_TRANSITIONS),
@@ -216,7 +216,7 @@ HAZARDOUS_COMPONENT_SPEC = EntitySpec(
         int_field("units", minimum=0, default=0),
         int_field("grams", minimum=0, default=0),
         int_field("disposal_cents_per_kg", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(HAZARDOUS_STATUSES, "stored"),
     ),
     transitions={
@@ -244,7 +244,7 @@ EWASTE_SHIPMENT_SPEC = EntitySpec(
         cents_field("value_cents"),
         cents_field("freight_cents"),
         bp_field("handling_bp"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(SHIPMENT_STATUSES, "planned"),
     ),
     transitions={
@@ -271,7 +271,7 @@ DATA_DESTRUCTION_CERT_SPEC = EntitySpec(
         int_field("units", minimum=0, default=0),
         date_field("destroyed_on"),
         int_field("fee_cents_per_unit", minimum=0, default=0),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(CERT_STATUSES, "draft"),
     ),
     transitions={
@@ -295,5 +295,4 @@ EWASTE_SPECS = (
 
 
 def register_ewaste(registry: SpecRegistry) -> None:
-    for spec in EWASTE_SPECS:
-        registry.register(spec)
+    registry.register_all(EWASTE_SPECS)

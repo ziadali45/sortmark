@@ -1,8 +1,8 @@
 """Core entity specs: facility, material, party, sorting line."""
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -13,7 +13,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 MATERIAL_CATEGORIES = (
     "plastic",
@@ -91,5 +90,4 @@ LINE_SPEC = EntitySpec(
 
 
 def register_core(registry: SpecRegistry) -> None:
-    for spec in (FACILITY_SPEC, MATERIAL_SPEC, PARTY_SPEC, LINE_SPEC):
-        registry.register(spec)
+    registry.register_all((FACILITY_SPEC, MATERIAL_SPEC, PARTY_SPEC, LINE_SPEC))

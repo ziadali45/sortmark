@@ -6,11 +6,16 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_lab import LAB_SPECS, register_lab
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, list_records
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    list_records,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_lab import LAB_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()

@@ -18,9 +18,9 @@ is corrected by a new reversing or revising record, never by
 rewinding a settled one.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
+    SpecRegistry,
     bp_field,
     cents_field,
     choice_field,
@@ -33,8 +33,8 @@ from sortmark.spec_helpers import (
     ref_field,
     status_field,
     text_field,
+    total_cents_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 CENTRE_KINDS = ("operations", "maintenance", "logistics", "administration", "commercial")
 
@@ -72,7 +72,7 @@ BUDGET_SPEC = EntitySpec(
         int_field("fiscal_year", minimum=2000, default=2027),
         date_field("period_start"),
         date_field("period_end"),
-        cents_field("total_cents"),
+        total_cents_field(),
         status_field(BUDGET_STATUSES, "draft"),
     ),
     transitions={
@@ -305,5 +305,4 @@ FINANCE_SPECS = (
 
 
 def register_finance(registry: SpecRegistry) -> None:
-    for spec in FINANCE_SPECS:
-        registry.register(spec)
+    registry.register_all(FINANCE_SPECS)
