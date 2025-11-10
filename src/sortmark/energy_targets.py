@@ -1,19 +1,22 @@
 """Energy targets and allocation voiding."""
 
-from __future__ import annotations
-
 from sortmark.energy import period_days
 from sortmark.errors import ConflictError
 from sortmark.money import div_half_up
-from sortmark.records import get_record, list_all_records, row_int
+from sortmark.records import (
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def evaluate_energy_target(
     store: Store, registry: SpecRegistry, target_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Evaluate a draft/active target against verified consumption
     in its period: at/under target is ``met``, above ``missed``."""
     target = get_record(store, registry, "energy-target", target_id)
@@ -53,7 +56,7 @@ def evaluate_energy_target(
 
 def void_bill_allocations(
     store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Void a bill's live allocations so it can be re-allocated.
 
     Paid bills keep their allocations: the money has moved.
