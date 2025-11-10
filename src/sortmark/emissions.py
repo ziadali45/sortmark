@@ -6,8 +6,6 @@ readings so operations can open an incident record with the
 evidence attached.
 """
 
-from __future__ import annotations
-
 from sortmark.emission_rules import (
     ESCALATION_WINDOW,
     Escalation,
@@ -16,19 +14,18 @@ from sortmark.emission_rules import (
     escalation_for,
 )
 from sortmark.errors import NotFoundError, ValidationError
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.store import Record, Store
 
 
 def record_emission(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Store a reading with its classification computed, not supplied."""
     classification = classify_reading(
         int(str(values.get("value_milli", 0))), int(str(values.get("limit_milli", 0)))
@@ -44,7 +41,7 @@ def reclassify_emission(
     reading_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Recompute a stored classification, e.g. after a limit change."""
     rows = store.query(
         "SELECT value_milli, limit_milli FROM emission_readings WHERE id = ?", (reading_id,)
@@ -100,10 +97,10 @@ def recent_values_milli(store: Store, facility_id: int, parameter: str, limit: i
 def record_noise(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Store a noise reading and return it with its band.
 
     Noise has no classification column, so the band is derived on

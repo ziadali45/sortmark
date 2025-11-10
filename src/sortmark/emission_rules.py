@@ -7,8 +7,6 @@ Bands are decided by cross-multiplication, never floats: at or below
 parameter escalate to an incident-worthy flag.
 """
 
-from __future__ import annotations
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 

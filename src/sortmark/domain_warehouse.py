@@ -12,9 +12,10 @@ loading slots book bay capacity against a party and a time.
 Weights are integer kilograms throughout.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     cents_field,
     choice_field,
     code_field,
@@ -33,7 +34,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 BAY_STATUSES = ("active", "full", "maintenance", "closed")
 
@@ -97,11 +97,7 @@ STOCKPILE_SURVEY_SPEC = EntitySpec(
         int_field("variance_kg", default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="surveyed_on, id",
 )
 
@@ -188,11 +184,7 @@ BAY_MOVEMENT_SPEC = EntitySpec(
         text_field("moved_by"),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="moved_on, id",
 )
 
@@ -235,5 +227,4 @@ WAREHOUSE_SPECS = (
 
 
 def register_warehouse(registry: SpecRegistry) -> None:
-    for spec in WAREHOUSE_SPECS:
-        registry.register(spec)
+    registry.register_all(WAREHOUSE_SPECS)

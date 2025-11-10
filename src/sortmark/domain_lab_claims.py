@@ -6,9 +6,8 @@ exact cents, and claim evidence carries the proof behind
 the decision.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    EntitySpec,
     bp_field,
     cents_field,
     choice_field,
@@ -23,7 +22,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec
 
 CLAIM_KINDS = (
     "contamination",

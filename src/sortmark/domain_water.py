@@ -9,9 +9,10 @@ standing loss. Volumes are integer litres throughout, pH and
 turbidity tenths, so every figure is exact.
 """
 
-from __future__ import annotations
-
-from sortmark.spec_helpers import (
+from sortmark.specs import (
+    RECORDED_TRANSITIONS,
+    EntitySpec,
+    SpecRegistry,
     choice_field,
     code_field,
     date_field,
@@ -24,7 +25,6 @@ from sortmark.spec_helpers import (
     status_field,
     text_field,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
 
 SOURCE_KINDS = ("mains", "borehole", "rainwater", "recycled")
 SOURCE_STATUSES = ("active", "restricted", "offline", "retired")
@@ -86,11 +86,7 @@ TANK_READING_SPEC = EntitySpec(
         int_field("level_litres", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="read_on, id",
 )
 
@@ -108,11 +104,7 @@ DUST_RUN_SPEC = EntitySpec(
         int_field("litres_used", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="run_on, id",
 )
 
@@ -130,11 +122,7 @@ WASHDOWN_SPEC = EntitySpec(
         int_field("detergent_ml", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="washed_on, id",
 )
 
@@ -153,11 +141,7 @@ WATER_QUALITY_SPEC = EntitySpec(
         int_field("conductivity_us_cm", minimum=0, default=0),
         recorded_status_field(),
     ),
-    transitions={
-        "recorded": ("verified", "void"),
-        "verified": ("void",),
-        "void": (),
-    },
+    transitions=RECORDED_TRANSITIONS,
     order_by="tested_on, id",
 )
 
@@ -223,5 +207,4 @@ WATER_SPECS = (
 
 
 def register_water(registry: SpecRegistry) -> None:
-    for spec in WATER_SPECS:
-        registry.register(spec)
+    registry.register_all(WATER_SPECS)

@@ -7,8 +7,6 @@ transitions. Reports live in :mod:`sortmark.energy_reports`,
 which re-exports these operations.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.energy import (
@@ -23,16 +21,22 @@ from sortmark.energy_targets import evaluate_energy_target as evaluate_energy_ta
 from sortmark.energy_targets import void_bill_allocations as void_bill_allocations
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date, require_text
 
 
 def approve_bill(
     store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Approve a reconciled bill for payment."""
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) != "reconciled":
@@ -41,9 +45,7 @@ def approve_bill(
         return transition_record(store, registry, "utility-bill", bill_id, "approved", actor=actor)
 
 
-def pay_bill(
-    store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+def pay_bill(store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli") -> Record:
     """Mark an approved bill paid; disputed bills never pay."""
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) != "approved":
@@ -69,7 +71,7 @@ def allocate_bill(
     shares: tuple[AllocationShare, ...],
     *,
     actor: str = "cli",
-) -> list[dict[str, object]]:
+) -> Records:
     """Split a reconciled/approved bill across cost centres by
     weight (largest remainder, sums exact), created and posted in
     one transaction. Live allocations block re-allocation."""
@@ -88,12 +90,12 @@ def allocate_bill(
     cents = allocate_largest_remainder(row_int(bill, "billed_cents"), weights)
     kwh = allocate_largest_remainder(row_int(bill, "metered_kwh"), weights)
     share_bp = share_bp_of_weights(weights)
-    posted: list[dict[str, object]] = []
+    posted: Records = []
     with store.transaction():
         for share, centre, cent, kilo, bp in zip(
             shares, centres, cents, kwh, share_bp, strict=True
         ):
-            values: dict[str, object] = {
+            values: Record = {
                 "code": share.code,
                 "bill_id": bill_id,
                 "cost_centre": centre,
@@ -130,7 +132,7 @@ def record_demand_event(
     demand_cents_per_kw: int,
     excess_demand_bp: int = 15000,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a peak demand event; ``charge_cents`` is the excess
     part only. At/below contracted capacity charges zero."""
     require_date("occurred_on", occurred_on)
@@ -171,7 +173,7 @@ def retire_certificate(
     kwh: int,
     retired_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Retire ``kwh`` of a held certificate, partly or in full;
     after expiry or beyond remaining quantity is refused."""
     require_date("retired_on", retired_on)
@@ -216,7 +218,7 @@ def post_carbon_entry(
     processed_kg: int,
     emission_factor_g_per_kwh: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Create and post a carbon entry with computed intensity."""
     period_days(period_start, period_end)
     figures = carbon_figures(
@@ -249,7 +251,7 @@ def post_carbon_entry(
 
 def sweep_expired_certificates(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Expire held certificates whose expiry has passed by ``on_date``."""
     require_date("on_date", on_date)
     held = list_all_records(store, registry, "renewable-certificate", filters={"status": "held"})
@@ -276,7 +278,7 @@ def replace_meter(
     installed_on: str,
     serial_ref: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Retire a meter and install its replacement atomically,
     inheriting facility/utility/modulus/multiplier/contracted kW.
     A duplicate code rolls the retirement back."""
