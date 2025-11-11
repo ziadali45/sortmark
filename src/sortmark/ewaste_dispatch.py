@@ -1,7 +1,5 @@
 """E-waste dispatch: shipments and destruction certificates."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.ewaste import (
     DESTRUCTION_FEE_CENTS_PER_UNIT,
@@ -11,10 +9,15 @@ from sortmark.ewaste import (
     shipment_value_per_kg_cents,
 )
 from sortmark.money import require_positive
-from sortmark.records import get_record, require_at_facility, row_int
+from sortmark.records import (
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -25,7 +28,7 @@ def dispatch_ewaste_shipment(
     *,
     shipped_on: str | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a planned shipment at its net value.
 
     Freight and handling are deducted from gross value in the
@@ -47,7 +50,7 @@ def dispatch_ewaste_shipment(
         )
         if net <= 0:
             raise ValidationError("shipment freight and handling exceed its value")
-        values: dict[str, object] = {"total_cents": net}
+        values: Record = {"total_cents": net}
         if shipped_on is not None:
             values["shipped_on"] = shipped_on
         update_record(store, registry, "ewaste-shipment", shipment_id, values, actor=actor)
@@ -63,7 +66,7 @@ def dispatch_ewaste_shipment(
 
 def issue_destruction_cert(
     store: Store, registry: SpecRegistry, cert_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Issue a draft destruction certificate at its exact fee.
 
     The certificate may not cover more units than the intake's
