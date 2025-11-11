@@ -6,18 +6,16 @@ rather than loaded into Python. Per-row standings reuse the
 exact rules in :mod:`sortmark.ewaste`.
 """
 
-from __future__ import annotations
-
 from sortmark.ewaste import recovery_yield_bp, yield_verdict
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int
 from sortmark.records import summary_int as _sum_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 
-def intakes_by_category(store: Store) -> list[dict[str, object]]:
+def intakes_by_category(store: Store) -> Records:
     """Device intakes, units and grams by category and status."""
     rows = store.query(
         "SELECT category, status, COUNT(*) AS intakes, SUM(units) AS units, "
@@ -27,7 +25,7 @@ def intakes_by_category(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents "
         "FROM device_intakes GROUP BY category, status ORDER BY category, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         gross = row_int(row, "gross_grams")
         units = row_int(row, "units")
@@ -47,7 +45,7 @@ def intakes_by_category(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def dismantle_summary(store: Store) -> dict[str, object]:
+def dismantle_summary(store: Store) -> Record:
     """Completed batch totals with recovered yield and loss."""
     row = store.query_one(
         "SELECT COUNT(*) AS batches, SUM(input_grams) AS input_grams, "
@@ -79,7 +77,7 @@ def dismantle_summary(store: Store) -> dict[str, object]:
     }
 
 
-def board_lots_by_grade(store: Store) -> list[dict[str, object]]:
+def board_lots_by_grade(store: Store) -> Records:
     """Circuit-board grams and value by grade and status."""
     rows = store.query(
         "SELECT grade, status, COUNT(*) AS lots, SUM(grams) AS grams, "
@@ -87,7 +85,7 @@ def board_lots_by_grade(store: Store) -> list[dict[str, object]]:
         "SUM(grams * contamination_bp) AS contamination_weighted "
         "FROM circuit_board_lots GROUP BY grade, status ORDER BY grade, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         grams = row_int(row, "grams")
         total = row_int(row, "total_cents")
@@ -107,7 +105,7 @@ def board_lots_by_grade(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def battery_lots_by_chemistry(store: Store) -> list[dict[str, object]]:
+def battery_lots_by_chemistry(store: Store) -> Records:
     """Battery units, grams and fees by chemistry and hazard."""
     rows = store.query(
         "SELECT chemistry, hazard_class, status, COUNT(*) AS lots, "
@@ -116,7 +114,7 @@ def battery_lots_by_chemistry(store: Store) -> list[dict[str, object]]:
         "FROM battery_lots GROUP BY chemistry, hazard_class, status "
         "ORDER BY chemistry, hazard_class, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         units = row_int(row, "units")
         damaged = row_int(row, "damaged_units")
@@ -136,7 +134,7 @@ def battery_lots_by_chemistry(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def cable_lots_by_type(store: Store) -> list[dict[str, object]]:
+def cable_lots_by_type(store: Store) -> Records:
     """Cable grams, copper content and value by type and status."""
     rows = store.query(
         "SELECT cable_type, status, COUNT(*) AS lots, SUM(grams) AS grams, "
@@ -144,7 +142,7 @@ def cable_lots_by_type(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents "
         "FROM cable_lots GROUP BY cable_type, status ORDER BY cable_type, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         grams = row_int(row, "grams")
         result.append(
@@ -163,7 +161,7 @@ def cable_lots_by_type(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def hazardous_by_kind(store: Store) -> list[dict[str, object]]:
+def hazardous_by_kind(store: Store) -> Records:
     """Hazardous units, grams and disposal cost by kind/status."""
     rows = store.query(
         "SELECT kind, status, COUNT(*) AS lots, SUM(units) AS units, "
@@ -183,7 +181,7 @@ def hazardous_by_kind(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def shipments_by_status(store: Store) -> list[dict[str, object]]:
+def shipments_by_status(store: Store) -> Records:
     """Shipment grams, gross and net value by status."""
     rows = store.query(
         "SELECT status, COUNT(*) AS shipments, SUM(grams) AS grams, "
@@ -191,7 +189,7 @@ def shipments_by_status(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents "
         "FROM ewaste_shipments GROUP BY status ORDER BY status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         grams = row_int(row, "grams")
         value = row_int(row, "value_cents")
@@ -209,7 +207,7 @@ def shipments_by_status(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def destruction_summary(store: Store) -> dict[str, object]:
+def destruction_summary(store: Store) -> Record:
     """Issued destruction certificates: units and fees by method."""
     rows = store.query(
         "SELECT method, COUNT(*) AS certs, SUM(units) AS units, "
@@ -233,7 +231,7 @@ def destruction_summary(store: Store) -> dict[str, object]:
     }
 
 
-def open_intakes(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def open_intakes(store: Store, *, on_date: str) -> Records:
     """Received and quarantined intakes awaiting a gate verdict."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -261,7 +259,7 @@ def open_intakes(store: Store, *, on_date: str) -> list[dict[str, object]]:
     ]
 
 
-def ewaste_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def ewaste_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined e-waste report for intakes, lots and shipments."""
     require_date("on_date", on_date)
     intakes = intakes_by_category(store)
