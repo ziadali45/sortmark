@@ -1,12 +1,15 @@
 """Finance accruals: reversal entries and net position."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
@@ -18,7 +21,7 @@ def reverse_accrual(
     reversal_code: str,
     reversed_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Reverse a posted accrual with an equal opposite entry.
 
     One transaction: the reversal entry is created posted for the
@@ -36,7 +39,7 @@ def reverse_accrual(
         raise ConflictError(f"accrual {accrual['code']} is itself a reversal entry")
     if reversed_on < str(accrual["accrued_on"]):
         raise ValidationError("reversed_on must not be before accrued_on")
-    values: dict[str, object] = {
+    values: Record = {
         "code": reversal_code,
         "cost_centre_id": row_int(accrual, "cost_centre_id"),
         "kind": str(accrual["kind"]),
@@ -58,7 +61,7 @@ def reverse_accrual(
     return {"accrual": original, "reversal": reversal}
 
 
-def net_accrual_cents(rows: list[dict[str, object]]) -> int:
+def net_accrual_cents(rows: Records) -> int:
     """Net accrual: originals add (reversed ones included, cancelled
     by their reversal entry), reversal entries subtract, void excluded."""
     total = 0

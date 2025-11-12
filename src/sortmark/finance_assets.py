@@ -6,15 +6,18 @@ declared status transitions, with exact cents from
 :mod:`sortmark.finance`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.finance import book_value_cents, depreciable_cents, depreciation_for_months
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -28,7 +31,7 @@ def run_depreciation(
     period_end: str,
     months: int = 1,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Post one straight-line entry, atomically; reaching cost
     minus residual fully depreciates the asset in the same unit."""
     require_date("period_start", period_start)
@@ -95,7 +98,7 @@ def dispose_asset(
     proceeds_cents: int,
     disposed_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispose an asset; gain is proceeds minus book value."""
     _require_non_negative("proceeds_cents", proceeds_cents)
     require_date("disposed_on", disposed_on)

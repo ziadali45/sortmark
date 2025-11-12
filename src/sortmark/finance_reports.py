@@ -7,8 +7,6 @@ and only divide in Python; void rows never count toward
 a total.
 """
 
-from __future__ import annotations
-
 from sortmark.finance_ops import _move_project as _move_project
 from sortmark.finance_ops import approve_capex as approve_capex
 from sortmark.finance_ops import capitalise_capex as capitalise_capex
@@ -22,11 +20,11 @@ from sortmark.finance_ops import submit_capex as submit_capex
 from sortmark.finance_ops import void_capex_spend as void_capex_spend
 from sortmark.money import div_half_up
 from sortmark.records import row_int
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def budget_variance_report(store: Store) -> list[dict[str, object]]:
+def budget_variance_report(store: Store) -> Records:
     """Planned, actual and forecast per budget; variance bp is
     null when nothing was planned."""
     rows = store.query(
@@ -39,7 +37,7 @@ def budget_variance_report(store: Store) -> list[dict[str, object]]:
         "ON l.budget_id = b.id AND l.status != 'closed' "
         "GROUP BY b.id ORDER BY b.fiscal_year, b.code"
     )
-    report: list[dict[str, object]] = []
+    report: Records = []
     for row in rows:
         planned = row_int(row, "planned_cents")
         actual = row_int(row, "actual_cents")
@@ -58,7 +56,7 @@ def budget_variance_report(store: Store) -> list[dict[str, object]]:
     return report
 
 
-def cost_centre_totals(store: Store) -> list[dict[str, object]]:
+def cost_centre_totals(store: Store) -> Records:
     """Budget, capex and asset totals per cost centre."""
     return store.query(
         "SELECT c.id AS cost_centre_id, c.code AS cost_centre_code, c.kind, c.status, "
@@ -78,7 +76,7 @@ def cost_centre_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def accrual_summary(store: Store) -> list[dict[str, object]]:
+def accrual_summary(store: Store) -> Records:
     return store.query(
         "SELECT kind, COUNT(*) AS entries, "
         "SUM(CASE WHEN reversal_of_id IS NULL THEN amount_cents "
@@ -87,7 +85,7 @@ def accrual_summary(store: Store) -> list[dict[str, object]]:
     )
 
 
-def overdue_reversals(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def overdue_reversals(store: Store, *, on_date: str) -> Records:
     """Posted accruals whose planned reversal date has passed."""
     require_date("on_date", on_date)
     return store.query(
@@ -100,7 +98,7 @@ def overdue_reversals(store: Store, *, on_date: str) -> list[dict[str, object]]:
     )
 
 
-def capex_pipeline(store: Store) -> list[dict[str, object]]:
+def capex_pipeline(store: Store) -> Records:
     return store.query(
         "SELECT status, COUNT(*) AS projects, SUM(requested_cents) AS requested_cents, "
         "SUM(approved_cents) AS approved_cents, SUM(spent_cents) AS spent_cents "
@@ -108,7 +106,7 @@ def capex_pipeline(store: Store) -> list[dict[str, object]]:
     )
 
 
-def capex_project_report(store: Store) -> list[dict[str, object]]:
+def capex_project_report(store: Store) -> Records:
     """Per-project approved, spent, remaining and utilisation bp."""
     rows = store.query(
         "SELECT id AS project_id, code, cost_centre_id, category, status, "
@@ -129,7 +127,7 @@ def capex_project_report(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def asset_register(store: Store) -> list[dict[str, object]]:
+def asset_register(store: Store) -> Records:
     """Every asset with exact accumulated depreciation and book value."""
     rows = store.query(
         "SELECT id AS asset_id, code, cost_centre_id, capex_project_id, name, "
@@ -149,7 +147,7 @@ def asset_register(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def depreciation_totals(store: Store) -> list[dict[str, object]]:
+def depreciation_totals(store: Store) -> Records:
     return store.query(
         "SELECT a.cost_centre_id, COUNT(*) AS entries, SUM(d.amount_cents) AS amount_cents "
         "FROM depreciation_entries d JOIN fixed_assets a ON a.id = d.asset_id "
@@ -157,7 +155,7 @@ def depreciation_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def finance_summary(store: Store, *, on_date: str) -> dict[str, object]:
+def finance_summary(store: Store, *, on_date: str) -> Record:
     """One-call finance picture for the report command."""
     require_date("on_date", on_date)
     return {

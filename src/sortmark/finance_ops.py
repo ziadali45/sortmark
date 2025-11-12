@@ -7,8 +7,6 @@ the declared status transitions, with exact cents from
 :mod:`sortmark.finance`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.finance import (
     approval_covers,
@@ -19,10 +17,15 @@ from sortmark.finance import (
 )
 from sortmark.finance_assets import dispose_asset as dispose_asset
 from sortmark.finance_assets import run_depreciation as run_depreciation
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 __all__ = [
@@ -41,13 +44,13 @@ __all__ = [
 
 def _move_project(
     store: Store, registry: SpecRegistry, project_id: int, target: str, actor: str
-) -> dict[str, object]:
+) -> Record:
     return transition_record(store, registry, "capex-project", project_id, target, actor=actor)
 
 
 def submit_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Submit a proposed project for review; unfunded projects and
     inactive centres never reach the gate."""
     project = get_record(store, registry, "capex-project", project_id)
@@ -67,7 +70,7 @@ def approve_capex(
     approved_cents: int,
     approval_level: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Approve through the threshold gate: level must cover the sum
     (manager 5,000.00, director 50,000.00, board above) and the sum
     must fit the request-plus-contingency ceiling."""
@@ -104,14 +107,14 @@ def approve_capex(
 
 def start_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Start work on an approved capital project."""
     return _move_project(store, registry, project_id, "in_progress", actor)
 
 
 def reject_capex(
     store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Reject a project under review; rejected is terminal."""
     return _move_project(store, registry, project_id, "rejected", actor)
 
@@ -127,7 +130,7 @@ def record_capex_spend(
     spent_on: str,
     supplier_name: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record spend within approval, atomically; spend past the
     approved sum is refused whole."""
     require_positive_cents("amount_cents", amount_cents)
@@ -166,7 +169,7 @@ def record_capex_spend(
 
 def void_capex_spend(
     store: Store, registry: SpecRegistry, spend_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Void a spend and take its amount back off the project total."""
     spend = get_record(store, registry, "capex-spend", spend_id)
     if str(spend["status"]) == "void":
@@ -194,7 +197,7 @@ def complete_capex(
     *,
     ends_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete an in-progress project that has spent; stamps
     ``ends_on`` and freezes spend."""
     require_date("ends_on", ends_on)
@@ -226,7 +229,7 @@ def capitalise_capex(
     residual_cents: int = 0,
     useful_life_months: int = 60,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Capitalise a completed project at its exact spent total;
     a project capitalises once, never double-counted."""
     require_date("acquired_on", acquired_on)
