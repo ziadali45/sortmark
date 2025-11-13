@@ -9,8 +9,6 @@ the register exactly as they were. Reports live in
 :mod:`sortmark.fleet_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fleet_rules import EXPIRING_WITHIN_DAYS as EXPIRING_WITHIN_DAYS
 from sortmark.fleet_rules import INSPECTION_PASS_BP as INSPECTION_PASS_BP
@@ -27,16 +25,22 @@ from sortmark.fleet_rules import tank_ullage_litres as tank_ullage_litres
 from sortmark.fleet_rules import tyre_life_bp as tyre_life_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
 def receive_fuel_delivery(
     store: Store, registry: SpecRegistry, delivery_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Receive a scheduled fuel delivery into its tank.
 
     The delivery must fit the tank's ullage; the level rises by
@@ -105,7 +109,7 @@ def issue_fuel(
     odometer_km: int,
     driver_name: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue fuel from a tank to a vehicle, drawing the level down.
 
     The tank must be active and hold the litres; the odometer
@@ -164,7 +168,7 @@ def record_odometer(
     odometer_km: int,
     source: str = "manual",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record an odometer reading that never runs backwards.
 
     Returns the reading plus the exact distance since the previous
@@ -201,7 +205,7 @@ def complete_vehicle_inspection(
     checks_passed: int,
     defects: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a planned inspection with its exact score/outcome."""
     with store.transaction():
         inspection = get_record(store, registry, "vehicle-inspection", inspection_id)
@@ -237,7 +241,7 @@ def complete_fleet_service(
     interval_km: int = 20000,
     next_code: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a scheduled service and book the next one.
 
     The next service is due one interval after completion by date
@@ -293,14 +297,14 @@ def complete_fleet_service(
 
 def sweep_driver_checks(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move licence checks to expiring/expired as their dates land.
 
     Suspended checks are a management state and are left alone;
     every other check follows its expiry date exactly.
     """
     require_date("on_date", on_date)
-    moved: list[dict[str, object]] = []
+    moved: Records = []
     with store.transaction():
         checks = list_all_records(store, registry, "driver-check")
         for check in checks:

@@ -6,15 +6,18 @@ throughout; a thermal alarm only exists past its camera's
 threshold.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fire_rules import thermal_excess_x10, thermal_severity
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -27,7 +30,7 @@ def raise_thermal_alarm(
     raised_on: str,
     peak_celsius_x10: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Raise a thermal alarm past an active camera's threshold."""
     require_date("raised_on", raised_on)
     require_non_negative("peak_celsius_x10", peak_celsius_x10)
@@ -66,7 +69,7 @@ def clear_thermal_alarm(
     acknowledged_by: str = "",
     false_alarm: bool = False,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Acknowledge then clear a thermal alarm, or mark it false."""
     require_date("cleared_on", cleared_on)
     with store.transaction():
@@ -75,7 +78,7 @@ def clear_thermal_alarm(
             raise ConflictError(f"thermal alarm {alarm['code']} is {alarm['status']}")
         if cleared_on < str(alarm["raised_on"]):
             raise ValidationError("cleared_on must not be before raised_on")
-        values: dict[str, object] = {"cleared_on": cleared_on}
+        values: Record = {"cleared_on": cleared_on}
         if acknowledged_by:
             values["acknowledged_by"] = acknowledged_by
         update_record(store, registry, "thermal-alarm", alarm_id, values, actor=actor)
