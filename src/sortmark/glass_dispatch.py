@@ -6,8 +6,6 @@ reconcile. Voiding a dispatched shipment returns its weight;
 a delivered shipment is final.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.glass import (
     bunker_headroom_kg,
@@ -22,10 +20,15 @@ from sortmark.glass import (
 )
 from sortmark.glass_ops import check_facility
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -44,7 +47,7 @@ def dispatch_cullet_shipment(
     contamination_bp: int = 0,
     haul_cents: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a priced cullet shipment from a bunker.
 
     The grade must accept the bunker colour, the bunker must
@@ -107,7 +110,7 @@ def deliver_cullet_shipment(
     shipment_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a dispatched shipment delivered; delivery is final."""
     with store.transaction():
         shipment = get_record(store, registry, "cullet-shipment", shipment_id)
@@ -125,7 +128,7 @@ def void_cullet_shipment(
     shipment_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a dispatched shipment, returning weight to its bunker."""
     with store.transaction():
         shipment = get_record(store, registry, "cullet-shipment", shipment_id)
@@ -161,7 +164,7 @@ def close_glass_target(
     inbound_kg: int,
     recovered_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close a glass recovery target met or missed on actuals.
 
     Meeting the target means recovering at least the target
