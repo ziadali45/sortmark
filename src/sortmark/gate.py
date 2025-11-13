@@ -5,18 +5,15 @@ payload must fit capacity) and every movement lands in
 ``gate_movements``. Visitor sign-in lives in ``visitors.py``.
 """
 
-from __future__ import annotations
-
 from sortmark.audit import record_audit
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date, require_datetime, require_int
 
 
-def pass_valid_on(gate_pass: dict[str, object], on_date: str) -> bool:
+def pass_valid_on(gate_pass: Record, on_date: str) -> bool:
     """An issued pass whose window contains ``on_date`` (inclusive)."""
     require_date("on_date", on_date)
     return gate_pass["status"] == "issued" and str(gate_pass["valid_from"]) <= on_date <= str(
@@ -26,7 +23,7 @@ def pass_valid_on(gate_pass: dict[str, object], on_date: str) -> bool:
 
 def issue_gate_pass(
     store: Store, registry: SpecRegistry, pass_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Issue a drafted pass after window and facility checks."""
     require_date("on_date", on_date)
     gate_pass = get_record(store, registry, "gate-pass", pass_id)
@@ -42,7 +39,7 @@ def issue_gate_pass(
 
 def revoke_gate_pass(
     store: Store, registry: SpecRegistry, pass_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     return transition_record(store, registry, "gate-pass", pass_id, "revoked", actor=actor)
 
 
@@ -126,7 +123,7 @@ def check_in_vehicle(
     at: str,
     pass_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Check a vehicle in over the weighbridge, optionally on a pass."""
     moved_at = require_datetime("at", at)
     vehicle = get_record(store, registry, "vehicle", vehicle_id)
@@ -180,7 +177,7 @@ def check_out_vehicle(
     gross_kg: int,
     at: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Check a vehicle out; it must be on site and leave after arrival."""
     moved_at = require_datetime("at", at)
     vehicle = get_record(store, registry, "vehicle", vehicle_id)
