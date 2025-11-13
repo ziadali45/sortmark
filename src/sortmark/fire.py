@@ -9,8 +9,6 @@ required check was walked. Reports live in
 :mod:`sortmark.fire_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fire_rules import HYDRANT_MIN_FLOW_LPM as HYDRANT_MIN_FLOW_LPM
 from sortmark.fire_rules import HYDRANT_MIN_PRESSURE_BAR_X10 as HYDRANT_MIN_PRESSURE_BAR_X10
@@ -30,10 +28,16 @@ from sortmark.fire_rules import zone_stock_bp as zone_stock_bp
 from sortmark.fire_thermal import clear_thermal_alarm as clear_thermal_alarm
 from sortmark.fire_thermal import raise_thermal_alarm as raise_thermal_alarm
 from sortmark.money import ratio_bp, require_non_negative, require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -65,7 +69,7 @@ def record_alarm_test(
     devices_failed: int,
     zone_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a fire alarm test, restricting its zone on any failure.
 
     A zone whose alarm devices failed cannot take more stock
@@ -75,7 +79,7 @@ def record_alarm_test(
     require_date("tested_on", tested_on)
     alarm_pass_bp(devices_tested, devices_failed)
     with store.transaction():
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "tested_on": tested_on,
@@ -116,7 +120,7 @@ def service_extinguisher(
     serviced_on: str,
     pressure_bp: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Service an extinguisher and roll its next service date.
 
     A condemned or removed unit cannot return to service by
@@ -153,7 +157,7 @@ def service_extinguisher(
 
 def sweep_overdue_extinguishers(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move every in-service extinguisher past its date to overdue."""
     require_date("on_date", on_date)
     swept: list[str] = []
@@ -175,7 +179,7 @@ def contain_hot_load(
     *,
     action: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Contain a detected hot load under its handling action.
 
     A burning load may not simply be cooled in place: at the
@@ -205,7 +209,7 @@ def complete_fire_watch(
     *,
     checks_completed: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a fire watch only when every required check walked."""
     require_non_negative("checks_completed", checks_completed)
     with store.transaction():
@@ -239,7 +243,7 @@ def set_zone_stock(
     *,
     current_stock_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Restate a zone's stock, refusing past its ceiling.
 
     A restricted zone takes no new stock: the figure may only

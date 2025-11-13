@@ -1,7 +1,5 @@
 """Fire prevention rules: zones, extinguishers, alarms, thermal."""
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp, require_non_negative, require_positive
 from sortmark.validation import add_days, days_between
