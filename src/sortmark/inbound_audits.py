@@ -7,21 +7,18 @@ multi-step operation runs in one transaction, so a failure part-way
 leaves no half-completed audit behind.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.inbound_quality import check_date_order
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, transition_record, update_record
 from sortmark.records import row_int as _int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
 def start_audit(
     store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Start a scheduled audit, stamping the start date atomically."""
     require_date("on_date", on_date)
     with store.transaction():
@@ -35,7 +32,7 @@ def start_audit(
 
 def complete_audit(
     store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Complete an audit once no critical finding is still open.
 
     Finding and distinct-sample counts are stamped from the findings
@@ -86,7 +83,7 @@ def complete_audit(
 
 def cancel_audit(
     store: Store, registry: SpecRegistry, audit_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Cancel a scheduled or in-progress audit."""
     return transition_record(
         store, registry, "contamination-audit", audit_id, "cancelled", actor=actor
@@ -94,8 +91,8 @@ def cancel_audit(
 
 
 def raise_finding(
-    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
-) -> dict[str, object]:
+    store: Store, registry: SpecRegistry, values: Record, *, actor: str = "cli"
+) -> Record:
     """Raise a finding on an in-progress audit.
 
     A referenced load or sample must belong to the audited facility,
@@ -132,7 +129,7 @@ def raise_finding(
 
 def acknowledge_finding(
     store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Acknowledge an open or escalated finding."""
     return transition_record(
         store, registry, "audit-finding", finding_id, "acknowledged", actor=actor
@@ -141,7 +138,7 @@ def acknowledge_finding(
 
 def escalate_finding(
     store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Escalate an open or acknowledged finding."""
     return transition_record(store, registry, "audit-finding", finding_id, "escalated", actor=actor)
 
@@ -153,7 +150,7 @@ def correct_finding(
     *,
     corrective_action: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record the corrective action and mark the finding corrected."""
     if not corrective_action.strip():
         raise ValidationError("corrective_action must be a non-empty string")
@@ -171,14 +168,14 @@ def correct_finding(
 
 def verify_finding(
     store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Verify a corrected finding; it can then be closed."""
     return transition_record(store, registry, "audit-finding", finding_id, "verified", actor=actor)
 
 
 def close_finding(
     store: Store, registry: SpecRegistry, finding_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Close a verified finding, stamping the closure date."""
     require_date("on_date", on_date)
     with store.transaction():
@@ -188,7 +185,7 @@ def close_finding(
         )
 
 
-def overdue_findings(store: Store, on_date: str) -> list[dict[str, object]]:
+def overdue_findings(store: Store, on_date: str) -> Records:
     """Unverified findings past their due date, oldest first."""
     require_date("on_date", on_date)
     return store.query(
