@@ -9,20 +9,18 @@ verified results only: a recorded-but-unverified result has not
 yet been stood behind, and a void result never happened.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import row_int
 from sortmark.reports import status_totals
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import add_days, require_date
 
 OPEN_SAMPLE_STATUSES = "('collected', 'sealed', 'in_transit', 'received', 'in_analysis')"
 
 
-def sample_status_totals(store: Store) -> list[dict[str, object]]:
+def sample_status_totals(store: Store) -> Records:
     """Sample counts and total grams per custody status."""
     return status_totals(store, "lab_samples", "samples", (("weight_grams", "weight_grams"),))
 
@@ -30,7 +28,7 @@ def sample_status_totals(store: Store) -> list[dict[str, object]]:
 TURNAROUND_COLUMNS = frozenset({"material_id", "facility_id"})
 
 
-def _turnaround(store: Store, group_column: str) -> list[dict[str, object]]:
+def _turnaround(store: Store, group_column: str) -> Records:
     """Turnaround grouped by an allowlisted column, never raw input."""
     if group_column not in TURNAROUND_COLUMNS:
         raise ValidationError(f"unknown turnaround column: {group_column}")
@@ -41,7 +39,7 @@ def _turnaround(store: Store, group_column: str) -> list[dict[str, object]]:
         "FROM lab_samples WHERE reported_on != '' "
         f"GROUP BY {group_column} ORDER BY {group_column}"
     )
-    enriched: list[dict[str, object]] = []
+    enriched: Records = []
     for row in rows:
         samples = row_int(row, "samples")
         total_days = row_int(row, "total_days")
@@ -54,7 +52,7 @@ def _turnaround(store: Store, group_column: str) -> list[dict[str, object]]:
     return enriched
 
 
-def turnaround_by_material(store: Store) -> list[dict[str, object]]:
+def turnaround_by_material(store: Store) -> Records:
     """Reported-sample turnaround per material, exact hundredths.
 
     Days are ``julianday(reported_on) - julianday(taken_on)`` in
@@ -63,12 +61,12 @@ def turnaround_by_material(store: Store) -> list[dict[str, object]]:
     return _turnaround(store, "material_id")
 
 
-def turnaround_by_facility(store: Store) -> list[dict[str, object]]:
+def turnaround_by_facility(store: Store) -> Records:
     """Reported-sample turnaround per facility, exact hundredths."""
     return _turnaround(store, "facility_id")
 
 
-def overdue_samples(store: Store, *, on_date: str, sla_days: int = 7) -> list[dict[str, object]]:
+def overdue_samples(store: Store, *, on_date: str, sla_days: int = 7) -> Records:
     """Open samples older than the turnaround SLA on ``on_date``."""
     require_date("on_date", on_date)
     _require_non_negative("sla_days", sla_days)
@@ -84,7 +82,7 @@ def overdue_samples(store: Store, *, on_date: str, sla_days: int = 7) -> list[di
     return [{**row, "days_overdue": row_int(row, "age_days") - sla_days} for row in rows]
 
 
-def pass_rate_by_parameter(store: Store) -> list[dict[str, object]]:
+def pass_rate_by_parameter(store: Store) -> Records:
     """Verified verdict counts and pass share per parameter.
 
     The pass share is floored basis points of verified results;
@@ -99,7 +97,7 @@ def pass_rate_by_parameter(store: Store) -> list[dict[str, object]]:
         "FROM test_results WHERE status = 'verified' "
         "GROUP BY parameter ORDER BY parameter"
     )
-    enriched: list[dict[str, object]] = []
+    enriched: Records = []
     for row in rows:
         results = row_int(row, "results")
         passes = row_int(row, "passes")
@@ -107,7 +105,7 @@ def pass_rate_by_parameter(store: Store) -> list[dict[str, object]]:
     return enriched
 
 
-def test_status_totals(store: Store) -> list[dict[str, object]]:
+def test_status_totals(store: Store) -> Records:
     """Lab test counts per status and parameter."""
     return store.query(
         "SELECT parameter, status, COUNT(*) AS tests FROM lab_tests "
@@ -115,7 +113,7 @@ def test_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def certificate_status_totals(store: Store) -> list[dict[str, object]]:
+def certificate_status_totals(store: Store) -> Records:
     """Certificate counts and snapshotted verdict totals per status."""
     return status_totals(
         store,
@@ -130,9 +128,7 @@ def certificate_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def expiring_certificates(
-    store: Store, *, on_date: str, within_days: int = 30
-) -> list[dict[str, object]]:
+def expiring_certificates(store: Store, *, on_date: str, within_days: int = 30) -> Records:
     """Issued certificates expiring within the window from on_date."""
     require_date("on_date", on_date)
     _require_non_negative("within_days", within_days)
@@ -146,7 +142,7 @@ def expiring_certificates(
     )
 
 
-def claim_status_totals(store: Store) -> list[dict[str, object]]:
+def claim_status_totals(store: Store) -> Records:
     """Claim counts and exact cent totals per workflow status."""
     return status_totals(
         store,
@@ -161,7 +157,7 @@ def claim_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def claims_by_buyer(store: Store) -> list[dict[str, object]]:
+def claims_by_buyer(store: Store) -> Records:
     """Claim exposure per buyer, with approval share in basis points.
 
     The approval share is approved over assessed cents, floored;
@@ -174,7 +170,7 @@ def claims_by_buyer(store: Store) -> list[dict[str, object]]:
         "FROM buyer_claims WHERE status != 'withdrawn' "
         "GROUP BY party_id ORDER BY party_id"
     )
-    enriched: list[dict[str, object]] = []
+    enriched: Records = []
     for row in rows:
         assessed = row_int(row, "assessed_cents")
         approved = row_int(row, "approved_cents")
@@ -182,9 +178,7 @@ def claims_by_buyer(store: Store) -> list[dict[str, object]]:
     return enriched
 
 
-def calibration_due(
-    store: Store, *, on_date: str, within_days: int = 30
-) -> list[dict[str, object]]:
+def calibration_due(store: Store, *, on_date: str, within_days: int = 30) -> Records:
     """Calibration checks due within the window, or already overdue.
 
     Only the latest check per instrument counts: a superseded due
@@ -206,7 +200,7 @@ def calibration_due(
     )
 
 
-def calibration_failures(store: Store) -> list[dict[str, object]]:
+def calibration_failures(store: Store) -> Records:
     """Failed calibration checks per instrument and parameter."""
     return store.query(
         "SELECT facility_id, instrument_name, parameter, COUNT(*) AS checks, "
@@ -218,7 +212,7 @@ def calibration_failures(store: Store) -> list[dict[str, object]]:
     )
 
 
-def lab_compliance(store: Store, *, on_date: str, sla_days: int = 7) -> dict[str, object]:
+def lab_compliance(store: Store, *, on_date: str, sla_days: int = 7) -> Record:
     """One-screen compliance summary for the lab on ``on_date``."""
     require_date("on_date", on_date)
     open_samples = int(
