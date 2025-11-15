@@ -19,8 +19,6 @@ deciding a claim) runs in one transaction and moves status only
 through the spec transitions.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
@@ -39,10 +37,16 @@ from sortmark.lab_verdicts import judge_result as judge_result
 from sortmark.lab_verdicts import ppm_to_bp as ppm_to_bp
 from sortmark.money import bp_share_cents, kg_value_cents
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import days_between, require_date
 
 # Marginal deduction schedule: (band width in excess bp, deduction
@@ -101,7 +105,7 @@ def claim_valuation(claimed_kg: int, price_cents_per_tonne: int, excess_bp: int)
     )
 
 
-def _optional_id(values: dict[str, object], field: str) -> int | None:
+def _optional_id(values: Record, field: str) -> int | None:
     value = values.get(field)
     return None if value is None else int(str(value))
 
@@ -109,10 +113,10 @@ def _optional_id(values: dict[str, object], field: str) -> int | None:
 def register_sample(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Register a sample cut from a bale or a shipment.
 
     At least one source is required, and the sample's material and
@@ -153,7 +157,7 @@ def seal_sample(
     *,
     seal_ref: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Seal a collected sample under a tamper seal reference."""
     if not seal_ref.strip():
         raise ValidationError("seal_ref must be a non-empty string")
@@ -164,7 +168,7 @@ def seal_sample(
 
 def dispatch_sample(
     store: Store, registry: SpecRegistry, sample_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Send a sealed sample to the lab."""
     return transition_record(store, registry, "lab-sample", sample_id, "in_transit", actor=actor)
 
@@ -176,7 +180,7 @@ def receive_sample(
     *,
     received_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive a sealed or in-transit sample into the lab.
 
     Receipt cannot predate collection; the received date starts
@@ -193,7 +197,7 @@ def receive_sample(
         return transition_record(store, registry, "lab-sample", sample_id, "received", actor=actor)
 
 
-def turnaround_days(sample: dict[str, object]) -> int | None:
+def turnaround_days(sample: Record) -> int | None:
     """Whole days from collection to report, or None if unreported."""
     reported_on = str(sample["reported_on"])
     if not reported_on:
@@ -204,10 +208,10 @@ def turnaround_days(sample: dict[str, object]) -> int | None:
 def schedule_test(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Queue a test against a received sample.
 
     The sample must be in the lab (received or already in
@@ -241,7 +245,7 @@ def start_test(
     analyst: str,
     started_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Start a queued test and move its sample into analysis."""
     test = get_record(store, registry, "lab-test", test_id)
     require_date("started_on", started_on)

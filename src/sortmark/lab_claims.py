@@ -11,8 +11,6 @@ within tolerance of a reference value. Split from
 the size the rest of the codebase keeps.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import _optional_id, claim_valuation
 from sortmark.lab_certificates import certificate_blockers as certificate_blockers
@@ -20,20 +18,27 @@ from sortmark.lab_certificates import issue_certificate as issue_certificate
 from sortmark.lab_certificates import revoke_certificate as revoke_certificate
 from sortmark.lab_certificates import shipment_results as shipment_results
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, drop_none, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
 def open_claim(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Open a buyer claim priced by the deduction schedule.
 
     The claimant must be the shipment's buyer and the material the
@@ -66,10 +71,10 @@ def open_claim(
 def add_claim_evidence(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Attach evidence to a claim that is still being decided."""
     claim = get_record(store, registry, "buyer-claim", row_int(values, "claim_id"))
     if claim["status"] not in ("open", "under_review", "evidence_requested"):
@@ -86,7 +91,7 @@ def add_claim_evidence(
 
 def verify_claim_evidence(
     store: Store, registry: SpecRegistry, evidence_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Verify received claim evidence."""
     return transition_record(
         store, registry, "claim-evidence", evidence_id, "verified", actor=actor
@@ -95,23 +100,21 @@ def verify_claim_evidence(
 
 def review_claim(
     store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move an open or evidence-awaiting claim under review."""
     return transition_record(store, registry, "buyer-claim", claim_id, "under_review", actor=actor)
 
 
 def request_claim_evidence(
     store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Ask the buyer for more evidence on a claim under review."""
     return transition_record(
         store, registry, "buyer-claim", claim_id, "evidence_requested", actor=actor
     )
 
 
-def claim_evidence_rows(
-    store: Store, registry: SpecRegistry, claim_id: int
-) -> list[dict[str, object]]:
+def claim_evidence_rows(store: Store, registry: SpecRegistry, claim_id: int) -> Records:
     """Every evidence row on one claim, in id order."""
     get_record(store, registry, "buyer-claim", claim_id)
     return list_all_records(store, registry, "claim-evidence", filters={"claim_id": claim_id})
@@ -129,7 +132,7 @@ def decide_claim(
     decided_on: str,
     approved_cents: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Decide a claim under review, in one transaction.
 
     Accepting in full approves the assessed cents; accepting in
@@ -180,14 +183,14 @@ def decide_claim(
 
 def settle_claim(
     store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Settle an accepted or partially accepted claim."""
     return transition_record(store, registry, "buyer-claim", claim_id, "settled", actor=actor)
 
 
 def activate_spec_limit(
     store: Store, registry: SpecRegistry, limit_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Activate a draft spec limit whose window is coherent."""
     limit = get_record(store, registry, "spec-limit", limit_id)
     effective_to = str(limit["effective_to"])
@@ -212,10 +215,10 @@ def calibration_verdict(measured: int, reference: int, tolerance: int) -> tuple[
 def record_calibration(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record an instrument calibration check with its verdict.
 
     The deviation and verdict are computed from the reference and
@@ -242,7 +245,7 @@ def record_calibration(
 
 def verify_calibration(
     store: Store, registry: SpecRegistry, check_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Verify a recorded calibration check."""
     return transition_record(
         store, registry, "calibration-check", check_id, "verified", actor=actor
