@@ -6,13 +6,10 @@ reason is recorded in the audit detail. Net weight is always
 gross minus tare and must be positive.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 
 
 def net_weight_kg(gross_kg: int, tare_kg: int) -> int:
@@ -28,10 +25,10 @@ def acceptance_decision(contamination_bp: int, reject_bp: int) -> str:
 def receive_load(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     gross = int(str(values.get("gross_kg", 0)))
     tare = int(str(values.get("tare_kg", 0)))
     material = get_record(store, registry, "material", int(str(values.get("material_id", 0))))
@@ -54,5 +51,5 @@ def receive_load(
 
 def process_load(
     store: Store, registry: SpecRegistry, load_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     return transition_record(store, registry, "load", load_id, "processed", actor=actor)
