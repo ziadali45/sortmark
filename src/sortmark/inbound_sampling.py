@@ -8,17 +8,20 @@ in one transaction, so a failure part-way leaves no
 half-activated plan behind.
 """
 
-from __future__ import annotations
-
 from datetime import date, timedelta
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, drop_none, get_record
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    transition_record,
+    update_record,
+)
 from sortmark.records import row_int as _int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 # (exclusive upper bound kg, samples per period, sample kg) bands.
@@ -87,8 +90,8 @@ def sampling_due_dates(start_on: str, interval_days: int, count: int) -> list[st
 
 
 def create_sampling_plan(
-    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
-) -> dict[str, object]:
+    store: Store, registry: SpecRegistry, values: Record, *, actor: str = "cli"
+) -> Record:
     """Create a draft sampling plan sized by its tonnage band.
 
     Sample count and sample kilograms come from the expected period
@@ -108,7 +111,7 @@ def create_sampling_plan(
 
 def activate_sampling_plan(
     store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Activate a draft plan, retiring the plan it replaces.
 
     Any other active plan for the same facility, material and party
@@ -137,7 +140,7 @@ def schedule_sampling_events(
     code_prefix: str,
     start_on: str,
     actor: str = "cli",
-) -> list[dict[str, object]]:
+) -> Records:
     """Schedule a period of sampling events from an active plan."""
     plan = get_record(store, registry, "sampling-plan", plan_id)
     if plan["status"] != "active":
@@ -146,7 +149,7 @@ def schedule_sampling_events(
     if samples == 0:
         raise ConflictError(f"sampling plan {plan['code']} requires no samples")
     due_dates = sampling_due_dates(start_on, _int(plan, "interval_days"), samples)
-    events: list[dict[str, object]] = []
+    events: Records = []
     with store.transaction():
         for index, due_on in enumerate(due_dates, start=1):
             events.append(
@@ -170,7 +173,7 @@ def assign_sampling_event(
     due_on: str,
     load_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Assign one sampling event, optionally against a specific load.
 
     The plan must be active and the load must match the plan's
@@ -181,7 +184,7 @@ def assign_sampling_event(
     if plan["status"] != "active":
         raise ConflictError(f"sampling plan {plan['code']} is {plan['status']}, not active")
     require_date("due_on", due_on)
-    values: dict[str, object] = {"code": code, "plan_id": plan_id, "due_on": due_on}
+    values: Record = {"code": code, "plan_id": plan_id, "due_on": due_on}
     if load_id is not None:
         load = get_record(store, registry, "load", load_id)
         if load["facility_id"] != plan["facility_id"] or load["material_id"] != plan["material_id"]:
@@ -204,7 +207,7 @@ def collect_sampling_event(
     sample_id: int,
     collected_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Collect a due event against a quality sample, atomically."""
     event = get_record(store, registry, "sampling-event", event_id)
     plan = get_record(store, registry, "sampling-plan", _int(event, "plan_id"))
@@ -226,7 +229,7 @@ def collect_sampling_event(
 
 def verify_sampling_event(
     store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Verify a collected event once its sample is verified."""
     event = get_record(store, registry, "sampling-event", event_id)
     if event["sample_id"] is None:
@@ -239,7 +242,7 @@ def verify_sampling_event(
 
 def waive_sampling_event(
     store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Waive a due, collected or missed sampling event."""
     return transition_record(store, registry, "sampling-event", event_id, "waived", actor=actor)
 
