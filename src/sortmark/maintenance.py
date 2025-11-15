@@ -7,8 +7,6 @@ single transactions, so a multi-step change commits or rolls
 back as one unit.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.maintenance_escalation import (
     escalate_overdue_work_orders as escalate_overdue_work_orders,
@@ -31,12 +29,17 @@ from sortmark.maintenance_rules import (
 )
 from sortmark.maintenance_rules import require_priority as _require_priority
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, drop_none, get_record
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    transition_record,
+    update_record,
+)
 from sortmark.records import row_int as _row_int
 from sortmark.spares import work_order_parts_cents
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 __all__ = [
@@ -56,7 +59,7 @@ __all__ = [
 ]
 
 
-def _check_assignee(store: Store, registry: SpecRegistry, values: dict[str, object]) -> None:
+def _check_assignee(store: Store, registry: SpecRegistry, values: Record) -> None:
     user_id = values.get("assigned_user_id")
     if user_id is None:
         return
@@ -68,10 +71,10 @@ def _check_assignee(store: Store, registry: SpecRegistry, values: dict[str, obje
 def open_work_order(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Open a work order, deriving its due date from priority.
 
     An explicit ``due_on`` wins over the service level. Preventive
@@ -110,7 +113,7 @@ def _release_equipment(
 
 def start_work_order(
     store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Start work; operational equipment moves to maintenance with it."""
     order = get_record(store, registry, "work-order", work_order_id)
     equipment_id = _row_int(order, "equipment_id")
@@ -128,14 +131,14 @@ def start_work_order(
 
 def hold_work_order(
     store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Park work (waiting on parts or access); kit stays in maintenance."""
     return transition_record(store, registry, "work-order", work_order_id, "on_hold", actor=actor)
 
 
 def resume_work_order(
     store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Resume held work, moving the equipment back to maintenance."""
     return start_work_order(store, registry, work_order_id, actor=actor)
 
@@ -147,7 +150,7 @@ def cancel_work_order(
     *,
     closed_on: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Cancel work and release the equipment if nothing else is running."""
     order = get_record(store, registry, "work-order", work_order_id)
     if closed_on:
@@ -168,7 +171,7 @@ def cancel_work_order(
 
 def _advance_schedule(
     store: Store, registry: SpecRegistry, schedule_id: int, done_on: str, *, actor: str
-) -> dict[str, object]:
+) -> Record:
     schedule = get_record(store, registry, "maintenance-schedule", schedule_id)
     if schedule["status"] == "retired":
         raise ConflictError(f"schedule {schedule['code']} is retired")
@@ -192,7 +195,7 @@ def complete_schedule(
     *,
     done_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark preventive work done; next due rolls one interval on.
 
     The equipment's last-service date moves with it, so the older
@@ -223,7 +226,7 @@ def complete_work_order(
     labour_rate_cents_per_hour: int | None = None,
     downtime_minutes: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete in-progress work with exact labour and parts costing.
 
     One transaction: cost fields, the done transition, equipment
@@ -244,7 +247,7 @@ def complete_work_order(
     downtime = _row_int(order, "downtime_minutes") if downtime_minutes is None else downtime_minutes
     require_non_negative("downtime_minutes", downtime)
     cost = work_order_cost(minutes, rate, work_order_parts_cents(store, work_order_id))
-    values: dict[str, object] = {
+    values: Record = {
         "closed_on": closed_on,
         "labour_minutes": minutes,
         "labour_rate_cents_per_hour": rate,
@@ -281,7 +284,7 @@ def generate_due_work_orders(
     on_date: str,
     code_prefix: str,
     actor: str = "cli",
-) -> list[dict[str, object]]:
+) -> Records:
     """Raise preventive work orders for schedules inside their lead.
 
     A schedule with work already open is skipped, so running this
@@ -294,7 +297,7 @@ def generate_due_work_orders(
     schedules = store.query(
         "SELECT * FROM maintenance_schedules WHERE status = 'active' ORDER BY next_due_on, code"
     )
-    created: list[dict[str, object]] = []
+    created: Records = []
     with store.transaction():
         for schedule in schedules:
             due = schedule_due(
@@ -312,7 +315,7 @@ def generate_due_work_orders(
             )
             if int(str(open_count)) > 0:
                 continue
-            values: dict[str, object] = {
+            values: Record = {
                 "code": f"{code_prefix}-{schedule['code']}",
                 "equipment_id": schedule["equipment_id"],
                 "title": schedule["title"],
