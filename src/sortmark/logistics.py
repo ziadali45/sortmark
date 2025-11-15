@@ -14,17 +14,20 @@ allocation, loading, dispatch, delivery, cancellation) lives in
 :mod:`sortmark.export_docs`.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -88,7 +91,7 @@ def utilisation_bp(booked_kg: int, capacity_kg: int) -> int:
     return ratio_bp(booked_kg, capacity_kg)
 
 
-def carrier_blockers(carrier: dict[str, object], on_date: str) -> tuple[str, ...]:
+def carrier_blockers(carrier: Record, on_date: str) -> tuple[str, ...]:
     """Reasons a carrier may not take a load on ``on_date``.
 
     A suspended or retired carrier takes nothing. Licence and
@@ -112,7 +115,7 @@ def carrier_blockers(carrier: dict[str, object], on_date: str) -> tuple[str, ...
     return tuple(blockers)
 
 
-def rate_blockers(rate: dict[str, object], *, carrier_id: int, on_date: str) -> tuple[str, ...]:
+def rate_blockers(rate: Record, *, carrier_id: int, on_date: str) -> tuple[str, ...]:
     """Reasons a haulage rate cannot price a booking on ``on_date``."""
     require_date("on_date", on_date)
     blockers: list[str] = []
@@ -128,9 +131,9 @@ def rate_blockers(rate: dict[str, object], *, carrier_id: int, on_date: str) -> 
 
 
 def _booking_capacity(
-    values: dict[str, object],
-    carrier: dict[str, object],
-    unit: dict[str, object] | None,
+    values: Record,
+    carrier: Record,
+    unit: Record | None,
     shipment_kg: int,
 ) -> int:
     """Declared capacity, else unit, else carrier payload, else load."""
@@ -147,10 +150,10 @@ def _booking_capacity(
 def book_dispatch(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Book a confirmed shipment with a compliant carrier, quoted.
 
     The carrier must be active with licence and insurance covering

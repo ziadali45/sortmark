@@ -1,7 +1,5 @@
 """Lab verdict rules: unit conversion, deviation, judging."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError
