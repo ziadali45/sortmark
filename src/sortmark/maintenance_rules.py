@@ -3,8 +3,6 @@
 No database access; :mod:`sortmark.maintenance` composes these.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.domain_maintenance import PRIORITIES
