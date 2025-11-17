@@ -22,11 +22,10 @@ from sortmark.payments import (
     invoice_outstanding,
     open_invoices,
 )
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, transition_record
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 INVOICES = [
     OpenInvoice(invoice_id=2, issued_on="2026-11-01", outstanding_cents=30_000),
