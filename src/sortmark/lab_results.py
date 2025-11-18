@@ -5,19 +5,23 @@ Every operation runs in one transaction and moves status only
 through the spec transitions.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab_verdicts import judge_result
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def sample_tests(store: Store, registry: SpecRegistry, sample_id: int) -> list[dict[str, object]]:
+def sample_tests(store: Store, registry: SpecRegistry, sample_id: int) -> Records:
     """Every lab test queued against one sample, in id order."""
     get_record(store, registry, "lab-sample", sample_id)
     return list_all_records(store, registry, "lab-test", filters={"sample_id": sample_id})
@@ -32,7 +36,7 @@ def record_result(
     measured_value: int,
     recorded_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a running test's result, judged against its limit.
 
     The limit, tolerance, direction and unit are snapshotted from
@@ -88,7 +92,7 @@ def record_result(
 
 def verify_result(
     store: Store, registry: SpecRegistry, result_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Verify a recorded result; only verified results certify."""
     return transition_record(store, registry, "test-result", result_id, "verified", actor=actor)
 
@@ -100,7 +104,7 @@ def report_sample(
     *,
     reported_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Report a sample once every queued test has finished.
 
     A sample with no tests, or with tests still queued or running,

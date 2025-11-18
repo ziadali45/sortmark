@@ -7,8 +7,6 @@ issues, so a vehicle with one issue reports no rate rather than
 inventing a distance.
 """
 
-from __future__ import annotations
-
 from sortmark.fleet import (
     LEGAL_TREAD_MM_X10,
     consumption_ml_per_100km,
@@ -18,13 +16,13 @@ from sortmark.fleet import (
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import parse_date, require_date
 
 
-def tank_levels(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def tank_levels(store: Store, registry: SpecRegistry) -> Records:
     """Every tank with fill share, ullage and reorder flag."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for tank in list_all_records(store, registry, "fuel-tank"):
         capacity = row_int(tank, "capacity_litres")
         level = row_int(tank, "level_litres")
@@ -46,7 +44,7 @@ def tank_levels(store: Store, registry: SpecRegistry) -> list[dict[str, object]]
     return rows
 
 
-def fuel_consumption(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def fuel_consumption(store: Store, registry: SpecRegistry) -> Records:
     """Per-vehicle litres, cost and consumption over issue odometers.
 
     Distance is the span between the lowest and highest issue
@@ -55,10 +53,10 @@ def fuel_consumption(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     period's litres are reported alongside, with the rate using
     litres after the first issue where the span is known.
     """
-    grouped: dict[int, list[dict[str, object]]] = {}
+    grouped: dict[int, Records] = {}
     for issue in rows_by_status(store, registry, "fuel-issue", ("recorded", "verified")):
         grouped.setdefault(row_int(issue, "vehicle_id"), []).append(issue)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for vehicle_id in sorted(grouped):
         issues = sorted(
             grouped[vehicle_id], key=lambda row: (row_int(row, "odometer_km"), row_int(row, "id"))
@@ -84,10 +82,10 @@ def fuel_consumption(store: Store, registry: SpecRegistry) -> list[dict[str, obj
 
 def services_due(
     store: Store, registry: SpecRegistry, *, on_date: str, odometer_km: int = 0
-) -> list[dict[str, object]]:
+) -> Records:
     """Scheduled services due by date or by a current odometer."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     scheduled = list_all_records(store, registry, "fleet-service", filters={"status": "scheduled"})
     for service in scheduled:
         by_date = str(service["due_on"]) <= on_date
@@ -108,9 +106,9 @@ def services_due(
     return rows
 
 
-def tyre_alerts(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def tyre_alerts(store: Store, registry: SpecRegistry) -> Records:
     """Fitted tyres at or below 3.0mm tread, thinnest first."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     fitted = list_all_records(store, registry, "tyre-record", filters={"status": "fitted"})
     for tyre in fitted:
         tread = row_int(tyre, "tread_mm_x10")
@@ -131,13 +129,11 @@ def tyre_alerts(store: Store, registry: SpecRegistry) -> list[dict[str, object]]
     return rows
 
 
-def licence_expiry(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def licence_expiry(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Driver checks expiring within 90 days or already expired."""
     require_date("on_date", on_date)
     on = parse_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for check in list_all_records(store, registry, "driver-check"):
         expires = parse_date("licence_expires_on", str(check["licence_expires_on"]))
         days = (expires - on).days
@@ -158,9 +154,9 @@ def licence_expiry(
     return rows
 
 
-def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def inspection_summary(store: Store, registry: SpecRegistry) -> Records:
     """Completed and failed vehicle inspections, worst score first."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     inspections = rows_by_status(store, registry, "vehicle-inspection", ("completed", "failed"))
     for inspection in inspections:
         rows.append(
@@ -178,9 +174,9 @@ def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, o
     return rows
 
 
-def delivery_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def delivery_summary(store: Store, registry: SpecRegistry) -> Records:
     """Received fuel deliveries grouped by tank: litres and cents."""
-    grouped: dict[int, dict[str, object]] = {}
+    grouped: dict[int, Record] = {}
     received = list_all_records(store, registry, "fuel-delivery", filters={"status": "received"})
     for delivery in received:
         tank_id = row_int(delivery, "tank_id")

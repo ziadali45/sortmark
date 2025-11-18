@@ -9,19 +9,17 @@ request body, or exposes record data; unknown paths return 404 and
 non-GET methods return 405.
 """
 
-from __future__ import annotations
-
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from sortmark.observability import health, render_metrics
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 ROUTES = ("/health", "/ready", "/metrics")
 
 
-def readiness(store: Store) -> dict[str, object]:
+def readiness(store: Store) -> Record:
     """Ready only when integrity is ok and no FK violations exist."""
     report = health(store)
     ready = report["status"] == "ok"
@@ -88,7 +86,7 @@ def make_handler(store: Store) -> type[BaseHTTPRequestHandler]:
     return HealthHandler
 
 
-def serve_health(store: Store, *, host: str = "127.0.0.1", port: int = 8080) -> dict[str, object]:
+def serve_health(store: Store, *, host: str = "127.0.0.1", port: int = 8080) -> Record:
     """Serve health endpoints until interrupted; returns on shutdown."""
     server = ThreadingHTTPServer((host, port), make_handler(store))
     try:

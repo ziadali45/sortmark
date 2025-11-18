@@ -6,14 +6,12 @@ void and waived records never count. Split from
 ``energy_reports`` (periodic operations) at the read/write seam.
 """
 
-from __future__ import annotations
-
 from sortmark.reports import status_totals
-from sortmark.store import Store
+from sortmark.store import Records, Store
 from sortmark.validation import require_date, require_month
 
 
-def consumption_by_utility(store: Store, *, month: str | None = None) -> list[dict[str, object]]:
+def consumption_by_utility(store: Store, *, month: str | None = None) -> Records:
     """Verified consumption per facility/utility; optional month."""
     require_month(month)
     where = "AND substr(r.read_on, 1, 7) = ?" if month else ""
@@ -30,7 +28,7 @@ def consumption_by_utility(store: Store, *, month: str | None = None) -> list[di
     )
 
 
-def bill_status_totals(store: Store) -> list[dict[str, object]]:
+def bill_status_totals(store: Store) -> Records:
     """Bill count, billed/expected cents and variance per status."""
     return status_totals(
         store,
@@ -46,7 +44,7 @@ def bill_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def unpaid_bills(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def unpaid_bills(store: Store, *, on_date: str) -> Records:
     """Approved bills due on or before ``on_date``, oldest first."""
     require_date("on_date", on_date)
     return store.query(
@@ -58,7 +56,7 @@ def unpaid_bills(store: Store, *, on_date: str) -> list[dict[str, object]]:
     )
 
 
-def allocation_by_cost_centre(store: Store) -> list[dict[str, object]]:
+def allocation_by_cost_centre(store: Store) -> Records:
     """Posted allocated kWh and cents per cost centre."""
     return store.query(
         "SELECT cost_centre, COUNT(*) AS allocations, "
@@ -69,7 +67,7 @@ def allocation_by_cost_centre(store: Store) -> list[dict[str, object]]:
     )
 
 
-def demand_peaks_by_meter(store: Store) -> list[dict[str, object]]:
+def demand_peaks_by_meter(store: Store) -> Records:
     """Peak/excess kW and charges per meter; waived/void excluded."""
     return store.query(
         "SELECT d.meter_id, m.code AS meter_code, m.utility, "

@@ -15,8 +15,6 @@ multi-step operation runs in one transaction, so a failure part-way
 leaves no half-published scorecard or half-decided appeal behind.
 """
 
-from __future__ import annotations
-
 from datetime import date
 
 from sortmark.errors import ConflictError, ValidationError
@@ -32,11 +30,10 @@ from sortmark.quality_rules import (
     supplier_grade_for,
     weighted_contamination_bp,
 )
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, transition_record, update_record
 from sortmark.records import row_int as _int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 __all__ = [
     "GRADE_BANDS",
@@ -63,7 +60,7 @@ def build_scorecard(
     period_end: str,
     material_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Build a draft scorecard from decided loads in a period.
 
     Only decided loads count: accepted and processed loads are the
@@ -95,7 +92,7 @@ def build_scorecard(
         (_int(load, "net_kg"), _int(load, "contamination_bp")) for load in loads
     )
     acceptance = acceptance_bp(len(accepted), len(loads))
-    values: dict[str, object] = {
+    values: Record = {
         "code": code,
         "party_id": party_id,
         "facility_id": facility_id,
@@ -118,7 +115,7 @@ def build_scorecard(
 
 def publish_scorecard(
     store: Store, registry: SpecRegistry, scorecard_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Publish a draft scorecard, superseding the previous edition.
 
     Any other published scorecard for the same party, facility,
@@ -164,7 +161,7 @@ def lodge_appeal(
     fee_cents_per_tonne: int = 0,
     flat_fee_cents: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Lodge an appeal against a rejected load, pricing the fee.
 
     The load must actually be rejected, the appeal must arrive
@@ -212,7 +209,7 @@ def lodge_appeal(
 
 def review_appeal(
     store: Store, registry: SpecRegistry, appeal_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move a submitted appeal under review."""
     return transition_record(
         store, registry, "rejection-appeal", appeal_id, "under_review", actor=actor
@@ -221,7 +218,7 @@ def review_appeal(
 
 def withdraw_appeal(
     store: Store, registry: SpecRegistry, appeal_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Withdraw a submitted or under-review appeal."""
     return transition_record(
         store, registry, "rejection-appeal", appeal_id, "withdrawn", actor=actor
@@ -238,7 +235,7 @@ def decide_appeal(
     reversal_bp: int = 0,
     decision_note: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Decide an under-review appeal and record the fee reversal.
 
     Outcome, reversal cents, reversal basis points, decision date

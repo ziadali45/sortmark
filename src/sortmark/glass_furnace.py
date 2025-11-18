@@ -1,7 +1,5 @@
 """Glass furnace feed: bunker drawdown into a batch."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.glass import (
     batch_total_kg,
@@ -11,10 +9,15 @@ from sortmark.glass import (
     virgin_displaced_kg,
 )
 from sortmark.money import require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
@@ -32,7 +35,7 @@ def feed_furnace_batch(
     net_kg: int,
     cullet_share_bp: int = 10000,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Feed a bunker drawdown into a furnace batch.
 
     The grade must accept the bunker colour and the bunker must

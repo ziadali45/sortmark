@@ -8,8 +8,6 @@ declared status transitions. Capex, assets and reports live
 in :mod:`sortmark.finance_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.finance_accruals import net_accrual_cents as net_accrual_cents
 from sortmark.finance_accruals import reverse_accrual as reverse_accrual
@@ -23,10 +21,17 @@ from sortmark.finance_rules import forecast_delta_cents as forecast_delta_cents
 from sortmark.finance_rules import straight_line_schedule as straight_line_schedule
 from sortmark.money import BP_WHOLE, div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, get_record, list_all_records, row_int, rows_by_status
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    rows_by_status,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date, require_percent_bp
 
 MANAGER_LIMIT_CENTS = 500_000
@@ -62,9 +67,7 @@ def capex_ceiling_cents(requested_cents: int, contingency_bp: int) -> int:
     return div_half_up(requested_cents * (BP_WHOLE + contingency_bp), BP_WHOLE)
 
 
-def _rows(
-    store: Store, registry: SpecRegistry, entity: str, field: str, value: int
-) -> list[dict[str, object]]:
+def _rows(store: Store, registry: SpecRegistry, entity: str, field: str, value: int) -> Records:
     return list_all_records(store, registry, entity, filters={field: value})
 
 
@@ -105,7 +108,7 @@ def budget_blockers(store: Store, registry: SpecRegistry, budget_id: int) -> tup
 
 def approve_budget(
     store: Store, registry: SpecRegistry, budget_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Approve a draft budget and activate its lines atomically;
     unset forecasts start at plan."""
     blockers = budget_blockers(store, registry, budget_id)
@@ -130,7 +133,7 @@ def approve_budget(
 
 def activate_budget(
     store: Store, registry: SpecRegistry, budget_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move an approved budget to active; its centre must be active."""
     budget = get_record(store, registry, "budget", budget_id)
     centre = get_record(store, registry, "cost-centre", row_int(budget, "cost_centre_id"))
@@ -146,7 +149,7 @@ def record_actual(
     *,
     amount_cents: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Add actual spend to an active line of an active budget;
     overspend is recorded, not refused."""
     require_positive_cents("amount_cents", amount_cents)
@@ -176,7 +179,7 @@ def apply_forecast_revision(
     reason: str,
     new_forecast_cents: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Restate one line's forecast with the exact delta on record,
     atomically; never below actuals already spent."""
     require_date("revised_on", revised_on)
@@ -218,7 +221,7 @@ def apply_forecast_revision(
     return revision
 
 
-def forecast_rollup(store: Store, registry: SpecRegistry, budget_id: int) -> dict[str, object]:
+def forecast_rollup(store: Store, registry: SpecRegistry, budget_id: int) -> Record:
     """Planned, actual and forecast totals for one budget, exact.
 
     Cancelled and closed lines are excluded; every other line
@@ -252,9 +255,7 @@ def forecast_rollup(store: Store, registry: SpecRegistry, budget_id: int) -> dic
     }
 
 
-def allocate_to_cost_centres(
-    store: Store, registry: SpecRegistry, *, total_cents: int
-) -> list[dict[str, object]]:
+def allocate_to_cost_centres(store: Store, registry: SpecRegistry, *, total_cents: int) -> Records:
     """Split a shared cost across active centres by allocation weight.
 
     Shares come from :func:`allocation_shares`, so they sum to
@@ -290,7 +291,7 @@ def post_accrual(
     budget_line_id: int | None = None,
     reversal_on: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Post an accrual against an active cost centre.
 
     A tied budget line must belong to a budget of the same centre,
@@ -307,7 +308,7 @@ def post_accrual(
     centre = get_record(store, registry, "cost-centre", cost_centre_id)
     if str(centre["status"]) != "active":
         raise ConflictError(f"cost centre {centre['code']} is {centre['status']}, not active")
-    values: dict[str, object] = {
+    values: Record = {
         "code": code,
         "cost_centre_id": cost_centre_id,
         "kind": kind,

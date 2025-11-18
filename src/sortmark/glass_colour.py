@@ -4,8 +4,6 @@ Split from :mod:`sortmark.glass`, which re-exports these
 names. Shares are integer basis points.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_bp, require_non_negative
 
