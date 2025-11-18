@@ -44,11 +44,10 @@ from sortmark.planning_reports import (
     score_forecast,
     sweep_reservations,
 )
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.schema_planning import PLANNING_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from test_planning_specs import seed_base, seed_capacity, seed_plan, seed_plan_line
 
 

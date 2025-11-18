@@ -6,10 +6,9 @@ from plastics_seed import seed_bale, seed_facility, seed_resin, seed_washed_bale
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.plastics import receive_plastic_bale, record_contamination_sample
 from sortmark.plastics_ops import record_wash_run, void_wash_run
-from sortmark.records import get_record, list_records
+from sortmark.records import get_record, list_records, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def test_receive_bale_grades_and_snapshots_price(store: Store, registry: SpecRegistry) -> None:
