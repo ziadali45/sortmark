@@ -8,11 +8,17 @@ from sortmark.app import all_migrations, build_registry
 from sortmark.cli_planning import PLANNING_COMMAND_PERMISSIONS, add_planning_commands
 from sortmark.domain_planning import PLANNING_SPECS, register_planning
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, list_records, row_int
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    list_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_planning import PLANNING_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 @pytest.fixture()

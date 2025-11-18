@@ -5,11 +5,10 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_people import PEOPLE_SPECS, register_people
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code
+from sortmark.records import create_record, get_by_code, transition_record, update_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 def people_registry(store: Store) -> SpecRegistry:
