@@ -6,8 +6,6 @@ never drift apart. Pure rules live in :mod:`sortmark.glass`;
 reports live in :mod:`sortmark.glass_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass import (
     bunker_headroom_kg,
@@ -31,10 +29,11 @@ from sortmark.records import (
     get_record,
     require_at_facility,
     row_int,
+    transition_record,
+    update_record,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
@@ -57,7 +56,7 @@ def run_colour_sort(
     fines_kg: int,
     purity_bp: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Run an accepted lot over the optical sorter into a bunker.
 
     Outputs must sum to the input exactly, the bunker must hold
@@ -154,7 +153,7 @@ def receive_cullet_lot(
     contamination_bp: int = 0,
     moisture_bp: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive an inbound cullet lot and judge it at the gate.
 
     The colour mix must describe the whole lot and the source
@@ -221,7 +220,7 @@ def record_cullet_check(
     lot_id: int | None = None,
     bunker_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a contamination check against a furnace grade.
 
     A check must name a lot, a bunker, or both, at this facility.
@@ -236,8 +235,8 @@ def record_cullet_check(
         raise ValidationError("a cullet check needs a lot_id or a bunker_id")
     verdict = check_verdict(grade, ceramic_bp, metal_bp, organic_bp, moisture_bp)
     with store.transaction():
-        lot: dict[str, object] | None = None
-        values: dict[str, object] = {
+        lot: Record | None = None
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "checked_on": checked_on,
@@ -279,7 +278,7 @@ def void_furnace_feed(
     batch_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a feed batch, returning its weight to the bunker.
 
     Voiding is the correction path for a batch recorded in

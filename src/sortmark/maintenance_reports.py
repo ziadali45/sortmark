@@ -7,8 +7,6 @@ from the stored records. Availability is basis points computed in
 SQL with the same floored division as :mod:`sortmark.downtime`.
 """
 
-from __future__ import annotations
-
 from sortmark.records import row_int
 from sortmark.spare_reports import (
     low_stock_report,
@@ -16,7 +14,7 @@ from sortmark.spare_reports import (
     spare_movements_by_kind,
     spare_value_by_category,
 )
-from sortmark.store import Store, filter_params
+from sortmark.store import Record, Records, Store, filter_params
 from sortmark.validation import require_date
 from sortmark.validation import require_month as _check_month
 
@@ -28,7 +26,7 @@ __all__ = [
 ]
 
 
-def work_orders_by_status(store: Store) -> list[dict[str, object]]:
+def work_orders_by_status(store: Store) -> Records:
     """Work orders per status with labour, parts and total cents."""
     return store.query(
         "SELECT status, COUNT(*) AS work_orders, "
@@ -40,7 +38,7 @@ def work_orders_by_status(store: Store) -> list[dict[str, object]]:
     )
 
 
-def work_orders_by_priority(store: Store) -> list[dict[str, object]]:
+def work_orders_by_priority(store: Store) -> Records:
     """Open work per priority, in service-level order."""
     return store.query(
         "SELECT priority, COUNT(*) AS work_orders, "
@@ -53,7 +51,7 @@ def work_orders_by_priority(store: Store) -> list[dict[str, object]]:
     )
 
 
-def overdue_work_orders(store: Store, on_date: str) -> list[dict[str, object]]:
+def overdue_work_orders(store: Store, on_date: str) -> Records:
     """Open work past its due date, most overdue first."""
     require_date("on_date", on_date)
     return store.query(
@@ -68,7 +66,7 @@ def overdue_work_orders(store: Store, on_date: str) -> list[dict[str, object]]:
     )
 
 
-def work_order_cost_by_equipment(store: Store) -> list[dict[str, object]]:
+def work_order_cost_by_equipment(store: Store) -> Records:
     """Completed cost and downtime per equipment, dearest first."""
     return store.query(
         "SELECT e.code AS equipment_code, e.name AS equipment_name, "
@@ -84,7 +82,7 @@ def work_order_cost_by_equipment(store: Store) -> list[dict[str, object]]:
     )
 
 
-def work_order_cost_by_month(store: Store, month: str | None = None) -> list[dict[str, object]]:
+def work_order_cost_by_month(store: Store, month: str | None = None) -> Records:
     """Completed cost per closing month, split by work kind."""
     _check_month(month)
     clause = "AND substr(w.closed_on, 1, 7) = ?" if month is not None else ""
@@ -100,7 +98,7 @@ def work_order_cost_by_month(store: Store, month: str | None = None) -> list[dic
     )
 
 
-def labour_parts_split(store: Store) -> dict[str, object]:
+def labour_parts_split(store: Store) -> Record:
     """Labour vs parts share of completed cost, in basis points."""
     row = store.query_one(
         "SELECT COUNT(*) AS completed, "
@@ -109,7 +107,7 @@ def labour_parts_split(store: Store) -> dict[str, object]:
         "COALESCE(SUM(total_cost_cents), 0) AS total_cents "
         "FROM work_orders WHERE status = 'done'"
     )
-    result: dict[str, object] = dict(row) if row is not None else {}
+    result: Record = dict(row) if row is not None else {}
     total = row_int(result, "total_cents") if result else 0
     labour = row_int(result, "labour_cents") if result else 0
     parts = row_int(result, "parts_cents") if result else 0
@@ -118,7 +116,7 @@ def labour_parts_split(store: Store) -> dict[str, object]:
     return result
 
 
-def mttr_by_equipment(store: Store) -> list[dict[str, object]]:
+def mttr_by_equipment(store: Store) -> Records:
     """Mean repair minutes per equipment from breakdown work."""
     return store.query(
         "SELECT e.code AS equipment_code, COUNT(*) AS repairs, "
@@ -130,9 +128,7 @@ def mttr_by_equipment(store: Store) -> list[dict[str, object]]:
     )
 
 
-def availability_by_equipment(
-    store: Store, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+def availability_by_equipment(store: Store, *, facility_id: int | None = None) -> Records:
     """Planned vs downtime minutes and availability bp per equipment.
 
     Only verified or recorded events with a planned-minutes basis
@@ -156,7 +152,7 @@ def availability_by_equipment(
     )
 
 
-def downtime_by_kind(store: Store, month: str | None = None) -> list[dict[str, object]]:
+def downtime_by_kind(store: Store, month: str | None = None) -> Records:
     """Downtime events and minutes per kind, optionally one month."""
     _check_month(month)
     clause = "AND substr(occurred_on, 1, 7) = ?" if month is not None else ""
@@ -171,7 +167,7 @@ def downtime_by_kind(store: Store, month: str | None = None) -> list[dict[str, o
     )
 
 
-def downtime_by_cause(store: Store) -> list[dict[str, object]]:
+def downtime_by_cause(store: Store) -> Records:
     """Downtime minutes per cause; the Pareto view for reliability."""
     return store.query(
         "SELECT cause, COUNT(*) AS events, SUM(duration_minutes) AS downtime_minutes, "
@@ -181,7 +177,7 @@ def downtime_by_cause(store: Store) -> list[dict[str, object]]:
     )
 
 
-def schedule_compliance(store: Store, on_date: str) -> dict[str, object]:
+def schedule_compliance(store: Store, on_date: str) -> Record:
     """Active schedules split by due state on a date, with compliance bp.
 
     Compliant means not overdue; the rate is floored basis points,
@@ -197,7 +193,7 @@ def schedule_compliance(store: Store, on_date: str) -> dict[str, object]:
         "FROM maintenance_schedules WHERE status = 'active'",
         (on_date, on_date, on_date, on_date),
     )
-    result: dict[str, object] = dict(row) if row is not None else {}
+    result: Record = dict(row) if row is not None else {}
     for key in ("active", "overdue", "due_today", "due_soon"):
         result[key] = row_int(result, key) if result.get(key) else 0
     active = row_int(result, "active")
@@ -206,7 +202,7 @@ def schedule_compliance(store: Store, on_date: str) -> dict[str, object]:
     return result
 
 
-def maintenance_summary(store: Store, on_date: str) -> dict[str, object]:
+def maintenance_summary(store: Store, on_date: str) -> Record:
     """One-screen maintenance position for a date."""
     require_date("on_date", on_date)
     row = store.query_one(
@@ -225,7 +221,7 @@ def maintenance_summary(store: Store, on_date: str) -> dict[str, object]:
         "WHERE status != 'obsolete') AS spare_value_cents",
         (on_date, on_date),
     )
-    result: dict[str, object] = {"on_date": on_date}
+    result: Record = {"on_date": on_date}
     if row is not None:
         result.update(row)
     result["schedule_compliance"] = schedule_compliance(store, on_date)

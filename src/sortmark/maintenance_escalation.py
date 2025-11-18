@@ -1,7 +1,5 @@
 """Maintenance escalation: overdue work orders and schedules."""
 
-from __future__ import annotations
-
 from sortmark.maintenance_rules import (
     escalated_priority,
     priority_rank,
@@ -9,9 +7,9 @@ from sortmark.maintenance_rules import (
     work_order_days_overdue,
 )
 from sortmark.records import row_int as _row_int
+from sortmark.records import update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.store import Records, Store
 from sortmark.validation import require_date
 
 
@@ -21,7 +19,7 @@ def escalate_overdue_work_orders(
     *,
     on_date: str,
     actor: str = "cli",
-) -> list[dict[str, object]]:
+) -> Records:
     """Raise priority on open work past its due date, in one batch.
 
     Returns one row per order actually raised; orders already at
@@ -34,7 +32,7 @@ def escalate_overdue_work_orders(
         "AND due_on != '' AND due_on < date(?) ORDER BY due_on, code",
         (on_date,),
     )
-    raised: list[dict[str, object]] = []
+    raised: Records = []
     with store.transaction():
         for order in orders:
             target = escalated_priority(str(order["priority"]), str(order["due_on"]), on_date)
@@ -60,7 +58,7 @@ def escalate_overdue_work_orders(
     return raised
 
 
-def overdue_schedules(store: Store, on_date: str) -> list[dict[str, object]]:
+def overdue_schedules(store: Store, on_date: str) -> Records:
     """Active schedules past due, most overdue first, with escalation."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -70,7 +68,7 @@ def overdue_schedules(store: Store, on_date: str) -> list[dict[str, object]]:
         "ORDER BY s.next_due_on, s.code",
         (on_date,),
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         due = schedule_due(
             str(row["next_due_on"]),

@@ -6,19 +6,22 @@ behind one shipment; creation and the move to issued are
 one transaction.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
 def shipment_results(
     store: Store, registry: SpecRegistry, shipment_id: int, *, verified_only: bool = True
-) -> list[dict[str, object]]:
+) -> Records:
     """Results behind a shipment, through its samples, in id order."""
     get_record(store, registry, "shipment", shipment_id)
     status_clause = "AND r.status = 'verified'" if verified_only else "AND r.status != 'void'"
@@ -30,7 +33,7 @@ def shipment_results(
     )
 
 
-def certificate_blockers(results: list[dict[str, object]]) -> tuple[str, ...]:
+def certificate_blockers(results: Records) -> tuple[str, ...]:
     """Reasons verified results cannot support a certificate."""
     if not results:
         return ("no verified test results for this shipment",)
@@ -53,7 +56,7 @@ def issue_certificate(
     issued_on: str,
     expires_on: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue a quality certificate gated on passing verified results.
 
     At least one verified result must stand behind the shipment and
@@ -108,7 +111,7 @@ def issue_certificate(
 
 def revoke_certificate(
     store: Store, registry: SpecRegistry, certificate_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Revoke a draft or issued certificate."""
     return transition_record(
         store, registry, "quality-certificate", certificate_id, "revoked", actor=actor

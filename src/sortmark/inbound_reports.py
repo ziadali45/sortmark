@@ -7,12 +7,10 @@ same loads. Compliance and reversal shares floor (never overstate),
 while scorecard-style acceptance and contamination round half-up.
 """
 
-from __future__ import annotations
-
 from sortmark.inbound_quality import acceptance_bp, supplier_grade_for
 from sortmark.money import div_half_up, share_bp
 from sortmark.records import row_int as _int
-from sortmark.store import Store, filter_params
+from sortmark.store import Record, Records, Store, filter_params
 from sortmark.validation import require_date
 
 
@@ -21,7 +19,7 @@ def supplier_quality(
     facility_id: int | None = None,
     period_start: str | None = None,
     period_end: str | None = None,
-) -> list[dict[str, object]]:
+) -> Records:
     """Decided-load quality per supplier, worst contamination first."""
     clauses = ["l.status IN ('accepted', 'processed', 'rejected')"]
     params: list[object] = []
@@ -46,7 +44,7 @@ def supplier_quality(
         f"WHERE {' AND '.join(clauses)} GROUP BY p.code",
         tuple(params),
     )
-    report: list[dict[str, object]] = []
+    report: Records = []
     for row in rows:
         net_kg = _int(row, "net_kg")
         # Weighted sum divided once, half-up: exact from stored loads.
@@ -68,7 +66,7 @@ def supplier_quality(
     return report
 
 
-def contamination_trend(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
+def contamination_trend(store: Store, facility_id: int | None = None) -> Records:
     """Monthly weighted contamination per material, decided loads."""
     clause = "AND l.facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
@@ -97,7 +95,7 @@ def contamination_trend(store: Store, facility_id: int | None = None) -> list[di
     ]
 
 
-def published_scorecards(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
+def published_scorecards(store: Store, facility_id: int | None = None) -> Records:
     """Currently published scorecards, best grade first."""
     clause = "AND s.facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
@@ -111,7 +109,7 @@ def published_scorecards(store: Store, facility_id: int | None = None) -> list[d
     )
 
 
-def findings_summary(store: Store, on_date: str) -> dict[str, object]:
+def findings_summary(store: Store, on_date: str) -> Record:
     """Open findings by severity, plus how many are overdue."""
     require_date("on_date", on_date)
     by_severity = store.query(
@@ -130,7 +128,7 @@ def findings_summary(store: Store, on_date: str) -> dict[str, object]:
     return {"open_by_severity": by_severity, "overdue": overdue}
 
 
-def audit_summary(store: Store) -> dict[str, object]:
+def audit_summary(store: Store) -> Record:
     """Audits by status and findings by category."""
     return {
         "audits_by_status": store.query(
@@ -144,7 +142,7 @@ def audit_summary(store: Store) -> dict[str, object]:
     }
 
 
-def appeal_outcomes(store: Store) -> dict[str, object]:
+def appeal_outcomes(store: Store) -> Record:
     """Appeal counts, fees and reversals by outcome, with totals."""
     rows = store.query(
         "SELECT outcome, COUNT(*) AS appeals, SUM(fee_cents) AS fee_cents, "
@@ -161,7 +159,7 @@ def appeal_outcomes(store: Store) -> dict[str, object]:
     }
 
 
-def sampling_compliance(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
+def sampling_compliance(store: Store, facility_id: int | None = None) -> Records:
     """Per-plan sampling compliance in floored basis points.
 
     Collected and verified events count as done; waived events leave
@@ -180,7 +178,7 @@ def sampling_compliance(store: Store, facility_id: int | None = None) -> list[di
         f"{clause} GROUP BY p.code, p.status ORDER BY p.code",
         params,
     )
-    report: list[dict[str, object]] = []
+    report: Records = []
     for row in rows:
         events = _int(row, "events")
         done = _int(row, "done") if row["done"] is not None else 0

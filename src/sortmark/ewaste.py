@@ -9,8 +9,6 @@ Operations live in :mod:`sortmark.ewaste_ops`; reports in
 :mod:`sortmark.ewaste_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_ewaste import (
     BOARD_GRADES,
     CABLE_TYPES,

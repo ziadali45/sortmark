@@ -6,18 +6,16 @@ limits are bound from the rule constants so the SQL and the
 Python rules cannot drift apart silently.
 """
 
-from __future__ import annotations
-
 from sortmark.glass import GRADE_LIMITS_BP, MOISTURE_LIMIT_BP, MOISTURE_MARGINAL_BP
 from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def bunker_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def bunker_standings(store: Store, registry: SpecRegistry) -> Records:
     """Live bunkers by fill share, fullest first."""
     return store.query(
         "SELECT id AS bunker_id, code, label, facility_id, colour, status, "
@@ -35,7 +33,7 @@ def bunker_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
 
 def lots_by_source(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Inbound lot weight and acceptance grouped by cullet source."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
     return store.query(
@@ -61,7 +59,7 @@ def lots_by_source(
     )
 
 
-def colour_mix_totals(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def colour_mix_totals(store: Store, registry: SpecRegistry) -> Record:
     """Accepted inbound colour weights, share-weighted in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS lots, COALESCE(SUM(net_kg), 0) AS net_kg, "
@@ -83,7 +81,7 @@ def colour_mix_totals(store: Store, registry: SpecRegistry) -> dict[str, object]
 
 def sort_yield_by_colour(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Optical sorter yield and purity grouped by target colour."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
@@ -99,14 +97,14 @@ def sort_yield_by_colour(
     )
 
 
-def lot_status_totals(store: Store) -> list[dict[str, object]]:
+def lot_status_totals(store: Store) -> Records:
     """Cullet lots by status through the shared allowlisted helper."""
     return status_totals(
         store, "cullet_lots", "lots", (("net_kg", "net_kg"), ("processed_kg", "processed_kg"))
     )
 
 
-def shipment_status_totals(store: Store) -> list[dict[str, object]]:
+def shipment_status_totals(store: Store) -> Records:
     """Cullet shipments by status through the shared helper."""
     return status_totals(
         store,
@@ -118,7 +116,7 @@ def shipment_status_totals(store: Store) -> list[dict[str, object]]:
 
 def monthly_shipments(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Live cullet shipments by month: weight and net value."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
@@ -137,7 +135,7 @@ def monthly_shipments(
 
 def feed_by_grade(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Furnace feed weight and virgin displacement by grade."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
@@ -159,7 +157,7 @@ def _grade_limit_case(index: int) -> tuple[str, tuple[object, ...]]:
     return f"CASE {whens} ELSE 0 END", params
 
 
-def check_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def check_summary(store: Store, registry: SpecRegistry) -> Record:
     """Cullet check verdict counts across live checks, in SQL."""
     total_case, total_params = _grade_limit_case(0)
     ceramic_case, ceramic_params = _grade_limit_case(1)
@@ -207,7 +205,7 @@ def check_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
     }
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def target_standings(store: Store, registry: SpecRegistry) -> Records:
     """Glass targets with achieved recovery against each goal."""
     return store.query(
         "SELECT id AS target_id, code, facility_id, period_start, "
@@ -221,7 +219,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     )
 
 
-def glass_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def glass_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined glass report: stock, sorting, shipments, targets."""
     require_date("on_date", on_date)
     totals = store.query_one(

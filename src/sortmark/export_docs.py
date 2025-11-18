@@ -8,15 +8,18 @@ date) or explicitly waived; anything else stays outstanding by
 name so the gate can say exactly what is missing.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, list_all_records
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 DOMESTIC_DOC_TYPES = ("waste_transfer_note", "packing_list")
@@ -50,9 +53,7 @@ class ChecklistStatus:
     complete: bool
 
 
-def checklist_status(
-    documents: list[dict[str, object]], *, export_flag: str, on_date: str
-) -> ChecklistStatus:
+def checklist_status(documents: Records, *, export_flag: str, on_date: str) -> ChecklistStatus:
     """Judge a checklist against the required types for its flag.
 
     A required type clears only when a document of that type is
@@ -83,17 +84,13 @@ def checklist_status(
     )
 
 
-def document_blockers(
-    documents: list[dict[str, object]], *, export_flag: str, on_date: str
-) -> tuple[str, ...]:
+def document_blockers(documents: Records, *, export_flag: str, on_date: str) -> tuple[str, ...]:
     """Human-readable dispatch blockers from an incomplete checklist."""
     status = checklist_status(documents, export_flag=export_flag, on_date=on_date)
     return tuple(f"export document {doc_type} is not verified" for doc_type in status.outstanding)
 
 
-def shipment_documents(
-    store: Store, registry: SpecRegistry, shipment_id: int
-) -> list[dict[str, object]]:
+def shipment_documents(store: Store, registry: SpecRegistry, shipment_id: int) -> Records:
     """Every checklist document recorded against a shipment."""
     return list_all_records(
         store, registry, "export-document", filters={"shipment_id": shipment_id}
@@ -110,7 +107,7 @@ def create_export_checklist(
     booking_id: int | None = None,
     include_optional: bool = False,
     actor: str = "cli",
-) -> list[dict[str, object]]:
+) -> Records:
     """Create the required checklist for a shipment in one transaction.
 
     Types already on the checklist are skipped, so re-running after
@@ -124,12 +121,12 @@ def create_export_checklist(
     wanted = [(doc_type, "required") for doc_type in required]
     if include_optional:
         wanted.extend((doc_type, "optional") for doc_type in OPTIONAL_DOC_TYPES)
-    created: list[dict[str, object]] = []
+    created: Records = []
     with store.transaction():
         for doc_type, requirement in wanted:
             if doc_type in existing:
                 continue
-            values: dict[str, object] = {
+            values: Record = {
                 "code": f"{code_prefix}-{doc_type.upper()}",
                 "shipment_id": shipment_id,
                 "doc_type": doc_type,
@@ -150,7 +147,7 @@ def prepare_document(
     issued_on: str,
     expires_on: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a pending or rejected document prepared with its dates."""
     require_date("issued_on", issued_on)
     if expires_on:
@@ -179,7 +176,7 @@ def verify_document(
     verified_by: str,
     on_date: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Verify a prepared document; expired paper cannot verify."""
     require_date("on_date", on_date)
     document = get_record(store, registry, "export-document", document_id)

@@ -5,8 +5,6 @@ stable machine-readable ``code``. Bare ``assert`` is never used for
 control flow in this package.
 """
 
-from __future__ import annotations
-
 
 class SortmarkError(ValueError):
     """Base class for all expected, caller-visible failures.

@@ -8,8 +8,6 @@ operations live in :mod:`sortmark.finance`, which
 re-exports these names.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.energy_allocation import allocate_largest_remainder

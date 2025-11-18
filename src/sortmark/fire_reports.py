@@ -6,8 +6,6 @@ pass. Open thermal alarms age from their raised date; a camera
 with repeated false alarms is visible beside its real ones.
 """
 
-from __future__ import annotations
-
 from sortmark.fire import (
     alarm_pass_bp,
     extinguisher_due,
@@ -21,13 +19,13 @@ from sortmark.fire import (
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 
-def zone_risk_register(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def zone_risk_register(store: Store, registry: SpecRegistry) -> Records:
     """Every zone by live risk score, highest first."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for zone in list_all_records(store, registry, "fire-zone"):
         maximum = row_int(zone, "max_stock_kg")
         current = row_int(zone, "current_stock_kg")
@@ -52,12 +50,10 @@ def zone_risk_register(store: Store, registry: SpecRegistry) -> list[dict[str, o
     return rows
 
 
-def extinguisher_due_list(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def extinguisher_due_list(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """In-service and overdue extinguishers by next service date."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     units = rows_by_status(store, registry, "extinguisher", ("in_service", "overdue"))
     for unit in units:
         rows.append(
@@ -80,9 +76,9 @@ def extinguisher_due_list(
     return rows
 
 
-def alarm_test_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def alarm_test_summary(store: Store, registry: SpecRegistry) -> Records:
     """Alarm device pass rates grouped by facility."""
-    grouped: dict[int, dict[str, object]] = {}
+    grouped: dict[int, Record] = {}
     tests = rows_by_status(store, registry, "fire-alarm-test", ("recorded", "verified"))
     for test in tests:
         facility_id = row_int(test, "facility_id")
@@ -102,16 +98,16 @@ def alarm_test_summary(store: Store, registry: SpecRegistry) -> list[dict[str, o
     return rows
 
 
-def hydrant_adequacy(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def hydrant_adequacy(store: Store, registry: SpecRegistry) -> Records:
     """Latest hydrant check per location with its adequacy verdict."""
-    latest: dict[str, dict[str, object]] = {}
+    latest: dict[str, Record] = {}
     checks = rows_by_status(store, registry, "hydrant-check", ("recorded", "verified"))
     for check in checks:
         location = str(check["location"])
         current = latest.get(location)
         if current is None or str(check["checked_on"]) >= str(current["checked_on"]):
             latest[location] = check
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for location in sorted(latest):
         check = latest[location]
         flow = row_int(check, "flow_litres_per_minute")
@@ -129,16 +125,14 @@ def hydrant_adequacy(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return rows
 
 
-def open_thermal_alarms(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def open_thermal_alarms(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Raised and acknowledged alarms with age and severity."""
     require_date("on_date", on_date)
     cameras = {
         row_int(camera, "id"): camera
         for camera in list_all_records(store, registry, "thermal-camera")
     }
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     alarms = rows_by_status(store, registry, "thermal-alarm", ("raised", "acknowledged"))
     for alarm in alarms:
         camera = cameras.get(row_int(alarm, "camera_id"))
@@ -161,9 +155,9 @@ def open_thermal_alarms(
     return rows
 
 
-def hot_load_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def hot_load_summary(store: Store, registry: SpecRegistry) -> Records:
     """Hot load events grouped by handling band and action."""
-    grouped: dict[tuple[str, str], dict[str, object]] = {}
+    grouped: dict[tuple[str, str], Record] = {}
     for event in list_all_records(store, registry, "hot-load-event"):
         band = hot_load_band(row_int(event, "temperature_celsius_x10"))
         key = (band, str(event["action"]))
@@ -179,9 +173,9 @@ def hot_load_summary(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return rows
 
 
-def fire_watch_compliance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def fire_watch_compliance(store: Store, registry: SpecRegistry) -> Records:
     """Watch completion and check coverage grouped by zone."""
-    grouped: dict[int, dict[str, object]] = {}
+    grouped: dict[int, Record] = {}
     for watch in list_all_records(store, registry, "fire-watch"):
         zone_id = row_int(watch, "zone_id")
         entry = grouped.setdefault(
@@ -215,7 +209,7 @@ def fire_watch_compliance(store: Store, registry: SpecRegistry) -> list[dict[str
     return rows
 
 
-def fire_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def fire_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined fire prevention report for one date."""
     require_date("on_date", on_date)
     zones = zone_risk_register(store, registry)

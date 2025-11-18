@@ -19,11 +19,10 @@ from sortmark.people import (
     user_roles,
 )
 from sortmark.people_reports import headcount_by_role, headcount_by_status, users_without_role
-from sortmark.records import create_record
+from sortmark.records import create_record, transition_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def seed(store: Store) -> tuple[SpecRegistry, dict[str, int]]:

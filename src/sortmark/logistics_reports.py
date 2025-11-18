@@ -7,19 +7,17 @@ count toward cost once dispatched (or delivered): a draft quote is
 not yet money spent, and a cancelled booking never travelled.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.logistics import cost_per_tonne_cents, utilisation_bp
 from sortmark.reports import status_totals
-from sortmark.store import Store
+from sortmark.store import Records, Store
 from sortmark.validation import require_date
 
 TRAVELLED = "status IN ('dispatched', 'delivered')"
 
 
-def _with_cost_per_tonne(rows: list[dict[str, object]]) -> list[dict[str, object]]:
-    enriched: list[dict[str, object]] = []
+def _with_cost_per_tonne(rows: Records) -> Records:
+    enriched: Records = []
     for row in rows:
         total_cents = int(str(row["total_cents"]))
         booked_kg = int(str(row["booked_kg"]))
@@ -34,7 +32,7 @@ def _with_cost_per_tonne(rows: list[dict[str, object]]) -> list[dict[str, object
     return enriched
 
 
-def haulage_cost_by_carrier(store: Store) -> list[dict[str, object]]:
+def haulage_cost_by_carrier(store: Store) -> Records:
     """Travelled bookings, kg and exact cost per tonne, per carrier."""
     rows = store.query(
         "SELECT carrier_id, COUNT(*) AS bookings, SUM(booked_kg) AS booked_kg, "
@@ -46,7 +44,7 @@ def haulage_cost_by_carrier(store: Store) -> list[dict[str, object]]:
     return _with_cost_per_tonne(rows)
 
 
-def haulage_cost_by_month(store: Store) -> list[dict[str, object]]:
+def haulage_cost_by_month(store: Store) -> Records:
     """Travelled kg and cost per tonne per dispatch month."""
     rows = store.query(
         "SELECT substr(dispatched_on, 1, 7) AS month, COUNT(*) AS bookings, "
@@ -57,7 +55,7 @@ def haulage_cost_by_month(store: Store) -> list[dict[str, object]]:
     return _with_cost_per_tonne(rows)
 
 
-def haulage_cost_by_destination(store: Store) -> list[dict[str, object]]:
+def haulage_cost_by_destination(store: Store) -> Records:
     """Travelled kg and cost per tonne per destination lane."""
     rows = store.query(
         "SELECT destination, destination_country, export_flag, "
@@ -70,7 +68,7 @@ def haulage_cost_by_destination(store: Store) -> list[dict[str, object]]:
     return _with_cost_per_tonne(rows)
 
 
-def booking_status_totals(store: Store) -> list[dict[str, object]]:
+def booking_status_totals(store: Store) -> Records:
     """Booking count, kg and quoted cents per lifecycle status."""
     return status_totals(
         store,
@@ -80,7 +78,7 @@ def booking_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def carrier_utilisation(store: Store) -> list[dict[str, object]]:
+def carrier_utilisation(store: Store) -> Records:
     """Booked versus capacity kg per carrier, fill rate in bp."""
     rows = store.query(
         "SELECT carrier_id, COUNT(*) AS bookings, SUM(booked_kg) AS booked_kg, "
@@ -98,7 +96,7 @@ def carrier_utilisation(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def overdue_bookings(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def overdue_bookings(store: Store, *, on_date: str) -> Records:
     """Booked or loading loads whose planned date has passed."""
     require_date("on_date", on_date)
     return store.query(
@@ -112,7 +110,7 @@ def overdue_bookings(store: Store, *, on_date: str) -> list[dict[str, object]]:
     )
 
 
-def export_completeness(store: Store) -> list[dict[str, object]]:
+def export_completeness(store: Store) -> Records:
     """Required documents cleared versus outstanding, per shipment."""
     return store.query(
         "SELECT shipment_id, "
@@ -125,7 +123,7 @@ def export_completeness(store: Store) -> list[dict[str, object]]:
     )
 
 
-def outstanding_documents(store: Store) -> list[dict[str, object]]:
+def outstanding_documents(store: Store) -> Records:
     """Required documents not yet verified or waived, by shipment."""
     return store.query(
         "SELECT shipment_id, booking_id, doc_type, status, expires_on "
@@ -135,7 +133,7 @@ def outstanding_documents(store: Store) -> list[dict[str, object]]:
     )
 
 
-def unit_status_totals(store: Store) -> list[dict[str, object]]:
+def unit_status_totals(store: Store) -> Records:
     """Transport units per kind and status, with total capacity."""
     return store.query(
         "SELECT kind, status, COUNT(*) AS units, SUM(capacity_kg) AS capacity_kg "
@@ -143,9 +141,7 @@ def unit_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def carriers_expiring(
-    store: Store, *, on_date: str, within_days: int = 30
-) -> list[dict[str, object]]:
+def carriers_expiring(store: Store, *, on_date: str, within_days: int = 30) -> Records:
     """Active carriers whose licence or insurance lapses soon.
 
     Undeclared dates are reported too: a carrier with no expiry on
@@ -166,7 +162,7 @@ def carriers_expiring(
     )
 
 
-def empty_running_km(store: Store) -> list[dict[str, object]]:
+def empty_running_km(store: Store) -> Records:
     """Unit movement kilometres with and without a booking, per unit."""
     return store.query(
         "SELECT unit_id, "

@@ -8,8 +8,6 @@ cover more data-bearing units than the intake held. Exact
 figures come from :mod:`sortmark.ewaste`.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_ewaste import BOARD_GRADES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.ewaste import (
@@ -34,16 +32,22 @@ from sortmark.ewaste_lots import batch_at_facility as _batch_at_facility
 from sortmark.ewaste_lots import book_cable_lot as book_cable_lot
 from sortmark.ewaste_lots import manifest_hazardous_component as manifest_hazardous_component
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_choice
 
 
 def accept_device_intake(
     store: Store, registry: SpecRegistry, intake_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Gate a received intake and value its expected recovery.
 
     The verdict comes from the intake's own hazardous and
@@ -103,7 +107,7 @@ def complete_dismantle_batch(
     hazardous_grams: int = 0,
     units_processed: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a dismantle batch with its recovered yield.
 
     Recovered, residue and hazardous grams together may not
@@ -183,7 +187,7 @@ def book_circuit_board_lot(
     price_cents_per_kg: int = 0,
     dismantle_batch_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Book a circuit-board lot priced by grade at booking.
 
     With no agreed price the grade band price stands; either
@@ -196,7 +200,7 @@ def book_circuit_board_lot(
     total = board_value_at_price_cents(grams, price, contamination_bp)
     with store.transaction():
         _batch_at_facility(store, registry, dismantle_batch_id, facility_id)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "label": label,
@@ -214,7 +218,7 @@ def book_circuit_board_lot(
 
 def classify_battery_lot(
     store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Classify a stored battery lot and price its disposal.
 
     The hazard band comes from chemistry, damaged share and
