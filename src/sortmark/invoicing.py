@@ -1,12 +1,9 @@
 """Invoice totals: tax in basis points, integer cents, half-up."""
 
-from __future__ import annotations
-
 from sortmark.money import bp_share_cents
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.store import Record, Store
 
 
 def tax_cents(amount_cents: int, tax_bp: int) -> int:
@@ -26,7 +23,7 @@ def invoice_for_shipment(
     tax_bp: int,
     issued_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     shipment = get_record(store, registry, "shipment", shipment_id)
     amount = row_int(shipment, "total_cents")
     return create_record(
@@ -48,7 +45,7 @@ def invoice_for_shipment(
 
 def retotal_invoice(
     store: Store, registry: SpecRegistry, invoice_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     invoice = get_record(store, registry, "invoice", invoice_id)
     total = invoice_total_cents(row_int(invoice, "amount_cents"), row_int(invoice, "tax_bp"))
     return update_record(

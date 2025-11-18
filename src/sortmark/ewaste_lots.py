@@ -5,8 +5,6 @@ these names. Checks and writes share one transaction;
 exact figures come from :mod:`sortmark.ewaste`.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_ewaste import CABLE_TYPES
 from sortmark.errors import ConflictError
 from sortmark.ewaste import (
@@ -16,10 +14,16 @@ from sortmark.ewaste import (
     hazardous_rate_cents_per_kg,
 )
 from sortmark.money import div_half_up, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_choice
 
 
@@ -46,7 +50,7 @@ def book_cable_lot(
     insulation_bp: int = 0,
     dismantle_batch_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Book a cable lot valued on its metal content.
 
     The stored per-kilogram rate is the effective rate from
@@ -58,7 +62,7 @@ def book_cable_lot(
     price = cable_price_cents_per_kg(cable_type, copper_bp, insulation_bp)
     with store.transaction():
         batch_at_facility(store, registry, dismantle_batch_id, facility_id)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "label": label,
@@ -77,7 +81,7 @@ def book_cable_lot(
 
 def manifest_hazardous_component(
     store: Store, registry: SpecRegistry, component_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Manifest a hazardous component at its disposal rate.
 
     With no agreed rate the kind's indicative rate stands;
