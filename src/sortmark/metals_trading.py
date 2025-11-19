@@ -6,8 +6,6 @@ exact rules in :mod:`sortmark.metals` so a stored total always
 matches the figure the operation reported.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_metals import METAL_TYPES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.metals import (
@@ -23,16 +21,15 @@ from sortmark.metals import (
     target_verdict,
 )
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_choice, require_date
 
 
 def activate_metal_grade(
     store: Store, registry: SpecRegistry, grade_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Activate a draft grade, pricing it from its band if unset.
 
     A grade with no agreed price takes the indicative
@@ -66,7 +63,7 @@ def complete_shear_order(
     output_kg: int,
     scrap_kg: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a shear order with its yield and scrap shares.
 
     Output plus offcut scrap cannot exceed the order input;
@@ -119,7 +116,7 @@ def bale_metal(
     metal_grade_id: int | None = None,
     party_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Book a metal bale with density and total priced at booking.
 
     A bale under the density floor is refused: it would waste
@@ -143,7 +140,7 @@ def bale_metal(
             price = row_int(grade, "price_cents_per_kg")
         if price == 0:
             price = BASE_PRICE_CENTS_PER_KG[metal_type]
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "label": label,
@@ -174,7 +171,7 @@ def advance_metal_bale(
     *,
     to_status: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Reserve or ship a stored bale along its lifecycle."""
     if to_status not in ("reserved", "shipped", "stored"):
         raise ValidationError("to_status must be reserved, shipped or stored")
@@ -191,7 +188,7 @@ def close_metal_target(
     *,
     actual_kg: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close an open target met or missed on its actual weight."""
     if actual_kg is not None:
         require_non_negative("actual_kg", actual_kg)
