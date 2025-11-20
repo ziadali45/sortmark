@@ -7,8 +7,6 @@ windrow operations live in :mod:`sortmark.organics`, which
 re-exports these operations.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.organics_rules import (
     maturity_grade,
@@ -16,10 +14,9 @@ from sortmark.organics_rules import (
     screening_shares_bp,
     windrow_age_days,
 )
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -37,7 +34,7 @@ def record_quality_test(
     stability_index: int,
     pathogen_result: str = "pending",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a compost quality test against a windrow.
 
     A pathogen failure on a mature windrow sends it back to
@@ -85,7 +82,7 @@ def record_quality_test(
 
 def mature_windrow(
     store: Store, registry: SpecRegistry, windrow_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Mark a curing windrow mature at eight weeks or older."""
     require_date("on_date", on_date)
     with store.transaction():
@@ -113,7 +110,7 @@ def record_screening(
     reject_kg: int,
     screen_mm: int = 10,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Screen a mature windrow and restate what remains.
 
     Outputs cannot exceed input, and input cannot exceed what
