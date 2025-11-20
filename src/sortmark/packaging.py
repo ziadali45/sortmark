@@ -9,8 +9,6 @@ actually on the shelf. Reports live in
 :mod:`sortmark.packaging_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.packaging_pallets import move_pallets as move_pallets
@@ -25,10 +23,16 @@ from sortmark.packaging_rules import stock_value_cents as stock_value_cents
 from sortmark.packaging_rules import usage_per_bale_milli as usage_per_bale_milli
 from sortmark.packaging_rules import waste_bp as waste_bp
 from sortmark.packaging_rules import weighted_unit_cost_cents as weighted_unit_cost_cents
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
@@ -44,7 +48,7 @@ def receive_packaging_batch(
     party_id: int | None = None,
     expires_on: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive a supplier batch onto an item's shelf balance."""
     require_date("received_on", received_on)
     require_positive("quantity", quantity)
@@ -57,7 +61,7 @@ def receive_packaging_batch(
         item = get_record(store, registry, "packaging-item", item_id)
         if str(item["status"]) != "active":
             raise ConflictError(f"packaging item {item['code']} is {item['status']}")
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "item_id": item_id,
             "received_on": received_on,
@@ -95,7 +99,7 @@ def issue_packaging(
     waste_quantity: int = 0,
     material_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue packaging oldest-batch-first and record the usage.
 
     Batches deplete in receipt order; an issue the shelf cannot
@@ -116,7 +120,7 @@ def issue_packaging(
         batches = list_all_records(store, registry, "packaging-batch", filters={"item_id": item_id})
         available = [batch for batch in batches if str(batch["status"]) == "available"]
         remaining = quantity
-        allocations: list[dict[str, object]] = []
+        allocations: Records = []
         for batch in available:
             if remaining == 0:
                 break
@@ -147,7 +151,7 @@ def issue_packaging(
             raise ConflictError(
                 f"item {item['code']} batches cover {quantity - remaining} of {quantity}"
             )
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "item_id": item_id,
             "used_on": used_on,
@@ -171,7 +175,7 @@ def issue_packaging(
 
 def reconcile_packaging_count(
     store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Reconcile a counting packaging count onto the item balance."""
     with store.transaction():
         count = get_record(store, registry, "packaging-count", count_id)
@@ -211,7 +215,7 @@ def use_labels(
     labels_used: int,
     labels_void: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record labels used and voided against an open label batch.
 
     Used plus void may never pass printed; a batch whose labels
@@ -252,7 +256,7 @@ def credit_supplier_return(
     *,
     credit_cents: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Credit a collected supplier return and draw down the item.
 
     The returned quantity leaves the shelf balance only when the
