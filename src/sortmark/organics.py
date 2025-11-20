@@ -12,8 +12,6 @@ are re-exported here. Reports live in
 :mod:`sortmark.organics_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
 from sortmark.organics_ops import (
@@ -72,10 +70,9 @@ from sortmark.organics_screening import mature_windrow as mature_windrow
 from sortmark.organics_screening import record_quality_test as record_quality_test
 from sortmark.organics_screening import record_screening as record_screening
 from sortmark.organics_windrows import form_windrow as form_windrow
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 from sortmark.validation import require_percent_bp as _require_bp
 
@@ -133,7 +130,7 @@ __all__ = [
 
 def accept_feedstock(
     store: Store, registry: SpecRegistry, batch_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Gate a received batch: accept, quarantine or reject it.
 
     The verdict comes from the batch's own contamination and
@@ -168,7 +165,7 @@ def accept_feedstock(
 
 def activate_windrow(
     store: Store, registry: SpecRegistry, windrow_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move a forming windrow into its active heating phase."""
     with store.transaction():
         windrow = get_record(store, registry, "windrow", windrow_id)
@@ -190,7 +187,7 @@ def record_turning(
     moisture_bp: int,
     water_added_litres: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a windrow turning, watering it in the same step.
 
     Only an active or curing windrow is turned. Water added
@@ -239,7 +236,7 @@ def record_turning(
 
 def start_curing(
     store: Store, registry: SpecRegistry, windrow_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Move an active windrow to curing once it is old enough.
 
     Curing before four weeks risks dispatching immature
