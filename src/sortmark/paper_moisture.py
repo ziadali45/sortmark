@@ -7,8 +7,6 @@ would carry at the grade target moisture before any
 price is applied.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import (
     div_half_up,
