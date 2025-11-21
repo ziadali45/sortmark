@@ -10,8 +10,6 @@ operations live in :mod:`sortmark.paper_ops`; reports live in
 :mod:`sortmark.paper_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import (
     bp_share_cents,
