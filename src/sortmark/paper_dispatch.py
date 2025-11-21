@@ -6,8 +6,6 @@ always reconcile. Voiding a dispatched shipment returns its
 weight; a delivered shipment is final.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.paper import (
@@ -18,10 +16,9 @@ from sortmark.paper import (
     stock_after_g,
 )
 from sortmark.paper_ops import check_facility
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -40,7 +37,7 @@ def dispatch_paper_shipment(
     price_cents_per_tonne: int | None = None,
     haul_cents: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a priced paper shipment from a fibre lot.
 
     The lot must be available at this facility and hold the
@@ -121,7 +118,7 @@ def deliver_paper_shipment(
     shipment_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a dispatched shipment delivered; delivery is final."""
     with store.transaction():
         shipment = get_record(store, registry, "paper-shipment", shipment_id)
@@ -139,7 +136,7 @@ def void_paper_shipment(
     shipment_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a dispatched shipment, returning weight to its lot.
 
     The returned weight must still fit the lot capacity, and a
@@ -185,7 +182,7 @@ def remove_reject_load(
     reject_load_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a pending reject load removed from the plant."""
     with store.transaction():
         load = get_record(store, registry, "reject-load", reject_load_id)

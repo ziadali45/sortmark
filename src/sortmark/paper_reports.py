@@ -6,17 +6,15 @@ limits are read from the grade rows themselves so the SQL and
 the Python rules cannot drift apart silently.
 """
 
-from __future__ import annotations
-
 from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def fibre_lot_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def fibre_lot_standings(store: Store, registry: SpecRegistry) -> Records:
     """Live fibre lots by fill share, fullest first."""
     return store.query(
         "SELECT id AS fibre_lot_id, code, facility_id, grade_id, status, "
@@ -35,7 +33,7 @@ def fibre_lot_standings(store: Store, registry: SpecRegistry) -> list[dict[str, 
 
 def bales_by_grade(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Inbound bale weight and acceptance grouped by paper grade."""
     clause, params = _facility_clause(facility_id, "b.facility_id")
     return store.query(
@@ -60,7 +58,7 @@ def bales_by_grade(
     )
 
 
-def moisture_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def moisture_summary(store: Store, registry: SpecRegistry) -> Record:
     """Moisture test counts and average measured moisture, in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS tests, "
@@ -79,12 +77,12 @@ def moisture_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
     }
 
 
-def bale_status_totals(store: Store) -> list[dict[str, object]]:
+def bale_status_totals(store: Store) -> Records:
     """Paper bales by status through the shared allowlisted helper."""
     return status_totals(store, "paper_bales", "bales", (("net_g", "net_g"), ("dry_g", "dry_g")))
 
 
-def shipment_status_totals(store: Store) -> list[dict[str, object]]:
+def shipment_status_totals(store: Store) -> Records:
     """Paper shipments by status through the shared helper."""
     return status_totals(
         store,
@@ -96,7 +94,7 @@ def shipment_status_totals(store: Store) -> list[dict[str, object]]:
 
 def repulp_yield_by_grade(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Repulp yield and loss grouped by the fibre lot grade."""
     clause, params = _facility_clause(facility_id, "r.facility_id")
     return store.query(
@@ -119,7 +117,7 @@ def repulp_yield_by_grade(
 
 def monthly_shipments(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Live paper shipments by month: billable weight and value."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
@@ -139,7 +137,7 @@ def monthly_shipments(
 
 def reject_summary(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Reject loads by destination: weight and disposal cost."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
@@ -152,7 +150,7 @@ def reject_summary(
     )
 
 
-def paper_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def paper_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined paper report: bales, fibre, repulp, shipments."""
     require_date("on_date", on_date)
     totals = store.query_one(
