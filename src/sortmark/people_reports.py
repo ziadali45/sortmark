@@ -5,15 +5,13 @@ Net shift minutes reuse the expression from :mod:`sortmark.shift_reports`
 so overnight shifts and breaks are counted identically everywhere.
 """
 
-from __future__ import annotations
-
 from sortmark.shift_reports import NET_MINUTES_SQL
 from sortmark.shift_rules import STANDARD_SHIFT_MINUTES
-from sortmark.store import Store, filter_params
+from sortmark.store import Records, Store, filter_params
 from sortmark.validation import require_date, require_int
 
 
-def headcount_by_role(store: Store) -> list[dict[str, object]]:
+def headcount_by_role(store: Store) -> Records:
     """Users holding each role, split by how many are active."""
     return store.query(
         "SELECT r.code AS role_code, r.name AS role_name, r.status AS role_status, "
@@ -26,7 +24,7 @@ def headcount_by_role(store: Store) -> list[dict[str, object]]:
     )
 
 
-def headcount_by_status(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
+def headcount_by_status(store: Store, facility_id: int | None = None) -> Records:
     clause = "WHERE facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
     return store.query(
@@ -35,7 +33,7 @@ def headcount_by_status(store: Store, facility_id: int | None = None) -> list[di
     )
 
 
-def users_without_role(store: Store) -> list[dict[str, object]]:
+def users_without_role(store: Store) -> Records:
     """Invited/active users holding no active role assignment."""
     return store.query(
         "SELECT u.* FROM users u WHERE u.status IN ('invited', 'active') "
@@ -44,7 +42,7 @@ def users_without_role(store: Store) -> list[dict[str, object]]:
     )
 
 
-def shift_minutes_by_facility_week(store: Store, week_start: str) -> list[dict[str, object]]:
+def shift_minutes_by_facility_week(store: Store, week_start: str) -> Records:
     """Net and overtime minutes per facility for a 7-day week."""
     require_date("week_start", week_start)
     return store.query(
@@ -61,9 +59,7 @@ def shift_minutes_by_facility_week(store: Store, week_start: str) -> list[dict[s
     )
 
 
-def gate_movements_by_day(
-    store: Store, facility_id: int, from_date: str, to_date: str
-) -> list[dict[str, object]]:
+def gate_movements_by_day(store: Store, facility_id: int, from_date: str, to_date: str) -> Records:
     """Vehicle movements and payload per day and direction."""
     require_date("from_date", from_date)
     require_date("to_date", to_date)
@@ -78,7 +74,7 @@ def gate_movements_by_day(
     )
 
 
-def overdue_passes(store: Store, on_date: str) -> list[dict[str, object]]:
+def overdue_passes(store: Store, on_date: str) -> Records:
     """Issued passes whose window has ended; ready to expire."""
     require_date("on_date", on_date)
     return store.query(
@@ -88,7 +84,7 @@ def overdue_passes(store: Store, on_date: str) -> list[dict[str, object]]:
     )
 
 
-def pass_status_counts(store: Store, facility_id: int | None = None) -> list[dict[str, object]]:
+def pass_status_counts(store: Store, facility_id: int | None = None) -> Records:
     clause = "WHERE facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
     return store.query(
@@ -98,14 +94,14 @@ def pass_status_counts(store: Store, facility_id: int | None = None) -> list[dic
     )
 
 
-def visitors_on_site_by_facility(store: Store) -> list[dict[str, object]]:
+def visitors_on_site_by_facility(store: Store) -> Records:
     return store.query(
         "SELECT facility_id, COUNT(*) AS visitors FROM visitors "
         "WHERE status = 'signed_in' GROUP BY facility_id ORDER BY facility_id"
     )
 
 
-def vehicles_on_site_by_facility(store: Store) -> list[dict[str, object]]:
+def vehicles_on_site_by_facility(store: Store) -> Records:
     return store.query(
         "SELECT facility_id, COUNT(*) AS vehicles, "
         "COALESCE(SUM(last_payload_kg), 0) AS payload_kg FROM vehicles "
@@ -113,7 +109,7 @@ def vehicles_on_site_by_facility(store: Store) -> list[dict[str, object]]:
     )
 
 
-def passes_expiring_within(store: Store, on_date: str, within_days: int) -> list[dict[str, object]]:
+def passes_expiring_within(store: Store, on_date: str, within_days: int) -> Records:
     """Issued passes expiring in the next ``within_days`` days."""
     require_date("on_date", on_date)
     require_int("within_days", within_days, minimum=0)
@@ -125,7 +121,7 @@ def passes_expiring_within(store: Store, on_date: str, within_days: int) -> list
     )
 
 
-def active_passes(store: Store, facility_id: int, on_date: str) -> list[dict[str, object]]:
+def active_passes(store: Store, facility_id: int, on_date: str) -> Records:
     """Passes usable at a facility on a date."""
     require_date("on_date", on_date)
     return store.query(
@@ -135,7 +131,7 @@ def active_passes(store: Store, facility_id: int, on_date: str) -> list[dict[str
     )
 
 
-def vehicles_on_site(store: Store, facility_id: int) -> list[dict[str, object]]:
+def vehicles_on_site(store: Store, facility_id: int) -> Records:
     return store.query(
         "SELECT * FROM vehicles WHERE facility_id = ? AND status = 'on_site' "
         "ORDER BY checked_in_at, code",
