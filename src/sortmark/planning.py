@@ -11,8 +11,6 @@ plan behind. Reports live in
 compares; it never records a run or a shift.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.planning_rules import breach_threshold_bp as breach_threshold_bp
 from sortmark.planning_rules import coverage_bp as coverage_bp
@@ -30,24 +28,21 @@ from sortmark.planning_rules import shortage_kg as shortage_kg
 from sortmark.planning_rules import utilisation_bp as utilisation_bp
 from sortmark.planning_rules import variance_bp as variance_bp
 from sortmark.planning_rules import variance_kg as variance_kg
-from sortmark.records import get_record, list_all_records, row_int
+from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date as _require_date
 
 LIVE_PLAN_LINE_STATUSES = ("planned", "scheduled", "in_progress", "completed")
 LIVE_RESERVATION_STATUSES = ("held", "confirmed")
 
 
-def _plan_lines(store: Store, registry: SpecRegistry, plan_id: int) -> list[dict[str, object]]:
+def _plan_lines(store: Store, registry: SpecRegistry, plan_id: int) -> Records:
     rows = list_all_records(store, registry, "plan-line", filters={"plan_id": plan_id})
     return [row for row in rows if str(row["status"]) in LIVE_PLAN_LINE_STATUSES]
 
 
-def _overlapping(
-    rows: list[dict[str, object]], starts_on: str, ends_on: str
-) -> list[dict[str, object]]:
+def _overlapping(rows: Records, starts_on: str, ends_on: str) -> Records:
     return [
         row
         for row in rows
@@ -57,7 +52,7 @@ def _overlapping(
 
 def refresh_line_capacity(
     store: Store, registry: SpecRegistry, capacity_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Recompute effective capacity, planned kg and utilisation.
 
     Planned kilograms are the live plan lines on the same sorting
@@ -94,7 +89,7 @@ def refresh_line_capacity(
 
 def refresh_plan_totals(
     store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Store live plan-line planned/actual totals on the plan."""
     lines = _plan_lines(store, registry, plan_id)
     return update_record(
@@ -113,8 +108,8 @@ def refresh_plan_totals(
 def _capacity_blockers(
     store: Store,
     registry: SpecRegistry,
-    plan: dict[str, object],
-    lines: list[dict[str, object]],
+    plan: Record,
+    lines: Records,
 ) -> list[str]:
     blockers: list[str] = []
     by_line: dict[int, int] = {}
@@ -157,15 +152,15 @@ def _capacity_blockers(
 def _material_blockers(
     store: Store,
     registry: SpecRegistry,
-    plan: dict[str, object],
-    lines: list[dict[str, object]],
+    plan: Record,
+    lines: Records,
 ) -> list[str]:
     blockers: list[str] = []
     by_material: dict[int, int] = {}
     for row in lines:
         material_id = row_int(row, "material_id")
         by_material[material_id] = by_material.get(material_id, 0) + row_int(row, "planned_kg")
-    availability_by_material: dict[int, list[dict[str, object]]] = {}
+    availability_by_material: dict[int, Records] = {}
     for availability in list_all_records(store, registry, "material-availability"):
         key = row_int(availability, "material_id")
         availability_by_material.setdefault(key, []).append(availability)
@@ -234,7 +229,7 @@ def freeze_plan(
     *,
     frozen_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Freeze a feasible draft plan and confirm its reservations.
 
     One transaction: totals refresh, planned lines move to
@@ -277,7 +272,7 @@ def freeze_plan(
 
 def assert_plan_line_editable(
     store: Store, registry: SpecRegistry, plan_line_id: int, *, on_date: str
-) -> dict[str, object]:
+) -> Record:
     """Refuse changes to a plan line inside its plan freeze window.
 
     Rolling plans replan freely beyond the horizon, but a frozen
