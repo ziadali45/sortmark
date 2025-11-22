@@ -5,14 +5,11 @@ revoking never deletes history. Effective permissions are the union
 of the lists stored as data on a user's active roles.
 """
 
-from __future__ import annotations
-
 from sortmark.audit import record_audit
 from sortmark.errors import AuthorizationError, ConflictError
-from sortmark.records import get_record
+from sortmark.records import get_record, transition_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 ADMIN_PERMISSION = "user.admin"
@@ -76,7 +73,7 @@ def assign_role(
     *,
     on_date: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Assign an active role to a user; duplicates are a conflict.
 
     Status and duplicate checks run inside the write transaction
@@ -94,7 +91,7 @@ def _assign_role_locked(
     role_id: int,
     assigned_on: str,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     user = get_record(store, registry, "user", user_id)
     role = get_record(store, registry, "role", role_id)
     if user["status"] == "deactivated":
@@ -136,7 +133,7 @@ def revoke_role(
     *,
     on_date: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Revoke an active assignment, keeping the history row.
 
     Assignment and last-admin checks run inside the write
@@ -155,7 +152,7 @@ def _revoke_role_locked(
     role_id: int,
     revoked_on: str,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     user = get_record(store, registry, "user", user_id)
     role = get_record(store, registry, "role", role_id)
     assignment = store.query_one(
@@ -187,7 +184,7 @@ def _revoke_role_locked(
     return row
 
 
-def user_roles(store: Store, user_id: int) -> list[dict[str, object]]:
+def user_roles(store: Store, user_id: int) -> Records:
     """Active role assignments for a user, oldest first."""
     return store.query(
         "SELECT ur.id AS assignment_id, ur.assigned_on, r.id AS role_id, r.code, "
@@ -205,7 +202,7 @@ def require_permission(store: Store, user_id: int, permission: str) -> None:
 
 def activate_user(
     store: Store, registry: SpecRegistry, user_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Activate an invited/suspended user who holds an active role."""
     user = get_record(store, registry, "user", user_id)
     active_roles = [row for row in user_roles(store, user_id) if row["status"] == "active"]
@@ -216,7 +213,7 @@ def activate_user(
 
 def suspend_user(
     store: Store, registry: SpecRegistry, user_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Suspend an active user; the last active admin cannot go."""
     if _is_sole_admin(store, user_id):
         raise ConflictError("cannot suspend the last active admin")
@@ -225,7 +222,7 @@ def suspend_user(
 
 def deactivate_user(
     store: Store, registry: SpecRegistry, user_id: int, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Deactivate a user and revoke every active role assignment."""
     revoked_on = require_date("on_date", on_date)
     user = get_record(store, registry, "user", user_id)
