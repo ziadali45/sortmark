@@ -5,14 +5,17 @@ re-exports these names. Each operation runs in one
 transaction through the declared status transitions.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import LIVE_RESERVATION_STATUSES, dates_overlap
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -78,7 +81,7 @@ def reserve_capacity(
     ends_on: str,
     capacity_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Hold line minutes for a plan line; created ``held`` and
     a still-planned line moves to ``scheduled`` atomically."""
     line = get_record(store, registry, "plan-line", plan_line_id)
@@ -97,7 +100,7 @@ def reserve_capacity(
     )
     if conflicts:
         raise ConflictError("; ".join(conflicts))
-    values: dict[str, object] = {
+    values: Record = {
         "code": code,
         "plan_line_id": plan_line_id,
         "line_id": row_int(line, "line_id"),
