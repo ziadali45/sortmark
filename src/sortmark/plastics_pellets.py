@@ -6,8 +6,6 @@ transaction as the writes; pure rules live in
 :mod:`sortmark.plastics`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.plastics import (
@@ -17,10 +15,15 @@ from sortmark.plastics import (
     pellet_value_cents,
     value_per_tonne_cents,
 )
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date, require_percent_bp
 
 
@@ -37,7 +40,7 @@ def produce_pellet_lot(
     melt_flow_tenths: int,
     flake_batch_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Produce a pellet lot priced by an active resin type.
 
     Purity below the resin minimum is refused rather than
@@ -67,7 +70,7 @@ def produce_pellet_lot(
                 raise ConflictError(f"flake batch {batch['code']} is {batch['status']}")
         price = row_int(resin, "pellet_price_cents_per_kg")
         total = pellet_value_cents(weight_kg, price, purity_bp)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "resin_id": resin_id,
