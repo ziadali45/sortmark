@@ -7,8 +7,6 @@ sampling, wash and flake rules live in
 :mod:`sortmark.plastics`, which re-exports these names.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import (
     BP_WHOLE,

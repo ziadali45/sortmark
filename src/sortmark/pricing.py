@@ -9,8 +9,6 @@ then apply it, so a capped price is exact rather than an
 approximation of an uncapped one.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError
