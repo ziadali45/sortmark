@@ -6,30 +6,29 @@ checks under the write lock, so a refused conversion leaves
 no half-copied lines behind.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.procurement_pricing import line_value_cents, order_totals
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date, require_percent_bp
 
 
-def lines(
-    store: Store, registry: SpecRegistry, entity: str, field: str, parent_id: int
-) -> list[dict[str, object]]:
+def lines(store: Store, registry: SpecRegistry, entity: str, field: str, parent_id: int) -> Records:
     return list_all_records(store, registry, entity, filters={field: parent_id})
 
 
-def requisition_lines(
-    store: Store, registry: SpecRegistry, requisition_id: int
-) -> list[dict[str, object]]:
+def requisition_lines(store: Store, registry: SpecRegistry, requisition_id: int) -> Records:
     return lines(store, registry, "requisition-line", "requisition_id", requisition_id)
 
 
-def priced(lines_: list[dict[str, object]], quantity_field: str) -> list[tuple[int, int]]:
+def priced(lines_: Records, quantity_field: str) -> list[tuple[int, int]]:
     return [(row_int(line, quantity_field), row_int(line, "unit_cost_cents")) for line in lines_]
 
 
@@ -50,7 +49,7 @@ def convert_requisition(
     promised_on: str,
     tax_bp: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Convert an approved requisition into a priced draft order.
 
     Lines are copied with their quantities and unit costs, the
@@ -93,7 +92,7 @@ def convert_requisition(
         )
         created_lines = []
         for index, line in enumerate(req_lines, start=1):
-            values: dict[str, object] = {
+            values: Record = {
                 "code": f"{code}-{index}",
                 "order_id": row_int(order, "id"),
                 "description": str(line["description"]),
