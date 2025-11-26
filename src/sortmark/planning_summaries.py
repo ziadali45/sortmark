@@ -7,8 +7,6 @@ operations live in :mod:`sortmark.planning_reports`, which
 re-exports these queries.
 """
 
-from __future__ import annotations
-
 from sortmark.planning import (
     coverage_bp,
     mape_bp,
@@ -19,10 +17,10 @@ from sortmark.planning import (
     variance_kg,
 )
 from sortmark.records import row_int
-from sortmark.store import Store
+from sortmark.store import Records, Store
 
 
-def plan_summary(store: Store) -> list[dict[str, object]]:
+def plan_summary(store: Store) -> Records:
     """Planned versus actual kg per plan, with signed variance bp."""
     rows = store.query(
         "SELECT p.id AS plan_id, p.code, p.facility_id, p.horizon, p.starts_on, "
@@ -33,7 +31,7 @@ def plan_summary(store: Store) -> list[dict[str, object]]:
         "ON l.plan_id = p.id AND l.status != 'cancelled' "
         "GROUP BY p.id ORDER BY p.starts_on, p.code"
     )
-    report: list[dict[str, object]] = []
+    report: Records = []
     for row in rows:
         planned, actual = row_int(row, "planned_kg"), row_int(row, "actual_kg")
         report.append(
@@ -46,7 +44,7 @@ def plan_summary(store: Store) -> list[dict[str, object]]:
     return report
 
 
-def line_utilisation(store: Store) -> list[dict[str, object]]:
+def line_utilisation(store: Store) -> Records:
     """Effective capacity and utilisation per capacity row."""
     rows = store.query(
         "SELECT c.id AS capacity_id, c.code, c.line_id, c.starts_on, c.ends_on, "
@@ -66,7 +64,7 @@ def line_utilisation(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def forecast_accuracy(store: Store) -> list[dict[str, object]]:
+def forecast_accuracy(store: Store) -> Records:
     """Exact MAPE and bias per material over scored forecasts."""
     rows = store.query(
         "SELECT material_id, forecast_kg, actual_kg FROM material_forecasts "
@@ -90,7 +88,7 @@ def forecast_accuracy(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def open_variance_reviews(store: Store) -> list[dict[str, object]]:
+def open_variance_reviews(store: Store) -> Records:
     """Open/actioned variance reviews, largest drift first."""
     return store.query(
         "SELECT id AS review_id, code, plan_id, plan_line_id, reviewed_on, "
@@ -100,14 +98,14 @@ def open_variance_reviews(store: Store) -> list[dict[str, object]]:
     )
 
 
-def material_coverage(store: Store) -> list[dict[str, object]]:
+def material_coverage(store: Store) -> Records:
     """Availability versus commitment per material, with shortage."""
     rows = store.query(
         "SELECT material_id, COUNT(*) AS rows_count, SUM(available_kg) AS available_kg, "
         "SUM(committed_kg) AS committed_kg FROM material_availabilities "
         "WHERE status = 'confirmed' GROUP BY material_id ORDER BY material_id"
     )
-    report: list[dict[str, object]] = []
+    report: Records = []
     for row in rows:
         available, committed = row_int(row, "available_kg"), row_int(row, "committed_kg")
         report.append(

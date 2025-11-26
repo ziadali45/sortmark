@@ -8,8 +8,6 @@ live in :mod:`sortmark.organics_rules`, which re-exports
 these names.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.validation import require_percent_bp as _require_bp

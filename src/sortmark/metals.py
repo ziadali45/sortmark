@@ -10,8 +10,6 @@ rounded half-up exactly once. Reports live in
 :mod:`sortmark.metals_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_metals import METAL_GRADES, METAL_TYPES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.metals_eddy import record_eddy_run as record_eddy_run
@@ -27,10 +25,9 @@ from sortmark.metals_grading import target_attainment_bp as target_attainment_bp
 from sortmark.metals_grading import target_shortfall_kg as target_shortfall_kg
 from sortmark.metals_grading import target_verdict as target_verdict
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_choice, require_date
 from sortmark.validation import require_percent_bp as _require_bp
 
@@ -190,7 +187,7 @@ def ferrous_share_bp(ferrous_kg: int, total_kg: int) -> int:
 
 def accept_metal_lot(
     store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Gate a received lot and price it in one transaction.
 
     The verdict comes from the lot's own moisture and
@@ -247,7 +244,7 @@ def record_magnet_run(
     reject_kg: int = 0,
     magnet_strength_mt: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Run an accepted lot over the magnet, marking it separated."""
     require_date("run_on", run_on)
     require_positive("input_kg", input_kg)

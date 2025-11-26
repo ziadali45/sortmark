@@ -11,8 +11,6 @@ here. The transactional operations in
 transaction.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.organics_digestate_rules import biogas_energy_kwh as biogas_energy_kwh
