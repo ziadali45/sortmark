@@ -3,7 +3,7 @@
 import pytest
 
 from sortmark.errors import ConflictError
-from sortmark.records import get_record, list_records, row_int
+from sortmark.records import get_record, list_records, row_int, transition_record
 from sortmark.residual import (
     accept_disposal_load,
     dispatch_disposal_load,
@@ -12,7 +12,6 @@ from sortmark.residual import (
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from test_residual_specs import seed_base
 
 

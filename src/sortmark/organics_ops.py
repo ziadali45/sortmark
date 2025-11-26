@@ -9,8 +9,6 @@ operations live in :mod:`sortmark.organics`; reports live
 in :mod:`sortmark.organics_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.organics_rules import (
@@ -23,16 +21,15 @@ from sortmark.organics_rules import (
     flare_required,
     methane_m3,
 )
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
 def fill_digestate(
     store: Store, registry: SpecRegistry, tank_id: int, *, litres: int, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Add digestate to an in-service tank, refusing past capacity."""
     require_positive("litres", litres)
     with store.transaction():
@@ -69,7 +66,7 @@ def empty_digestate(
     emptied_on: str,
     litres: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Draw digestate down for land spreading, restamping the tank.
 
     Omitting litres empties the tank whole. The solids drawn
@@ -119,12 +116,12 @@ def record_biogas_reading(
     pressure_mbar: int = 0,
     digestate_tank_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a biogas reading with its energy and flare standing."""
     require_date("read_on", read_on)
     verdict = biogas_verdict(methane_bp, co2_bp)
     with store.transaction():
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "read_on": read_on,
@@ -162,7 +159,7 @@ def book_dispatch(
     price_cents_per_tonne: int,
     windrow_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Book a compost dispatch, drawing its windrow down.
 
     The total is priced from weight, per-tonne rate and grade
@@ -174,7 +171,7 @@ def book_dispatch(
     require_positive("kg", kg)
     total = dispatch_total_cents(kg, price_cents_per_tonne, grade)
     with store.transaction():
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "party_id": party_id,
@@ -184,7 +181,7 @@ def book_dispatch(
             "price_cents_per_tonne": price_cents_per_tonne,
             "total_cents": total,
         }
-        windrow: dict[str, object] | None = None
+        windrow: Record | None = None
         if windrow_id is not None:
             windrow = get_record(store, registry, "windrow", windrow_id)
             if str(windrow["status"]) != "screened":
@@ -216,7 +213,7 @@ def advance_dispatch(
     *,
     to_status: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Load, dispatch or deliver a booked compost dispatch.
 
     Cancelling is its own operation because it restores the
@@ -233,7 +230,7 @@ def advance_dispatch(
 
 def cancel_dispatch(
     store: Store, registry: SpecRegistry, dispatch_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Cancel a planned or loaded dispatch, restoring its windrow.
 
     The weight booked against the windrow returns in the same
@@ -244,7 +241,7 @@ def cancel_dispatch(
         dispatch = get_record(store, registry, "compost-dispatch", dispatch_id)
         if str(dispatch["status"]) not in ("planned", "loaded"):
             raise ConflictError(f"dispatch {dispatch['code']} is {dispatch['status']}")
-        windrow: dict[str, object] | None = None
+        windrow: Record | None = None
         windrow_id = dispatch.get("windrow_id")
         if isinstance(windrow_id, int):
             row = get_record(store, registry, "windrow", windrow_id)

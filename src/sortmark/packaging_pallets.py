@@ -1,13 +1,10 @@
 """Packaging pallets and wrap checks."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -45,7 +42,7 @@ def move_pallets(
     direction: str,
     quantity: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Move pallets in, out, back or into the damaged pile."""
     if direction not in ("in", "out", "returned", "damaged"):
         raise ValidationError(f"unknown pallet direction {direction}")
@@ -96,11 +93,11 @@ def record_wrap_check(
     tension_bp: int,
     bale_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a wrap check with its computed verdict stored."""
     require_date("checked_on", checked_on)
     verdict = wrap_verdict(layers, required_layers, tension_bp)
-    values: dict[str, object] = {
+    values: Record = {
         "code": code,
         "facility_id": facility_id,
         "checked_on": checked_on,

@@ -10,8 +10,6 @@ errors are never reported either way — they are expected outcomes,
 already logged with their stable code.
 """
 
-from __future__ import annotations
-
 import logging
 import os
 import sys
@@ -21,7 +19,7 @@ import structlog
 from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest
 
 from sortmark.errors import ValidationError
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 REGISTRY = CollectorRegistry()
 COMMANDS = Counter(
@@ -60,7 +58,7 @@ def get_logger(name: str = "sortmark") -> structlog.stdlib.BoundLogger:
     return logger
 
 
-def health(store: Store) -> dict[str, object]:
+def health(store: Store) -> Record:
     integrity = store.integrity_check()
     violations = store.foreign_key_violations()
     migrations = store.applied_migrations()

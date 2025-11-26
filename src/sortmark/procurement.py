@@ -10,8 +10,6 @@ match leaves no half-copied lines or half-moved statuses behind.
 Reports live in :mod:`sortmark.procurement_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.procurement_convert import convert_requisition as convert_requisition
@@ -32,10 +30,9 @@ from sortmark.procurement_pricing import (
     match_decision,
     order_totals,
 )
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 __all__ = [
@@ -52,7 +49,7 @@ __all__ = [
 
 def submit_requisition(
     store: Store, registry: SpecRegistry, requisition_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Submit a draft requisition that has at least one priced line.
 
     The stored estimate is replaced by the exact line value, so
@@ -82,7 +79,7 @@ def submit_requisition(
 
 def approve_requisition(
     store: Store, registry: SpecRegistry, requisition_id: int, *, tier: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Approve a submitted requisition at a sufficient tier.
 
     The approving tier must reach the tier the priced value
@@ -109,7 +106,7 @@ def approve_requisition(
 
 def price_order(
     store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Reprice a draft order from its lines at its stored tax rate."""
     with store.transaction():
         order = get_record(store, registry, "purchase-order", order_id)
@@ -133,7 +130,7 @@ def price_order(
 
 def send_order(
     store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Send a priced draft order; an unpriced order cannot go out."""
     with store.transaction():
         order = get_record(store, registry, "purchase-order", order_id)
@@ -155,7 +152,7 @@ def receive_goods(
     deliveries: list[tuple[int, int, int]],
     delivery_ref: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Post a goods receipt against a sent order, atomically.
 
     ``deliveries`` holds (order line id, quantity received,

@@ -5,8 +5,6 @@ status transitions. Report queries live in
 :mod:`sortmark.planning_summaries` and are re-exported here.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import (
     breach_threshold_bp,
@@ -26,10 +24,16 @@ from sortmark.planning_summaries import line_utilisation as line_utilisation
 from sortmark.planning_summaries import material_coverage as material_coverage
 from sortmark.planning_summaries import open_variance_reviews as open_variance_reviews
 from sortmark.planning_summaries import plan_summary as plan_summary
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
@@ -42,7 +46,7 @@ def record_actual(
     on_date: str,
     complete: bool = False,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record aggregate actual kg against a plan line (runs
     stay in the stock domain); variance and totals refresh
     atomically, ``complete`` closes the line."""
@@ -91,7 +95,7 @@ def raise_variance_review(
     cause: str = "other",
     action: str = "",
     actor: str = "cli",
-) -> dict[str, object] | None:
+) -> Record | None:
     """Open a variance review on threshold breach, else ``None``;
     the review carries the exact figures it was raised on."""
     require_date("reviewed_on", reviewed_on)
@@ -129,7 +133,7 @@ def score_forecast(
     *,
     actual_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Score a published forecast against the actual inbound kg."""
     if isinstance(actual_kg, bool) or not isinstance(actual_kg, int) or actual_kg < 0:
         raise ValidationError("actual_kg must be a non-negative integer")
@@ -157,7 +161,7 @@ def score_forecast(
 
 def confirm_availability(
     store: Store, registry: SpecRegistry, availability_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Confirm availability with exact shortage/coverage; a
     named forecast must be published and cover the same stream."""
     row = get_record(store, registry, "material-availability", availability_id)
@@ -194,7 +198,7 @@ def confirm_availability(
 
 def complete_plan(
     store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Complete an active plan whose lines are all settled."""
     plan = get_record(store, registry, "production-plan", plan_id)
     if str(plan["status"]) != "active":
@@ -215,10 +219,10 @@ def complete_plan(
 
 def sweep_reservations(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Expire stale held reservations; confirmed ones never sweep."""
     require_date("on_date", on_date)
-    expired: list[dict[str, object]] = []
+    expired: Records = []
     with store.transaction():
         stale = store.query(
             "SELECT id FROM capacity_reservations "

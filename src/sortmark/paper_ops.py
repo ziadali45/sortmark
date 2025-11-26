@@ -7,8 +7,6 @@ can never drift apart. Pure rules live in
 :mod:`sortmark.paper_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
 from sortmark.paper import (
@@ -22,10 +20,16 @@ from sortmark.paper import (
     require_bp,
 )
 from sortmark.paper_repulp import run_repulp as run_repulp
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
@@ -46,7 +50,7 @@ def receive_paper_bale(
     prohibitives_bp: int = 0,
     outthrow_bp: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive an inbound bale and judge it against its grade.
 
     Net and dry weights are derived exactly from gross, tare
@@ -125,7 +129,7 @@ def record_moisture_test(
     bale_id: int | None = None,
     fibre_lot_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record an oven moisture test against a bale or fibre lot.
 
     A test must name a bale, a fibre lot, or both, at this
@@ -141,8 +145,8 @@ def record_moisture_test(
         raise ValidationError("a moisture test needs a bale_id or a fibre_lot_id")
     moisture_bp = moisture_bp_from_sample(sample_wet_g, sample_dry_g)
     with store.transaction():
-        bale: dict[str, object] | None = None
-        values: dict[str, object] = {
+        bale: Record | None = None
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "tested_on": tested_on,
@@ -155,7 +159,7 @@ def record_moisture_test(
             bale = get_record(store, registry, "paper-bale", bale_id)
             check_facility(bale, facility_id, "bale")
             values["bale_id"] = bale_id
-        lot: dict[str, object] | None = None
+        lot: Record | None = None
         if fibre_lot_id is not None:
             lot = get_record(store, registry, "fibre-lot", fibre_lot_id)
             check_facility(lot, facility_id, "fibre lot")
@@ -208,7 +212,7 @@ def charge_pulper_batch(
     operator: str,
     water_litres: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Charge an accepted bale into the pulper.
 
     The whole bale is the charge: input weight and dry weight
@@ -257,7 +261,7 @@ def void_pulper_batch(
     batch_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a charged batch, returning its bale to accepted.
 
     Voiding is the correction path for a charge recorded in

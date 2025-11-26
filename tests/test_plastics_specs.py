@@ -5,11 +5,17 @@ import pytest
 from plastics_seed import seed_bale, seed_facility, seed_resin
 from sortmark.domain_plastics import PLASTICS_SPECS
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, get_record, list_records
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    get_record,
+    list_records,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_plastics import PLASTICS_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 def test_plastics_specs_registered_with_migrations(store: Store, registry: SpecRegistry) -> None:

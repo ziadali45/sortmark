@@ -5,8 +5,6 @@ name. Checks and writes share one transaction so a windrow
 cannot be formed from batches that were never accepted.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_positive
 from sortmark.organics_rules import (
@@ -15,10 +13,15 @@ from sortmark.organics_rules import (
     cn_verdict,
     moisture_verdict,
 )
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -33,7 +36,7 @@ def form_windrow(
     batch_ids: tuple[int, ...],
     length_m: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Form a windrow from accepted batches in one transaction.
 
     Every batch must be accepted and at the same facility; the

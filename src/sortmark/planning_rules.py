@@ -6,8 +6,6 @@ rate must never overstate performance. Plan operations
 live in :mod:`sortmark.planning`, which re-exports these.
 """
 
-from __future__ import annotations
-
 from fractions import Fraction
 
 from sortmark.errors import ValidationError

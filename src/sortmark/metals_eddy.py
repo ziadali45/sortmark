@@ -6,15 +6,12 @@ cannot be separated before it is accepted and a run cannot
 recover more than went in.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.metals_grading import recovery_verdict, separation_loss_kg
 from sortmark.money import ratio_bp, require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -39,7 +36,7 @@ def record_eddy_run(
     reject_kg: int = 0,
     rotor_hz: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Run the non-ferrous fraction over the eddy separator.
 
     The lot must already be separated (or accepted, for a

@@ -5,11 +5,17 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_rdf import RDF_SPECS
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, list_records, row_int
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    list_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_rdf import RDF_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 def seed_facility(store: Store, registry: SpecRegistry) -> int:

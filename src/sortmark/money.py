@@ -7,8 +7,6 @@ once, through :func:`div_half_up` — the one rounding rule for the
 whole codebase, so a total can always be reproduced from its inputs.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 
 BP_WHOLE = 10_000

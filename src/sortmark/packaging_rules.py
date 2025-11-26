@@ -5,8 +5,6 @@ names. All figures are exact integers; rounding is half-up
 once through :mod:`sortmark.money`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 

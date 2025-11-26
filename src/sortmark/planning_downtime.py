@@ -1,18 +1,15 @@
 """Planning downtime windows: approval against line capacity."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import effective_capacity_kg, refresh_line_capacity
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def approve_downtime_window(
     store: Store, registry: SpecRegistry, window_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Approve a downtime window: minutes join the capacity
     row, exact kg impact stored, utilisation refreshed, all
     atomically; downtime past available minutes is refused."""
