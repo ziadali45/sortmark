@@ -7,8 +7,6 @@ in :mod:`sortmark.organics` so a report figure always matches
 the operation that produced it.
 """
 
-from __future__ import annotations
-
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.organics import (
     digestate_fill_bp,
@@ -19,18 +17,18 @@ from sortmark.organics import (
 )
 from sortmark.records import row_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def feedstock_by_kind(store: Store) -> list[dict[str, object]]:
+def feedstock_by_kind(store: Store) -> Records:
     """Feedstock batches and wet weight by kind and status."""
     rows = store.query(
         "SELECT kind, status, COUNT(*) AS batches, SUM(wet_kg) AS wet_kg, "
         "SUM(wet_kg * moisture_bp) AS moisture_weighted "
         "FROM feedstock_batches GROUP BY kind, status ORDER BY kind, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         wet_kg = row_int(row, "wet_kg")
         result.append(
@@ -47,16 +45,14 @@ def feedstock_by_kind(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def windrow_standings(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def windrow_standings(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Live windrows by age, oldest first, with mass loss."""
     require_date("on_date", on_date)
     rows = store.query(
         "SELECT id, code, label, facility_id, formed_on, initial_kg, current_kg, status "
         "FROM windrows WHERE status != 'closed' ORDER BY formed_on, id"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         age = windrow_age_days(str(row["formed_on"]), on_date)
         initial = row_int(row, "initial_kg")
@@ -78,12 +74,12 @@ def windrow_standings(
     return result
 
 
-def _sum_int(row: dict[str, object], field: str) -> int:
+def _sum_int(row: Record, field: str) -> int:
     """SQL SUM column as an int; an empty sum reads as zero."""
     return row_int(row, field) if row[field] is not None else 0
 
 
-def turning_compliance(store: Store) -> dict[str, object]:
+def turning_compliance(store: Store) -> Record:
     """Turning counts and sanitising share across recorded turns."""
     row = store.query_one(
         "SELECT COUNT(*) AS turnings, "
@@ -108,7 +104,7 @@ def turning_compliance(store: Store) -> dict[str, object]:
     }
 
 
-def screening_summary(store: Store) -> dict[str, object]:
+def screening_summary(store: Store) -> Record:
     """Screening totals and fine yield across recorded screenings."""
     row = store.query_one(
         "SELECT COUNT(*) AS screenings, SUM(input_kg) AS input_kg, "
@@ -130,7 +126,7 @@ def screening_summary(store: Store) -> dict[str, object]:
     }
 
 
-def quality_summary(store: Store) -> dict[str, object]:
+def quality_summary(store: Store) -> Record:
     """Quality test counts by pathogen result, mean germination."""
     rows = store.query(
         "SELECT pathogen_result, COUNT(*) AS tests, SUM(germination_bp) AS germination_sum "
@@ -151,14 +147,14 @@ def quality_summary(store: Store) -> dict[str, object]:
     }
 
 
-def digestate_standings(store: Store) -> list[dict[str, object]]:
+def digestate_standings(store: Store) -> Records:
     """Live digestate tanks by fill share, fullest first."""
     rows = store.query(
         "SELECT id, code, label, facility_id, capacity_litres, current_litres, "
         "solids_bp, status FROM digestate_tanks WHERE status != 'retired' "
         "ORDER BY code, id"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         capacity = row_int(row, "capacity_litres")
         current = row_int(row, "current_litres")
@@ -181,7 +177,7 @@ def digestate_standings(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def biogas_summary(store: Store) -> dict[str, object]:
+def biogas_summary(store: Store) -> Record:
     """Biogas flow, methane and energy across recorded readings."""
     row = store.query_one(
         "SELECT COUNT(*) AS readings, SUM(flow_m3) AS flow_m3, "
@@ -203,14 +199,14 @@ def biogas_summary(store: Store) -> dict[str, object]:
     }
 
 
-def dispatch_by_grade(store: Store) -> list[dict[str, object]]:
+def dispatch_by_grade(store: Store) -> Records:
     """Dispatch weight and value by grade, cancelled excluded."""
     rows = store.query(
         "SELECT grade, COUNT(*) AS dispatches, SUM(kg) AS kg, "
         "SUM(total_cents) AS total_cents FROM compost_dispatches "
         "WHERE status != 'cancelled' GROUP BY grade ORDER BY grade"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         kg = row_int(row, "kg")
         total = row_int(row, "total_cents")
@@ -226,7 +222,7 @@ def dispatch_by_grade(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def organics_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def organics_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined organics report for the pad, tanks and dispatch."""
     require_date("on_date", on_date)
     windrows = windrow_standings(store, registry, on_date=on_date)

@@ -1,7 +1,5 @@
 """Paper repulping: screening a charged batch into fibre."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative
 from sortmark.paper import (
@@ -12,10 +10,15 @@ from sortmark.paper import (
     require_bp,
     validate_repulp_balance,
 )
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
@@ -40,7 +43,7 @@ def run_repulp(
     brightness_bp: int = 0,
     disposal_cents_per_tonne: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Screen a charged pulper batch into fibre and rejects.
 
     Outputs must sum to the batch input exactly: accepted

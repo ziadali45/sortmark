@@ -8,8 +8,6 @@ the lot was produced. Pure rules live in
 :mod:`sortmark.plastics`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.plastics import (
@@ -28,10 +26,15 @@ from sortmark.plastics import (
 from sortmark.plastics_dispatch import dispatch_plastic_shipment as dispatch_plastic_shipment
 from sortmark.plastics_dispatch import plan_plastic_shipment as plan_plastic_shipment
 from sortmark.plastics_pellets import produce_pellet_lot as produce_pellet_lot
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date, require_percent_bp
 
 
@@ -41,7 +44,7 @@ def _bale_in_status(
     bale_id: int,
     facility_id: int,
     statuses: tuple[str, ...],
-) -> dict[str, object]:
+) -> Record:
     """Fetch a bale at the facility in one of the given statuses."""
     bale = get_record(store, registry, "plastic-bale", bale_id)
     require_at_facility(bale, facility_id, "plastic bale")
@@ -62,7 +65,7 @@ def record_wash_run(
     washed_kg: int,
     minutes: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Wash a graded bale, recording loss and throughput.
 
     Input cannot pass the bale net weight, washed output
@@ -119,7 +122,7 @@ def void_wash_run(
     run_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a wash run, returning its bale to graded.
 
     The void and the bale transition land together, so a
@@ -152,7 +155,7 @@ def produce_flake_batch(
     fines_kg: int,
     moisture_bp: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Flake a washed bale into a stored flake batch.
 
     Yield, fines, waste and dry weight are derived, the resin
@@ -226,7 +229,7 @@ def record_extrusion_run(
     pellet_kg: int,
     minutes: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Extrude a stored flake batch into pellet kilograms.
 
     Input cannot pass the flake held, pellets cannot pass the

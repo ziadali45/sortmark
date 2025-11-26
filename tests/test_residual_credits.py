@@ -3,7 +3,7 @@
 import pytest
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, list_records, row_int
+from sortmark.records import get_record, list_records, row_int, transition_record
 from sortmark.residual import (
     expire_diversion_credit,
     issue_diversion_credit,
@@ -11,7 +11,6 @@ from sortmark.residual import (
 )
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from test_residual_specs import seed_base
 
 

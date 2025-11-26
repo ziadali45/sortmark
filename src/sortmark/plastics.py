@@ -13,8 +13,6 @@ re-exported here; reports live in
 :mod:`sortmark.plastics_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import (
     BP_WHOLE,
@@ -42,11 +40,16 @@ from sortmark.plastics_pricing import price_cents_per_tonne as price_cents_per_t
 from sortmark.plastics_pricing import shipment_value_cents as shipment_value_cents
 from sortmark.plastics_pricing import stage_recovery_bp as stage_recovery_bp
 from sortmark.plastics_pricing import value_per_tonne_cents as value_per_tonne_cents
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date, require_percent_bp
 
 BALE_GRADE_SHARES_BP = {
@@ -189,7 +192,7 @@ def throughput_kg_per_hour(input_kg: int, minutes: int) -> int:
 
 def _bale_at_facility(
     store: Store, registry: SpecRegistry, bale_id: int, facility_id: int
-) -> dict[str, object]:
+) -> Record:
     """Fetch a bale, refusing one received at another facility."""
     bale = get_record(store, registry, "plastic-bale", bale_id)
     require_at_facility(bale, facility_id, "plastic bale")
@@ -208,7 +211,7 @@ def receive_plastic_bale(
     contamination_bp: int,
     party_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive a plastic bale against an active resin type.
 
     Grade, net kilograms and value are derived from the
@@ -230,7 +233,7 @@ def receive_plastic_bale(
         )
         price = row_int(resin, "bale_price_cents_per_kg")
         total = bale_value_cents(net_kg, price, grade)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "resin_id": resin_id,
@@ -278,7 +281,7 @@ def record_contamination_sample(
     sample_grams: int,
     contaminant_grams: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Sample a graded bale and verdict it against its resin.
 
     The gram sample is converted to basis points and judged

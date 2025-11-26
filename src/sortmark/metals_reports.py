@@ -7,8 +7,6 @@ into Python. Per-row standings reuse the exact rules in
 operation that produced it.
 """
 
-from __future__ import annotations
-
 from sortmark.metals import (
     bale_density_verdict,
     ferrous_share_bp,
@@ -21,11 +19,11 @@ from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int
 from sortmark.records import summary_int as _sum_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 
-def lots_by_metal_type(store: Store) -> list[dict[str, object]]:
+def lots_by_metal_type(store: Store) -> Records:
     """Metal lots and gross weight by metal type and status."""
     rows = store.query(
         "SELECT metal_type, status, COUNT(*) AS lots, SUM(gross_kg) AS gross_kg, "
@@ -34,7 +32,7 @@ def lots_by_metal_type(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents "
         "FROM metal_lots GROUP BY metal_type, status ORDER BY metal_type, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         gross_kg = row_int(row, "gross_kg")
         result.append(
@@ -55,7 +53,7 @@ def lots_by_metal_type(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def magnet_summary(store: Store) -> dict[str, object]:
+def magnet_summary(store: Store) -> Record:
     """Magnet run totals and ferrous recovery across recorded runs."""
     row = store.query_one(
         "SELECT COUNT(*) AS runs, SUM(input_kg) AS input_kg, "
@@ -83,7 +81,7 @@ def magnet_summary(store: Store) -> dict[str, object]:
     }
 
 
-def eddy_summary(store: Store) -> dict[str, object]:
+def eddy_summary(store: Store) -> Record:
     """Eddy-current totals and recovery across recorded runs."""
     row = store.query_one(
         "SELECT COUNT(*) AS runs, SUM(input_kg) AS input_kg, "
@@ -111,7 +109,7 @@ def eddy_summary(store: Store) -> dict[str, object]:
     }
 
 
-def shear_summary(store: Store) -> dict[str, object]:
+def shear_summary(store: Store) -> Record:
     """Completed shear totals with yield and scrap shares."""
     row = store.query_one(
         "SELECT COUNT(*) AS orders, SUM(input_kg) AS input_kg, "
@@ -134,7 +132,7 @@ def shear_summary(store: Store) -> dict[str, object]:
     }
 
 
-def bales_by_metal_type(store: Store) -> list[dict[str, object]]:
+def bales_by_metal_type(store: Store) -> Records:
     """Bale weight, value and mean density by metal type/status."""
     rows = store.query(
         "SELECT metal_type, status, COUNT(*) AS bales, SUM(kg) AS kg, "
@@ -142,7 +140,7 @@ def bales_by_metal_type(store: Store) -> list[dict[str, object]]:
         "SUM(kg * density_kg_per_m3) AS density_weighted "
         "FROM metal_bales GROUP BY metal_type, status ORDER BY metal_type, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         kg = row_int(row, "kg")
         density = div_half_up(row_int(row, "density_weighted"), kg) if kg else 0
@@ -161,7 +159,7 @@ def bales_by_metal_type(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def target_standings(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def target_standings(store: Store, *, on_date: str) -> Records:
     """Open metal targets by period end, with attainment."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -169,7 +167,7 @@ def target_standings(store: Store, *, on_date: str) -> list[dict[str, object]]:
         "target_kg, actual_kg, target_recovery_bp FROM metal_targets "
         "WHERE status = 'open' ORDER BY period_end, id"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         target_kg = row_int(row, "target_kg")
         actual_kg = row_int(row, "actual_kg")
@@ -194,7 +192,7 @@ def target_standings(store: Store, *, on_date: str) -> list[dict[str, object]]:
     return result
 
 
-def metals_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def metals_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined metals report for lots, separation and trading."""
     require_date("on_date", on_date)
     bales = bales_by_metal_type(store)

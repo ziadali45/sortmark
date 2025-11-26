@@ -5,14 +5,11 @@ recorded here, one payment record per invoice reached. Credit
 notes reduce an invoice balance up to what it owes.
 """
 
-from __future__ import annotations
-
 from sortmark.allocations import OpenInvoice, allocate_oldest_first
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 
 _OPEN_SQL = (
     "SELECT i.id AS invoice_id, i.issued_on AS issued_on, "
@@ -58,7 +55,7 @@ def allocate_payment(
     received_on: str,
     reference: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a payment allocated oldest-first across open invoices.
 
     One payment record per invoice reached (``<prefix>-<invoice id>``);
@@ -67,14 +64,14 @@ def allocate_payment(
     """
     if len(code_prefix) > 24:
         raise ValidationError("code_prefix must be at most 24 characters")
-    records: list[dict[str, object]] = []
-    unallocated: dict[str, object] | None = None
+    records: Records = []
+    unallocated: Record | None = None
     with store.transaction():
         # Open balances are read under the write lock so two
         # allocations cannot both spend the same outstanding cents.
         result = allocate_oldest_first(amount_cents, open_invoices(store, party_id))
         for item in result.allocations:
-            values: dict[str, object] = {
+            values: Record = {
                 "code": f"{code_prefix}-{item.invoice_id}",
                 "party_id": party_id,
                 "invoice_id": item.invoice_id,
@@ -118,7 +115,7 @@ def apply_credit_note(
     amount_cents: int | None = None,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Apply a credit note to an invoice, up to both balances.
 
     No amount means the smaller of credit remaining and invoice
@@ -138,7 +135,7 @@ def _apply_credit_note_locked(
     amount_cents: int | None,
     *,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     """Credit-note application with balances read under the write lock."""
     note = get_record(store, registry, "credit-note", credit_note_id)
     invoice = get_record(store, registry, "invoice", invoice_id)
