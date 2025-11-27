@@ -7,8 +7,6 @@ facility's batch. Gate, batch, test and target operations
 live in :mod:`sortmark.rdf_ops`, which re-exports these.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_rdf import AGGREGATE_GRADINGS, AGGREGATE_TYPES, BALE_GRADES
 from sortmark.money import require_non_negative, require_positive
 from sortmark.rdf import (
@@ -23,7 +21,7 @@ from sortmark.rdf import (
 )
 from sortmark.records import create_record, get_record, require_at_facility
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.validation import require_choice
 
 
@@ -53,7 +51,7 @@ def book_rdf_bale(
     price_cents_per_kg: int = 0,
     rdf_batch_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Book an RDF bale priced on heat, purity and density.
 
     With no agreed price the grade band price stands; the
@@ -70,7 +68,7 @@ def book_rdf_bale(
     density = bale_density_kg_per_m3(grams, volume_litres) if volume_litres else 450
     with store.transaction():
         _batch_at_facility(store, registry, rdf_batch_id, facility_id)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "label": label,
@@ -111,7 +109,7 @@ def book_aggregate_lot(
     price_cents_per_kg: int = 0,
     rdf_batch_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Book an aggregate lot priced by type and grading.
 
     With no agreed price the type price stands; excess
@@ -125,7 +123,7 @@ def book_aggregate_lot(
     total = aggregate_value_cents(grams, price, grading, fines_bp, contamination_bp)
     with store.transaction():
         _batch_at_facility(store, registry, rdf_batch_id, facility_id)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "label": label,
