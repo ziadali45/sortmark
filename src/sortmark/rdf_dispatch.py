@@ -5,8 +5,6 @@ names. Checks and writes share one transaction; figures come
 from :mod:`sortmark.rdf`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.rdf import (
@@ -18,10 +16,9 @@ from sortmark.rdf import (
     target_remaining_grams,
     target_verdict,
 )
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -32,7 +29,7 @@ def dispatch_rdf_shipment(
     *,
     shipped_on: str | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a planned RDF shipment at its net value.
 
     Freight and handling are deducted from gross value in
@@ -54,7 +51,7 @@ def dispatch_rdf_shipment(
         )
         if net <= 0:
             raise ValidationError("shipment freight and handling exceed its value")
-        values: dict[str, object] = {"total_cents": net}
+        values: Record = {"total_cents": net}
         if shipped_on is not None:
             values["shipped_on"] = shipped_on
         update_record(store, registry, "rdf-shipment", shipment_id, values, actor=actor)
@@ -77,7 +74,7 @@ def assess_rdf_target(
     *,
     achieved_grams: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Assess an active target against grams actually produced.
 
     Attainment is stored unclamped so over-achievement is
