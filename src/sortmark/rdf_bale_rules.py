@@ -5,8 +5,6 @@ names. Shares are integer basis points and calorific
 values integer kilojoules per kilogram.
 """
 
-from __future__ import annotations
-
 from sortmark.money import div_half_up, require_non_negative, require_positive
 from sortmark.rdf_testing import CALORIFIC_LOW_KJ, CALORIFIC_STANDARD_KJ
 from sortmark.validation import require_percent_bp as _require_bp
