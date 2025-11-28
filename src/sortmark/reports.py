@@ -1,11 +1,9 @@
 """Mass-balance and operations reports (SQL aggregates)."""
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store, filter_params
+from sortmark.store import Record, Records, Store, filter_params
 
 STATUS_TABLES = frozenset(
     {
@@ -63,7 +61,7 @@ STATUS_TABLES = frozenset(
 )
 
 
-def mass_balance(store: Store, facility_id: int | None = None) -> dict[str, object]:
+def mass_balance(store: Store, facility_id: int | None = None) -> Record:
     """Inbound accepted kg vs baled kg vs shipped kg, per material."""
     clause = "WHERE facility_id = ?" if facility_id is not None else ""
     params = filter_params(facility_id)
@@ -96,9 +94,7 @@ def recovery_rate_bp(inbound_kg: int, baled_kg: int) -> int:
     return ratio_bp(baled_kg, inbound_kg)
 
 
-def status_counts(
-    store: Store, table: str, registry: SpecRegistry | None = None
-) -> list[dict[str, object]]:
+def status_counts(store: Store, table: str, registry: SpecRegistry | None = None) -> Records:
     # With a registry, every entity table carrying a status column
     # is allowed; identifiers still come only from specs in code,
     # never from caller input. Without one, the static core set.
@@ -148,7 +144,7 @@ def status_totals(
     table: str,
     count_alias: str,
     sum_columns: tuple[tuple[str, str], ...] = (),
-) -> list[dict[str, object]]:
+) -> Records:
     """Count and integer sums per status for an allowlisted table.
 
     ``sum_columns`` pairs a column with its output alias; both the
@@ -171,7 +167,7 @@ def status_totals(
     return store.query(f"SELECT status, {select} FROM {table} GROUP BY status ORDER BY status")
 
 
-def equipment_due(store: Store, on_date: str) -> list[dict[str, object]]:
+def equipment_due(store: Store, on_date: str) -> Records:
     """Equipment whose service interval has elapsed by ``on_date``."""
     return store.query(
         "SELECT code, name, last_service_on, service_interval_days FROM equipment "
