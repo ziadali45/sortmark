@@ -1,7 +1,5 @@
 """RDF calorific testing: fees, kiln verdicts, blend heat."""
 
-from __future__ import annotations
-
 from sortmark.domain_rdf import TEST_METHODS
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_non_negative, require_positive
