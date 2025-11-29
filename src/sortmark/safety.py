@@ -10,10 +10,15 @@ inspection, drill, PPE, training and reports live in
 :mod:`sortmark.safety_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.safety_actions import open_action_count as open_action_count
 from sortmark.safety_actions import overdue_actions_sweep as overdue_actions_sweep
 from sortmark.safety_actions import resolve_incident as resolve_incident
@@ -29,18 +34,17 @@ from sortmark.safety_scoring import risk_band as risk_band
 from sortmark.safety_scoring import risk_score as risk_score
 from sortmark.safety_scoring import severity_band as severity_band
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
 def issue_permit(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue a permit straight to active, window and overlap checked.
 
     The facility must be active, named equipment must sit at that
@@ -59,10 +63,10 @@ def issue_permit(
 def _issue_permit_checked(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     facility = get_record(store, registry, "facility", row_int(values, "facility_id"))
     if facility["status"] != "active":
         raise ConflictError(f"facility {facility['code']} is {facility['status']}")
@@ -109,7 +113,7 @@ def close_permit(
     *,
     closed_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close an active or suspended permit, stamping the date."""
     require_date("closed_on", closed_on)
     permit = get_record(store, registry, "safety-permit", permit_id)
@@ -129,7 +133,7 @@ def close_permit(
 
 def expire_permits(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> list[dict[str, object]]:
+) -> Records:
     """Expire active/suspended permits whose window has passed."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -137,7 +141,7 @@ def expire_permits(
         "AND valid_to < ? ORDER BY valid_to, id",
         (on_date,),
     )
-    expired: list[dict[str, object]] = []
+    expired: Records = []
     with store.transaction():
         for row in rows:
             expired.append(
@@ -156,10 +160,10 @@ def expire_permits(
 def assess_risk(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a risk assessment with score and band computed, not typed.
 
     The review date must fall after the assessment date, and named
@@ -202,7 +206,7 @@ def approve_risk_assessment(
     *,
     on_date: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Approve a draft assessment whose review date has not passed."""
     require_date("on_date", on_date)
     assessment = get_record(store, registry, "risk-assessment", assessment_id)
@@ -217,7 +221,7 @@ def approve_risk_assessment(
 
 def expire_risk_assessments(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> list[dict[str, object]]:
+) -> Records:
     """Expire approved assessments past their review date."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -225,7 +229,7 @@ def expire_risk_assessments(
         "AND review_on < ? ORDER BY review_on, id",
         (on_date,),
     )
-    expired: list[dict[str, object]] = []
+    expired: Records = []
     with store.transaction():
         for row in rows:
             expired.append(
@@ -244,10 +248,10 @@ def expire_risk_assessments(
 def report_hazard(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a hazard, checking any linked assessment is live.
 
     A hazard tied to a risk assessment inherits that assessment's
@@ -273,10 +277,10 @@ def report_hazard(
 def create_incident_action(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Open a corrective action on a live incident.
 
     A closed incident takes no new actions, and the due date cannot
@@ -301,7 +305,7 @@ def complete_incident_action(
     *,
     completed_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete an action, stamping the date in the same transaction."""
     require_date("completed_on", completed_on)
     action = get_record(store, registry, "incident-action", action_id)
