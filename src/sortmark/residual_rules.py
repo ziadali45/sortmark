@@ -6,8 +6,6 @@ rounding goes through the money helpers exactly once.
 Transactional operations live in :mod:`sortmark.residual`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import (
     bp_share_cents,
