@@ -1,22 +1,18 @@
 """Safety report queries: permits, actions, risks, inspections."""
 
-from __future__ import annotations
-
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative
 from sortmark.records import row_int
 from sortmark.reports import status_totals
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import add_days, require_date
 
 
-def permit_status_totals(store: Store) -> list[dict[str, object]]:
+def permit_status_totals(store: Store) -> Records:
     """Permit count per lifecycle status."""
     return status_totals(store, "safety_permits", "permits")
 
 
-def permits_expiring(
-    store: Store, *, on_date: str, within_days: int = 7
-) -> list[dict[str, object]]:
+def permits_expiring(store: Store, *, on_date: str, within_days: int = 7) -> Records:
     """Active/suspended permits expiring within the window, soonest first."""
     require_date("on_date", on_date)
     require_non_negative("within_days", within_days)
@@ -30,7 +26,7 @@ def permits_expiring(
     )
 
 
-def overdue_incident_actions(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def overdue_incident_actions(store: Store, *, on_date: str) -> Records:
     """Open actions past due, with exact days overdue, oldest first."""
     require_date("on_date", on_date)
     return store.query(
@@ -42,7 +38,7 @@ def overdue_incident_actions(store: Store, *, on_date: str) -> list[dict[str, ob
     )
 
 
-def risk_band_totals(store: Store) -> list[dict[str, object]]:
+def risk_band_totals(store: Store) -> Records:
     """Approved assessment count and peak score per risk band."""
     return store.query(
         "SELECT band, COUNT(*) AS assessments, MAX(risk_score) AS peak_score "
@@ -51,7 +47,7 @@ def risk_band_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def hazard_status_totals(store: Store) -> list[dict[str, object]]:
+def hazard_status_totals(store: Store) -> Records:
     """Hazard count per status and severity."""
     return store.query(
         "SELECT status, severity, COUNT(*) AS hazards FROM hazards "
@@ -59,7 +55,7 @@ def hazard_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def active_lockouts(store: Store) -> list[dict[str, object]]:
+def active_lockouts(store: Store) -> Records:
     """Applied lockouts with the locked equipment code, oldest first."""
     return store.query(
         "SELECT l.code, l.equipment_id, e.code AS equipment_code, "
@@ -69,7 +65,7 @@ def active_lockouts(store: Store) -> list[dict[str, object]]:
     )
 
 
-def inspection_scores_by_facility(store: Store) -> list[dict[str, object]]:
+def inspection_scores_by_facility(store: Store) -> Records:
     """Completed inspections and exact average score bp per facility.
 
     The average divides the summed stored scores by the count,
@@ -105,7 +101,7 @@ def drill_compliance_bp(participants: int, expected_participants: int) -> int:
     return min(ratio_bp(participants, expected_participants), BP_WHOLE)
 
 
-def drill_compliance_by_facility(store: Store) -> list[dict[str, object]]:
+def drill_compliance_by_facility(store: Store) -> Records:
     """Conducted drills and turnout compliance bp per facility."""
     rows = store.query(
         "SELECT facility_id, COUNT(*) AS drills, "
@@ -125,7 +121,7 @@ def drill_compliance_by_facility(store: Store) -> list[dict[str, object]]:
     ]
 
 
-def ppe_cost_by_item(store: Store) -> list[dict[str, object]]:
+def ppe_cost_by_item(store: Store) -> Records:
     """Issued PPE quantity and exact spend in cents per item."""
     return store.query(
         "SELECT item, COUNT(*) AS issues, SUM(quantity) AS quantity, "
@@ -134,9 +130,7 @@ def ppe_cost_by_item(store: Store) -> list[dict[str, object]]:
     )
 
 
-def trainings_expiring(
-    store: Store, *, on_date: str, within_days: int = 30
-) -> list[dict[str, object]]:
+def trainings_expiring(store: Store, *, on_date: str, within_days: int = 30) -> Records:
     """Completed training expiring within the window, soonest first."""
     require_date("on_date", on_date)
     require_non_negative("within_days", within_days)
@@ -150,7 +144,7 @@ def trainings_expiring(
     )
 
 
-def safety_summary(store: Store, *, on_date: str) -> dict[str, object]:
+def safety_summary(store: Store, *, on_date: str) -> Record:
     """One-screen compliance position on ``on_date``.
 
     Counts only what needs attention or proves cover: active
