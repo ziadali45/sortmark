@@ -11,11 +11,16 @@ average divisions, so every reported figure reproduces from the
 stored rows.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import BP_WHOLE, ratio_bp, require_non_negative
-from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.safety_queries import active_lockouts as active_lockouts
 from sortmark.safety_queries import drill_compliance_bp as drill_compliance_bp
 from sortmark.safety_queries import drill_compliance_by_facility as drill_compliance_by_facility
@@ -29,8 +34,7 @@ from sortmark.safety_queries import risk_band_totals as risk_band_totals
 from sortmark.safety_queries import safety_summary as safety_summary
 from sortmark.safety_queries import trainings_expiring as trainings_expiring
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 INSPECTION_PASS_BP = 8000
@@ -56,7 +60,7 @@ def complete_inspection(
     items_total: int,
     items_passed: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete an in-progress inspection and score it exactly.
 
     Below the 80% pass threshold a hazard is raised against the
@@ -86,9 +90,9 @@ def complete_inspection(
         completed = transition_record(
             store, registry, "safety-inspection", inspection_id, "completed", actor=actor
         )
-        hazard: dict[str, object] | None = None
+        hazard: Record | None = None
         if score_bp < INSPECTION_PASS_BP:
-            hazard_values: dict[str, object] = {
+            hazard_values: Record = {
                 "code": f"{inspection['code']}-HZ",
                 "facility_id": row_int(inspection, "facility_id"),
                 "title": f"Inspection {inspection['code']} scored {score_bp} bp",
@@ -115,7 +119,7 @@ def conduct_drill(
     conducted_on: str,
     participants: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Conduct a scheduled/overdue drill and score turnout exactly."""
     require_date("conducted_on", conducted_on)
     require_non_negative("participants", participants)
@@ -141,7 +145,7 @@ def conduct_drill(
 
 def overdue_drills_sweep(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> list[dict[str, object]]:
+) -> Records:
     """Mark scheduled drills whose date has passed as overdue."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -149,7 +153,7 @@ def overdue_drills_sweep(
         "AND scheduled_on < ? ORDER BY scheduled_on, id",
         (on_date,),
     )
-    swept: list[dict[str, object]] = []
+    swept: Records = []
     with store.transaction():
         for row in rows:
             swept.append(
@@ -163,10 +167,10 @@ def overdue_drills_sweep(
 def issue_ppe(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue PPE to an active user with the exact total computed.
 
     The total is quantity times unit cost in integer cents, stored
@@ -206,7 +210,7 @@ def return_ppe(
     *,
     returned_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Return issued PPE, stamping the date in the same transaction."""
     require_date("returned_on", returned_on)
     issue = get_record(store, registry, "ppe-issue", ppe_issue_id)
@@ -236,7 +240,7 @@ def complete_training(
     score_bp: int,
     pass_bp: int = 7000,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a training result: completed at/above pass, else failed.
 
     The expiry must fall after completion, and the score is stored
@@ -266,7 +270,7 @@ def complete_training(
 
 def expire_trainings(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> list[dict[str, object]]:
+) -> Records:
     """Expire completed training whose validity has passed."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -274,7 +278,7 @@ def expire_trainings(
         "AND expires_on != '' AND expires_on < ? ORDER BY expires_on, id",
         (on_date,),
     )
-    expired: list[dict[str, object]] = []
+    expired: Records = []
     with store.transaction():
         for row in rows:
             expired.append(
