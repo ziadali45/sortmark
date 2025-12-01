@@ -5,9 +5,23 @@ Migration versions are global and append-only; collections owns
 minutes, matching the entity specs.
 """
 
-from __future__ import annotations
-
-from sortmark.store import CODE_COLUMN, FACILITY_ID_COLUMN, ID_COLUMN, Migration
+from sortmark.store import (
+    ACTIVE_STATUS,
+    CODE_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    LABEL_COLUMN,
+    MATERIAL_ID_COLUMN,
+    NET_KG_COLUMN,
+    OPTIONAL_MATERIAL_ID_COLUMN,
+    OPTIONAL_PARTY_ID_COLUMN,
+    PARTY_ID_COLUMN,
+    PENDING_STATUS,
+    PLANNED_STATUS,
+    RECORDED_STATUS,
+    SCHEDULED_STATUS,
+    Migration,
+)
 
 COLLECTIONS_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -17,16 +31,15 @@ COLLECTIONS_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "material_id INTEGER REFERENCES materials(id), "
-            "round_on TEXT NOT NULL, "
+            + PARTY_ID_COLUMN
+            + OPTIONAL_MATERIAL_ID_COLUMN
+            + "round_on TEXT NOT NULL, "
             "vehicle_id INTEGER REFERENCES vehicles(id), "
             "driver TEXT NOT NULL, "
             "planned_stops INTEGER NOT NULL DEFAULT 0, "
             "completed_stops INTEGER NOT NULL DEFAULT 0, "
             "planned_kg INTEGER NOT NULL DEFAULT 0, "
-            "collected_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            "collected_kg INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
             "CREATE TABLE collection_stops ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -35,14 +48,13 @@ COLLECTIONS_MIGRATIONS: tuple[Migration, ...] = (
             "address TEXT NOT NULL, "
             "sequence INTEGER NOT NULL DEFAULT 1, "
             "expected_kg INTEGER NOT NULL DEFAULT 0, "
-            "collected_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'pending')",
+            "collected_kg INTEGER NOT NULL DEFAULT 0, " + PENDING_STATUS,
             "CREATE TABLE container_assets ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "party_id INTEGER REFERENCES parties(id), "
-            "kind TEXT NOT NULL DEFAULT 'skip', "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'skip', "
             "capacity_kg INTEGER NOT NULL DEFAULT 0, "
             "current_kg INTEGER NOT NULL DEFAULT 0, "
             "location TEXT NOT NULL, "
@@ -59,18 +71,17 @@ COLLECTIONS_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + "container_id INTEGER NOT NULL REFERENCES container_assets(id), "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "delivered_on TEXT NOT NULL, "
+            + PARTY_ID_COLUMN
+            + "delivered_on TEXT NOT NULL, "
             "action TEXT NOT NULL DEFAULT 'deliver', "
-            "quantity_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "quantity_kg INTEGER NOT NULL DEFAULT 0, " + SCHEDULED_STATUS,
             "CREATE TABLE missed_collections ("
             + ID_COLUMN
             + CODE_COLUMN
             + "stop_id INTEGER REFERENCES collection_stops(id), "
             "round_id INTEGER REFERENCES collection_rounds(id), "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "reported_on TEXT NOT NULL, "
+            + PARTY_ID_COLUMN
+            + "reported_on TEXT NOT NULL, "
             "reason TEXT NOT NULL DEFAULT 'blocked', "
             "rescheduled_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'reported')",
@@ -98,21 +109,18 @@ COLLECTIONS_MIGRATIONS: tuple[Migration, ...] = (
             + "round_id INTEGER NOT NULL REFERENCES collection_rounds(id), "
             "weighed_on TEXT NOT NULL, "
             "gross_kg INTEGER NOT NULL DEFAULT 0, "
-            "tare_kg INTEGER NOT NULL DEFAULT 0, "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "tare_kg INTEGER NOT NULL DEFAULT 0, " + NET_KG_COLUMN + RECORDED_STATUS,
             "CREATE TABLE service_points ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "label TEXT NOT NULL, "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "containers INTEGER NOT NULL DEFAULT 1, "
+            + PARTY_ID_COLUMN
+            + LABEL_COLUMN
+            + MATERIAL_ID_COLUMN
+            + "containers INTEGER NOT NULL DEFAULT 1, "
             "frequency_days INTEGER NOT NULL DEFAULT 7, "
             "last_collected_on TEXT NOT NULL DEFAULT '', "
-            "next_due_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "next_due_on TEXT NOT NULL DEFAULT '', " + ACTIVE_STATUS,
             "CREATE INDEX idx_round_weighings_round ON round_weighings (round_id)",
             "CREATE INDEX idx_service_points_due ON service_points (next_due_on, status)",
         ],
