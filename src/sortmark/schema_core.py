@@ -4,14 +4,13 @@ Migration versions are global and append-only. Version 1 is the
 audit log; domain migrations start at 2.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
     NAME_COLUMN,
+    PRICE_PER_TONNE_COLUMN,
     Migration,
 )
 
@@ -34,7 +33,8 @@ CORE_MIGRATIONS: tuple[Migration, ...] = (
             + "category TEXT NOT NULL, "
             "target_contamination_bp INTEGER NOT NULL DEFAULT 500, "
             "reject_contamination_bp INTEGER NOT NULL DEFAULT 2500, "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
+            + PRICE_PER_TONNE_COLUMN
+            + ACTIVE_STATUS,
         ],
     ),
     (
