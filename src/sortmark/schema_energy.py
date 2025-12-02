@@ -14,9 +14,22 @@ shares integer basis points throughout. References are real
 foreign keys; optional links are nullable rather than sentinel ids.
 """
 
-from __future__ import annotations
-
-from sortmark.store import CODE_COLUMN, FACILITY_ID_COLUMN, ID_COLUMN, Migration
+from sortmark.store import (
+    ACTIVE_STATUS,
+    CODE_COLUMN,
+    DRAFT_STATUS,
+    ENDS_ON_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    ISSUED_ON_COLUMN,
+    NAME_COLUMN,
+    PERIOD_END_COLUMN,
+    PERIOD_START_COLUMN,
+    RECEIVED_STATUS,
+    RECORDED_STATUS,
+    STARTS_ON_COLUMN,
+    Migration,
+)
 
 ENERGY_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -27,13 +40,12 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "utility TEXT NOT NULL DEFAULT 'electricity', "
-            "name TEXT NOT NULL, "
-            "serial_ref TEXT NOT NULL DEFAULT '', "
+            + NAME_COLUMN
+            + "serial_ref TEXT NOT NULL DEFAULT '', "
             "rollover_modulus_kwh INTEGER NOT NULL DEFAULT 0, "
             "multiplier INTEGER NOT NULL DEFAULT 1, "
             "contracted_kw INTEGER NOT NULL DEFAULT 0, "
-            "installed_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "installed_on TEXT NOT NULL, " + ACTIVE_STATUS,
             "CREATE TABLE meter_readings ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -42,8 +54,7 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "register_kwh INTEGER NOT NULL DEFAULT 0, "
             "previous_register_kwh INTEGER NOT NULL DEFAULT 0, "
             "consumption_kwh INTEGER NOT NULL DEFAULT 0, "
-            "kind TEXT NOT NULL DEFAULT 'actual', "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "kind TEXT NOT NULL DEFAULT 'actual', " + RECORDED_STATUS,
             "CREATE INDEX idx_energy_meters_facility "
             "ON energy_meters (facility_id, utility, status)",
             "CREATE INDEX idx_meter_readings_meter ON meter_readings (meter_id, read_on)",
@@ -58,33 +69,31 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "utility TEXT NOT NULL DEFAULT 'electricity', "
-            "name TEXT NOT NULL, "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "band1_limit_kwh INTEGER NOT NULL DEFAULT 0, "
+            + NAME_COLUMN
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "band1_limit_kwh INTEGER NOT NULL DEFAULT 0, "
             "band1_millicents_per_kwh INTEGER NOT NULL DEFAULT 0, "
             "band2_millicents_per_kwh INTEGER NOT NULL DEFAULT 0, "
             "standing_charge_cents_per_day INTEGER NOT NULL DEFAULT 0, "
             "demand_cents_per_kw INTEGER NOT NULL DEFAULT 0, "
             "excess_demand_bp INTEGER NOT NULL DEFAULT 15000, "
-            "tax_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "tax_bp INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE utility_bills ("
             + ID_COLUMN
             + CODE_COLUMN
             + "meter_id INTEGER NOT NULL REFERENCES energy_meters(id), "
             "tariff_id INTEGER NOT NULL REFERENCES utility_tariffs(id), "
-            "period_start TEXT NOT NULL, "
-            "period_end TEXT NOT NULL, "
-            "due_on TEXT NOT NULL DEFAULT '', "
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "due_on TEXT NOT NULL DEFAULT '', "
             "billed_kwh INTEGER NOT NULL DEFAULT 0, "
             "metered_kwh INTEGER NOT NULL DEFAULT 0, "
             "billed_cents INTEGER NOT NULL DEFAULT 0, "
             "expected_cents INTEGER NOT NULL DEFAULT 0, "
             "variance_cents INTEGER NOT NULL DEFAULT 0, "
             "variance_bp INTEGER NOT NULL DEFAULT 0, "
-            "peak_kw INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'received')",
+            "peak_kw INTEGER NOT NULL DEFAULT 0, " + RECEIVED_STATUS,
             "CREATE INDEX idx_utility_tariffs_facility "
             "ON utility_tariffs (facility_id, utility, status)",
             "CREATE INDEX idx_utility_bills_meter ON utility_bills (meter_id, period_start)",
@@ -104,8 +113,7 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "weight INTEGER NOT NULL DEFAULT 0, "
             "share_bp INTEGER NOT NULL DEFAULT 0, "
             "allocated_kwh INTEGER NOT NULL DEFAULT 0, "
-            "allocated_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "allocated_cents INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE demand_events ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -115,8 +123,7 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "contracted_kw INTEGER NOT NULL DEFAULT 0, "
             "excess_kw INTEGER NOT NULL DEFAULT 0, "
             "duration_minutes INTEGER NOT NULL DEFAULT 0, "
-            "charge_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "charge_cents INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
             "CREATE TABLE renewable_certificates ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -125,22 +132,21 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             "vintage_year INTEGER NOT NULL DEFAULT 0, "
             "quantity_kwh INTEGER NOT NULL DEFAULT 0, "
             "retired_kwh INTEGER NOT NULL DEFAULT 0, "
-            "issued_on TEXT NOT NULL, "
-            "expires_on TEXT NOT NULL, "
+            + ISSUED_ON_COLUMN
+            + "expires_on TEXT NOT NULL, "
             "retired_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'held')",
             "CREATE TABLE carbon_entries ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "period_start TEXT NOT NULL, "
-            "period_end TEXT NOT NULL, "
-            "energy_kwh INTEGER NOT NULL DEFAULT 0, "
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "energy_kwh INTEGER NOT NULL DEFAULT 0, "
             "processed_kg INTEGER NOT NULL DEFAULT 0, "
             "emission_factor_g_per_kwh INTEGER NOT NULL DEFAULT 0, "
             "co2_grams INTEGER NOT NULL DEFAULT 0, "
-            "intensity_g_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "intensity_g_per_tonne INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE INDEX idx_energy_allocations_bill ON energy_allocations (bill_id, status)",
             "CREATE INDEX idx_energy_allocations_centre "
             "ON energy_allocations (cost_centre, status)",
@@ -152,13 +158,12 @@ ENERGY_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "utility TEXT NOT NULL DEFAULT 'electricity', "
-            "period_start TEXT NOT NULL, "
-            "period_end TEXT NOT NULL, "
-            "target_kwh INTEGER NOT NULL DEFAULT 0, "
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "target_kwh INTEGER NOT NULL DEFAULT 0, "
             "actual_kwh INTEGER NOT NULL DEFAULT 0, "
             "variance_kwh INTEGER NOT NULL DEFAULT 0, "
-            "variance_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "variance_bp INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE INDEX idx_energy_targets_facility "
             "ON energy_targets (facility_id, utility, status)",
             "CREATE INDEX idx_energy_targets_period ON energy_targets (period_start, period_end)",
