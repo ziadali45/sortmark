@@ -9,8 +9,6 @@ for concentrations and tenths of a decibel for noise, so no float
 ever reaches the database.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
@@ -18,6 +16,7 @@ from sortmark.store import (
     FACILITY_ID_COLUMN,
     ID_COLUMN,
     NAME_COLUMN,
+    NET_KG_COLUMN,
     OPEN_STATUS,
     OPTIONAL_MATERIAL_ID_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
@@ -52,9 +51,7 @@ ENV_MIGRATIONS: tuple[Migration, ...] = (
             + OPTIONAL_MATERIAL_ID_COLUMN
             + OPTIONAL_PARTY_ID_COLUMN
             + "gross_kg INTEGER NOT NULL, "
-            "tare_kg INTEGER NOT NULL, "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "cost_cents INTEGER NOT NULL DEFAULT 0, "
+            "tare_kg INTEGER NOT NULL, " + NET_KG_COLUMN + "cost_cents INTEGER NOT NULL DEFAULT 0, "
             "dispatched_on TEXT NOT NULL, "
             "accepted_on TEXT NOT NULL DEFAULT '', " + PLANNED_STATUS,
             "CREATE INDEX idx_residue_loads_site_month "
