@@ -11,15 +11,15 @@ material records; findings and appeals reference existing loads and
 quality samples rather than copying them.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     CODE_COLUMN,
+    CONTAMINATION_BP_COLUMN,
     DRAFT_STATUS,
     DUE_ON_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
     MATERIAL_ID_COLUMN,
+    NET_KG_COLUMN,
     OPEN_STATUS,
     OPTIONAL_MATERIAL_ID_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
@@ -46,11 +46,11 @@ INBOUND_MIGRATIONS: tuple[Migration, ...] = (
             + "load_count INTEGER NOT NULL DEFAULT 0, "
             "accepted_count INTEGER NOT NULL DEFAULT 0, "
             "rejected_count INTEGER NOT NULL DEFAULT 0, "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "accepted_kg INTEGER NOT NULL DEFAULT 0, "
+            + NET_KG_COLUMN
+            + "accepted_kg INTEGER NOT NULL DEFAULT 0, "
             "rejected_kg INTEGER NOT NULL DEFAULT 0, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "acceptance_bp INTEGER NOT NULL DEFAULT 0, "
+            + CONTAMINATION_BP_COLUMN
+            + "acceptance_bp INTEGER NOT NULL DEFAULT 0, "
             "grade TEXT NOT NULL DEFAULT 'ungraded', " + DRAFT_STATUS,
             "CREATE INDEX idx_scorecards_party_period "
             "ON supplier_scorecards (party_id, facility_id, period_start, period_end)",
