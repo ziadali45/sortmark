@@ -7,15 +7,24 @@ specs. Colour mix shares on a lot are basis points of its net
 weight and must sum to a whole lot.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
+    CONTAMINATION_BP_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    INPUT_KG_COLUMN,
+    LABEL_COLUMN,
+    MOISTURE_BP_COLUMN,
+    NET_KG_COLUMN,
+    OPEN_STATUS,
+    OPERATOR_COLUMN,
     PERIOD_START_COLUMN,
+    PRICE_PER_TONNE_COLUMN,
+    RECEIVED_ON_COLUMN,
+    RECEIVED_STATUS,
     RECORDED_STATUS,
+    RUN_ON_COLUMN,
     Migration,
 )
 
@@ -27,8 +36,8 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "kind TEXT NOT NULL DEFAULT 'kerbside', "
+            + LABEL_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'kerbside', "
             "colour TEXT NOT NULL DEFAULT 'mixed', "
             "expected_kg_per_day INTEGER NOT NULL DEFAULT 0, "
             "contamination_limit_bp INTEGER NOT NULL DEFAULT 500, "
@@ -38,25 +47,24 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "source_id INTEGER NOT NULL REFERENCES cullet_sources(id), "
-            "received_on TEXT NOT NULL, "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "processed_kg INTEGER NOT NULL DEFAULT 0, "
+            + RECEIVED_ON_COLUMN
+            + NET_KG_COLUMN
+            + "processed_kg INTEGER NOT NULL DEFAULT 0, "
             "clear_bp INTEGER NOT NULL DEFAULT 0, "
             "green_bp INTEGER NOT NULL DEFAULT 0, "
             "amber_bp INTEGER NOT NULL DEFAULT 0, "
             "other_bp INTEGER NOT NULL DEFAULT 0, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'received')",
+            + CONTAMINATION_BP_COLUMN
+            + MOISTURE_BP_COLUMN
+            + RECEIVED_STATUS,
             "CREATE TABLE cullet_bunkers ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "colour TEXT NOT NULL DEFAULT 'mixed', "
+            + LABEL_COLUMN
+            + "colour TEXT NOT NULL DEFAULT 'mixed', "
             "capacity_kg INTEGER NOT NULL DEFAULT 200000, "
-            "stock_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'open')",
+            "stock_kg INTEGER NOT NULL DEFAULT 0, " + OPEN_STATUS,
             "CREATE INDEX idx_cullet_sources_facility ON cullet_sources (facility_id, status)",
             "CREATE INDEX idx_cullet_lots_facility ON cullet_lots (facility_id, received_on)",
             "CREATE INDEX idx_cullet_lots_source ON cullet_lots (source_id, status)",
@@ -72,11 +80,11 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "lot_id INTEGER NOT NULL REFERENCES cullet_lots(id), "
             "bunker_id INTEGER NOT NULL REFERENCES cullet_bunkers(id), "
-            "run_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "target_colour TEXT NOT NULL DEFAULT 'clear', "
-            "input_kg INTEGER NOT NULL DEFAULT 0, "
-            "accepted_kg INTEGER NOT NULL DEFAULT 0, "
+            + RUN_ON_COLUMN
+            + OPERATOR_COLUMN
+            + "target_colour TEXT NOT NULL DEFAULT 'clear', "
+            + INPUT_KG_COLUMN
+            + "accepted_kg INTEGER NOT NULL DEFAULT 0, "
             "reject_kg INTEGER NOT NULL DEFAULT 0, "
             "fines_kg INTEGER NOT NULL DEFAULT 0, "
             "purity_bp INTEGER NOT NULL DEFAULT 0, "
@@ -92,8 +100,7 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             "grade TEXT NOT NULL DEFAULT 'mixed_melt', "
             "ceramic_bp INTEGER NOT NULL DEFAULT 0, "
             "metal_bp INTEGER NOT NULL DEFAULT 0, "
-            "organic_bp INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            "organic_bp INTEGER NOT NULL DEFAULT 0, " + MOISTURE_BP_COLUMN + RECORDED_STATUS,
             "CREATE TABLE furnace_feed_batches ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -101,8 +108,8 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             + "bunker_id INTEGER NOT NULL REFERENCES cullet_bunkers(id), "
             "fed_on TEXT NOT NULL, "
             "grade TEXT NOT NULL DEFAULT 'mixed_melt', "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "cullet_share_bp INTEGER NOT NULL DEFAULT 10000, "
+            + NET_KG_COLUMN
+            + "cullet_share_bp INTEGER NOT NULL DEFAULT 10000, "
             "status TEXT NOT NULL DEFAULT 'fed')",
             "CREATE INDEX idx_colour_sort_runs_lot ON colour_sort_runs (lot_id, run_on)",
             "CREATE INDEX idx_colour_sort_runs_bunker ON colour_sort_runs (bunker_id, run_on)",
@@ -121,10 +128,10 @@ GLASS_MIGRATIONS: tuple[Migration, ...] = (
             "buyer TEXT NOT NULL, "
             "grade TEXT NOT NULL DEFAULT 'mixed_melt', "
             "shipped_on TEXT NOT NULL, "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "gross_cents INTEGER NOT NULL DEFAULT 0, "
+            + NET_KG_COLUMN
+            + PRICE_PER_TONNE_COLUMN
+            + CONTAMINATION_BP_COLUMN
+            + "gross_cents INTEGER NOT NULL DEFAULT 0, "
             "deduction_cents INTEGER NOT NULL DEFAULT 0, "
             "haul_cents INTEGER NOT NULL DEFAULT 0, "
             "net_cents INTEGER NOT NULL DEFAULT 0, "
