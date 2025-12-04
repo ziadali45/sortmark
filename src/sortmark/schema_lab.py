@@ -18,8 +18,6 @@ sample from a bale rather than a shipment, a test run without a
 contractual limit) are nullable rather than sentinel ids.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     CODE_COLUMN,
     DRAFT_STATUS,
@@ -30,6 +28,7 @@ from sortmark.store import (
     OPTIONAL_PARTY_ID_COLUMN,
     PARTY_ID_COLUMN,
     PENDING_STATUS,
+    PRICE_PER_TONNE_COLUMN,
     RECORDED_STATUS,
     Migration,
 )
@@ -155,8 +154,8 @@ LAB_MIGRATIONS: tuple[Migration, ...] = (
             "claim_kind TEXT NOT NULL DEFAULT 'contamination', "
             "claimed_on TEXT NOT NULL, "
             "claimed_kg INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "excess_bp INTEGER NOT NULL DEFAULT 0, "
+            + PRICE_PER_TONNE_COLUMN
+            + "excess_bp INTEGER NOT NULL DEFAULT 0, "
             "deduction_bp INTEGER NOT NULL DEFAULT 0, "
             "claimed_cents INTEGER NOT NULL DEFAULT 0, "
             "assessed_cents INTEGER NOT NULL DEFAULT 0, "
