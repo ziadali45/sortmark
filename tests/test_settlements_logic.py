@@ -19,7 +19,7 @@ from sortmark.pricing import (
     price_for_kg,
     weighted_price_cents_per_tonne,
 )
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, transition_record
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
 from sortmark.settlement_rules import (
     RebateTier,
@@ -35,7 +35,6 @@ from sortmark.settlement_rules import (
 from sortmark.settlements import build_settlement, delivered_kg
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def test_index_movement_bp_exact() -> None:
