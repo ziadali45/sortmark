@@ -5,15 +5,18 @@ names. Checks and writes share one transaction, so a credit
 cannot be redeemed twice.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.residual_rules import credit_value_cents
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 _check_facility = require_at_facility
@@ -33,7 +36,7 @@ def issue_diversion_credit(
     expires_on: str = "",
     stream_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue a diversion credit priced from its diverted weight.
 
     A named stream must belong to the facility and not be
@@ -49,7 +52,7 @@ def issue_diversion_credit(
             raise ValidationError("expires_on must not be before credited_on")
     value = credit_value_cents(diverted_kg, rate_cents_per_tonne, bonus_bp)
     with store.transaction():
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "scheme": scheme,
@@ -76,7 +79,7 @@ def redeem_diversion_credit(
     *,
     redeemed_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Redeem an issued credit before its expiry date.
 
     Redemption is final: a redeemed credit cannot move again, and
@@ -106,7 +109,7 @@ def expire_diversion_credit(
     *,
     on_date: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Expire an issued credit whose expiry date has passed."""
     require_date("on_date", on_date)
     with store.transaction():

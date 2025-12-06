@@ -1,18 +1,15 @@
 """Safety incident actions: overdue sweep and resolution."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
 def overdue_actions_sweep(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> list[dict[str, object]]:
+) -> Records:
     """Move open/in-progress actions past their due date to overdue."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -20,7 +17,7 @@ def overdue_actions_sweep(
         "AND due_on < ? ORDER BY due_on, id",
         (on_date,),
     )
-    swept: list[dict[str, object]] = []
+    swept: Records = []
     with store.transaction():
         for row in rows:
             swept.append(
@@ -55,7 +52,7 @@ def resolve_incident(
     incident_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Resolve an incident only once every action is closed out."""
     incident = get_record(store, registry, "incident", incident_id)
     outstanding = open_action_count(store, incident_id)

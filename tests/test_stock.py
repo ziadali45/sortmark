@@ -1,7 +1,7 @@
 import pytest
 
 from sortmark.errors import ValidationError
-from sortmark.records import create_record
+from sortmark.records import create_record, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.stock import (
     contract_active_on,
@@ -10,7 +10,6 @@ from sortmark.stock import (
     stock_balance_kg,
 )
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 def seed(store: Store, registry: SpecRegistry) -> dict[str, int]:

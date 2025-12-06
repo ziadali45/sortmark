@@ -7,9 +7,21 @@ and consumption reproduce exactly from the stored rows. Vehicle
 links are real foreign keys to the gate vehicle register.
 """
 
-from __future__ import annotations
-
-from sortmark.store import CODE_COLUMN, FACILITY_ID_COLUMN, ID_COLUMN, Migration
+from sortmark.store import (
+    ACTIVE_STATUS,
+    CODE_COLUMN,
+    DUE_ON_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    ISSUED_ON_COLUMN,
+    OPTIONAL_PARTY_ID_COLUMN,
+    PLANNED_STATUS,
+    RECORDED_STATUS,
+    SCHEDULED_STATUS,
+    TOTAL_CENTS_COLUMN,
+    UNIT_COST_CENTS_COLUMN,
+    Migration,
+)
 
 FLEET_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -23,30 +35,28 @@ FLEET_MIGRATIONS: tuple[Migration, ...] = (
             "capacity_litres INTEGER NOT NULL DEFAULT 1000, "
             "level_litres INTEGER NOT NULL DEFAULT 0, "
             "reorder_litres INTEGER NOT NULL DEFAULT 0, "
-            "last_cost_cents_per_litre INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "last_cost_cents_per_litre INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE fuel_deliveries ("
             + ID_COLUMN
             + CODE_COLUMN
             + "tank_id INTEGER NOT NULL REFERENCES fuel_tanks(id), "
-            "party_id INTEGER REFERENCES parties(id), "
-            "delivered_on TEXT NOT NULL, "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "delivered_on TEXT NOT NULL, "
             "litres INTEGER NOT NULL DEFAULT 1, "
-            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "delivery_ref TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            + UNIT_COST_CENTS_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + "delivery_ref TEXT NOT NULL DEFAULT '', "
+            + SCHEDULED_STATUS,
             "CREATE TABLE fuel_issues ("
             + ID_COLUMN
             + CODE_COLUMN
             + "tank_id INTEGER NOT NULL REFERENCES fuel_tanks(id), "
             "vehicle_id INTEGER NOT NULL REFERENCES vehicles(id), "
-            "issued_on TEXT NOT NULL, "
-            "litres INTEGER NOT NULL DEFAULT 1, "
+            + ISSUED_ON_COLUMN
+            + "litres INTEGER NOT NULL DEFAULT 1, "
             "odometer_km INTEGER NOT NULL DEFAULT 0, "
             "driver_name TEXT NOT NULL, "
-            "cost_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "cost_cents INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
             "CREATE INDEX idx_fuel_tanks_facility ON fuel_tanks (facility_id, status)",
             "CREATE INDEX idx_fuel_deliveries_tank ON fuel_deliveries (tank_id, status)",
             "CREATE INDEX idx_fuel_issues_vehicle ON fuel_issues (vehicle_id, issued_on)",
@@ -62,8 +72,7 @@ FLEET_MIGRATIONS: tuple[Migration, ...] = (
             + "vehicle_id INTEGER NOT NULL REFERENCES vehicles(id), "
             "read_on TEXT NOT NULL, "
             "odometer_km INTEGER NOT NULL DEFAULT 0, "
-            "source TEXT NOT NULL DEFAULT 'manual', "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "source TEXT NOT NULL DEFAULT 'manual', " + RECORDED_STATUS,
             "CREATE TABLE vehicle_inspections ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -74,8 +83,7 @@ FLEET_MIGRATIONS: tuple[Migration, ...] = (
             "checks_total INTEGER NOT NULL DEFAULT 0, "
             "checks_passed INTEGER NOT NULL DEFAULT 0, "
             "defects INTEGER NOT NULL DEFAULT 0, "
-            "score_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            "score_bp INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
             "CREATE TABLE tyre_records ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -101,12 +109,11 @@ FLEET_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + "vehicle_id INTEGER NOT NULL REFERENCES vehicles(id), "
             "kind TEXT NOT NULL DEFAULT 'minor', "
-            "due_on TEXT NOT NULL, "
-            "due_odometer_km INTEGER NOT NULL DEFAULT 0, "
+            + DUE_ON_COLUMN
+            + "due_odometer_km INTEGER NOT NULL DEFAULT 0, "
             "completed_on TEXT NOT NULL DEFAULT '', "
             "completed_odometer_km INTEGER NOT NULL DEFAULT 0, "
-            "cost_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'scheduled')",
+            "cost_cents INTEGER NOT NULL DEFAULT 0, " + SCHEDULED_STATUS,
             "CREATE TABLE driver_checks ("
             + ID_COLUMN
             + CODE_COLUMN

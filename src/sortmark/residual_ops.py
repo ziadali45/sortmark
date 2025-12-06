@@ -8,11 +8,16 @@ contractor, a cell cannot be filled past permitted capacity,
 and a credit cannot be redeemed twice.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.residual_credits import expire_diversion_credit as expire_diversion_credit
 from sortmark.residual_credits import issue_diversion_credit as issue_diversion_credit
 from sortmark.residual_credits import redeem_diversion_credit as redeem_diversion_credit
@@ -26,8 +31,7 @@ from sortmark.residual_rules import (
     price_disposal_load,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 __all__ = [
@@ -60,7 +64,7 @@ def dispatch_disposal_load(
     contamination_bp: int = 0,
     cell_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a priced residual load to a disposal contractor.
 
     The stream must be active and the contractor in good standing;
@@ -99,7 +103,7 @@ def dispatch_disposal_load(
             row_int(contractor, "haul_cents_per_tonne"),
             row_int(contractor, "tax_cents_per_tonne"),
         )
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "stream_id": stream_id,
@@ -121,7 +125,7 @@ def accept_disposal_load(
     load_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Accept a dispatched load at the gate, filling its cell.
 
     Capacity is checked again inside the transaction: another
@@ -133,7 +137,7 @@ def accept_disposal_load(
         load = get_record(store, registry, "disposal-load", load_id)
         if str(load["status"]) != "dispatched":
             raise ConflictError(f"load {load['code']} is {load['status']}")
-        cell: dict[str, object] | None = None
+        cell: Record | None = None
         cell_id = load.get("cell_id")
         if isinstance(cell_id, int):
             cell = get_record(store, registry, "landfill-cell", cell_id)
@@ -169,7 +173,7 @@ def reject_disposal_load(
     load_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Reject a dispatched load at the gate; the cell never fills."""
     with store.transaction():
         load = get_record(store, registry, "disposal-load", load_id)
@@ -187,7 +191,7 @@ def void_disposal_load(
     load_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a load, returning its weight to the cell if accepted.
 
     Voiding is the correction path for a load recorded in error:
@@ -199,7 +203,7 @@ def void_disposal_load(
         load = get_record(store, registry, "disposal-load", load_id)
         if str(load["status"]) == "void":
             raise ConflictError(f"load {load['code']} is already void")
-        cell: dict[str, object] | None = None
+        cell: Record | None = None
         cell_id = load.get("cell_id")
         if str(load["status"]) == "accepted" and isinstance(cell_id, int):
             cell = get_record(store, registry, "landfill-cell", cell_id)
@@ -221,7 +225,7 @@ def close_diversion_target(
     inbound_kg: int,
     diverted_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close a diversion target met or missed on its actuals.
 
     Meeting a diversion target means diverting at least the

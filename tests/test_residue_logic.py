@@ -2,7 +2,7 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import create_record
+from sortmark.records import create_record, transition_record
 from sortmark.residue import (
     accept_residue_load,
     dispatch_residue_load,
@@ -20,7 +20,6 @@ from sortmark.residue import (
 from sortmark.schema_env import ENV_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 
 
 @pytest.fixture()

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_records, row_int, transition_record
 from sortmark.services import (
     complete_inspection,
     complete_patrol,
@@ -23,7 +23,6 @@ from sortmark.services import (
 from sortmark.services_reports import inspection_summary, uniform_balance
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from test_services_reports import seed_patrol
 from test_services_specs import (
     seed_base,

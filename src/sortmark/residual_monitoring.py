@@ -1,14 +1,11 @@
 """Residual monitoring: leachate samples and gas flare readings."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record, require_at_facility
+from sortmark.records import create_record, get_record, require_at_facility, transition_record
 from sortmark.residual_rules import flare_verdict, leachate_verdict
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -25,7 +22,7 @@ def record_leachate_sample(
     ammonia_mg_l_x10: int,
     cod_mg_l: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a leachate sample, capping a cell that fails.
 
     A failing sample means the cell leachate is past discharge
@@ -77,7 +74,7 @@ def record_gas_flare_reading(
     flare_temp_c: int,
     uptime_minutes: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a landfill gas flare reading with its verdict.
 
     The cell must belong to the facility; a closed cell has no

@@ -9,13 +9,19 @@ exist, and optional links (a payment not yet allocated to an
 invoice) are nullable rather than sentinel ids.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
+    AMOUNT_CENTS_COLUMN,
     CODE_COLUMN,
+    DRAFT_STATUS,
     ID_COLUMN,
+    ISSUED_ON_COLUMN,
     MATERIAL_ID_COLUMN,
     PARTY_ID_COLUMN,
+    PERIOD_END_COLUMN,
+    PERIOD_START_COLUMN,
+    PROPOSED_STATUS,
+    RECEIVED_ON_COLUMN,
+    RECEIVED_STATUS,
     Migration,
 )
 
@@ -28,38 +34,36 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + MATERIAL_ID_COLUMN
             + "index_name TEXT NOT NULL, "
-            "period_start TEXT NOT NULL, "
-            "period_end TEXT NOT NULL, "
-            "index_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "index_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "movement_bp INTEGER NOT NULL DEFAULT 0, "
-            "source TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "source TEXT NOT NULL DEFAULT '', " + DRAFT_STATUS,
             "CREATE TABLE settlements ("
             + ID_COLUMN
             + CODE_COLUMN
             + PARTY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "shipment_id INTEGER REFERENCES shipments(id), "
-            "period_start TEXT NOT NULL, "
-            "period_end TEXT NOT NULL, "
-            "total_kg INTEGER NOT NULL DEFAULT 0, "
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "total_kg INTEGER NOT NULL DEFAULT 0, "
             "gross_cents INTEGER NOT NULL DEFAULT 0, "
             "deductions_cents INTEGER NOT NULL DEFAULT 0, "
             "rebate_cents INTEGER NOT NULL DEFAULT 0, "
-            "net_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "net_cents INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE payments ("
             + ID_COLUMN
             + CODE_COLUMN
             + PARTY_ID_COLUMN
             + "invoice_id INTEGER REFERENCES invoices(id), "
             "settlement_id INTEGER REFERENCES settlements(id), "
-            "amount_cents INTEGER NOT NULL DEFAULT 0, "
-            "allocated_cents INTEGER NOT NULL DEFAULT 0, "
+            + AMOUNT_CENTS_COLUMN
+            + "allocated_cents INTEGER NOT NULL DEFAULT 0, "
             "method TEXT NOT NULL DEFAULT 'bank_transfer', "
-            "received_on TEXT NOT NULL, "
-            "reference TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'received')",
+            + RECEIVED_ON_COLUMN
+            + "reference TEXT NOT NULL DEFAULT '', "
+            + RECEIVED_STATUS,
             "CREATE INDEX idx_price_indexes_material_period "
             "ON price_indexes (material_id, period_start)",
             "CREATE INDEX idx_settlements_party_period ON settlements (party_id, period_start)",
@@ -75,21 +79,21 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + PARTY_ID_COLUMN
             + "invoice_id INTEGER REFERENCES invoices(id), "
-            "amount_cents INTEGER NOT NULL DEFAULT 0, "
-            "applied_cents INTEGER NOT NULL DEFAULT 0, "
+            + AMOUNT_CENTS_COLUMN
+            + "applied_cents INTEGER NOT NULL DEFAULT 0, "
             "reason TEXT NOT NULL DEFAULT 'other', "
-            "issued_on TEXT NOT NULL, "
-            "note TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            + ISSUED_ON_COLUMN
+            + "note TEXT NOT NULL DEFAULT '', "
+            + DRAFT_STATUS,
             "CREATE TABLE rebates ("
             + ID_COLUMN
             + CODE_COLUMN
             + PARTY_ID_COLUMN
             + MATERIAL_ID_COLUMN
             + "settlement_id INTEGER REFERENCES settlements(id), "
-            "period_start TEXT NOT NULL, "
-            "period_end TEXT NOT NULL, "
-            "threshold_kg INTEGER NOT NULL DEFAULT 0, "
+            + PERIOD_START_COLUMN
+            + PERIOD_END_COLUMN
+            + "threshold_kg INTEGER NOT NULL DEFAULT 0, "
             "qualifying_kg INTEGER NOT NULL DEFAULT 0, "
             "rate_bp INTEGER NOT NULL DEFAULT 0, "
             "accrued_cents INTEGER NOT NULL DEFAULT 0, "
@@ -101,11 +105,10 @@ COMMERCIAL_MIGRATIONS: tuple[Migration, ...] = (
             + "settlement_id INTEGER REFERENCES settlements(id), "
             "shipment_id INTEGER REFERENCES shipments(id), "
             "kind TEXT NOT NULL DEFAULT 'other', "
-            "amount_cents INTEGER NOT NULL DEFAULT 0, "
-            "rate_bp INTEGER NOT NULL DEFAULT 0, "
+            + AMOUNT_CENTS_COLUMN
+            + "rate_bp INTEGER NOT NULL DEFAULT 0, "
             "basis_kg INTEGER NOT NULL DEFAULT 0, "
-            "reason TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'proposed')",
+            "reason TEXT NOT NULL DEFAULT '', " + PROPOSED_STATUS,
             "CREATE INDEX idx_credit_notes_party ON credit_notes (party_id)",
             "CREATE INDEX idx_credit_notes_invoice ON credit_notes (invoice_id)",
             "CREATE INDEX idx_rebates_party_period ON rebates (party_id, period_start)",
