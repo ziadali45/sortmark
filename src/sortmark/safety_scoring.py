@@ -1,9 +1,8 @@
 """Safety scoring: risk matrix, incident severity, permit blockers."""
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import require_non_negative
+from sortmark.store import Record
 from sortmark.validation import require_date
 
 SEVERITY_BASE = {"minor": 10, "major": 40, "critical": 100}
@@ -63,7 +62,7 @@ def severity_band(score: int) -> str:
     return "catastrophic"
 
 
-def permit_blockers(permit: dict[str, object], on_date: str) -> tuple[str, ...]:
+def permit_blockers(permit: Record, on_date: str) -> tuple[str, ...]:
     """Reasons a permit does not authorise work on ``on_date``."""
     require_date("on_date", on_date)
     blockers: list[str] = []

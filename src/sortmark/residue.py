@@ -10,18 +10,22 @@ Diversion is the share of inbound weight that does not end up as
 residue, expressed in basis points with exact integer division.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.loads import net_weight_kg
 from sortmark.money import bp_share_cents, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 @dataclass(frozen=True)
@@ -128,10 +132,10 @@ def site_day_kg(store: Store, disposal_site_id: int, on_date: str) -> int:
 def plan_residue_load(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Create a planned load with net weight and estimated cost.
 
     The estimate uses the destination site's current rate, gate fee
@@ -158,7 +162,7 @@ def dispatch_residue_load(
     load_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a planned load, enforcing site status and capacity.
 
     A suspended or closed site takes nothing. When the site declares
@@ -189,7 +193,7 @@ def accept_residue_load(
     *,
     accepted_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a dispatched load accepted at the site on a date."""
     load = get_record(store, registry, "residue-load", load_id)
     if accepted_on < str(load["dispatched_on"]):
@@ -209,6 +213,6 @@ def reject_residue_load(
     load_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a dispatched load rejected at the gate; it can re-plan."""
     return transition_record(store, registry, "residue-load", load_id, "rejected", actor=actor)

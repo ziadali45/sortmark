@@ -5,28 +5,26 @@ and quantities in one pass. Fill and completion rates floor in
 basis points so a report never overstates what has arrived.
 """
 
-from __future__ import annotations
-
 from sortmark.money import ratio_bp
 from sortmark.procurement import fill_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import parse_date, require_date
 
 OPEN_ORDER_STATUSES = ("sent", "acknowledged", "partially_received")
 
 
-def open_orders(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def open_orders(store: Store, registry: SpecRegistry) -> Records:
     """Sent orders not yet fully received, soonest promised first.
 
     Order lines are read once and grouped by order, so the report
     issues two reads however many orders are open.
     """
-    lines_by_order: dict[int, list[dict[str, object]]] = {}
+    lines_by_order: dict[int, Records] = {}
     for line in list_all_records(store, registry, "purchase-order-line"):
         lines_by_order.setdefault(row_int(line, "order_id"), []).append(line)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for order in rows_by_status(store, registry, "purchase-order", OPEN_ORDER_STATUSES):
         lines = lines_by_order.get(row_int(order, "id"), [])
         ordered = sum(row_int(line, "quantity_ordered") for line in lines)
@@ -48,9 +46,7 @@ def open_orders(store: Store, registry: SpecRegistry) -> list[dict[str, object]]
     return rows
 
 
-def overdue_deliveries(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def overdue_deliveries(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Open orders promised before a date, most overdue first."""
     require_date("on_date", on_date)
     rows = []
@@ -61,9 +57,9 @@ def overdue_deliveries(
     return rows
 
 
-def requisition_pipeline(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def requisition_pipeline(store: Store, registry: SpecRegistry) -> Records:
     """Requisition counts and priced value grouped by status."""
-    grouped: dict[str, dict[str, object]] = {}
+    grouped: dict[str, Record] = {}
     for requisition in list_all_records(store, registry, "purchase-requisition"):
         status = str(requisition["status"])
         entry = grouped.setdefault(
@@ -76,16 +72,16 @@ def requisition_pipeline(store: Store, registry: SpecRegistry) -> list[dict[str,
     return [grouped[status] for status in sorted(grouped)]
 
 
-def supplier_spend(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def supplier_spend(store: Store, registry: SpecRegistry) -> Records:
     """Ordered and invoiced cents grouped by supplier, largest first.
 
     Cancelled and draft orders commit nothing and stay out; void
     supplier invoices likewise. The invoiced share of ordered
     value floors in basis points.
     """
-    grouped: dict[int, dict[str, object]] = {}
+    grouped: dict[int, Record] = {}
 
-    def entry(party_id: int) -> dict[str, object]:
+    def entry(party_id: int) -> Record:
         return grouped.setdefault(
             party_id,
             {
@@ -114,9 +110,9 @@ def supplier_spend(store: Store, registry: SpecRegistry) -> list[dict[str, objec
     return rows
 
 
-def invoice_exceptions(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def invoice_exceptions(store: Store, registry: SpecRegistry) -> Records:
     """Matches in exception, largest absolute variance first."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     matches = list_all_records(store, registry, "invoice-match", filters={"status": "exception"})
     for match in matches:
         rows.append(
@@ -135,7 +131,7 @@ def invoice_exceptions(store: Store, registry: SpecRegistry) -> list[dict[str, o
     return rows
 
 
-def invoice_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> list[dict[str, object]]:
+def invoice_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> Records:
     """Unpaid supplier invoices bucketed by days past due.
 
     Buckets are current (not yet due), 1-30, 31-60, 61-90 and
@@ -165,9 +161,9 @@ def invoice_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> list[
     return [grouped[name] for name in buckets]
 
 
-def receipt_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def receipt_summary(store: Store, registry: SpecRegistry) -> Records:
     """Posted receipts grouped by order: quantities, rejects, value."""
-    grouped: dict[int, dict[str, object]] = {}
+    grouped: dict[int, Record] = {}
     receipts = list_all_records(store, registry, "goods-receipt", filters={"status": "posted"})
     for receipt in receipts:
         order_id = row_int(receipt, "order_id")

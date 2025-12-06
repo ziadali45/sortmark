@@ -8,8 +8,6 @@ and bale rules live in :mod:`sortmark.rdf`, which re-exports
 these names.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_rdf import AGGREGATE_GRADINGS, AGGREGATE_TYPES
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_non_negative

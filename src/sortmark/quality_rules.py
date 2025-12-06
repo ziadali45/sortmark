@@ -7,8 +7,6 @@ fee is priced from net weight plus a flat charge, and an appeal
 outcome maps to the exact fee reversal in cents.
 """
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 
 from sortmark.errors import ValidationError

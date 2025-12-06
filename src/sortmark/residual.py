@@ -11,10 +11,8 @@ re-exported here; reports live in
 :mod:`sortmark.residual_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record
 from sortmark.residual_ops import (
     accept_disposal_load,
     close_diversion_target,
@@ -58,8 +56,7 @@ from sortmark.residual_rules import (
     tonne_charge_cents,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 
 __all__ = [
     "CONTAMINATION_SURCHARGE_CAP_BP",
@@ -109,7 +106,7 @@ def cap_landfill_cell(
     cell_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Cap a cell that is full or no longer taking waste.
 
     Capping reports the final fill share and remaining capacity

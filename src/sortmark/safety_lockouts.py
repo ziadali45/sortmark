@@ -8,17 +8,21 @@ shows operational. Permits, risk and incidents live in
 :mod:`sortmark.safety`, which re-exports these operations.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.records import (
+    create_record,
+    drop_none,
+    get_record,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
-def active_lockout(store: Store, equipment_id: int) -> dict[str, object] | None:
+def active_lockout(store: Store, equipment_id: int) -> Record | None:
     """The applied lockout on one machine, if any."""
     return store.query_one(
         "SELECT * FROM lockout_tagouts WHERE equipment_id = ? AND status = 'applied' "
@@ -30,10 +34,10 @@ def active_lockout(store: Store, equipment_id: int) -> dict[str, object] | None:
 def apply_lockout(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Lock a machine out and move it to maintenance, atomically.
 
     A second applied lock on the same equipment is refused: the
@@ -68,7 +72,7 @@ def release_lockout(
     released_on: str,
     released_by: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Release a lock and return the machine to service, atomically.
 
     The release cannot predate the application, and the equipment
