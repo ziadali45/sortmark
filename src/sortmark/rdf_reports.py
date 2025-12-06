@@ -6,18 +6,16 @@ rather than loaded into Python. Per-row standings reuse
 the exact rules in :mod:`sortmark.rdf`.
 """
 
-from __future__ import annotations
-
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.rdf import calorific_band, rdf_yield_bp, target_verdict, yield_verdict
 from sortmark.records import row_int
 from sortmark.records import summary_int as _sum_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 
-def feedstock_by_category(store: Store) -> list[dict[str, object]]:
+def feedstock_by_category(store: Store) -> Records:
     """Feedstock loads and grams by category and status."""
     rows = store.query(
         "SELECT category, status, COUNT(*) AS loads, "
@@ -28,7 +26,7 @@ def feedstock_by_category(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents "
         "FROM rdf_feedstocks GROUP BY category, status ORDER BY category, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         gross = row_int(row, "gross_grams")
         result.append(
@@ -50,7 +48,7 @@ def feedstock_by_category(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def batch_summary(store: Store) -> dict[str, object]:
+def batch_summary(store: Store) -> Record:
     """Completed batch totals with RDF yield and loss."""
     row = store.query_one(
         "SELECT COUNT(*) AS batches, SUM(input_grams) AS input_grams, "
@@ -84,7 +82,7 @@ def batch_summary(store: Store) -> dict[str, object]:
     }
 
 
-def bales_by_grade(store: Store) -> list[dict[str, object]]:
+def bales_by_grade(store: Store) -> Records:
     """RDF bale grams, heat and value by grade and status."""
     rows = store.query(
         "SELECT grade, status, COUNT(*) AS bales, SUM(grams) AS grams, "
@@ -94,7 +92,7 @@ def bales_by_grade(store: Store) -> list[dict[str, object]]:
         "SUM(volume_litres) AS volume_litres "
         "FROM rdf_bales GROUP BY grade, status ORDER BY grade, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         grams = row_int(row, "grams")
         total = row_int(row, "total_cents")
@@ -119,7 +117,7 @@ def bales_by_grade(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def aggregates_by_type(store: Store) -> list[dict[str, object]]:
+def aggregates_by_type(store: Store) -> Records:
     """Aggregate grams and value by type, grading and status."""
     rows = store.query(
         "SELECT aggregate_type, grading, status, COUNT(*) AS lots, "
@@ -129,7 +127,7 @@ def aggregates_by_type(store: Store) -> list[dict[str, object]]:
         "FROM aggregate_lots GROUP BY aggregate_type, grading, status "
         "ORDER BY aggregate_type, grading, status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         grams = row_int(row, "grams")
         total = row_int(row, "total_cents")
@@ -153,7 +151,7 @@ def aggregates_by_type(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def fines_by_status(store: Store) -> list[dict[str, object]]:
+def fines_by_status(store: Store) -> Records:
     """Fines grams, organic share and disposal cost by status."""
     rows = store.query(
         "SELECT status, COUNT(*) AS lots, SUM(grams) AS grams, "
@@ -161,7 +159,7 @@ def fines_by_status(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents "
         "FROM fines_lots GROUP BY status ORDER BY status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         grams = row_int(row, "grams")
         result.append(
@@ -178,7 +176,7 @@ def fines_by_status(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def tests_by_method(store: Store) -> list[dict[str, object]]:
+def tests_by_method(store: Store) -> Records:
     """Issued calorific tests: heat, chlorine and fees by method."""
     rows = store.query(
         "SELECT method, COUNT(*) AS tests, "
@@ -187,7 +185,7 @@ def tests_by_method(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents FROM calorific_tests "
         "WHERE status = 'issued' GROUP BY method ORDER BY method"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         tests = row_int(row, "tests")
         mean_calorific = div_half_up(row_int(row, "calorific_total"), tests) if tests else 0
@@ -206,7 +204,7 @@ def tests_by_method(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def shipments_by_status(store: Store) -> list[dict[str, object]]:
+def shipments_by_status(store: Store) -> Records:
     """Shipment grams, bales, gross and net value by status."""
     rows = store.query(
         "SELECT status, COUNT(*) AS shipments, SUM(grams) AS grams, "
@@ -214,7 +212,7 @@ def shipments_by_status(store: Store) -> list[dict[str, object]]:
         "SUM(freight_cents) AS freight_cents, SUM(total_cents) AS total_cents "
         "FROM rdf_shipments GROUP BY status ORDER BY status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         grams = row_int(row, "grams")
         value = row_int(row, "value_cents")
@@ -235,7 +233,7 @@ def shipments_by_status(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def targets_by_status(store: Store) -> list[dict[str, object]]:
+def targets_by_status(store: Store) -> Records:
     """Production targets, attainment and bonuses by status."""
     rows = store.query(
         "SELECT status, COUNT(*) AS targets, "
@@ -244,7 +242,7 @@ def targets_by_status(store: Store) -> list[dict[str, object]]:
         "SUM(total_cents) AS total_cents "
         "FROM rdf_targets GROUP BY status ORDER BY status"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         target_grams = row_int(row, "target_grams")
         achieved = row_int(row, "achieved_grams")
@@ -263,7 +261,7 @@ def targets_by_status(store: Store) -> list[dict[str, object]]:
     return result
 
 
-def open_feedstock(store: Store, *, on_date: str) -> list[dict[str, object]]:
+def open_feedstock(store: Store, *, on_date: str) -> Records:
     """Received and quarantined feedstock awaiting a verdict."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -291,7 +289,7 @@ def open_feedstock(store: Store, *, on_date: str) -> list[dict[str, object]]:
     ]
 
 
-def rdf_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def rdf_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined RDF report for feedstock, bales, lots, targets."""
     require_date("on_date", on_date)
     feedstock = feedstock_by_category(store)

@@ -8,15 +8,19 @@ integer cents and percentages integer basis points, matching the
 entity specs.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
+    DRAFT_STATUS,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    ISSUED_ON_COLUMN,
+    LABEL_COLUMN,
     PERIOD_START_COLUMN,
+    PRICE_PER_TONNE_COLUMN,
+    PROPOSED_STATUS,
     RECORDED_STATUS,
+    STARTS_ON_COLUMN,
     Migration,
 )
 
@@ -28,28 +32,26 @@ CARBON_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + "facility_id INTEGER REFERENCES facilities(id), "
-            "label TEXT NOT NULL, "
-            "scope TEXT NOT NULL DEFAULT 'scope1', "
+            + LABEL_COLUMN
+            + "scope TEXT NOT NULL DEFAULT 'scope1', "
             "category TEXT NOT NULL, "
             "unit TEXT NOT NULL, "
             "factor_milli_kg_per_unit INTEGER NOT NULL DEFAULT 0, "
             "valid_from TEXT NOT NULL, "
             "valid_to TEXT NOT NULL DEFAULT '', "
-            "source TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "source TEXT NOT NULL, " + DRAFT_STATUS,
             "CREATE TABLE ghg_inventories ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
+            + LABEL_COLUMN
             + PERIOD_START_COLUMN
             + "period_days INTEGER NOT NULL DEFAULT 365, "
             "base_year INTEGER NOT NULL DEFAULT 2025, "
             "scope1_kg INTEGER NOT NULL DEFAULT 0, "
             "scope2_kg INTEGER NOT NULL DEFAULT 0, "
             "scope3_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "total_kg INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE carbon_activities ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -77,13 +79,13 @@ CARBON_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "registry TEXT NOT NULL, "
+            + LABEL_COLUMN
+            + "registry TEXT NOT NULL, "
             "vintage_year INTEGER NOT NULL DEFAULT 2025, "
             "quantity_kg INTEGER NOT NULL DEFAULT 0, "
             "retired_kg INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "total_cost_cents INTEGER NOT NULL DEFAULT 0, "
+            + PRICE_PER_TONNE_COLUMN
+            + "total_cost_cents INTEGER NOT NULL DEFAULT 0, "
             "purchased_on TEXT NOT NULL, "
             "expires_on TEXT NOT NULL DEFAULT '', "
             "status TEXT NOT NULL DEFAULT 'held')",
@@ -100,15 +102,14 @@ CARBON_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "kind TEXT NOT NULL DEFAULT 'energy_efficiency', "
-            "starts_on TEXT NOT NULL, "
-            "expected_annual_saving_kg INTEGER NOT NULL DEFAULT 0, "
+            + LABEL_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'energy_efficiency', "
+            + STARTS_ON_COLUMN
+            + "expected_annual_saving_kg INTEGER NOT NULL DEFAULT 0, "
             "realised_saving_kg INTEGER NOT NULL DEFAULT 0, "
             "capex_cents INTEGER NOT NULL DEFAULT 0, "
             "annual_saving_cents INTEGER NOT NULL DEFAULT 0, "
-            "lifetime_years INTEGER NOT NULL DEFAULT 10, "
-            "status TEXT NOT NULL DEFAULT 'proposed')",
+            "lifetime_years INTEGER NOT NULL DEFAULT 10, " + PROPOSED_STATUS,
             "CREATE INDEX idx_offset_credits_facility ON offset_credits (facility_id, status)",
             "CREATE INDEX idx_offset_retirements_credit ON offset_retirements (credit_id, status)",
             "CREATE INDEX idx_reduction_projects_facility "
@@ -123,18 +124,17 @@ CARBON_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + "inventory_id INTEGER NOT NULL REFERENCES ghg_inventories(id), "
             "verifier TEXT NOT NULL, "
-            "issued_on TEXT NOT NULL, "
-            "opinion TEXT NOT NULL DEFAULT 'unqualified', "
+            + ISSUED_ON_COLUMN
+            + "opinion TEXT NOT NULL DEFAULT 'unqualified', "
             "materiality_bp INTEGER NOT NULL DEFAULT 500, "
             "verified_kg INTEGER NOT NULL DEFAULT 0, "
-            "discrepancy_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "discrepancy_kg INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE carbon_targets ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "base_year INTEGER NOT NULL DEFAULT 2025, "
+            + LABEL_COLUMN
+            + "base_year INTEGER NOT NULL DEFAULT 2025, "
             "base_kg INTEGER NOT NULL DEFAULT 0, "
             "target_year INTEGER NOT NULL DEFAULT 2030, "
             "reduction_bp INTEGER NOT NULL DEFAULT 0, "

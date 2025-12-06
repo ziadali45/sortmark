@@ -7,8 +7,6 @@ bale and aggregate lot booking lives in
 :mod:`sortmark.rdf_lots` and is re-exported here.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.rdf import (
@@ -31,15 +29,20 @@ from sortmark.rdf_dispatch import assess_rdf_target as assess_rdf_target
 from sortmark.rdf_dispatch import dispatch_rdf_shipment as dispatch_rdf_shipment
 from sortmark.rdf_lots import book_aggregate_lot as book_aggregate_lot
 from sortmark.rdf_lots import book_rdf_bale as book_rdf_bale
-from sortmark.records import get_record, require_at_facility, row_int
+from sortmark.records import (
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def accept_rdf_feedstock(
     store: Store, registry: SpecRegistry, feedstock_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Gate a received feedstock load and value its expected RDF.
 
     The verdict comes from its chlorine, moisture and inert
@@ -91,7 +94,7 @@ def complete_rdf_batch(
     fines_grams: int = 0,
     reject_grams: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete an RDF batch with its screened outputs.
 
     Outputs together may not exceed input; the rest is loss.
@@ -150,7 +153,7 @@ def complete_rdf_batch(
 
 def manifest_fines_lot(
     store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Manifest a fines lot at its organic-band disposal rate.
 
     With no agreed rate the organic band rate stands, wet
@@ -185,7 +188,7 @@ def manifest_fines_lot(
 
 def issue_calorific_test(
     store: Store, registry: SpecRegistry, test_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Issue a draft calorific test and reprice its bale.
 
     The bale must sit at the same facility; the test's heat,

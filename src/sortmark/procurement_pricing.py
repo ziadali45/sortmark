@@ -8,8 +8,6 @@ basis-point tolerance on the received figure. No database access
 here; operations live in :mod:`sortmark.procurement`.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError

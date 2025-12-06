@@ -14,14 +14,21 @@ one line, a review not tied to a published index) are nullable
 rather than sentinel ids.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
+    AMOUNT_CENTS_COLUMN,
     CODE_COLUMN,
+    DRAFT_STATUS,
+    DUE_ON_COLUMN,
+    ENDS_ON_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    ISSUED_ON_COLUMN,
     MATERIAL_ID_COLUMN,
     PARTY_ID_COLUMN,
+    PENDING_STATUS,
+    PRICE_PER_TONNE_COLUMN,
+    STARTS_ON_COLUMN,
+    TITLE_COLUMN,
     Migration,
 )
 
@@ -34,23 +41,22 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + MATERIAL_ID_COLUMN
-            + "title TEXT NOT NULL, "
-            "kind TEXT NOT NULL DEFAULT 'offtake', "
+            + TITLE_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'offtake', "
             "estimated_kg INTEGER NOT NULL DEFAULT 0, "
             "opens_on TEXT NOT NULL, "
             "closes_on TEXT NOT NULL, "
             "price_weight_bp INTEGER NOT NULL DEFAULT 6000, "
             "quality_weight_bp INTEGER NOT NULL DEFAULT 2500, "
             "service_weight_bp INTEGER NOT NULL DEFAULT 1500, "
-            "awarded_contract_id INTEGER REFERENCES contracts(id), "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "awarded_contract_id INTEGER REFERENCES contracts(id), " + DRAFT_STATUS,
             "CREATE TABLE tender_bids ("
             + ID_COLUMN
             + CODE_COLUMN
             + "tender_id INTEGER NOT NULL REFERENCES tenders(id), "
             + PARTY_ID_COLUMN
-            + "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "offered_kg INTEGER NOT NULL DEFAULT 0, "
+            + PRICE_PER_TONNE_COLUMN
+            + "offered_kg INTEGER NOT NULL DEFAULT 0, "
             "quality_score_bp INTEGER NOT NULL DEFAULT 0, "
             "service_score_bp INTEGER NOT NULL DEFAULT 0, "
             "price_score_bp INTEGER NOT NULL DEFAULT 0, "
@@ -75,10 +81,10 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             + "facility_id INTEGER REFERENCES facilities(id), "
             "committed_kg INTEGER NOT NULL DEFAULT 0, "
             "delivered_kg INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'pending')",
+            + PRICE_PER_TONNE_COLUMN
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + PENDING_STATUS,
             "CREATE TABLE contract_amendments ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -91,8 +97,7 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "insurance_expires_on TEXT NOT NULL DEFAULT '', "
             "new_ends_on TEXT NOT NULL DEFAULT '', "
             "new_price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "delta_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "delta_kg INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE INDEX idx_contract_lines_contract ON contract_lines (contract_id, status)",
             "CREATE INDEX idx_contract_lines_material ON contract_lines (material_id)",
             "CREATE INDEX idx_contract_amendments_contract "
@@ -108,14 +113,13 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + "contract_id INTEGER NOT NULL REFERENCES contracts(id), "
             "line_id INTEGER REFERENCES contract_lines(id), "
-            "title TEXT NOT NULL, "
-            "due_on TEXT NOT NULL, "
-            "target_kg INTEGER NOT NULL DEFAULT 0, "
+            + TITLE_COLUMN
+            + DUE_ON_COLUMN
+            + "target_kg INTEGER NOT NULL DEFAULT 0, "
             "achieved_kg INTEGER NOT NULL DEFAULT 0, "
             "completed_on TEXT NOT NULL DEFAULT '', "
             "credit_rate_bp INTEGER NOT NULL DEFAULT 0, "
-            "late_rate_bp_per_day INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'pending')",
+            "late_rate_bp_per_day INTEGER NOT NULL DEFAULT 0, " + PENDING_STATUS,
             "CREATE TABLE price_reviews ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -128,8 +132,7 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "cap_bp INTEGER NOT NULL DEFAULT 0, "
             "floor_bp INTEGER NOT NULL DEFAULT 0, "
             "applied_movement_bp INTEGER NOT NULL DEFAULT 0, "
-            "new_price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "new_price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE service_credits ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -138,9 +141,9 @@ CONTRACT_MIGRATIONS: tuple[Migration, ...] = (
             "kind TEXT NOT NULL DEFAULT 'shortfall', "
             "basis_cents INTEGER NOT NULL DEFAULT 0, "
             "rate_bp INTEGER NOT NULL DEFAULT 0, "
-            "amount_cents INTEGER NOT NULL DEFAULT 0, "
-            "issued_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'accrued')",
+            + AMOUNT_CENTS_COLUMN
+            + ISSUED_ON_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'accrued')",
             "CREATE INDEX idx_contract_milestones_contract "
             "ON contract_milestones (contract_id, status)",
             "CREATE INDEX idx_contract_milestones_due ON contract_milestones (status, due_on)",

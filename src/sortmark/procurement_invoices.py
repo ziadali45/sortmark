@@ -1,17 +1,21 @@
 """Procurement supplier invoices: three-way matching, approval."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.procurement_pricing import match_decision
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date, require_percent_bp
 
 
-def order_lines(store: Store, registry: SpecRegistry, order_id: int) -> list[dict[str, object]]:
+def order_lines(store: Store, registry: SpecRegistry, order_id: int) -> Records:
     return list_all_records(store, registry, "purchase-order-line", filters={"order_id": order_id})
 
 
@@ -32,7 +36,7 @@ def match_supplier_invoice(
     matched_on: str,
     tolerance_bp: int = 100,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Three-way match a supplier invoice against received value.
 
     The invoiced figure compared is amount minus tax, against the
@@ -104,7 +108,7 @@ def match_supplier_invoice(
 
 def approve_supplier_invoice(
     store: Store, registry: SpecRegistry, invoice_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Approve a matched supplier invoice for payment."""
     with store.transaction():
         invoice = get_record(store, registry, "supplier-invoice", invoice_id)

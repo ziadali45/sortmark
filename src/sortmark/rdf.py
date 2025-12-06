@@ -10,8 +10,6 @@ here; operations live in :mod:`sortmark.rdf_ops` and
 reports in :mod:`sortmark.rdf_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_rdf import BALE_GRADES, FEEDSTOCK_CATEGORIES
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
