@@ -7,13 +7,22 @@ full bale, money is integer cents and shares are integer basis
 points, matching the entity specs.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    LABEL_COLUMN,
+    MOISTURE_BP_COLUMN,
+    NET_G_COLUMN,
+    OPERATOR_COLUMN,
+    PENDING_STATUS,
+    PRICE_PER_TONNE_COLUMN,
+    PRODUCED_ON_COLUMN,
+    RECEIVED_ON_COLUMN,
+    RECEIVED_STATUS,
+    RECORDED_STATUS,
+    RUN_ON_COLUMN,
     Migration,
 )
 
@@ -25,8 +34,8 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "family TEXT NOT NULL DEFAULT 'mixed', "
+            + LABEL_COLUMN
+            + "family TEXT NOT NULL DEFAULT 'mixed', "
             "moisture_limit_bp INTEGER NOT NULL DEFAULT 1200, "
             "target_moisture_bp INTEGER NOT NULL DEFAULT 1000, "
             "prohibitives_limit_bp INTEGER NOT NULL DEFAULT 100, "
@@ -37,16 +46,13 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "grade_id INTEGER NOT NULL REFERENCES paper_grades(id), "
-            "supplier TEXT NOT NULL, "
-            "received_on TEXT NOT NULL, "
-            "gross_g INTEGER NOT NULL DEFAULT 0, "
+            "supplier TEXT NOT NULL, " + RECEIVED_ON_COLUMN + "gross_g INTEGER NOT NULL DEFAULT 0, "
             "tare_g INTEGER NOT NULL DEFAULT 0, "
-            "net_g INTEGER NOT NULL DEFAULT 0, "
-            "dry_g INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "prohibitives_bp INTEGER NOT NULL DEFAULT 0, "
-            "outthrow_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'received')",
+            + NET_G_COLUMN
+            + "dry_g INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "prohibitives_bp INTEGER NOT NULL DEFAULT 0, "
+            "outthrow_bp INTEGER NOT NULL DEFAULT 0, " + RECEIVED_STATUS,
             "CREATE INDEX idx_paper_grades_facility ON paper_grades (facility_id, status)",
             "CREATE INDEX idx_paper_bales_facility ON paper_bales (facility_id, received_on)",
             "CREATE INDEX idx_paper_bales_grade ON paper_bales (grade_id, status)",
@@ -60,9 +66,7 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "bale_id INTEGER NOT NULL REFERENCES paper_bales(id), "
-            "charged_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "input_g INTEGER NOT NULL DEFAULT 0, "
+            "charged_on TEXT NOT NULL, " + OPERATOR_COLUMN + "input_g INTEGER NOT NULL DEFAULT 0, "
             "input_dry_g INTEGER NOT NULL DEFAULT 0, "
             "water_litres INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'charged')",
@@ -72,13 +76,13 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "grade_id INTEGER NOT NULL REFERENCES paper_grades(id), "
             "pulper_batch_id INTEGER REFERENCES pulper_batches(id), "
-            "produced_on TEXT NOT NULL, "
-            "capacity_g INTEGER NOT NULL DEFAULT 500000000, "
-            "net_g INTEGER NOT NULL DEFAULT 0, "
-            "dry_g INTEGER NOT NULL DEFAULT 0, "
+            + PRODUCED_ON_COLUMN
+            + "capacity_g INTEGER NOT NULL DEFAULT 500000000, "
+            + NET_G_COLUMN
+            + "dry_g INTEGER NOT NULL DEFAULT 0, "
             "stock_g INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "brightness_bp INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "brightness_bp INTEGER NOT NULL DEFAULT 0, "
             "status TEXT NOT NULL DEFAULT 'available')",
             "CREATE TABLE moisture_tests ("
             + ID_COLUMN
@@ -89,18 +93,16 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             "tested_on TEXT NOT NULL, "
             "tester TEXT NOT NULL, "
             "sample_wet_g INTEGER NOT NULL DEFAULT 0, "
-            "sample_dry_g INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "sample_dry_g INTEGER NOT NULL DEFAULT 0, " + MOISTURE_BP_COLUMN + RECORDED_STATUS,
             "CREATE TABLE repulp_runs ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "pulper_batch_id INTEGER NOT NULL REFERENCES pulper_batches(id), "
             "fibre_lot_id INTEGER NOT NULL REFERENCES fibre_lots(id), "
-            "run_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "input_g INTEGER NOT NULL DEFAULT 0, "
+            + RUN_ON_COLUMN
+            + OPERATOR_COLUMN
+            + "input_g INTEGER NOT NULL DEFAULT 0, "
             "fibre_g INTEGER NOT NULL DEFAULT 0, "
             "reject_g INTEGER NOT NULL DEFAULT 0, "
             "loss_g INTEGER NOT NULL DEFAULT 0, "
@@ -121,14 +123,12 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "fibre_lot_id INTEGER NOT NULL REFERENCES fibre_lots(id), "
             "buyer TEXT NOT NULL, "
-            "shipped_on TEXT NOT NULL, "
-            "net_g INTEGER NOT NULL DEFAULT 0, "
-            "billable_g INTEGER NOT NULL DEFAULT 0, "
+            "shipped_on TEXT NOT NULL, " + NET_G_COLUMN + "billable_g INTEGER NOT NULL DEFAULT 0, "
             "dry_g INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "prohibitives_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "gross_cents INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "prohibitives_bp INTEGER NOT NULL DEFAULT 0, "
+            + PRICE_PER_TONNE_COLUMN
+            + "gross_cents INTEGER NOT NULL DEFAULT 0, "
             "deduction_cents INTEGER NOT NULL DEFAULT 0, "
             "haul_cents INTEGER NOT NULL DEFAULT 0, "
             "net_cents INTEGER NOT NULL DEFAULT 0, "
@@ -140,10 +140,10 @@ PAPER_MIGRATIONS: tuple[Migration, ...] = (
             + "repulp_run_id INTEGER REFERENCES repulp_runs(id), "
             "destination TEXT NOT NULL, "
             "removed_on TEXT NOT NULL, "
-            "net_g INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "disposal_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'pending')",
+            + NET_G_COLUMN
+            + MOISTURE_BP_COLUMN
+            + "disposal_cents INTEGER NOT NULL DEFAULT 0, "
+            + PENDING_STATUS,
             "CREATE INDEX idx_paper_shipments_facility "
             "ON paper_shipments (facility_id, shipped_on)",
             "CREATE INDEX idx_paper_shipments_lot ON paper_shipments (fibre_lot_id, status)",
