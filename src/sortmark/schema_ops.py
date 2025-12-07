@@ -1,9 +1,8 @@
 """Operations schema: loads, bales, shipments, equipment, incidents."""
 
-from __future__ import annotations
-
 from sortmark.store import (
     CODE_COLUMN,
+    CONTAMINATION_BP_COLUMN,
     DRAFT_STATUS,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
@@ -11,6 +10,8 @@ from sortmark.store import (
     NAME_COLUMN,
     OPEN_STATUS,
     PARTY_ID_COLUMN,
+    PRICE_PER_TONNE_COLUMN,
+    PRODUCED_ON_COLUMN,
     RECEIVED_STATUS,
     TITLE_COLUMN,
     TOTAL_CENTS_COLUMN,
@@ -30,8 +31,9 @@ OPS_MIGRATIONS: tuple[Migration, ...] = (
             + "gross_kg INTEGER NOT NULL, "
             "tare_kg INTEGER NOT NULL, "
             "net_kg INTEGER NOT NULL, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "arrived_on TEXT NOT NULL, " + RECEIVED_STATUS,
+            + CONTAMINATION_BP_COLUMN
+            + "arrived_on TEXT NOT NULL, "
+            + RECEIVED_STATUS,
             "CREATE TABLE bales ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -39,10 +41,10 @@ OPS_MIGRATIONS: tuple[Migration, ...] = (
             + MATERIAL_ID_COLUMN
             + "line_id INTEGER REFERENCES sorting_lines(id), "
             "weight_kg INTEGER NOT NULL, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "grade TEXT NOT NULL DEFAULT 'ungraded', "
-            "produced_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'stored')",
+            + CONTAMINATION_BP_COLUMN
+            + "grade TEXT NOT NULL DEFAULT 'ungraded', "
+            + PRODUCED_ON_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'stored')",
         ],
     ),
     (
@@ -56,7 +58,7 @@ OPS_MIGRATIONS: tuple[Migration, ...] = (
             + MATERIAL_ID_COLUMN
             + "bale_count INTEGER NOT NULL DEFAULT 0, "
             "total_kg INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            + PRICE_PER_TONNE_COLUMN
             + TOTAL_CENTS_COLUMN
             + "shipped_on TEXT NOT NULL DEFAULT '', "
             + DRAFT_STATUS,
