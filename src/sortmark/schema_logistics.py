@@ -13,8 +13,6 @@ shipment, carrier or bale that does not exist, and optional links
 rather than sentinel ids.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,

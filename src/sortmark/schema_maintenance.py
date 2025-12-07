@@ -8,8 +8,6 @@ quantities and cents are integers throughout; dates are ISO text,
 matching the rest of the schema.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
