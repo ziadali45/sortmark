@@ -7,8 +7,6 @@ Role permissions are stored as data (a comma-separated list on the
 role row) so access rules change without code changes.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
