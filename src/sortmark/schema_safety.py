@@ -12,15 +12,20 @@ equipment, a hazard not yet tied to an assessment) are nullable
 rather than sentinel ids.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     CODE_COLUMN,
     DRAFT_STATUS,
+    DUE_ON_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    ISSUED_ON_COLUMN,
+    ISSUED_STATUS,
     OPEN_STATUS,
+    OPTIONAL_PARTY_ID_COLUMN,
     SCHEDULED_STATUS,
+    TITLE_COLUMN,
+    TOTAL_CENTS_COLUMN,
+    UNIT_COST_CENTS_COLUMN,
     Migration,
 )
 
@@ -34,10 +39,10 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "holder_user_id INTEGER REFERENCES users(id), "
-            "party_id INTEGER REFERENCES parties(id), "
-            "permit_type TEXT NOT NULL, "
-            "title TEXT NOT NULL, "
-            "valid_from TEXT NOT NULL, "
+            + OPTIONAL_PARTY_ID_COLUMN
+            + "permit_type TEXT NOT NULL, "
+            + TITLE_COLUMN
+            + "valid_from TEXT NOT NULL, "
             "valid_to TEXT NOT NULL, "
             "issued_on TEXT NOT NULL DEFAULT '', "
             "closed_on TEXT NOT NULL DEFAULT '', " + DRAFT_STATUS,
@@ -46,18 +51,19 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + "incident_id INTEGER NOT NULL REFERENCES incidents(id), "
             "owner_user_id INTEGER NOT NULL REFERENCES users(id), "
-            "title TEXT NOT NULL, "
-            "priority TEXT NOT NULL DEFAULT 'medium', "
-            "due_on TEXT NOT NULL, "
-            "completed_on TEXT NOT NULL DEFAULT '', " + OPEN_STATUS,
+            + TITLE_COLUMN
+            + "priority TEXT NOT NULL DEFAULT 'medium', "
+            + DUE_ON_COLUMN
+            + "completed_on TEXT NOT NULL DEFAULT '', "
+            + OPEN_STATUS,
             "CREATE TABLE risk_assessments ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "assessor_user_id INTEGER NOT NULL REFERENCES users(id), "
-            "title TEXT NOT NULL, "
-            "likelihood INTEGER NOT NULL DEFAULT 1, "
+            + TITLE_COLUMN
+            + "likelihood INTEGER NOT NULL DEFAULT 1, "
             "consequence INTEGER NOT NULL DEFAULT 1, "
             "risk_score INTEGER NOT NULL DEFAULT 0, "
             "band TEXT NOT NULL DEFAULT 'low', "
@@ -81,8 +87,8 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "equipment_id INTEGER REFERENCES equipment(id), "
             "risk_assessment_id INTEGER REFERENCES risk_assessments(id), "
-            "title TEXT NOT NULL, "
-            "category TEXT NOT NULL DEFAULT 'other', "
+            + TITLE_COLUMN
+            + "category TEXT NOT NULL DEFAULT 'other', "
             "severity TEXT NOT NULL DEFAULT 'minor', "
             "identified_on TEXT NOT NULL, "
             "status TEXT NOT NULL DEFAULT 'identified')",
@@ -93,12 +99,11 @@ SAFETY_MIGRATIONS: tuple[Migration, ...] = (
             "facility_id INTEGER REFERENCES facilities(id), "
             "item TEXT NOT NULL, "
             "quantity INTEGER NOT NULL DEFAULT 1, "
-            "unit_cost_cents INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "issued_on TEXT NOT NULL, "
-            "expires_on TEXT NOT NULL DEFAULT '', "
-            "returned_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'issued')",
+            + UNIT_COST_CENTS_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + ISSUED_ON_COLUMN
+            + "expires_on TEXT NOT NULL DEFAULT '', "
+            "returned_on TEXT NOT NULL DEFAULT '', " + ISSUED_STATUS,
             "CREATE TABLE lockout_tagouts ("
             + ID_COLUMN
             + CODE_COLUMN
