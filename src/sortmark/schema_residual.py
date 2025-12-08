@@ -6,15 +6,20 @@ kilograms, money integer cents, shares integer basis points,
 matching the entity specs.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
+    CONTAMINATION_BP_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    ISSUED_STATUS,
+    LABEL_COLUMN,
+    NET_KG_COLUMN,
+    OPEN_STATUS,
+    OPERATOR_COLUMN,
     PERIOD_START_COLUMN,
     RECORDED_STATUS,
+    TOTAL_CENTS_COLUMN,
     Migration,
 )
 
@@ -26,8 +31,8 @@ RESIDUAL_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "kind TEXT NOT NULL DEFAULT 'mixed_residual', "
+            + LABEL_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'mixed_residual', "
             "expected_kg_per_day INTEGER NOT NULL DEFAULT 0, "
             "contamination_limit_bp INTEGER NOT NULL DEFAULT 1000, "
             "divertible_bp INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
@@ -35,22 +40,20 @@ RESIDUAL_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "permit_no TEXT NOT NULL, "
+            + LABEL_COLUMN
+            + "permit_no TEXT NOT NULL, "
             "gate_fee_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "haul_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "tax_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "tax_cents_per_tonne INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE landfill_cells ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "contractor_id INTEGER REFERENCES disposal_contractors(id), "
-            "label TEXT NOT NULL, "
-            "capacity_kg INTEGER NOT NULL DEFAULT 1000000, "
+            + LABEL_COLUMN
+            + "capacity_kg INTEGER NOT NULL DEFAULT 1000000, "
             "filled_kg INTEGER NOT NULL DEFAULT 0, "
-            "opened_on TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'open')",
+            "opened_on TEXT NOT NULL, " + OPEN_STATUS,
             "CREATE INDEX idx_residual_streams_facility ON residual_streams (facility_id, status)",
             "CREATE INDEX idx_disposal_contractors_facility "
             "ON disposal_contractors (facility_id, status)",
@@ -68,14 +71,14 @@ RESIDUAL_MIGRATIONS: tuple[Migration, ...] = (
             "contractor_id INTEGER NOT NULL REFERENCES disposal_contractors(id), "
             "cell_id INTEGER REFERENCES landfill_cells(id), "
             "dispatched_on TEXT NOT NULL, "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "gate_fee_cents INTEGER NOT NULL DEFAULT 0, "
+            + NET_KG_COLUMN
+            + CONTAMINATION_BP_COLUMN
+            + "gate_fee_cents INTEGER NOT NULL DEFAULT 0, "
             "haul_cents INTEGER NOT NULL DEFAULT 0, "
             "tax_cents INTEGER NOT NULL DEFAULT 0, "
             "surcharge_cents INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'dispatched')",
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'dispatched')",
             "CREATE TABLE diversion_credits ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -86,8 +89,7 @@ RESIDUAL_MIGRATIONS: tuple[Migration, ...] = (
             "diverted_kg INTEGER NOT NULL DEFAULT 0, "
             "rate_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
             "value_cents INTEGER NOT NULL DEFAULT 0, "
-            "expires_on TEXT NOT NULL DEFAULT '', "
-            "status TEXT NOT NULL DEFAULT 'issued')",
+            "expires_on TEXT NOT NULL DEFAULT '', " + ISSUED_STATUS,
             "CREATE INDEX idx_disposal_loads_facility "
             "ON disposal_loads (facility_id, dispatched_on)",
             "CREATE INDEX idx_disposal_loads_cell ON disposal_loads (cell_id, status)",
@@ -113,9 +115,7 @@ RESIDUAL_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "cell_id INTEGER NOT NULL REFERENCES landfill_cells(id), "
-            "read_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "methane_bp INTEGER NOT NULL DEFAULT 0, "
+            "read_on TEXT NOT NULL, " + OPERATOR_COLUMN + "methane_bp INTEGER NOT NULL DEFAULT 0, "
             "flow_m3_per_hour INTEGER NOT NULL DEFAULT 0, "
             "flare_temp_c INTEGER NOT NULL DEFAULT 0, "
             "uptime_minutes INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
