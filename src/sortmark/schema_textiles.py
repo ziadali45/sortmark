@@ -8,15 +8,26 @@ the blend that was received is the blend that was sorted, even
 if a grade definition is revised later.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
+    CONTAMINATION_BP_COLUMN,
+    DRAFT_STATUS,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    INPUT_KG_COLUMN,
+    LABEL_COLUMN,
+    NET_KG_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
+    PERIOD_START_COLUMN,
+    PLANNED_STATUS,
+    PRICE_PER_KG_COLUMN,
+    PRODUCED_ON_COLUMN,
+    RECEIVED_ON_COLUMN,
+    RECEIVED_STATUS,
     RECORDED_STATUS,
+    RUN_ON_COLUMN,
+    TOTAL_CENTS_COLUMN,
     Migration,
 )
 
@@ -29,8 +40,8 @@ TEXTILES_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + OPTIONAL_PARTY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "kind TEXT NOT NULL DEFAULT 'charity_bank', "
+            + LABEL_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'charity_bank', "
             "expected_kg_per_week INTEGER NOT NULL DEFAULT 0, "
             "contamination_limit_bp INTEGER NOT NULL DEFAULT 1500, " + ACTIVE_STATUS,
             "CREATE TABLE textile_lots ("
@@ -38,20 +49,20 @@ TEXTILES_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "source_id INTEGER NOT NULL REFERENCES textile_sources(id), "
-            "received_on TEXT NOT NULL, "
-            "gross_kg INTEGER NOT NULL DEFAULT 0, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "net_kg INTEGER NOT NULL DEFAULT 0, "
-            "cotton_bp INTEGER NOT NULL DEFAULT 0, "
+            + RECEIVED_ON_COLUMN
+            + "gross_kg INTEGER NOT NULL DEFAULT 0, "
+            + CONTAMINATION_BP_COLUMN
+            + NET_KG_COLUMN
+            + "cotton_bp INTEGER NOT NULL DEFAULT 0, "
             "polyester_bp INTEGER NOT NULL DEFAULT 0, "
             "wool_bp INTEGER NOT NULL DEFAULT 0, "
-            "other_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'received')",
-            "CREATE TABLE fibre_grades (" + ID_COLUMN + CODE_COLUMN + "label TEXT NOT NULL, "
-            "fibre TEXT NOT NULL DEFAULT 'cotton', "
-            "min_purity_bp INTEGER NOT NULL DEFAULT 8000, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "other_bp INTEGER NOT NULL DEFAULT 0, " + RECEIVED_STATUS,
+            "CREATE TABLE fibre_grades ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + LABEL_COLUMN
+            + "fibre TEXT NOT NULL DEFAULT 'cotton', "
+            "min_purity_bp INTEGER NOT NULL DEFAULT 8000, " + PRICE_PER_KG_COLUMN + DRAFT_STATUS,
             "CREATE INDEX idx_textile_sources_facility ON textile_sources (facility_id, status)",
             "CREATE INDEX idx_textile_lots_facility ON textile_lots (facility_id, received_on)",
             "CREATE INDEX idx_textile_lots_source ON textile_lots (source_id, status)",
@@ -66,9 +77,9 @@ TEXTILES_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "lot_id INTEGER NOT NULL REFERENCES textile_lots(id), "
-            "run_on TEXT NOT NULL, "
-            "input_kg INTEGER NOT NULL DEFAULT 0, "
-            "reuse_kg INTEGER NOT NULL DEFAULT 0, "
+            + RUN_ON_COLUMN
+            + INPUT_KG_COLUMN
+            + "reuse_kg INTEGER NOT NULL DEFAULT 0, "
             "rag_kg INTEGER NOT NULL DEFAULT 0, "
             "fibre_kg INTEGER NOT NULL DEFAULT 0, "
             "residue_kg INTEGER NOT NULL DEFAULT 0, "
@@ -85,22 +96,22 @@ TEXTILES_MIGRATIONS: tuple[Migration, ...] = (
             "wear_score_bp INTEGER NOT NULL DEFAULT 0, "
             "item_count INTEGER NOT NULL DEFAULT 0, "
             "weight_kg INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'graded')",
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'graded')",
             "CREATE TABLE rag_cutting_orders ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "lot_id INTEGER NOT NULL REFERENCES textile_lots(id), "
             "ordered_on TEXT NOT NULL, "
-            "input_kg INTEGER NOT NULL DEFAULT 0, "
-            "output_kg INTEGER NOT NULL DEFAULT 0, "
+            + INPUT_KG_COLUMN
+            + "output_kg INTEGER NOT NULL DEFAULT 0, "
             "waste_kg INTEGER NOT NULL DEFAULT 0, "
             "yield_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + PLANNED_STATUS,
             "CREATE INDEX idx_sorting_runs_facility ON sorting_line_runs (facility_id, run_on)",
             "CREATE INDEX idx_sorting_runs_lot ON sorting_line_runs (lot_id, status)",
             "CREATE INDEX idx_reuse_batches_lot ON garment_reuse_batches (lot_id, status)",
@@ -118,19 +129,19 @@ TEXTILES_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "grade_id INTEGER NOT NULL REFERENCES fibre_grades(id), "
             "lot_id INTEGER REFERENCES textile_lots(id), "
-            "produced_on TEXT NOT NULL, "
-            "weight_kg INTEGER NOT NULL DEFAULT 0, "
+            + PRODUCED_ON_COLUMN
+            + "weight_kg INTEGER NOT NULL DEFAULT 0, "
             "purity_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'pressed')",
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'pressed')",
             "CREATE TABLE textile_targets ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "period_start TEXT NOT NULL, "
-            "period_days INTEGER NOT NULL DEFAULT 365, "
+            + LABEL_COLUMN
+            + PERIOD_START_COLUMN
+            + "period_days INTEGER NOT NULL DEFAULT 365, "
             "target_kg INTEGER NOT NULL DEFAULT 0, "
             "current_kg INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE INDEX idx_fibre_bales_facility ON fibre_bales (facility_id, status)",
