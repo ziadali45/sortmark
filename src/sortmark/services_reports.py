@@ -11,12 +11,17 @@ floored or half-up basis points, and credit cents — never
 estimates.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_positive as _require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.services import days_overdue, mark_visit_missed
 from sortmark.services_keys import loan_key as loan_key
 from sortmark.services_keys import report_key_lost as report_key_lost
@@ -27,8 +32,7 @@ from sortmark.services_summaries import service_credit_totals as service_credit_
 from sortmark.services_summaries import uniform_balance as uniform_balance
 from sortmark.services_summaries import uniform_balances as uniform_balances
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
@@ -42,7 +46,7 @@ def issue_uniform(
     quantity: int,
     issued_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue garments from stock, decrementing the balance atomically.
 
     The item must be active and hold at least ``quantity`` on hand;
@@ -74,7 +78,7 @@ def _issue_uniform_locked(
     quantity: int,
     issued_on: str,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     """Uniform issue with the stock check under the write lock."""
     item = get_record(store, registry, "uniform-item", item_id)
     if str(item["status"]) != "active":
@@ -116,7 +120,7 @@ def return_uniform(
     quantity: int,
     returned_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Return garments to stock; partial returns keep the issue open.
 
     Returned quantity accumulates against the issued quantity and
@@ -162,18 +166,16 @@ def return_uniform(
         return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
 
 
-def _all(
-    store: Store, registry: SpecRegistry, entity: str, status: str | None = None
-) -> list[dict[str, object]]:
+def _all(store: Store, registry: SpecRegistry, entity: str, status: str | None = None) -> Records:
     # Status filtering happens in SQL, not by scanning the whole
     # table in Python and discarding most of it.
-    filters: dict[str, object] | None = {"status": status} if status is not None else None
+    filters: Record | None = {"status": status} if status is not None else None
     return list_all_records(store, registry, entity, filters=filters)
 
 
 def sweep_services(
     store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Mark every visit past due plus grace as missed, with credits.
 
     One transaction over all scheduled visits: each chargeable visit
@@ -183,7 +185,7 @@ def sweep_services(
     """
     require_date("on_date", on_date)
     schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
-    marked: list[dict[str, object]] = []
+    marked: Records = []
     with store.transaction():
         for visit in _all(store, registry, "service-visit", "scheduled"):
             schedule = schedules[row_int(visit, "schedule_id")]
@@ -203,9 +205,7 @@ def sweep_services(
     }
 
 
-def overdue_visits(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def overdue_visits(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Scheduled visits past due on a date, with exact days overdue."""
     require_date("on_date", on_date)
     return store.query(
@@ -217,9 +217,7 @@ def overdue_visits(
     )
 
 
-def overdue_key_loans(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def overdue_key_loans(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Key copies still out past their due-back date, most overdue first."""
     require_date("on_date", on_date)
     return store.query(
@@ -231,7 +229,7 @@ def overdue_key_loans(
     )
 
 
-def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def schedule_performance(store: Store, registry: SpecRegistry) -> Records:
     """Per-schedule visit outcomes: counts, mean score, credit total.
 
     Completion rate is completed over settled (completed plus
@@ -257,7 +255,7 @@ def schedule_performance(store: Store, registry: SpecRegistry) -> list[dict[str,
         "LEFT JOIN service_visits v ON v.schedule_id = s.id "
         "GROUP BY s.id ORDER BY s.id"
     )
-    result: list[dict[str, object]] = []
+    result: Records = []
     for row in rows:
         completed = row_int(row, "completed")
         settled = completed + row_int(row, "missed")
