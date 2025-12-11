@@ -6,14 +6,12 @@ Reports are exact integer aggregates — counts, floored basis
 points, and credit cents — never estimates.
 """
 
-from __future__ import annotations
-
 from sortmark.money import ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import row_int
 from sortmark.services import inspection_grade
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Records, Store
 
 
 def uniform_balance(stock_on_hand: int, outstanding: int) -> int:
@@ -23,7 +21,7 @@ def uniform_balance(stock_on_hand: int, outstanding: int) -> int:
     return stock_on_hand + outstanding
 
 
-def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def service_credit_totals(store: Store, registry: SpecRegistry) -> Records:
     """Missed-visit credits grouped by contractor party, largest first.
 
     Schedules run by site staff group under a NULL party, so internal
@@ -38,7 +36,7 @@ def service_credit_totals(store: Store, registry: SpecRegistry) -> list[dict[str
     )
 
 
-def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> Records:
     """Completed patrol coverage per facility, checkpoint-weighted.
 
     Coverage is total checkpoints hit over total checkpoints on
@@ -63,7 +61,7 @@ def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> list[dict[s
     ]
 
 
-def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def uniform_balances(store: Store, registry: SpecRegistry) -> Records:
     """Stock balance per uniform item: on hand, outstanding, accounted.
 
     Outstanding is issued minus returned over open issues; written
@@ -77,7 +75,7 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
         "AND status IN ('issued', 'partially_returned')), 0) AS outstanding "
         "FROM uniform_items i ORDER BY i.id"
     )
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for item in items:
         outstanding = row_int(item, "outstanding")
         stock = row_int(item, "stock_on_hand")
@@ -98,7 +96,7 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return rows
 
 
-def inspection_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def inspection_summary(store: Store, registry: SpecRegistry) -> Records:
     """Completed inspections with their letter grades, worst first."""
     rows = store.query(
         "SELECT id AS inspection_id, code, facility_id, area, score_bp "
