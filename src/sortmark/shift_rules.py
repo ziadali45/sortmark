@@ -6,10 +6,9 @@ shift 22:00-06:00 is 480 gross minutes. Pay is integer cents with
 half-up rounding applied once to the whole shift.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up
+from sortmark.store import Record
 from sortmark.validation import parse_date, require_int
 
 STANDARD_SHIFT_MINUTES = 480
@@ -37,7 +36,7 @@ def net_minutes(start_minute: int, end_minute: int, break_minutes: int = 0) -> i
     return gross - break_minutes
 
 
-def shift_net_minutes(shift: dict[str, object]) -> int:
+def shift_net_minutes(shift: Record) -> int:
     return net_minutes(
         int(str(shift["start_minute"])),
         int(str(shift["end_minute"])),
