@@ -6,14 +6,11 @@ Exact minute arithmetic, pay and overlap rules live in
 stored shifts.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
-from sortmark.records import create_record, drop_none, get_record, row_int
+from sortmark.records import create_record, drop_none, get_record, row_int, transition_record
 from sortmark.shift_rules import intervals_overlap, net_minutes, shift_interval
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import add_days, require_int
 
 ACTIVE_SHIFT_STATUSES = ("scheduled", "confirmed", "completed")
@@ -27,7 +24,7 @@ def find_overlaps(
     end_minute: int,
     *,
     exclude_shift_id: int | None = None,
-) -> list[dict[str, object]]:
+) -> Records:
     """Existing active shifts for the user clashing with the proposal.
 
     Only the user's shifts on the neighbouring dates are loaded, so
@@ -43,7 +40,7 @@ def find_overlaps(
             add_days("shift_date", shift_date, 1),
         ),
     )
-    clashes: list[dict[str, object]] = []
+    clashes: Records = []
     for row in rows:
         if exclude_shift_id is not None and row_int(row, "id") == exclude_shift_id:
             continue
@@ -56,8 +53,8 @@ def find_overlaps(
 
 
 def schedule_shift(
-    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str = "cli"
-) -> dict[str, object]:
+    store: Store, registry: SpecRegistry, values: Record, *, actor: str = "cli"
+) -> Record:
     """Roster a shift after user, facility, line and overlap checks.
 
     Every check runs inside the write transaction, so two
@@ -69,8 +66,8 @@ def schedule_shift(
 
 
 def _schedule_shift_locked(
-    store: Store, registry: SpecRegistry, values: dict[str, object], *, actor: str
-) -> dict[str, object]:
+    store: Store, registry: SpecRegistry, values: Record, *, actor: str
+) -> Record:
     user_id = require_int("user_id", values.get("user_id"), minimum=1)
     facility_id = require_int("facility_id", values.get("facility_id"), minimum=1)
     user = get_record(store, registry, "user", user_id)
@@ -96,23 +93,23 @@ def _schedule_shift_locked(
 
 def confirm_shift(
     store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     return transition_record(store, registry, "shift", shift_id, "confirmed", actor=actor)
 
 
 def complete_shift(
     store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     return transition_record(store, registry, "shift", shift_id, "completed", actor=actor)
 
 
 def cancel_shift(
     store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     return transition_record(store, registry, "shift", shift_id, "cancelled", actor=actor)
 
 
 def mark_no_show(
     store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     return transition_record(store, registry, "shift", shift_id, "no_show", actor=actor)
