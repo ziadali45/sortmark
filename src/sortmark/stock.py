@@ -1,12 +1,10 @@
 """Stock balance, line-run yield and contract checks."""
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
 from sortmark.records import get_record, row_int
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
 def stock_balance_kg(store: Store, facility_id: int, material_id: int) -> int:
@@ -29,7 +27,7 @@ def run_yield_bp(input_kg: int, output_kg: int) -> int:
     return ratio_bp(output_kg, input_kg)
 
 
-def run_summary(store: Store, registry: SpecRegistry, run_id: int) -> dict[str, object]:
+def run_summary(store: Store, registry: SpecRegistry, run_id: int) -> Record:
     run = get_record(store, registry, "run", run_id)
     input_kg = row_int(run, "input_kg")
     output_kg = row_int(run, "output_kg")
@@ -45,7 +43,7 @@ def run_summary(store: Store, registry: SpecRegistry, run_id: int) -> dict[str, 
     }
 
 
-def contract_active_on(contract: dict[str, object], on_date: str) -> bool:
+def contract_active_on(contract: Record, on_date: str) -> bool:
     return contract["status"] == "active" and str(contract["starts_on"]) <= on_date <= str(
         contract["ends_on"]
     )
