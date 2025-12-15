@@ -10,13 +10,11 @@ toward a total, and rejected lots stay visible beside the
 net kilograms they failed to contribute.
 """
 
-from __future__ import annotations
-
 from sortmark.money import ratio_bp
 from sortmark.records import row_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store, filter_params
+from sortmark.store import Record, Records, Store, filter_params
 from sortmark.textiles import (
     target_attainment_bp,
     target_shortfall_kg,
@@ -27,7 +25,7 @@ from sortmark.textiles import (
 LIVE_RUN = "status IN ('recorded', 'verified')"
 
 
-def lot_status_totals(store: Store) -> list[dict[str, object]]:
+def lot_status_totals(store: Store) -> Records:
     """Lots counted and weighed by status, through the shared helper."""
     return status_totals(
         store,
@@ -37,7 +35,7 @@ def lot_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def bale_status_totals(store: Store) -> list[dict[str, object]]:
+def bale_status_totals(store: Store) -> Records:
     """Bales counted, weighed and valued by status."""
     return status_totals(
         store,
@@ -49,7 +47,7 @@ def bale_status_totals(store: Store) -> list[dict[str, object]]:
 
 def lots_by_source(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Received lots grouped by source, heaviest net first."""
     clause = " WHERE l.facility_id = ?" if facility_id is not None else ""
     rows = store.query(
@@ -81,7 +79,7 @@ def lots_by_source(
     ]
 
 
-def lots_by_kind(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def lots_by_kind(store: Store, registry: SpecRegistry) -> Records:
     """Lots grouped by source kind, heaviest net first."""
     rows = store.query(
         "SELECT s.kind AS kind, COUNT(l.id) AS lots, "
@@ -103,7 +101,7 @@ def lots_by_kind(store: Store, registry: SpecRegistry) -> list[dict[str, object]
 
 def sorting_totals(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> dict[str, object]:
+) -> Record:
     """Live sorting runs summed in SQL, with yield and throughput."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     row = store.query_one(
@@ -145,7 +143,7 @@ def sorting_totals(
     }
 
 
-def reuse_by_grade(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def reuse_by_grade(store: Store, registry: SpecRegistry) -> Records:
     """Garment batches grouped by reuse grade, most valuable first."""
     rows = store.query(
         "SELECT reuse_grade, COUNT(*) AS batches, "
@@ -167,7 +165,7 @@ def reuse_by_grade(store: Store, registry: SpecRegistry) -> list[dict[str, objec
     ]
 
 
-def rag_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def rag_summary(store: Store, registry: SpecRegistry) -> Record:
     """Rag orders by status, with completed yield and value."""
     rows = store.query(
         "SELECT status, COUNT(*) AS orders, "
@@ -199,7 +197,7 @@ def rag_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
     }
 
 
-def bales_by_grade(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def bales_by_grade(store: Store, registry: SpecRegistry) -> Records:
     """Live bales grouped by fibre grade, most valuable first."""
     rows = store.query(
         "SELECT g.code AS grade_code, g.fibre AS fibre, COUNT(b.id) AS bales, "
@@ -221,14 +219,14 @@ def bales_by_grade(store: Store, registry: SpecRegistry) -> list[dict[str, objec
     ]
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def target_standings(store: Store, registry: SpecRegistry) -> Records:
     """Textile targets with attainment against each goal."""
     rows = store.query(
         "SELECT id, code, facility_id, label, period_start, period_days, "
         "target_kg, current_kg, status FROM textile_targets "
         "ORDER BY period_start, code"
     )
-    standings: list[dict[str, object]] = []
+    standings: Records = []
     for row in rows:
         target = row_int(row, "target_kg")
         current = row_int(row, "current_kg")
@@ -251,7 +249,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return standings
 
 
-def source_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def source_catalogue(store: Store, registry: SpecRegistry) -> Records:
     """Textile sources counted by kind and standing, in SQL."""
     rows = store.query(
         "SELECT kind, status, COUNT(*) AS sources, "
@@ -271,7 +269,7 @@ def source_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, obj
 
 def textiles_report(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> dict[str, object]:
+) -> Record:
     """Combined textile report: lots, sorting, reuse, rags, bales."""
     sorting = sorting_totals(store, registry, facility_id=facility_id)
     return {
