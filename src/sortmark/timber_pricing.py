@@ -1,7 +1,5 @@
 """Timber pricing: gram value, deductions, biomass, targets."""
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import (
     contamination_deduction_cents,
