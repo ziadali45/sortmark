@@ -6,17 +6,15 @@ limits are read from the source rows themselves so the SQL
 and the Python rules cannot drift apart silently.
 """
 
-from __future__ import annotations
-
 from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def chip_lot_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def chip_lot_standings(store: Store, registry: SpecRegistry) -> Records:
     """Live chip lots by fill share, fullest first."""
     return store.query(
         "SELECT id AS chip_lot_id, code, facility_id, source_id, status, "
@@ -34,7 +32,7 @@ def chip_lot_standings(store: Store, registry: SpecRegistry) -> list[dict[str, o
     )
 
 
-def mulch_lot_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def mulch_lot_standings(store: Store, registry: SpecRegistry) -> Records:
     """Live mulch lots by fill share, fullest first."""
     return store.query(
         "SELECT id AS mulch_lot_id, code, facility_id, source_id, status, "
@@ -53,7 +51,7 @@ def mulch_lot_standings(store: Store, registry: SpecRegistry) -> list[dict[str, 
 
 def lots_by_source(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Inbound lot weight and acceptance grouped by timber source."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
     return store.query(
@@ -82,7 +80,7 @@ def lots_by_source(
     )
 
 
-def contamination_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def contamination_summary(store: Store, registry: SpecRegistry) -> Record:
     """Check counts and average measured shares, in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS checks, "
@@ -106,12 +104,12 @@ def contamination_summary(store: Store, registry: SpecRegistry) -> dict[str, obj
     }
 
 
-def lot_status_totals(store: Store) -> list[dict[str, object]]:
+def lot_status_totals(store: Store) -> Records:
     """Timber lots by status through the shared allowlisted helper."""
     return status_totals(store, "timber_lots", "lots", (("net_g", "net_g"), ("dry_g", "dry_g")))
 
 
-def shipment_status_totals(store: Store) -> list[dict[str, object]]:
+def shipment_status_totals(store: Store) -> Records:
     """Biomass shipments by status through the shared helper."""
     return status_totals(
         store,
@@ -123,7 +121,7 @@ def shipment_status_totals(store: Store) -> list[dict[str, object]]:
 
 def monthly_shipments(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Live shipments by month and product: weight, energy, value."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
@@ -144,7 +142,7 @@ def monthly_shipments(
 
 def target_standings(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Targets with live attainment from accepted lots in period."""
     clause, params = _facility_clause(facility_id, "t.facility_id")
     return store.query(
@@ -181,7 +179,7 @@ def target_standings(
     )
 
 
-def timber_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def timber_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined timber report: lots, stock, shipments, targets."""
     require_date("on_date", on_date)
     totals = store.query_one(
