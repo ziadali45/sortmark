@@ -8,14 +8,17 @@ production and targets live in :mod:`sortmark.tyres_ops`,
 which re-exports these operations.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.tyres import (
     margin_bp,
     margin_cents,
@@ -38,7 +41,7 @@ def plan_rubber_shipment(
     crumb_lot_id: int | None = None,
     party_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Plan a shipment, optionally against a stored crumb lot.
 
     Weight cannot pass the lot it ships from, the agreed
@@ -63,7 +66,7 @@ def plan_rubber_shipment(
                     f"grams, cannot ship {weight_grams}"
                 )
             lot_total = row_int(lot, "total_cents")
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "product_kind": product_kind,
@@ -94,7 +97,7 @@ def dispatch_rubber_shipment(
     shipment_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a planned shipment and ship its crumb lot.
 
     A planned shipment passes through loaded to dispatched
@@ -107,7 +110,7 @@ def dispatch_rubber_shipment(
         if str(shipment["status"]) not in ("planned", "loaded"):
             raise ConflictError(f"rubber shipment {shipment['code']} is {shipment['status']}")
         lot_id = shipment.get("crumb_lot_id")
-        lot: dict[str, object] | None = None
+        lot: Record | None = None
         if isinstance(lot_id, int):
             lot = get_record(store, registry, "crumb-lot", lot_id)
             if str(lot["status"]) != "stored":
