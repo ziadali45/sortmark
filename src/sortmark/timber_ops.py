@@ -7,13 +7,18 @@ can never drift apart. Pure rules live in
 :mod:`sortmark.timber_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.timber import (
     contamination_bp_from_sample,
     dry_weight_g,
@@ -26,7 +31,6 @@ from sortmark.timber import (
     timber_grade_band,
 )
 from sortmark.timber_chip import run_chip as run_chip
-from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
@@ -48,7 +52,7 @@ def receive_timber_lot(
     paint_bp: int = 0,
     treatment_bp: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive an inbound lot and judge it against its source.
 
     Net and dry weights are derived exactly from gross, tare
@@ -131,7 +135,7 @@ def record_contamination_check(
     lot_id: int | None = None,
     chip_lot_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a picked-sample check against a lot or chip lot.
 
     A check must name a timber lot, a chip lot, or both, at
@@ -149,8 +153,8 @@ def record_contamination_check(
     moisture_bp = moisture_bp_from_sample(sample_wet_g, sample_dry_g)
     contamination_bp = contamination_bp_from_sample(sample_wet_g, contaminant_g)
     with store.transaction():
-        lot: dict[str, object] | None = None
-        values: dict[str, object] = {
+        lot: Record | None = None
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "checked_on": checked_on,
@@ -165,7 +169,7 @@ def record_contamination_check(
             lot = get_record(store, registry, "timber-lot", lot_id)
             check_facility(lot, facility_id, "lot")
             values["lot_id"] = lot_id
-        chip_lot: dict[str, object] | None = None
+        chip_lot: Record | None = None
         if chip_lot_id is not None:
             chip_lot = get_record(store, registry, "chip-lot", chip_lot_id)
             check_facility(chip_lot, facility_id, "chip lot")
@@ -227,7 +231,7 @@ def start_chip_batch(
     operator: str,
     screen_mm: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Feed an accepted lot into the chipper.
 
     The whole lot is the batch: input weight and dry weight
@@ -269,7 +273,7 @@ def void_chip_batch(
     batch_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a chipping batch, returning its lot to accepted.
 
     Voiding is the correction path for a batch recorded in

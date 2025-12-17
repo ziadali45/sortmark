@@ -6,13 +6,18 @@ always reconcile. Voiding a dispatched shipment returns its
 weight; a delivered shipment is final.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, row_int, summary_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    row_int,
+    summary_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.timber import (
     biomass_energy_mj,
     dry_weight_g,
@@ -26,7 +31,6 @@ from sortmark.timber import (
     target_standing,
 )
 from sortmark.timber_ops import check_facility
-from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date
 
 _LOT_ENTITY = {"chip": "chip-lot", "mulch": "mulch-lot"}
@@ -49,7 +53,7 @@ def dispatch_biomass_shipment(
     price_cents_per_tonne: int | None = None,
     haul_cents: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Dispatch a priced chip or mulch shipment from stock.
 
     The lot must be available at this facility and hold the
@@ -145,7 +149,7 @@ def deliver_biomass_shipment(
     shipment_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a dispatched shipment delivered; delivery is final."""
     with store.transaction():
         shipment = get_record(store, registry, "biomass-shipment", shipment_id)
@@ -163,7 +167,7 @@ def void_biomass_shipment(
     shipment_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a dispatched shipment, returning weight to its lot.
 
     The returned weight must still fit the lot capacity, and a
@@ -209,7 +213,7 @@ def assess_timber_target(
     target_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Assess a target from accepted lots received in period.
 
     Achieved weight is summed in SQL over accepted and
@@ -252,7 +256,7 @@ def close_timber_target(
     target_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close an open target after its final assessment."""
     with store.transaction():
         target = get_record(store, registry, "timber-target", target_id)
