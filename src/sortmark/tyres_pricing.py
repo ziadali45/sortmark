@@ -1,7 +1,5 @@
 """Tyre product pricing: steel, fluff, shipments, margins."""
 
-from __future__ import annotations
-
 from sortmark.money import BP_WHOLE, div_half_up, require_non_negative, require_positive
 from sortmark.validation import require_percent_bp
 
