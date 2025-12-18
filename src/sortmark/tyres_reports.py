@@ -10,19 +10,17 @@ total, and rejected lots stay visible beside the usable
 grams they failed to contribute.
 """
 
-from __future__ import annotations
-
 from sortmark.money import ratio_bp
 from sortmark.records import row_int
 from sortmark.reports import status_totals
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store, filter_params
+from sortmark.store import Record, Records, Store, filter_params
 from sortmark.tyres import target_attainment_bp, throughput_grams_per_hour
 
 LIVE_BATCH = "status IN ('recorded', 'verified')"
 
 
-def lot_status_totals(store: Store) -> list[dict[str, object]]:
+def lot_status_totals(store: Store) -> Records:
     """Tyre lots counted and weighed by status, shared helper."""
     return status_totals(
         store,
@@ -36,7 +34,7 @@ def lot_status_totals(store: Store) -> list[dict[str, object]]:
     )
 
 
-def crumb_status_totals(store: Store) -> list[dict[str, object]]:
+def crumb_status_totals(store: Store) -> Records:
     """Crumb lots counted, weighed and valued by status."""
     return status_totals(
         store,
@@ -48,7 +46,7 @@ def crumb_status_totals(store: Store) -> list[dict[str, object]]:
 
 def lots_by_source(
     store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> list[dict[str, object]]:
+) -> Records:
     """Received lots grouped by tyre source, heaviest usable first."""
     clause = " WHERE l.facility_id = ?" if facility_id is not None else ""
     rows = store.query(
@@ -84,7 +82,7 @@ def lots_by_source(
     ]
 
 
-def lots_by_grade(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def lots_by_grade(store: Store, registry: SpecRegistry) -> Records:
     """Tyre lots grouped by wear grade, most valuable first."""
     rows = store.query(
         "SELECT wear_grade, COUNT(*) AS lots, "
@@ -108,9 +106,7 @@ def lots_by_grade(store: Store, registry: SpecRegistry) -> list[dict[str, object
     ]
 
 
-def shred_totals(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> dict[str, object]:
+def shred_totals(store: Store, registry: SpecRegistry, *, facility_id: int | None = None) -> Record:
     """Live shred batches summed in SQL, with split and throughput."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     row = store.query_one(
@@ -145,7 +141,7 @@ def shred_totals(
     }
 
 
-def _product_summary(store: Store, table: str) -> dict[str, object]:
+def _product_summary(store: Store, table: str) -> Record:
     """One recovered product table by status, with live totals.
 
     The table name comes only from the callers below, never
@@ -176,22 +172,22 @@ def _product_summary(store: Store, table: str) -> dict[str, object]:
     }
 
 
-def crumb_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def crumb_summary(store: Store, registry: SpecRegistry) -> Record:
     """Crumb lots by status, with live grams and value."""
     return _product_summary(store, "crumb_lots")
 
 
-def steel_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def steel_summary(store: Store, registry: SpecRegistry) -> Record:
     """Steel wire lots by status, with live grams and value."""
     return _product_summary(store, "steel_wire_lots")
 
 
-def fluff_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def fluff_summary(store: Store, registry: SpecRegistry) -> Record:
     """Textile fluff lots by status, with live grams and value."""
     return _product_summary(store, "textile_fluff_lots")
 
 
-def crumb_by_mesh(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def crumb_by_mesh(store: Store, registry: SpecRegistry) -> Records:
     """Live crumb lots grouped by mesh size, most valuable first."""
     rows = store.query(
         "SELECT mesh_size, COUNT(*) AS lots, "
@@ -211,7 +207,7 @@ def crumb_by_mesh(store: Store, registry: SpecRegistry) -> list[dict[str, object
     ]
 
 
-def shipment_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def shipment_summary(store: Store, registry: SpecRegistry) -> Record:
     """Rubber shipments by status, with shipped grams and value."""
     rows = store.query(
         "SELECT status, COUNT(*) AS shipments, "
@@ -236,7 +232,7 @@ def shipment_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
     }
 
 
-def target_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def target_summary(store: Store, registry: SpecRegistry) -> Record:
     """Tyre targets by status, with summed attainment inputs."""
     rows = store.query(
         "SELECT status, COUNT(*) AS targets, "
@@ -272,7 +268,7 @@ def target_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
     }
 
 
-def source_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def source_catalogue(store: Store, registry: SpecRegistry) -> Records:
     """Tyre sources counted by kind and standing, in SQL."""
     rows = store.query(
         "SELECT source_kind, status, COUNT(*) AS sources, "
@@ -292,9 +288,7 @@ def source_catalogue(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     ]
 
 
-def tyres_report(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> dict[str, object]:
+def tyres_report(store: Store, registry: SpecRegistry, *, facility_id: int | None = None) -> Record:
     """Combined tyres report: lots, shredding, products, targets."""
     shred = shred_totals(store, registry, facility_id=facility_id)
     shipments = shipment_summary(store, registry)
