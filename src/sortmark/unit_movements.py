@@ -6,23 +6,20 @@ frees the unit. Both steps are single transactions through the
 record engine, and unit status only ever changes by transition.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
 def record_unit_movement(
     store: Store,
     registry: SpecRegistry,
-    values: dict[str, object],
+    values: Record,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a standalone unit repositioning move, in transit.
 
     Empty running (returning a trailer, staging a container) is a
@@ -54,7 +51,7 @@ def arrive_unit_movement(
     *,
     arrived_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Arrive an in-transit movement and free its unit."""
     require_date("arrived_on", arrived_on)
     movement = get_record(store, registry, "unit-movement", movement_id)
