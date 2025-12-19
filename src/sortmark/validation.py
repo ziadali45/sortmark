@@ -4,8 +4,6 @@ Validators raise :class:`ValidationError` with the field name in the
 message and return the cleaned value, so specs stay declarative.
 """
 
-from __future__ import annotations
-
 import re
 from datetime import date, datetime, timedelta
 
