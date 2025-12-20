@@ -5,21 +5,19 @@ mutate records and never cap a read: every helper pages through
 ``list_all_records`` so a busy yard cannot silently lose rows.
 """
 
-from __future__ import annotations
-
 from datetime import date
 
 from sortmark.money import ratio_bp, share_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 from sortmark.warehouse import bay_free_kg, bay_utilisation_bp, slot_end_minute
 
 
-def bay_utilisation(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def bay_utilisation(store: Store, registry: SpecRegistry) -> Records:
     """Every bay with capacity, balance, free space and fill share."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for bay in list_all_records(store, registry, "storage-bay"):
         capacity = row_int(bay, "capacity_kg")
         current = row_int(bay, "current_kg")
@@ -40,7 +38,7 @@ def bay_utilisation(store: Store, registry: SpecRegistry) -> list[dict[str, obje
     return rows
 
 
-def yard_totals(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def yard_totals(store: Store, registry: SpecRegistry) -> Record:
     """Yard-wide capacity, balance and fill share across all bays.
 
     Aggregated in SQL, per the contributing rule: reports do not
@@ -62,7 +60,7 @@ def yard_totals(store: Store, registry: SpecRegistry) -> dict[str, object]:
     }
 
 
-def stockpile_inventory(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def stockpile_inventory(store: Store, registry: SpecRegistry) -> Records:
     """Estimated kilograms by material across live stockpiles, in SQL."""
     return store.query(
         "SELECT material_id, COUNT(*) AS stockpiles, "
@@ -73,9 +71,9 @@ def stockpile_inventory(store: Store, registry: SpecRegistry) -> list[dict[str, 
     )
 
 
-def count_variance_summary(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def count_variance_summary(store: Store, registry: SpecRegistry) -> Records:
     """Reconciled counts with signed variance in kg and cents."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for count in rows_by_status(store, registry, "inventory-count", ("reconciled",)):
         book = row_int(count, "book_kg")
         variance = row_int(count, "variance_kg")
@@ -96,13 +94,11 @@ def count_variance_summary(store: Store, registry: SpecRegistry) -> list[dict[st
     return rows
 
 
-def quarantine_ageing(
-    store: Store, registry: SpecRegistry, *, as_of: str
-) -> list[dict[str, object]]:
+def quarantine_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> Records:
     """Held quarantine stock with days held, oldest first."""
     require_date("as_of", as_of)
     as_of_date = date.fromisoformat(as_of)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for hold in rows_by_status(store, registry, "quarantine-hold", ("held",)):
         held_days = (as_of_date - date.fromisoformat(str(hold["held_on"]))).days
         rows.append(
@@ -120,10 +116,10 @@ def quarantine_ageing(
     return rows
 
 
-def slot_schedule(store: Store, registry: SpecRegistry, *, slot_on: str) -> list[dict[str, object]]:
+def slot_schedule(store: Store, registry: SpecRegistry, *, slot_on: str) -> Records:
     """Loading slots for one day with end minute and free capacity."""
     require_date("slot_on", slot_on)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for slot in list_all_records(store, registry, "loading-slot", filters={"slot_on": slot_on}):
         capacity = row_int(slot, "capacity_kg")
         booked = row_int(slot, "booked_kg")
@@ -147,9 +143,7 @@ def slot_schedule(store: Store, registry: SpecRegistry, *, slot_on: str) -> list
     return rows
 
 
-def movement_totals(
-    store: Store, registry: SpecRegistry, *, since: str, until: str
-) -> dict[str, object]:
+def movement_totals(store: Store, registry: SpecRegistry, *, since: str, until: str) -> Record:
     """Recorded and verified movement kilograms inside a date range."""
     require_date("since", since)
     require_date("until", until)
@@ -176,7 +170,7 @@ def movement_totals(
     }
 
 
-def warehouse_report(store: Store, registry: SpecRegistry, *, as_of: str) -> dict[str, object]:
+def warehouse_report(store: Store, registry: SpecRegistry, *, as_of: str) -> Record:
     """Bundled warehouse report for one as-of date."""
     require_date("as_of", as_of)
     return {
