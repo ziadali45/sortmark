@@ -1,12 +1,9 @@
 """Water maintenance: tank cleaning and leak repair."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, row_int
+from sortmark.records import get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import days_between, require_date
 from sortmark.water_rules import leak_priority
 
@@ -18,7 +15,7 @@ def clean_tank(
     *,
     cleaned_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Clean a tank: empty it, restamp it, return it to service."""
     require_date("cleaned_on", cleaned_on)
     with store.transaction():
@@ -47,7 +44,7 @@ def repair_leak(
     *,
     repaired_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Repair an open leak, reporting the water it stood to lose."""
     require_date("repaired_on", repaired_on)
     with store.transaction():
