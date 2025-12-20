@@ -9,18 +9,22 @@ short count reports negative cents rather than hiding the loss.
 Reports live in :mod:`sortmark.warehouse_reports`.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, share_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 from sortmark.warehouse_slots import book_loading_slot as book_loading_slot
 from sortmark.warehouse_slots import slot_end_minute as slot_end_minute
@@ -78,7 +82,7 @@ def count_variance(
     return CountVariance(book_kg, counted_kg, variance, variance_bp, variance_cents)
 
 
-def _bay_balance_after(bay: dict[str, object], delta_kg: int) -> int:
+def _bay_balance_after(bay: Record, delta_kg: int) -> int:
     balance = row_int(bay, "current_kg") + delta_kg
     if balance < 0:
         raise ConflictError(
@@ -92,8 +96,8 @@ def _bay_balance_after(bay: dict[str, object], delta_kg: int) -> int:
 
 
 def _apply_bay_delta(
-    store: Store, registry: SpecRegistry, bay: dict[str, object], delta_kg: int, actor: str
-) -> dict[str, object]:
+    store: Store, registry: SpecRegistry, bay: Record, delta_kg: int, actor: str
+) -> Record:
     balance = _bay_balance_after(bay, delta_kg)
     updated = update_record(
         store, registry, "storage-bay", row_int(bay, "id"), {"current_kg": balance}, actor=actor
@@ -122,7 +126,7 @@ def move_stock(
     from_bay_id: int | None = None,
     to_bay_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Move stock between bays, or in/out of the yard, atomically.
 
     A missing from-bay means material arriving; a missing to-bay
@@ -149,7 +153,7 @@ def move_stock(
             if str(to_bay["status"]) not in ("active", "full"):
                 raise ConflictError(f"bay {to_bay['code']} is {to_bay['status']}")
             _bay_balance_after(to_bay, quantity_kg)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "material_id": material_id,
             "moved_on": moved_on,
@@ -179,7 +183,7 @@ def survey_stockpile(
     volume_m3_x10: int,
     density_kg_per_m3: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Survey a stockpile, storing variance against the last estimate."""
     require_date("surveyed_on", surveyed_on)
     estimated = pile_kg(volume_m3_x10, density_kg_per_m3)
@@ -221,7 +225,7 @@ def survey_stockpile(
 
 def reconcile_count(
     store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Reconcile a counting inventory count against its lines.
 
     Each line's variance is recomputed from book and counted
@@ -292,7 +296,7 @@ def release_quarantine_hold(
     released_on: str,
     dispose: bool = False,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Release a quarantine hold, or dispose of the held material.
 
     Disposal draws the held kilograms out of its bay when one is

@@ -1,13 +1,10 @@
 """Warehouse loading slots: timing rules and booking."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_positive as _require_positive
-from sortmark.records import get_record, list_all_records, row_int
+from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 
 
 def slot_end_minute(start_minute: int, duration_minutes: int) -> int:
@@ -29,7 +26,7 @@ def slots_overlap(
 
 def book_loading_slot(
     store: Store, registry: SpecRegistry, slot_id: int, *, quantity_kg: int, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Book kilograms against an open loading slot.
 
     Bookings accumulate up to slot capacity and the slot moves to
