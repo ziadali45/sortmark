@@ -8,14 +8,18 @@ litres; pH and turbidity are tenths. Pure rules live in
 reports live in :mod:`sortmark.water_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 from sortmark.water_maintenance import clean_tank as clean_tank
 from sortmark.water_maintenance import repair_leak as repair_leak
@@ -47,7 +51,7 @@ def record_tank_reading(
     reader: str,
     level_litres: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a tank level reading and restate the tank level.
 
     A reading past capacity is a gauge or transcription error,
@@ -100,7 +104,7 @@ def _draw_from_tank(
     litres: int,
     *,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     """Draw litres from an in-service tank inside a transaction."""
     tank = get_record(store, registry, "water-tank", tank_id)
     if str(tank["status"]) != "in_service":
@@ -131,7 +135,7 @@ def record_dust_run(
     litres_used: int,
     tank_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a dust suppression run, drawing its tank down.
 
     The run and the tank draw land together: a run that would
@@ -142,7 +146,7 @@ def record_dust_run(
     require_non_negative("litres_used", litres_used)
     rate = dust_rate_litres_per_minute(litres_used, duration_minutes)
     with store.transaction():
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "area": area,
@@ -151,7 +155,7 @@ def record_dust_run(
             "duration_minutes": duration_minutes,
             "litres_used": litres_used,
         }
-        tank: dict[str, object] | None = None
+        tank: Record | None = None
         if tank_id is not None:
             tank = _draw_from_tank(store, registry, tank_id, litres_used, actor=actor)
             values["tank_id"] = tank_id
@@ -172,13 +176,13 @@ def record_washdown(
     detergent_ml: int = 0,
     tank_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a washdown, drawing its tank down in one transaction."""
     require_date("washed_on", washed_on)
     require_non_negative("litres_used", litres_used)
     require_non_negative("detergent_ml", detergent_ml)
     with store.transaction():
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "area": area,
@@ -187,7 +191,7 @@ def record_washdown(
             "litres_used": litres_used,
             "detergent_ml": detergent_ml,
         }
-        tank: dict[str, object] | None = None
+        tank: Record | None = None
         if tank_id is not None:
             tank = _draw_from_tank(store, registry, tank_id, litres_used, actor=actor)
             values["tank_id"] = tank_id
@@ -209,7 +213,7 @@ def record_quality_test(
     source_id: int | None = None,
     tank_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Record a water quality test, restricting a failing source.
 
     A source whose water fails cannot supply dust suppression
@@ -219,7 +223,7 @@ def record_quality_test(
     require_date("tested_on", tested_on)
     verdict = quality_verdict(ph_x10, turbidity_ntu_x10, conductivity_us_cm)
     with store.transaction():
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "tested_on": tested_on,
@@ -257,7 +261,7 @@ def refill_tank(
     *,
     litres: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Refill a tank from its source, refusing past capacity.
 
     An offline or retired source cannot refill; a restricted
@@ -298,7 +302,7 @@ def close_water_target(
     *,
     actual_litres: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close a water target met or missed on its actual use.
 
     Meeting a water target means using no more than it: actual
