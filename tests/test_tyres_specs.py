@@ -4,11 +4,17 @@ import pytest
 
 from sortmark.domain_tyres import TYRES_SPECS
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, get_record, list_records
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    get_record,
+    list_records,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_tyres import TYRES_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 from tyres_seed import seed_facility, seed_lot, seed_source
 
 
