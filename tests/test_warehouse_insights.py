@@ -14,10 +14,9 @@ from tests.test_warehouse_specs import (
 )
 
 from sortmark.errors import ValidationError
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 from sortmark.warehouse import book_loading_slot, move_stock, survey_stockpile
 from sortmark.warehouse_insights import (
     bay_outlook,
