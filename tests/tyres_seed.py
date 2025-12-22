@@ -3,10 +3,9 @@
 Helpers write through the record engine or a domain operation
 and move status through transitions, as the CLI would."""
 
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import plan_rubber_shipment, set_tyre_target, shred_tyre_lot
 

@@ -15,10 +15,9 @@ from tests.test_warehouse_specs import (
 
 from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, list_records, row_int
+from sortmark.records import create_record, get_record, list_records, row_int, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from sortmark.warehouse import (
     bay_free_kg,
     bay_utilisation_bp,
