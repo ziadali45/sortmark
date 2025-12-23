@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sortmark.money import div_half_up, ratio_bp
-from sortmark.records import row_int
+from sortmark.records import row_int, summary_int
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
 from sortmark.validation import require_date
@@ -76,9 +76,9 @@ def yard_valuation(store: Store, registry: SpecRegistry) -> dict[str, int]:
         "FROM storage_bays b LEFT JOIN materials m ON m.id = b.material_id"
     )
     return {
-        "valued_kg": row_int(row, "valued_kg"),
-        "unvalued_kg": row_int(row, "unvalued_kg"),
-        "value_cents": row_int(row, "value_cents"),
+        "valued_kg": summary_int(row, "valued_kg"),
+        "unvalued_kg": summary_int(row, "unvalued_kg"),
+        "value_cents": summary_int(row, "value_cents"),
     }
 
 
