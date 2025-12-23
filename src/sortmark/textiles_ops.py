@@ -8,13 +8,18 @@ active when it was pressed. Pure rules live in
 :mod:`sortmark.textiles`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.textiles import (
     average_item_grams,
     bale_purity_band_bp,
@@ -32,13 +37,10 @@ from sortmark.textiles import (
     value_per_item_cents,
     weekly_rate_kg,
 )
-from sortmark.transitions import transition_record, update_record
 from sortmark.validation import require_date, require_percent_bp
 
 
-def _sorted_lot(
-    store: Store, registry: SpecRegistry, lot_id: int, facility_id: int
-) -> dict[str, object]:
+def _sorted_lot(store: Store, registry: SpecRegistry, lot_id: int, facility_id: int) -> Record:
     """Fetch a sorted lot at the facility, refusing any other."""
     lot = get_record(store, registry, "textile-lot", lot_id)
     require_at_facility(lot, facility_id, "textile lot")
@@ -59,7 +61,7 @@ def grade_garment_batch(
     item_count: int,
     weight_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Grade wearable garments from a sorted lot by wear score.
 
     The band decides grade and price together and both are
@@ -114,7 +116,7 @@ def plan_rag_cutting(
     input_kg: int,
     price_cents_per_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Plan a rag cutting order against a sorted lot.
 
     The order price is fixed at planning; completion values
@@ -150,7 +152,7 @@ def complete_rag_cutting(
     *,
     output_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a rag order on its cut output kilograms.
 
     A planned order passes through cutting to completed in
@@ -208,7 +210,7 @@ def press_fibre_bale(
     purity_bp: int,
     lot_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Press a fibre bale priced by an active grade.
 
     Purity below the grade minimum is refused rather than
@@ -233,7 +235,7 @@ def press_fibre_bale(
             _sorted_lot(store, registry, lot_id, facility_id)
         price = row_int(grade, "price_cents_per_kg")
         total = bale_value_cents(weight_kg, price, purity_bp)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "grade_id": grade_id,
@@ -266,7 +268,7 @@ def set_textile_target(
     period_days: int,
     target_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Set a recovered-kilogram target for a period.
 
     The weekly rate the target implies is reported with it,
@@ -305,7 +307,7 @@ def close_textile_target(
     *,
     current_kg: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close a target met or missed on recovered kilograms."""
     require_non_negative("current_kg", current_kg)
     with store.transaction():

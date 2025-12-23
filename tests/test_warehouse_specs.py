@@ -8,11 +8,17 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_warehouse import WAREHOUSE_SPECS, register_warehouse
 from sortmark.errors import ConflictError, TransitionError, ValidationError
-from sortmark.records import create_record, get_by_code, list_records, row_int
+from sortmark.records import (
+    create_record,
+    get_by_code,
+    list_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
 
 
 def warehouse_registry() -> SpecRegistry:

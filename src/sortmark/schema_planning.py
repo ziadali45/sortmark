@@ -17,8 +17,6 @@ basis points throughout. References are real foreign keys, and
 optional links are nullable rather than sentinel ids.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     CODE_COLUMN,
     DRAFT_STATUS,

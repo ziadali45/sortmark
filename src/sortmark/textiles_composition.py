@@ -6,8 +6,6 @@ integer basis points; every division rounds half up
 exactly once through the shared money helpers.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, require_non_negative
 from sortmark.validation import require_percent_bp

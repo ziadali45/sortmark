@@ -1,13 +1,10 @@
 """Tyre recovery targets: setting and assessment."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_positive
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.tyres import (
     daily_rate_grams,
     target_attainment_bp,
@@ -29,7 +26,7 @@ def set_tyre_target(
     period_days: int,
     target_grams: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Set a usable-grams recovery target for a period.
 
     The daily rate the target implies is reported with it,
@@ -70,7 +67,7 @@ def assess_tyre_target(
     target_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Close a target met or missed on usable grams received.
 
     Achieved grams are summed in SQL from non-rejected tyre

@@ -4,8 +4,6 @@ No database access; :mod:`sortmark.spares` composes these rules
 with the record engine. Money is integer cents throughout.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_non_negative
 

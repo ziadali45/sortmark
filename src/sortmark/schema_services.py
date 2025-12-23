@@ -14,8 +14,6 @@ References are real foreign keys and optional links are nullable
 rather than sentinel ids.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
@@ -24,6 +22,7 @@ from sortmark.store import (
     ID_COLUMN,
     ISSUED_ON_COLUMN,
     ISSUED_STATUS,
+    LABEL_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
     PLANNED_STATUS,
     SCHEDULED_STATUS,
@@ -89,8 +88,8 @@ SERVICE_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "copies_total INTEGER NOT NULL DEFAULT 1, "
+            + LABEL_COLUMN
+            + "copies_total INTEGER NOT NULL DEFAULT 1, "
             "copies_out INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE key_loans ("
             + ID_COLUMN

@@ -6,8 +6,6 @@ shape with JSON Schema; the audit log is preserved (never imported).
 Backup uses the SQLite online backup API via ``VACUUM INTO``.
 """
 
-from __future__ import annotations
-
 import json
 import sqlite3
 from datetime import datetime
@@ -17,9 +15,9 @@ import jsonschema
 
 from sortmark.errors import IntegrityError, ValidationError
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
-EXPORT_SCHEMA: dict[str, object] = {
+EXPORT_SCHEMA: Record = {
     "type": "object",
     "required": ["format", "tables"],
     "properties": {
@@ -36,14 +34,14 @@ EXPORT_SCHEMA: dict[str, object] = {
 }
 
 
-def export_data(store: Store, registry: SpecRegistry) -> dict[str, object]:
-    tables: dict[str, object] = {}
+def export_data(store: Store, registry: SpecRegistry) -> Record:
+    tables: Record = {}
     for spec in registry.all():
         tables[spec.table] = store.query(f"SELECT * FROM {spec.table} ORDER BY id")
     return {"format": "sortmark-export-1", "tables": tables}
 
 
-def import_data(store: Store, registry: SpecRegistry, payload: dict[str, object]) -> dict[str, int]:
+def import_data(store: Store, registry: SpecRegistry, payload: Record) -> dict[str, int]:
     try:
         jsonschema.validate(payload, EXPORT_SCHEMA)
     except jsonschema.ValidationError as exc:
@@ -83,7 +81,7 @@ def import_data(store: Store, registry: SpecRegistry, payload: dict[str, object]
                     raise ValidationError(
                         f"{table} row is missing required column(s): {', '.join(missing)}"
                     )
-                cleaned: dict[str, object] = {}
+                cleaned: Record = {}
                 for name, value in row.items():
                     if name == "id":
                         if isinstance(value, bool) or not isinstance(value, int) or value < 1:

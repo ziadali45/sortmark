@@ -10,18 +10,22 @@ recovery is never overstated. Reports live in
 :mod:`sortmark.textiles_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import (
     div_half_up,
     require_non_negative,
     require_positive,
 )
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.textiles_composition import composition_total_bp as composition_total_bp
 from sortmark.textiles_composition import contamination_kg as contamination_kg
 from sortmark.textiles_composition import dominant_fibre as dominant_fibre
@@ -44,7 +48,6 @@ from sortmark.textiles_pricing import target_shortfall_kg as target_shortfall_kg
 from sortmark.textiles_pricing import target_standing as target_standing
 from sortmark.textiles_pricing import throughput_kg_per_hour as throughput_kg_per_hour
 from sortmark.textiles_pricing import weekly_rate_kg as weekly_rate_kg
-from sortmark.transitions import transition_record
 from sortmark.validation import require_date, require_percent_bp
 
 REUSE_PRICES_CENTS_PER_KG = {
@@ -102,9 +105,7 @@ def value_per_item_cents(total_cents: int, item_count: int) -> int:
     return div_half_up(total_cents, item_count)
 
 
-def _lot_at_facility(
-    store: Store, registry: SpecRegistry, lot_id: int, facility_id: int
-) -> dict[str, object]:
+def _lot_at_facility(store: Store, registry: SpecRegistry, lot_id: int, facility_id: int) -> Record:
     """Fetch a lot, refusing one received at another facility."""
     lot = get_record(store, registry, "textile-lot", lot_id)
     require_at_facility(lot, facility_id, "textile lot")
@@ -126,7 +127,7 @@ def receive_textile_lot(
     wool_bp: int,
     other_bp: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive a textile lot against an active source.
 
     Composition must sum to the whole lot and net kilograms
@@ -195,7 +196,7 @@ def record_sorting_run(
     fibre_kg: int,
     minutes: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Sort a received lot into reuse, rag and fibre outputs.
 
     Input cannot pass the lot net weight, outputs cannot pass
@@ -256,7 +257,7 @@ def void_sorting_run(
     run_id: int,
     *,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Void a sorting run, returning its lot to received.
 
     The void and the lot transition land together, so a lot

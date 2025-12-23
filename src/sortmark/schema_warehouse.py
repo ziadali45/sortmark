@@ -7,9 +7,20 @@ negative rather than clamped. Optional bay links on movements
 mean material entering or leaving the yard.
 """
 
-from __future__ import annotations
-
-from sortmark.store import CODE_COLUMN, FACILITY_ID_COLUMN, ID_COLUMN, Migration
+from sortmark.store import (
+    ACTIVE_STATUS,
+    CODE_COLUMN,
+    FACILITY_ID_COLUMN,
+    ID_COLUMN,
+    LABEL_COLUMN,
+    MATERIAL_ID_COLUMN,
+    OPEN_STATUS,
+    OPTIONAL_MATERIAL_ID_COLUMN,
+    PARTY_ID_COLUMN,
+    PLANNED_STATUS,
+    RECORDED_STATUS,
+    Migration,
+)
 
 WAREHOUSE_MIGRATIONS: tuple[Migration, ...] = (
     (
@@ -19,17 +30,16 @@ WAREHOUSE_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "material_id INTEGER REFERENCES materials(id), "
-            "label TEXT NOT NULL, "
-            "capacity_kg INTEGER NOT NULL DEFAULT 0, "
-            "current_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            + OPTIONAL_MATERIAL_ID_COLUMN
+            + LABEL_COLUMN
+            + "capacity_kg INTEGER NOT NULL DEFAULT 0, "
+            "current_kg INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE stockpiles ("
             + ID_COLUMN
             + CODE_COLUMN
             + "bay_id INTEGER NOT NULL REFERENCES storage_bays(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "formed_on TEXT NOT NULL, "
+            + MATERIAL_ID_COLUMN
+            + "formed_on TEXT NOT NULL, "
             "volume_m3_x10 INTEGER NOT NULL DEFAULT 0, "
             "density_kg_per_m3 INTEGER NOT NULL DEFAULT 500, "
             "estimated_kg INTEGER NOT NULL DEFAULT 0, "
@@ -43,8 +53,7 @@ WAREHOUSE_MIGRATIONS: tuple[Migration, ...] = (
             "volume_m3_x10 INTEGER NOT NULL DEFAULT 0, "
             "density_kg_per_m3 INTEGER NOT NULL DEFAULT 500, "
             "estimated_kg INTEGER NOT NULL DEFAULT 0, "
-            "variance_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "variance_kg INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
             "CREATE INDEX idx_storage_bays_facility ON storage_bays (facility_id, status)",
             "CREATE INDEX idx_stockpiles_bay ON stockpiles (bay_id, status)",
             "CREATE INDEX idx_stockpile_surveys_pile ON stockpile_surveys (stockpile_id)",
@@ -62,8 +71,7 @@ WAREHOUSE_MIGRATIONS: tuple[Migration, ...] = (
             "book_kg INTEGER NOT NULL DEFAULT 0, "
             "counted_kg INTEGER NOT NULL DEFAULT 0, "
             "variance_kg INTEGER NOT NULL DEFAULT 0, "
-            "variance_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            "variance_cents INTEGER NOT NULL DEFAULT 0, " + PLANNED_STATUS,
             "CREATE TABLE count_lines ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -79,8 +87,8 @@ WAREHOUSE_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "bay_id INTEGER REFERENCES storage_bays(id), "
-            "material_id INTEGER REFERENCES materials(id), "
-            "reason TEXT NOT NULL DEFAULT 'contamination', "
+            + OPTIONAL_MATERIAL_ID_COLUMN
+            + "reason TEXT NOT NULL DEFAULT 'contamination', "
             "held_on TEXT NOT NULL, "
             "released_on TEXT NOT NULL DEFAULT '', "
             "quantity_kg INTEGER NOT NULL DEFAULT 0, "
@@ -99,22 +107,20 @@ WAREHOUSE_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + "from_bay_id INTEGER REFERENCES storage_bays(id), "
             "to_bay_id INTEGER REFERENCES storage_bays(id), "
-            "material_id INTEGER NOT NULL REFERENCES materials(id), "
-            "moved_on TEXT NOT NULL, "
+            + MATERIAL_ID_COLUMN
+            + "moved_on TEXT NOT NULL, "
             "quantity_kg INTEGER NOT NULL DEFAULT 0, "
-            "moved_by TEXT NOT NULL, "
-            "status TEXT NOT NULL DEFAULT 'recorded')",
+            "moved_by TEXT NOT NULL, " + RECORDED_STATUS,
             "CREATE TABLE loading_slots ("
             + ID_COLUMN
             + CODE_COLUMN
             + "bay_id INTEGER NOT NULL REFERENCES storage_bays(id), "
-            "party_id INTEGER NOT NULL REFERENCES parties(id), "
-            "slot_on TEXT NOT NULL, "
+            + PARTY_ID_COLUMN
+            + "slot_on TEXT NOT NULL, "
             "start_minute INTEGER NOT NULL, "
             "duration_minutes INTEGER NOT NULL DEFAULT 60, "
             "capacity_kg INTEGER NOT NULL DEFAULT 0, "
-            "booked_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'open')",
+            "booked_kg INTEGER NOT NULL DEFAULT 0, " + OPEN_STATUS,
             "CREATE INDEX idx_bay_movements_from ON bay_movements (from_bay_id, moved_on)",
             "CREATE INDEX idx_bay_movements_to ON bay_movements (to_bay_id, moved_on)",
             "CREATE INDEX idx_loading_slots_day ON loading_slots (slot_on, status)",

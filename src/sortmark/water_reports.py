@@ -6,11 +6,9 @@ leaks age from their reported date; a tank below its low level
 is visible beside the sources that could refill it.
 """
 
-from __future__ import annotations
-
 from sortmark.records import list_all_records, row_int, rows_by_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 from sortmark.water import (
     leak_priority,
@@ -23,12 +21,10 @@ from sortmark.water import (
 )
 
 
-def tank_standings(
-    store: Store, registry: SpecRegistry, *, on_date: str
-) -> list[dict[str, object]]:
+def tank_standings(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Every live tank by fill share, emptiest first."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     tanks = rows_by_status(store, registry, "water-tank", ("in_service", "cleaning", "repair"))
     for tank in tanks:
         capacity = row_int(tank, "capacity_litres")
@@ -52,7 +48,7 @@ def tank_standings(
     return rows
 
 
-def use_by_area(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def use_by_area(store: Store, registry: SpecRegistry) -> Records:
     """Dust and washdown litres grouped by area, heaviest first."""
     return store.query(
         "SELECT area, SUM(dust_litres) AS dust_litres, "
@@ -68,10 +64,10 @@ def use_by_area(store: Store, registry: SpecRegistry) -> list[dict[str, object]]
     )
 
 
-def source_use(store: Store, registry: SpecRegistry, *, on_date: str) -> list[dict[str, object]]:
+def source_use(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Each source with its daily limit, cost rate and standing."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for source in list_all_records(store, registry, "water-source"):
         limit = row_int(source, "daily_limit_litres")
         rows.append(
@@ -92,10 +88,10 @@ def source_use(store: Store, registry: SpecRegistry, *, on_date: str) -> list[di
     return rows
 
 
-def open_leaks(store: Store, registry: SpecRegistry, *, on_date: str) -> list[dict[str, object]]:
+def open_leaks(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
     """Open leaks by priority points, most urgent first."""
     require_date("on_date", on_date)
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     leaks = rows_by_status(store, registry, "leak-report", ("reported", "investigating"))
     for leak in leaks:
         days_open = days_between("reported_on", str(leak["reported_on"]), "on_date", on_date)
@@ -118,7 +114,7 @@ def open_leaks(store: Store, registry: SpecRegistry, *, on_date: str) -> list[di
     return rows
 
 
-def quality_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def quality_summary(store: Store, registry: SpecRegistry) -> Record:
     """Quality test verdict counts across recorded tests."""
     counts = {"pass": 0, "marginal": 0, "fail": 0}
     tests = list_all_records(store, registry, "water-quality-test", filters={"status": "recorded"})
@@ -132,9 +128,9 @@ def quality_summary(store: Store, registry: SpecRegistry) -> dict[str, object]:
     return {"tests": len(tests), **counts}
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, object]]:
+def target_standings(store: Store, registry: SpecRegistry) -> Records:
     """Water targets by period, with progress against each cap."""
-    rows: list[dict[str, object]] = []
+    rows: Records = []
     for target in list_all_records(store, registry, "water-target"):
         cap = row_int(target, "target_litres")
         actual = row_int(target, "actual_litres")
@@ -156,7 +152,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> list[dict[str, obj
     return rows
 
 
-def water_report(store: Store, registry: SpecRegistry, *, on_date: str) -> dict[str, object]:
+def water_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
     """Combined water report: tanks, use, sources, leaks, quality."""
     require_date("on_date", on_date)
     tanks = tank_standings(store, registry, on_date=on_date)

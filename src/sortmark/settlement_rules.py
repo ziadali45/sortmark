@@ -4,8 +4,6 @@ All amounts are integer cents; deductions plus rebate above gross
 is an error, never a negative settlement.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ConflictError, ValidationError

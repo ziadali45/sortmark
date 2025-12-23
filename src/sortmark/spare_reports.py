@@ -5,13 +5,11 @@ report loads a table into Python to add it up. Values are integer
 cents, so totals reproduce exactly from the stored records.
 """
 
-from __future__ import annotations
-
-from sortmark.store import Store, filter_params
+from sortmark.store import Records, Store, filter_params
 from sortmark.validation import require_month
 
 
-def low_stock_report(store: Store, *, facility_id: int | None = None) -> list[dict[str, object]]:
+def low_stock_report(store: Store, *, facility_id: int | None = None) -> Records:
     """Active spares at or below reorder point, with order quantity.
 
     Suggested quantity mirrors the logic rule: the configured
@@ -34,7 +32,7 @@ def low_stock_report(store: Store, *, facility_id: int | None = None) -> list[di
     )
 
 
-def spare_value_by_category(store: Store) -> list[dict[str, object]]:
+def spare_value_by_category(store: Store) -> Records:
     """Stock units and inventory value cents per spare category."""
     return store.query(
         "SELECT category, COUNT(*) AS parts, SUM(stock_qty) AS stock_qty, "
@@ -44,7 +42,7 @@ def spare_value_by_category(store: Store) -> list[dict[str, object]]:
     )
 
 
-def spare_consumption_by_part(store: Store) -> list[dict[str, object]]:
+def spare_consumption_by_part(store: Store) -> Records:
     """Net issued quantity and cost per spare part, dearest first."""
     return store.query(
         "SELECT p.code AS part_code, p.name AS part_name, "
@@ -55,7 +53,7 @@ def spare_consumption_by_part(store: Store) -> list[dict[str, object]]:
     )
 
 
-def spare_movements_by_kind(store: Store, month: str | None = None) -> list[dict[str, object]]:
+def spare_movements_by_kind(store: Store, month: str | None = None) -> Records:
     """Ledger movements per kind: units in/out and value cents."""
     require_month(month)
     clause = "AND substr(occurred_on, 1, 7) = ?" if month is not None else ""
