@@ -1,7 +1,5 @@
 """Service scoring: visit scores, missed credits, inspections."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from sortmark.errors import ValidationError

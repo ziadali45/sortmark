@@ -6,16 +6,23 @@ points, calorific values integer kilojoules per kilogram and
 money integer cents, matching the entity specs.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     CODE_COLUMN,
+    CONTAMINATION_BP_COLUMN,
     DRAFT_STATUS,
+    ENDS_ON_COLUMN,
     FACILITY_ID_COLUMN,
+    GRAMS_COLUMN,
     ID_COLUMN,
+    LABEL_COLUMN,
+    MOISTURE_BP_COLUMN,
+    OPERATOR_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
     PLANNED_STATUS,
+    PRICE_PER_KG_COLUMN,
+    RECEIVED_ON_COLUMN,
     RECEIVED_STATUS,
+    STARTS_ON_COLUMN,
     TOTAL_CENTS_COLUMN,
     Migration,
 )
@@ -29,12 +36,12 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + OPTIONAL_PARTY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "category TEXT NOT NULL DEFAULT 'mixed', "
-            "received_on TEXT NOT NULL, "
-            "gross_grams INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "chlorine_bp INTEGER NOT NULL DEFAULT 0, "
+            + LABEL_COLUMN
+            + "category TEXT NOT NULL DEFAULT 'mixed', "
+            + RECEIVED_ON_COLUMN
+            + "gross_grams INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "chlorine_bp INTEGER NOT NULL DEFAULT 0, "
             "inert_bp INTEGER NOT NULL DEFAULT 0, "
             "expected_rdf_grams INTEGER NOT NULL DEFAULT 0, "
             + TOTAL_CENTS_COLUMN
@@ -44,10 +51,10 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "rdf_feedstock_id INTEGER REFERENCES rdf_feedstocks(id), "
-            "label TEXT NOT NULL, "
-            "started_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "input_grams INTEGER NOT NULL DEFAULT 0, "
+            + LABEL_COLUMN
+            + "started_on TEXT NOT NULL, "
+            + OPERATOR_COLUMN
+            + "input_grams INTEGER NOT NULL DEFAULT 0, "
             "rdf_grams INTEGER NOT NULL DEFAULT 0, "
             "aggregate_grams INTEGER NOT NULL DEFAULT 0, "
             "fines_grams INTEGER NOT NULL DEFAULT 0, "
@@ -57,14 +64,14 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "rdf_batch_id INTEGER REFERENCES rdf_batches(id), "
-            "label TEXT NOT NULL, "
-            "grade TEXT NOT NULL DEFAULT 'standard', "
-            "grams INTEGER NOT NULL DEFAULT 0, "
-            "volume_litres INTEGER NOT NULL DEFAULT 0, "
+            + LABEL_COLUMN
+            + "grade TEXT NOT NULL DEFAULT 'standard', "
+            + GRAMS_COLUMN
+            + "volume_litres INTEGER NOT NULL DEFAULT 0, "
             "calorific_kj_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "chlorine_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "chlorine_bp INTEGER NOT NULL DEFAULT 0, "
+            + PRICE_PER_KG_COLUMN
             + TOTAL_CENTS_COLUMN
             + "status TEXT NOT NULL DEFAULT 'stored')",
             "CREATE INDEX idx_rdf_feedstocks_facility ON rdf_feedstocks (facility_id, status)",
@@ -81,13 +88,13 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "rdf_batch_id INTEGER REFERENCES rdf_batches(id), "
-            "label TEXT NOT NULL, "
-            "aggregate_type TEXT NOT NULL DEFAULT 'mixed_rubble', "
+            + LABEL_COLUMN
+            + "aggregate_type TEXT NOT NULL DEFAULT 'mixed_rubble', "
             "grading TEXT NOT NULL DEFAULT 'medium', "
-            "grams INTEGER NOT NULL DEFAULT 0, "
-            "fines_bp INTEGER NOT NULL DEFAULT 0, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + GRAMS_COLUMN
+            + "fines_bp INTEGER NOT NULL DEFAULT 0, "
+            + CONTAMINATION_BP_COLUMN
+            + PRICE_PER_KG_COLUMN
             + TOTAL_CENTS_COLUMN
             + "status TEXT NOT NULL DEFAULT 'stored')",
             "CREATE TABLE fines_lots ("
@@ -95,11 +102,11 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "rdf_batch_id INTEGER REFERENCES rdf_batches(id), "
-            "label TEXT NOT NULL, "
-            "grams INTEGER NOT NULL DEFAULT 0, "
-            "organic_bp INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "disposal_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
+            + LABEL_COLUMN
+            + GRAMS_COLUMN
+            + "organic_bp INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "disposal_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
             + TOTAL_CENTS_COLUMN
             + "status TEXT NOT NULL DEFAULT 'stored')",
             "CREATE TABLE calorific_tests ("
@@ -107,12 +114,12 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "rdf_bale_id INTEGER NOT NULL REFERENCES rdf_bales(id), "
-            "label TEXT NOT NULL, "
-            "method TEXT NOT NULL DEFAULT 'bomb', "
+            + LABEL_COLUMN
+            + "method TEXT NOT NULL DEFAULT 'bomb', "
             "tested_on TEXT NOT NULL, "
             "calorific_kj_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "chlorine_bp INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "chlorine_bp INTEGER NOT NULL DEFAULT 0, "
             "ash_bp INTEGER NOT NULL DEFAULT 0, "
             "fee_cents INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + DRAFT_STATUS,
             "CREATE INDEX idx_aggregate_lots_facility ON aggregate_lots (facility_id, status)",
@@ -129,11 +136,9 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + OPTIONAL_PARTY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "destination TEXT NOT NULL, "
-            "shipped_on TEXT NOT NULL, "
-            "grams INTEGER NOT NULL DEFAULT 0, "
-            "bales INTEGER NOT NULL DEFAULT 0, "
+            + LABEL_COLUMN
+            + "destination TEXT NOT NULL, "
+            "shipped_on TEXT NOT NULL, " + GRAMS_COLUMN + "bales INTEGER NOT NULL DEFAULT 0, "
             "value_cents INTEGER NOT NULL DEFAULT 0, "
             "freight_cents INTEGER NOT NULL DEFAULT 0, "
             "handling_bp INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + PLANNED_STATUS,
@@ -141,10 +146,10 @@ RDF_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "starts_on TEXT NOT NULL, "
-            "ends_on TEXT NOT NULL, "
-            "target_grams INTEGER NOT NULL DEFAULT 0, "
+            + LABEL_COLUMN
+            + STARTS_ON_COLUMN
+            + ENDS_ON_COLUMN
+            + "target_grams INTEGER NOT NULL DEFAULT 0, "
             "achieved_grams INTEGER NOT NULL DEFAULT 0, "
             "attainment_bp INTEGER NOT NULL DEFAULT 0, "
             "bonus_cents_per_kg INTEGER NOT NULL DEFAULT 0, " + TOTAL_CENTS_COLUMN + DRAFT_STATUS,

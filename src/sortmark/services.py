@@ -13,14 +13,19 @@ Reports and the overdue sweep live in
 :mod:`sortmark.services_reports`.
 """
 
-from __future__ import annotations
-
 from datetime import timedelta
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
-from sortmark.records import create_record, get_record, list_all_records, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    list_all_records,
+    row_int,
+    transition_record,
+    update_record,
+)
 from sortmark.services_scoring import MissedCredit as MissedCredit
 from sortmark.services_scoring import days_overdue as days_overdue
 from sortmark.services_scoring import inspection_grade as inspection_grade
@@ -29,8 +34,7 @@ from sortmark.services_scoring import missed_visit_credit as missed_visit_credit
 from sortmark.services_scoring import patrol_coverage_bp as patrol_coverage_bp
 from sortmark.services_scoring import visit_score_bp as visit_score_bp
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Records, Store
 from sortmark.validation import parse_date, require_date
 
 
@@ -84,9 +88,7 @@ def next_due_after(*, starts_on: str, frequency_days: int, after_on: str, ends_o
     return candidate.isoformat()
 
 
-def _schedule_visits(
-    store: Store, registry: SpecRegistry, schedule_id: int
-) -> list[dict[str, object]]:
+def _schedule_visits(store: Store, registry: SpecRegistry, schedule_id: int) -> Records:
     return list_all_records(store, registry, "service-visit", filters={"schedule_id": schedule_id})
 
 
@@ -98,7 +100,7 @@ def generate_due_visits(
     through_on: str,
     code_prefix: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Create scheduled visits for every occurrence due by a date.
 
     Occurrences anchor on the schedule start and step by its
@@ -123,7 +125,7 @@ def generate_due_visits(
         ends_on=str(schedule["ends_on"]),
     )
     existing = {str(visit["due_on"]) for visit in _schedule_visits(store, registry, schedule_id)}
-    created: list[dict[str, object]] = []
+    created: Records = []
     with store.transaction():
         for due_on in occurrences:
             if due_on in existing:
@@ -175,7 +177,7 @@ def complete_visit(
     tasks_done: int,
     collected_kg: int = 0,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a scheduled visit and store its exact score.
 
     The score is the tasks share in basis points less the schedule's
@@ -228,7 +230,7 @@ def mark_visit_missed(
     *,
     on_date: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Mark a scheduled visit missed and store its service credit.
 
     The visit must be past due plus the schedule's grace period; the
@@ -269,7 +271,7 @@ def complete_patrol(
     *,
     checkpoints_hit: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a planned or in-progress patrol with exact coverage.
 
     Coverage is checkpoints hit over checkpoints total, floored in
@@ -303,7 +305,7 @@ def complete_inspection(
     *,
     checks_passed: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Complete a planned facility inspection and store its score.
 
     The score is checks passed over checks total in basis points,

@@ -8,13 +8,10 @@ Uniforms, the overdue sweep and reports live in
 operations.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import create_record, get_record, row_int
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -29,7 +26,7 @@ def loan_key(
     due_back_on: str,
     party_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Loan one copy of a site key, counting it out atomically.
 
     The key must be active with a copy on the hook: copies out can
@@ -66,14 +63,14 @@ def _loan_key_locked(
     due_back_on: str,
     party_id: int | None,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     """Key loan with the copies-out check under the write lock."""
     key = get_record(store, registry, "site-key", key_id)
     if str(key["status"]) != "active":
         raise ConflictError(f"site key {key['code']} is {key['status']}, not active")
     if row_int(key, "copies_out") >= row_int(key, "copies_total"):
         raise ConflictError(f"site key {key['code']} has no copy on the hook")
-    values: dict[str, object] = {
+    values: Record = {
         "code": code,
         "key_id": key_id,
         "holder_name": holder_name,
@@ -102,7 +99,7 @@ def return_key(
     *,
     returned_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Return a loaned key copy to the hook, decrementing copies out."""
     require_date("returned_on", returned_on)
     loan = get_record(store, registry, "key-loan", loan_id)
@@ -128,7 +125,7 @@ def return_key(
 
 def report_key_lost(
     store: Store, registry: SpecRegistry, loan_id: int, *, actor: str = "cli"
-) -> dict[str, object]:
+) -> Record:
     """Write off a loaned copy as lost: total and out both drop by one."""
     loan = get_record(store, registry, "key-loan", loan_id)
     if str(loan["status"]) != "out":

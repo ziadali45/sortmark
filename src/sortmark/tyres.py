@@ -12,8 +12,6 @@ floor so recovery is never overstated. Operations live in
 :mod:`sortmark.tyres_reports`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import (
     BP_WHOLE,
@@ -22,11 +20,10 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
-from sortmark.records import create_record, row_int
+from sortmark.records import create_record, row_int, transition_record
 from sortmark.records import record_in_status as _record_in_status
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.tyres_pricing import GRAMS_PER_KG as GRAMS_PER_KG
 from sortmark.tyres_pricing import crumb_purity_band_bp as crumb_purity_band_bp
 from sortmark.tyres_pricing import crumb_value_cents as crumb_value_cents
@@ -261,7 +258,7 @@ def receive_tyre_lot(
     wear_bp: int,
     party_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive a tyre lot against an active tyre source.
 
     Wear grade, usable grams and value are derived from the
@@ -283,7 +280,7 @@ def receive_tyre_lot(
         )
         price = row_int(source, "lot_price_cents_per_kg")
         total = tyre_lot_value_cents(usable, price, grade)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "source_id": source_id,

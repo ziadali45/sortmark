@@ -3,10 +3,9 @@
 import pytest
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import get_record, list_records
+from sortmark.records import get_record, list_records, transition_record
 from sortmark.specs import SpecRegistry
 from sortmark.store import Store
-from sortmark.transitions import transition_record
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import (
     assess_tyre_target,

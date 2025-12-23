@@ -5,15 +5,16 @@ owns 66 to 68. Volumes are integer litres, pH and turbidity
 tenths, matching the entity specs.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     ACTIVE_STATUS,
     CODE_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    LABEL_COLUMN,
+    OPERATOR_COLUMN,
     PERIOD_START_COLUMN,
     RECORDED_STATUS,
+    RUN_ON_COLUMN,
     Migration,
 )
 
@@ -25,8 +26,8 @@ WATER_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "kind TEXT NOT NULL DEFAULT 'mains', "
+            + LABEL_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'mains', "
             "daily_limit_litres INTEGER NOT NULL DEFAULT 0, "
             "cost_cents_per_kilolitre INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE TABLE water_tanks ("
@@ -34,8 +35,8 @@ WATER_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "source_id INTEGER REFERENCES water_sources(id), "
-            "label TEXT NOT NULL, "
-            "capacity_litres INTEGER NOT NULL DEFAULT 10000, "
+            + LABEL_COLUMN
+            + "capacity_litres INTEGER NOT NULL DEFAULT 10000, "
             "current_litres INTEGER NOT NULL DEFAULT 0, "
             "low_level_litres INTEGER NOT NULL DEFAULT 1000, "
             "cleaned_on TEXT NOT NULL, "
@@ -61,9 +62,9 @@ WATER_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "tank_id INTEGER REFERENCES water_tanks(id), "
             "area TEXT NOT NULL, "
-            "run_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "duration_minutes INTEGER NOT NULL DEFAULT 0, "
+            + RUN_ON_COLUMN
+            + OPERATOR_COLUMN
+            + "duration_minutes INTEGER NOT NULL DEFAULT 0, "
             "litres_used INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
             "CREATE TABLE washdown_events ("
             + ID_COLUMN
@@ -72,8 +73,8 @@ WATER_MIGRATIONS: tuple[Migration, ...] = (
             + "tank_id INTEGER REFERENCES water_tanks(id), "
             "area TEXT NOT NULL, "
             "washed_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "litres_used INTEGER NOT NULL DEFAULT 0, "
+            + OPERATOR_COLUMN
+            + "litres_used INTEGER NOT NULL DEFAULT 0, "
             "detergent_ml INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
             "CREATE TABLE water_quality_tests ("
             + ID_COLUMN

@@ -9,14 +9,23 @@ source terms that graded it are the terms it carries into
 shredding, even if the source definition is revised later.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
+    ACTIVE_STATUS,
     CODE_COLUMN,
+    DRAFT_STATUS,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    LABEL_COLUMN,
+    MOISTURE_BP_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
+    PERIOD_START_COLUMN,
+    PLANNED_STATUS,
+    PRICE_PER_KG_COLUMN,
+    PRODUCED_ON_COLUMN,
+    RECEIVED_ON_COLUMN,
+    RECEIVED_STATUS,
     RECORDED_STATUS,
+    TOTAL_CENTS_COLUMN,
     Migration,
 )
 
@@ -24,30 +33,32 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
     (
         96,
         [
-            "CREATE TABLE tyre_sources (" + ID_COLUMN + CODE_COLUMN + "label TEXT NOT NULL, "
-            "source_kind TEXT NOT NULL DEFAULT 'garage', "
+            "CREATE TABLE tyre_sources ("
+            + ID_COLUMN
+            + CODE_COLUMN
+            + LABEL_COLUMN
+            + "source_kind TEXT NOT NULL DEFAULT 'garage', "
             "wear_limit_bp INTEGER NOT NULL DEFAULT 8500, "
             "min_crumb_purity_bp INTEGER NOT NULL DEFAULT 9200, "
             "lot_price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
             "crumb_price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
             "steel_price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "fluff_price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'draft')",
+            "fluff_price_cents_per_kg INTEGER NOT NULL DEFAULT 0, " + DRAFT_STATUS,
             "CREATE TABLE tyre_lots ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "source_id INTEGER NOT NULL REFERENCES tyre_sources(id), "
             + OPTIONAL_PARTY_ID_COLUMN
-            + "received_on TEXT NOT NULL, "
-            "tyre_count INTEGER NOT NULL DEFAULT 0, "
+            + RECEIVED_ON_COLUMN
+            + "tyre_count INTEGER NOT NULL DEFAULT 0, "
             "gross_grams INTEGER NOT NULL DEFAULT 0, "
             "wear_bp INTEGER NOT NULL DEFAULT 0, "
             "usable_grams INTEGER NOT NULL DEFAULT 0, "
             "wear_grade TEXT NOT NULL DEFAULT 'standard', "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'received')",
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + RECEIVED_STATUS,
             "CREATE TABLE shred_batches ("
             + ID_COLUMN
             + CODE_COLUMN
@@ -80,35 +91,35 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
             + FACILITY_ID_COLUMN
             + "source_id INTEGER NOT NULL REFERENCES tyre_sources(id), "
             "shred_batch_id INTEGER REFERENCES shred_batches(id), "
-            "produced_on TEXT NOT NULL, "
-            "weight_grams INTEGER NOT NULL DEFAULT 0, "
+            + PRODUCED_ON_COLUMN
+            + "weight_grams INTEGER NOT NULL DEFAULT 0, "
             "mesh_size INTEGER NOT NULL DEFAULT 0, "
             "purity_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'produced')",
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'produced')",
             "CREATE TABLE steel_wire_lots ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "shred_batch_id INTEGER REFERENCES shred_batches(id), "
-            "produced_on TEXT NOT NULL, "
-            "weight_grams INTEGER NOT NULL DEFAULT 0, "
+            + PRODUCED_ON_COLUMN
+            + "weight_grams INTEGER NOT NULL DEFAULT 0, "
             "purity_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'produced')",
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'produced')",
             "CREATE TABLE textile_fluff_lots ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + "shred_batch_id INTEGER REFERENCES shred_batches(id), "
-            "produced_on TEXT NOT NULL, "
-            "weight_grams INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'produced')",
+            + PRODUCED_ON_COLUMN
+            + "weight_grams INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + "status TEXT NOT NULL DEFAULT 'produced')",
             "CREATE INDEX idx_crumb_lots_facility ON crumb_lots (facility_id, status)",
             "CREATE INDEX idx_crumb_lots_source ON crumb_lots (source_id, status)",
             "CREATE INDEX idx_crumb_lots_shred ON crumb_lots (shred_batch_id, status)",
@@ -132,20 +143,19 @@ TYRES_MIGRATIONS: tuple[Migration, ...] = (
             + "product_kind TEXT NOT NULL DEFAULT 'crumb', "
             "planned_on TEXT NOT NULL, "
             "weight_grams INTEGER NOT NULL DEFAULT 0, "
-            "price_cents_per_kg INTEGER NOT NULL DEFAULT 0, "
-            "total_cents INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'planned')",
+            + PRICE_PER_KG_COLUMN
+            + TOTAL_CENTS_COLUMN
+            + PLANNED_STATUS,
             "CREATE TABLE tyre_targets ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "period_start TEXT NOT NULL, "
-            "period_days INTEGER NOT NULL DEFAULT 365, "
+            + LABEL_COLUMN
+            + PERIOD_START_COLUMN
+            + "period_days INTEGER NOT NULL DEFAULT 365, "
             "target_grams INTEGER NOT NULL DEFAULT 0, "
             "achieved_grams INTEGER NOT NULL DEFAULT 0, "
-            "attainment_bp INTEGER NOT NULL DEFAULT 0, "
-            "status TEXT NOT NULL DEFAULT 'active')",
+            "attainment_bp INTEGER NOT NULL DEFAULT 0, " + ACTIVE_STATUS,
             "CREATE INDEX idx_rubber_shipments_facility ON rubber_shipments (facility_id, status)",
             "CREATE INDEX idx_rubber_shipments_crumb ON rubber_shipments (crumb_lot_id, status)",
             "CREATE INDEX idx_tyre_targets_facility ON tyre_targets (facility_id, period_start)",

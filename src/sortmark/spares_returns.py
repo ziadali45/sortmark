@@ -5,18 +5,15 @@ name. The return, stock restoration, movement ledger and
 work-order cost update land as one transaction.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_maintenance import OPEN_WORK_ORDER_STATUSES
 from sortmark.errors import ConflictError
-from sortmark.records import get_record
+from sortmark.records import get_record, transition_record, update_record
 from sortmark.records import row_int as _row_int
 from sortmark.spare_rules import require_positive_qty as _require_positive_qty
 from sortmark.spares_ledger import record_movement as _record_movement
 from sortmark.spares_ledger import work_order_parts_cents
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record, update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -29,7 +26,7 @@ def return_spare(
     qty: int,
     returned_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Return unused spares from a line back into stock.
 
     Partial returns keep the line partially_returned with its net
