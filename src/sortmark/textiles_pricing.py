@@ -1,7 +1,5 @@
 """Textile pricing: rag yield, bale purity bands, targets."""
 
-from __future__ import annotations
-
 from sortmark.errors import ValidationError
 from sortmark.money import (
     BP_WHOLE,

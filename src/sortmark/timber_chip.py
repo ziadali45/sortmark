@@ -1,11 +1,15 @@
 """Timber chipping run: screening a batch into chip and mulch."""
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.timber import (
     chip_loss_bp,
     chip_yield_bp,
@@ -14,7 +18,6 @@ from sortmark.timber import (
     require_bp,
     validate_chip_balance,
 )
-from sortmark.transitions import transition_record
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
@@ -37,7 +40,7 @@ def run_chip(
     ash_bp: int = 0,
     colour: str = "natural",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Screen a chipping batch into chip and mulch lots.
 
     Outputs must sum to the batch input exactly: accepted

@@ -4,9 +4,7 @@ Reports read stored shifts only; rostering and lifecycle changes
 live in :mod:`sortmark.shifts`.
 """
 
-from __future__ import annotations
-
-from sortmark.store import Store
+from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date, require_int
 
 # SQL expression for net minutes of a shifts row aliased ``s``.
@@ -17,7 +15,7 @@ NET_MINUTES_SQL = (
 )
 
 
-def crew_on_line(store: Store, line_id: int, shift_date: str) -> list[dict[str, object]]:
+def crew_on_line(store: Store, line_id: int, shift_date: str) -> Records:
     """Users rostered on a line for a date, in shift start order."""
     require_date("shift_date", shift_date)
     return store.query(
@@ -31,9 +29,7 @@ def crew_on_line(store: Store, line_id: int, shift_date: str) -> list[dict[str, 
     )
 
 
-def understaffed_check(
-    store: Store, line_id: int, shift_date: str, required_crew: int
-) -> dict[str, object]:
+def understaffed_check(store: Store, line_id: int, shift_date: str, required_crew: int) -> Record:
     """Distinct rostered crew vs the line's required crew for a date."""
     require_date("shift_date", shift_date)
     require_int("required_crew", required_crew, minimum=0)

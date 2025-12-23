@@ -9,8 +9,6 @@ Valuation uses each material's catalogue price per tonne and
 rounds half-up once per bay, never per kilogram.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import date
 

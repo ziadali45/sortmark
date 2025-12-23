@@ -5,11 +5,9 @@ names. Every stock movement is ledgered with its balance
 after, so stock can be reconciled movement by movement.
 """
 
-from __future__ import annotations
-
 from sortmark.records import create_record
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 
 
 def record_movement(
@@ -26,8 +24,8 @@ def record_movement(
     occurred_on: str,
     reference: str = "",
     actor: str,
-) -> dict[str, object]:
-    values: dict[str, object] = {
+) -> Record:
+    values: Record = {
         "code": code,
         "spare_part_id": spare_part_id,
         "kind": kind,

@@ -10,14 +10,17 @@ live in :mod:`sortmark.tyres_dispatch` and are re-exported
 here.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.tyres import (
     crumb_value_cents,
     fluff_value_cents,
@@ -45,7 +48,7 @@ def _lot_in_status(
     lot_id: int,
     facility_id: int,
     statuses: tuple[str, ...],
-) -> dict[str, object]:
+) -> Record:
     """Fetch a tyre lot at the facility in one of the statuses."""
     lot = get_record(store, registry, "tyre-lot", lot_id)
     require_at_facility(lot, facility_id, "tyre lot")
@@ -59,7 +62,7 @@ def _create_shred_products(
     registry: SpecRegistry,
     *,
     facility_id: int,
-    source: dict[str, object],
+    source: Record,
     batch_id: int,
     shredded_on: str,
     crumb_code: str,
@@ -73,7 +76,7 @@ def _create_shred_products(
     steel_purity_bp: int,
     fluff_moisture_bp: int,
     actor: str,
-) -> tuple[dict[str, object], dict[str, object], dict[str, object], int, int, int]:
+) -> tuple[Record, Record, Record, int, int, int]:
     """Create the stored crumb, steel and fluff lots for a batch.
 
     Prices come from the lot source, snapshotted on each lot;
@@ -160,7 +163,7 @@ def shred_tyre_lot(
     steel_purity_bp: int,
     fluff_moisture_bp: int,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Shred a graded lot into crumb, steel and fluff lots.
 
     Input cannot pass the lot usable grams, the three outputs

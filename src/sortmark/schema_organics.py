@@ -6,15 +6,20 @@ integer basis points, temperatures tenths of a degree Celsius,
 and dispatch money integer cents, matching the entity specs.
 """
 
-from __future__ import annotations
-
 from sortmark.store import (
     CODE_COLUMN,
+    CONTAMINATION_BP_COLUMN,
     FACILITY_ID_COLUMN,
     ID_COLUMN,
+    INPUT_KG_COLUMN,
+    LABEL_COLUMN,
+    MOISTURE_BP_COLUMN,
+    OPERATOR_COLUMN,
     OPTIONAL_PARTY_ID_COLUMN,
     PARTY_ID_COLUMN,
     PLANNED_STATUS,
+    PRICE_PER_TONNE_COLUMN,
+    RECEIVED_ON_COLUMN,
     RECEIVED_STATUS,
     RECORDED_STATUS,
     TOTAL_CENTS_COLUMN,
@@ -30,20 +35,19 @@ ORGANICS_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
             + OPTIONAL_PARTY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "kind TEXT NOT NULL DEFAULT 'mixed', "
-            "received_on TEXT NOT NULL, "
-            "wet_kg INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "carbon_bp INTEGER NOT NULL DEFAULT 0, "
-            "nitrogen_bp INTEGER NOT NULL DEFAULT 0, "
-            "contamination_bp INTEGER NOT NULL DEFAULT 0, " + RECEIVED_STATUS,
+            + LABEL_COLUMN
+            + "kind TEXT NOT NULL DEFAULT 'mixed', "
+            + RECEIVED_ON_COLUMN
+            + "wet_kg INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "carbon_bp INTEGER NOT NULL DEFAULT 0, "
+            "nitrogen_bp INTEGER NOT NULL DEFAULT 0, " + CONTAMINATION_BP_COLUMN + RECEIVED_STATUS,
             "CREATE TABLE windrows ("
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "formed_on TEXT NOT NULL, "
+            + LABEL_COLUMN
+            + "formed_on TEXT NOT NULL, "
             "initial_kg INTEGER NOT NULL DEFAULT 0, "
             "current_kg INTEGER NOT NULL DEFAULT 0, "
             "length_m INTEGER NOT NULL DEFAULT 0, "
@@ -53,11 +57,12 @@ ORGANICS_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + "windrow_id INTEGER NOT NULL REFERENCES windrows(id), "
             "turned_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "temp_before_c_x10 INTEGER NOT NULL DEFAULT 0, "
+            + OPERATOR_COLUMN
+            + "temp_before_c_x10 INTEGER NOT NULL DEFAULT 0, "
             "temp_after_c_x10 INTEGER NOT NULL DEFAULT 0, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "water_added_litres INTEGER NOT NULL DEFAULT 0, " + RECORDED_STATUS,
+            + MOISTURE_BP_COLUMN
+            + "water_added_litres INTEGER NOT NULL DEFAULT 0, "
+            + RECORDED_STATUS,
             "CREATE INDEX idx_feedstock_facility ON feedstock_batches (facility_id, status)",
             "CREATE INDEX idx_windrows_facility ON windrows (facility_id, status)",
             "CREATE INDEX idx_turnings_windrow ON windrow_turnings (windrow_id, turned_on)",
@@ -71,9 +76,9 @@ ORGANICS_MIGRATIONS: tuple[Migration, ...] = (
             + CODE_COLUMN
             + "windrow_id INTEGER NOT NULL REFERENCES windrows(id), "
             "screened_on TEXT NOT NULL, "
-            "operator TEXT NOT NULL, "
-            "input_kg INTEGER NOT NULL DEFAULT 0, "
-            "fine_kg INTEGER NOT NULL DEFAULT 0, "
+            + OPERATOR_COLUMN
+            + INPUT_KG_COLUMN
+            + "fine_kg INTEGER NOT NULL DEFAULT 0, "
             "oversize_kg INTEGER NOT NULL DEFAULT 0, "
             "reject_kg INTEGER NOT NULL DEFAULT 0, "
             "screen_mm INTEGER NOT NULL DEFAULT 10, " + RECORDED_STATUS,
@@ -83,8 +88,8 @@ ORGANICS_MIGRATIONS: tuple[Migration, ...] = (
             + "windrow_id INTEGER NOT NULL REFERENCES windrows(id), "
             "tested_on TEXT NOT NULL, "
             "tester TEXT NOT NULL, "
-            "moisture_bp INTEGER NOT NULL DEFAULT 0, "
-            "organic_matter_bp INTEGER NOT NULL DEFAULT 0, "
+            + MOISTURE_BP_COLUMN
+            + "organic_matter_bp INTEGER NOT NULL DEFAULT 0, "
             "germination_bp INTEGER NOT NULL DEFAULT 0, "
             "stability_index INTEGER NOT NULL DEFAULT 0, "
             "pathogen_result TEXT NOT NULL DEFAULT 'pending', " + RECORDED_STATUS,
@@ -92,8 +97,8 @@ ORGANICS_MIGRATIONS: tuple[Migration, ...] = (
             + ID_COLUMN
             + CODE_COLUMN
             + FACILITY_ID_COLUMN
-            + "label TEXT NOT NULL, "
-            "capacity_litres INTEGER NOT NULL DEFAULT 50000, "
+            + LABEL_COLUMN
+            + "capacity_litres INTEGER NOT NULL DEFAULT 50000, "
             "current_litres INTEGER NOT NULL DEFAULT 0, "
             "solids_bp INTEGER NOT NULL DEFAULT 0, "
             "emptied_on TEXT NOT NULL, "
@@ -127,7 +132,7 @@ ORGANICS_MIGRATIONS: tuple[Migration, ...] = (
             "dispatched_on TEXT NOT NULL, "
             "kg INTEGER NOT NULL DEFAULT 0, "
             "grade TEXT NOT NULL DEFAULT 'standard', "
-            "price_cents_per_tonne INTEGER NOT NULL DEFAULT 0, "
+            + PRICE_PER_TONNE_COLUMN
             + TOTAL_CENTS_COLUMN
             + PLANNED_STATUS,
             "CREATE INDEX idx_biogas_facility ON biogas_readings (facility_id, read_on)",

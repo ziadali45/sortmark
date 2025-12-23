@@ -6,8 +6,6 @@ from kilogram tiers. Rebate, deduction and net rules live in
 :mod:`sortmark.settlement_rules`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.pricing import adjusted_price_cents_per_tonne, price_for_kg
 from sortmark.records import create_record
@@ -19,7 +17,7 @@ from sortmark.settlement_rules import (
     settlement_totals,
 )
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 
@@ -59,7 +57,7 @@ def build_settlement(
     deduction_flat_cents: int = 0,
     tiers: tuple[RebateTier, ...] = DEFAULT_REBATE_TIERS,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Create a settlement from delivered shipments in the period.
 
     Only delivered shipments count. Creation goes through the record
@@ -86,7 +84,7 @@ def build_settlement(
     totals = settlement_totals(
         [ShipmentLine(kg=kg, cents_per_tonne=price)], deductions_cents=deductions, tiers=tiers
     )
-    values: dict[str, object] = {
+    values: Record = {
         "code": code,
         "party_id": party_id,
         "material_id": material_id,

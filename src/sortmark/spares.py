@@ -6,12 +6,10 @@ issuing a spare also decrements stock, writes the movement
 ledger and updates the work order's parts cost as one unit.
 """
 
-from __future__ import annotations
-
 from sortmark.domain_maintenance import OPEN_WORK_ORDER_STATUSES
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
-from sortmark.records import create_record, get_record
+from sortmark.records import create_record, get_record, update_record
 from sortmark.records import row_int as _row_int
 from sortmark.spare_rules import (
     parts_line_cost_cents,
@@ -25,8 +23,7 @@ from sortmark.spares_ledger import record_movement as _record_movement
 from sortmark.spares_ledger import work_order_parts_cents as work_order_parts_cents
 from sortmark.spares_returns import return_spare as return_spare
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import update_record
+from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
 __all__ = [
@@ -49,7 +46,7 @@ def receive_spare(
     occurred_on: str,
     reference: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Receive stock at a unit cost, blending the stored average.
 
     Stock, blended cost and the movement ledger move together; a
@@ -102,7 +99,7 @@ def adjust_spare_stock(
     kind: str = "adjustment",
     reference: str = "",
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Stocktake correction or write-off, ledgered like any movement."""
     if isinstance(qty_delta, bool) or not isinstance(qty_delta, int) or qty_delta == 0:
         raise ValidationError("qty_delta must be a non-zero integer")
@@ -146,7 +143,7 @@ def issue_spare(
     qty: int,
     issued_on: str,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Issue spares to open work at the part's current unit cost.
 
     One transaction: the part line, the stock decrement, the

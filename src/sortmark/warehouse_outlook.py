@@ -4,8 +4,6 @@ Split from :mod:`sortmark.warehouse_insights`, which
 re-exports these names.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import date
 

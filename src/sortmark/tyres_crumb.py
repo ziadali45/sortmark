@@ -6,14 +6,17 @@ transaction as the writes; pure rules live in
 :mod:`sortmark.tyres`.
 """
 
-from __future__ import annotations
-
 from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import create_record, get_record, require_at_facility, row_int
+from sortmark.records import (
+    create_record,
+    get_record,
+    require_at_facility,
+    row_int,
+    transition_record,
+)
 from sortmark.specs import SpecRegistry
-from sortmark.store import Store
-from sortmark.transitions import transition_record
+from sortmark.store import Record, Store
 from sortmark.tyres import (
     crumb_purity_band_bp,
     crumb_value_cents,
@@ -29,9 +32,9 @@ def stored_product_lot(
     store: Store,
     registry: SpecRegistry,
     entity: str,
-    values: dict[str, object],
+    values: Record,
     actor: str,
-) -> dict[str, object]:
+) -> Record:
     """Create a recovered product lot and store it, same transaction."""
     lot = create_record(store, registry, entity, values, actor=actor)
     return transition_record(store, registry, entity, row_int(lot, "id"), "stored", actor=actor)
@@ -50,7 +53,7 @@ def produce_crumb_lot(
     purity_bp: int,
     shred_batch_id: int | None = None,
     actor: str = "cli",
-) -> dict[str, object]:
+) -> Record:
     """Produce a crumb lot priced by an active tyre source.
 
     Purity below the source minimum is refused rather than
@@ -85,7 +88,7 @@ def produce_crumb_lot(
                 )
         price = row_int(source, "crumb_price_cents_per_kg")
         total = crumb_value_cents(weight_grams, price, mesh_size, purity_bp)
-        values: dict[str, object] = {
+        values: Record = {
             "code": code,
             "facility_id": facility_id,
             "source_id": source_id,
