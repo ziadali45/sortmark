@@ -67,7 +67,7 @@ class EntitySpec:
         return self.transitions.get(current, ())
 
 
-class SpecRegistry:
+class Registry:
     """All entity specs, keyed by singular name, in insert order."""
 
     def __init__(self) -> None:
@@ -95,6 +95,10 @@ class SpecRegistry:
 
     def all(self) -> tuple[EntitySpec, ...]:
         return tuple(self._specs.values())
+
+
+# Migration alias; callers move to Registry and this is removed.
+SpecRegistry = Registry
 
 
 def code_field() -> FieldSpec:

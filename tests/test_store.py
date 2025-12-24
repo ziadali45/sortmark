@@ -4,7 +4,7 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.records import create_record, list_all_records
-from sortmark.store import Store, filter_params
+from sortmark.store import Store, atomic, filter_params
 
 MIGRATIONS = [
     (1, ["CREATE TABLE thing (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"]),
@@ -86,6 +86,45 @@ def test_list_all_records_pages_past_one_page(tmp_path: Path) -> None:
     assert len(active) == 5
     closed = list_all_records(store, registry, "facility", filters={"status": "closed"})
     assert closed == []
+    store.close()
+
+
+def test_atomic_operation_commits_and_rolls_back(tmp_path: Path) -> None:
+    store = Store(tmp_path / "plant.db")
+    store.migrate(MIGRATIONS)
+
+    @atomic
+    def add_thing(store: Store, name: str, *, fail: bool = False) -> str:
+        store.execute("INSERT INTO thing (name) VALUES (?)", (name,))
+        if fail:
+            raise RuntimeError("boom")
+        return name
+
+    assert add_thing(store, "pet") == "pet"
+    with pytest.raises(RuntimeError):
+        add_thing(store, "hdpe", fail=True)
+    rows = store.query("SELECT name FROM thing ORDER BY id")
+    assert rows == [{"name": "pet"}]
+    store.close()
+
+
+def test_atomic_nested_operation_rolls_back_as_one_unit(tmp_path: Path) -> None:
+    store = Store(tmp_path / "plant.db")
+    store.migrate(MIGRATIONS)
+
+    @atomic
+    def add_inner(store: Store) -> None:
+        store.execute("INSERT INTO thing (name) VALUES ('inner')")
+
+    @atomic
+    def add_both_then_fail(store: Store) -> None:
+        store.execute("INSERT INTO thing (name) VALUES ('outer')")
+        add_inner(store)
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError):
+        add_both_then_fail(store)
+    assert store.scalar("SELECT COUNT(*) FROM thing") == 0
     store.close()
 
 
