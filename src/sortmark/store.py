@@ -9,9 +9,11 @@ no-op. Foreign keys are always on and rows come back as dicts.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
+from typing import Concatenate, ParamSpec, TypeVar, cast
 
 from sortmark.errors import IntegrityError
 
@@ -211,3 +213,28 @@ class Store:
 
     def foreign_key_violations(self) -> Records:
         return self.query("PRAGMA foreign_key_check")
+
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+def atomic(
+    operation: Callable[Concatenate[Store, P], R],
+) -> Callable[Concatenate[Store, P], R]:
+    """Run an operation inside one store transaction.
+
+    Domain operations declare their transaction boundary once with
+    this decorator instead of wrapping their body in a ``with``
+    block: checks and writes commit or roll back as one unit, and
+    nested atomic operations run under savepoints through the
+    reentrant transaction. The store is the first argument, as in
+    every operation signature.
+    """
+
+    @wraps(operation)
+    def wrapper(store: Store, *args: P.args, **kwargs: P.kwargs) -> R:
+        with store.transaction():
+            return operation(store, *args, **kwargs)
+
+    return cast("Callable[Concatenate[Store, P], R]", wrapper)
