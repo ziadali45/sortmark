@@ -10,7 +10,7 @@ import sqlite3
 from sortmark.audit import record_audit
 from sortmark.errors import ConflictError, NotFoundError, TransitionError, ValidationError
 from sortmark.observability import RECORDS_CREATED
-from sortmark.specs import EntitySpec, SpecRegistry
+from sortmark.specs import EntitySpec, Registry
 from sortmark.store import Record, Records, Store
 
 
@@ -55,7 +55,7 @@ def _clean_values(spec: EntitySpec, values: Record, *, partial: bool) -> Record:
 
 
 def _check_references(
-    store: Store, registry: SpecRegistry, spec: EntitySpec, values: Record
+    store: Store, registry: Registry, spec: EntitySpec, values: Record
 ) -> None:
     # One query per referenced table, not one per reference field:
     # collect the ids wanted from each table, fetch those present,
@@ -84,7 +84,7 @@ def _check_references(
 
 def create_record(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     entity: str,
     values: Record,
     *,
@@ -124,7 +124,7 @@ def create_record(
     return get_record(store, registry, entity, record_id)
 
 
-def get_record(store: Store, registry: SpecRegistry, entity: str, record_id: int) -> Record:
+def get_record(store: Store, registry: Registry, entity: str, record_id: int) -> Record:
     spec = registry.get(entity)
     row = store.query_one(f"SELECT * FROM {spec.table} WHERE id = ?", (record_id,))
     if row is None:
@@ -134,7 +134,7 @@ def get_record(store: Store, registry: SpecRegistry, entity: str, record_id: int
 
 def record_in_status(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     entity: str,
     record_id: int,
     allowed: tuple[str, ...],
@@ -170,7 +170,7 @@ def summary_int(row: Record | None, field: str) -> int:
     return row_int(row, field)
 
 
-def get_by_code(store: Store, registry: SpecRegistry, entity: str, code: str) -> Record:
+def get_by_code(store: Store, registry: Registry, entity: str, code: str) -> Record:
     spec = registry.get(entity)
     if spec.code_field is None:
         raise ValidationError(f"{entity} has no code field")
@@ -184,7 +184,7 @@ def get_by_code(store: Store, registry: SpecRegistry, entity: str, code: str) ->
 
 def list_records(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     entity: str,
     *,
     filters: Record | None = None,
@@ -211,7 +211,7 @@ def list_records(
 
 def list_all_records(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     entity: str,
     *,
     filters: Record | None = None,
@@ -236,7 +236,7 @@ def list_all_records(
 
 
 def rows_by_status(
-    store: Store, registry: SpecRegistry, entity: str, statuses: tuple[str, ...]
+    store: Store, registry: Registry, entity: str, statuses: tuple[str, ...]
 ) -> Records:
     """Every record of an entity in any of ``statuses``, status by status.
 
@@ -250,14 +250,14 @@ def rows_by_status(
     return rows
 
 
-def count_records(store: Store, registry: SpecRegistry, entity: str) -> int:
+def count_records(store: Store, registry: Registry, entity: str) -> int:
     spec = registry.get(entity)
     return int(str(store.scalar(f"SELECT COUNT(*) FROM {spec.table}")))
 
 
 def update_record(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     entity: str,
     record_id: int,
     values: Record,
@@ -297,7 +297,7 @@ def update_record(
 
 def transition_record(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     entity: str,
     record_id: int,
     target: str,
