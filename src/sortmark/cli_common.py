@@ -24,10 +24,10 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
+from sortmark.specs import EntitySpec, Registry
 from sortmark.store import Record, Store
 
-Handler = Callable[[Store, SpecRegistry, argparse.Namespace], object]
+Handler = Callable[[Store, Registry, argparse.Namespace], object]
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
 
 
@@ -124,7 +124,7 @@ def call_handler(operation: Callable[..., object], *names: str) -> Handler:
     that forwards every argument by hand.
     """
 
-    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+    def handler(store: Store, registry: Registry, args: argparse.Namespace) -> object:
         values = {name: getattr(args, name) for name in names}
         return operation(store, registry, **values, actor=args.actor)
 
@@ -139,7 +139,7 @@ def values_handler(operation: Callable[..., object], *names: str) -> Handler:
     rebuilds the mapping key by key.
     """
 
-    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+    def handler(store: Store, registry: Registry, args: argparse.Namespace) -> object:
         values = {name: getattr(args, name) for name in names}
         return operation(store, registry, values, actor=args.actor)
 
@@ -149,7 +149,7 @@ def values_handler(operation: Callable[..., object], *names: str) -> Handler:
 def id_handler(operation: Callable[..., object], id_name: str, *names: str) -> Handler:
     """Handler for an operation on one record named by a flag."""
 
-    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+    def handler(store: Store, registry: Registry, args: argparse.Namespace) -> object:
         values = {name: getattr(args, name) for name in names}
         return operation(store, registry, getattr(args, id_name), **values, actor=args.actor)
 
@@ -166,7 +166,7 @@ def report_handler(operation: Callable[..., object], *names: str) -> Handler:
     and the flag differ.
     """
 
-    def handler(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> object:
+    def handler(store: Store, registry: Registry, args: argparse.Namespace) -> object:
         values = {}
         for name in names:
             parameter, _, destination = name.partition("=")
