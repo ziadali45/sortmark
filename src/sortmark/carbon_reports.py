@@ -22,13 +22,13 @@ from sortmark.carbon_standings import grouped_rows as _grouped_rows
 from sortmark.carbon_standings import target_standings as target_standings
 from sortmark.carbon_standings import verification_summary as verification_summary
 from sortmark.records import row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store, filter_params
 
 LIVE_ACTIVITY = "status IN ('recorded', 'verified')"
 
 
-def scope_totals(store: Store, registry: SpecRegistry, *, facility_id: int | None = None) -> Record:
+def scope_totals(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Live activity kilograms by scope, with shares of gross."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     rows = store.query(
@@ -54,7 +54,7 @@ def scope_totals(store: Store, registry: SpecRegistry, *, facility_id: int | Non
 
 
 def emissions_by_category(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Live emissions grouped by activity category, heaviest first."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
@@ -78,7 +78,7 @@ def emissions_by_category(
     ]
 
 
-def emissions_by_facility(store: Store, registry: SpecRegistry) -> Records:
+def emissions_by_facility(store: Store, registry: Registry) -> Records:
     """Live emissions per facility, heaviest first."""
     rows = store.query(
         "SELECT a.facility_id AS facility_id, f.code AS facility_code, "
@@ -107,7 +107,7 @@ def emissions_by_facility(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def inventory_standings(store: Store, registry: SpecRegistry) -> Records:
+def inventory_standings(store: Store, registry: Registry) -> Records:
     """Inventories with live activity sums beside closed totals.
 
     The activity aggregate is a SQL left join, so an open
@@ -149,7 +149,7 @@ def inventory_standings(store: Store, registry: SpecRegistry) -> Records:
     return standings
 
 
-def offset_portfolio(store: Store, registry: SpecRegistry) -> Record:
+def offset_portfolio(store: Store, registry: Registry) -> Record:
     """Offset credits by standing, with balance and coverage.
 
     Credit quantities, retirements and cost are summed in SQL
@@ -205,7 +205,7 @@ def offset_portfolio(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def retirements_by_year(store: Store, registry: SpecRegistry) -> Records:
+def retirements_by_year(store: Store, registry: Registry) -> Records:
     """Live retirements grouped by retirement year, oldest first."""
     return _grouped_rows(
         store,
@@ -218,7 +218,7 @@ def retirements_by_year(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def project_pipeline(store: Store, registry: SpecRegistry) -> Record:
+def project_pipeline(store: Store, registry: Registry) -> Record:
     """Reduction projects by status and kind, summed in SQL."""
     status_rows = store.query(
         "SELECT status, COUNT(*) AS projects, "
@@ -256,9 +256,7 @@ def project_pipeline(store: Store, registry: SpecRegistry) -> Record:
     return {"by_status": by_status, "by_kind": by_kind}
 
 
-def carbon_report(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
-) -> Record:
+def carbon_report(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Combined carbon report: scopes, offsets, projects, targets."""
     scopes = scope_totals(store, registry, facility_id=facility_id)
     portfolio = offset_portfolio(store, registry)
