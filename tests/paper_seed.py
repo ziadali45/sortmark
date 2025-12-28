@@ -4,18 +4,18 @@ from typing import cast
 
 from sortmark.paper_ops import charge_pulper_batch, receive_paper_bale, run_repulp
 from sortmark.records import create_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_grade(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_grade(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -34,7 +34,7 @@ def seed_grade(store: Store, registry: SpecRegistry, facility_id: int) -> dict[s
     )
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> tuple[int, int]:
+def seed_base(store: Store, registry: Registry) -> tuple[int, int]:
     """Facility and OCC grade ids for logic tests."""
     facility_id = seed_facility(store, registry)
     grade = seed_grade(store, registry, facility_id)
@@ -43,7 +43,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> tuple[int, int]:
 
 def seed_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     grade_id: int,
     *,
@@ -72,7 +72,7 @@ def seed_bale(
 
 
 def seed_fibre_lot(
-    store: Store, registry: SpecRegistry, facility_id: int, grade_id: int
+    store: Store, registry: Registry, facility_id: int, grade_id: int
 ) -> dict[str, object]:
     """Bale charged and repulped into a stocked fibre lot."""
     bale = seed_bale(store, registry, facility_id, grade_id)

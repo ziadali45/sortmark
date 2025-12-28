@@ -11,7 +11,7 @@ from sortmark.plastics_ops import (
     record_wash_run,
 )
 from sortmark.records import create_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
@@ -22,7 +22,7 @@ def _record_id(result: dict[str, object], key: str) -> int:
     return row_int(record, "id")
 
 
-def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> int:
+def seed_facility(store: Store, registry: Registry, code: str = "MRF1") -> int:
     facility = create_record(
         store, registry, "facility", {"code": code, "name": "North Plant", "city": "Leeds"}
     )
@@ -31,7 +31,7 @@ def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> i
 
 def seed_resin(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str = "PET-A",
     resin_code: str = "pet",
@@ -62,7 +62,7 @@ def seed_resin(
 
 def seed_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     resin_id: int,
     *,
@@ -84,7 +84,7 @@ def seed_bale(
     return _record_id(result, "bale")
 
 
-def seed_washed_bale(store: Store, registry: SpecRegistry, facility_id: int, resin_id: int) -> int:
+def seed_washed_bale(store: Store, registry: Registry, facility_id: int, resin_id: int) -> int:
     """The seeded bale washed: 900 kg in, 810 kg washed, 90 kg loss."""
     bale_id = seed_bale(store, registry, facility_id, resin_id)
     record_wash_run(
@@ -101,7 +101,7 @@ def seed_washed_bale(store: Store, registry: SpecRegistry, facility_id: int, res
     return bale_id
 
 
-def seed_flake_batch(store: Store, registry: SpecRegistry, facility_id: int, resin_id: int) -> int:
+def seed_flake_batch(store: Store, registry: Registry, facility_id: int, resin_id: int) -> int:
     """Stored flake from the washed bale: 810 in, 700 flake, 60 fines."""
     bale_id = seed_washed_bale(store, registry, facility_id, resin_id)
     result = produce_flake_batch(
@@ -119,7 +119,7 @@ def seed_flake_batch(store: Store, registry: SpecRegistry, facility_id: int, res
     return _record_id(result, "batch")
 
 
-def seed_pellet_lot(store: Store, registry: SpecRegistry, facility_id: int, resin_id: int) -> int:
+def seed_pellet_lot(store: Store, registry: Registry, facility_id: int, resin_id: int) -> int:
     """Stored pellets: flake extruded 700 to 630, lot at 9500 bp."""
     batch_id = seed_flake_batch(store, registry, facility_id, resin_id)
     record_extrusion_run(
