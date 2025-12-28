@@ -1,18 +1,18 @@
 """Shared glass seed records for logic, report and CLI tests."""
 
 from sortmark.records import create_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_source(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_source(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -32,7 +32,7 @@ def seed_source(store: Store, registry: SpecRegistry, facility_id: int) -> dict[
 
 def seed_bunker(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "BNK-CLR",
@@ -55,7 +55,7 @@ def seed_bunker(
     )
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> tuple[int, int, int]:
+def seed_base(store: Store, registry: Registry) -> tuple[int, int, int]:
     """Facility, source and clear bunker ids for logic tests."""
     facility_id = seed_facility(store, registry)
     source = seed_source(store, registry, facility_id)
