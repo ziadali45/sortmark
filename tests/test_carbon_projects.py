@@ -13,13 +13,11 @@ from sortmark.carbon import (
 )
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def test_record_project_saving_accumulates_and_completes(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_record_project_saving_accumulates_and_completes(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     project_id = seed_project(store, registry, facility_id)
     first = record_project_saving(store, registry, project_id, saving_kg=20000)
@@ -43,9 +41,7 @@ def test_record_project_saving_accumulates_and_completes(
         record_project_saving(store, registry, project_id, saving_kg=1000)
 
 
-def test_record_project_saving_refuses_inactive_project(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_record_project_saving_refuses_inactive_project(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     project_id = seed_project(store, registry, facility_id, activate=False)
     with pytest.raises(ConflictError):
@@ -60,7 +56,7 @@ def test_record_project_saving_refuses_inactive_project(
         record_project_saving(store, registry, project_id, saving_kg=0)
 
 
-def seed_closed_inventory(store: Store, registry: SpecRegistry, facility_id: int) -> int:
+def seed_closed_inventory(store: Store, registry: Registry, facility_id: int) -> int:
     """An inventory closed on 33,500 kg of diesel activity."""
     inventory_id = seed_inventory(store, registry, facility_id)
     factor_id = seed_factor(store, registry)
@@ -79,9 +75,7 @@ def seed_closed_inventory(store: Store, registry: SpecRegistry, facility_id: int
     return inventory_id
 
 
-def seed_statement(
-    store: Store, registry: SpecRegistry, inventory_id: int, code: str = "VER1"
-) -> int:
+def seed_statement(store: Store, registry: Registry, inventory_id: int, code: str = "VER1") -> int:
     statement = create_record(
         store,
         registry,
@@ -98,7 +92,7 @@ def seed_statement(
 
 
 def test_issue_unqualified_verification_verifies_inventory(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_closed_inventory(store, registry, facility_id)
@@ -122,7 +116,7 @@ def test_issue_unqualified_verification_verifies_inventory(
         issue_verification(store, registry, statement_id, verified_kg=33000, opinion="unqualified")
 
 
-def test_issue_qualified_verification_still_verifies(store: Store, registry: SpecRegistry) -> None:
+def test_issue_qualified_verification_still_verifies(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_closed_inventory(store, registry, facility_id)
     statement_id = seed_statement(store, registry, inventory_id)
@@ -136,7 +130,7 @@ def test_issue_qualified_verification_still_verifies(store: Store, registry: Spe
 
 
 def test_issue_adverse_verification_leaves_inventory_closed(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_closed_inventory(store, registry, facility_id)
@@ -154,7 +148,7 @@ def test_issue_adverse_verification_leaves_inventory_closed(
 
 
 def test_issue_verification_refuses_open_inventory_and_bad_opinion(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id)
@@ -169,7 +163,7 @@ def test_issue_verification_refuses_open_inventory_and_bad_opinion(
     assert statement["discrepancy_kg"] == 0
 
 
-def test_set_and_close_carbon_target_met(store: Store, registry: SpecRegistry) -> None:
+def test_set_and_close_carbon_target_met(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     result = set_carbon_target(
         store,
@@ -200,7 +194,7 @@ def test_set_and_close_carbon_target_met(store: Store, registry: SpecRegistry) -
         close_carbon_target(store, registry, row_int(target, "id"), current_kg=500000)
 
 
-def test_close_carbon_target_missed(store: Store, registry: SpecRegistry) -> None:
+def test_close_carbon_target_missed(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     result = set_carbon_target(
         store,
@@ -224,7 +218,7 @@ def test_close_carbon_target_missed(store: Store, registry: SpecRegistry) -> Non
     assert stored["status"] == "missed"
 
 
-def test_set_carbon_target_refuses_bad_years(store: Store, registry: SpecRegistry) -> None:
+def test_set_carbon_target_refuses_bad_years(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         set_carbon_target(
