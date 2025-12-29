@@ -6,11 +6,11 @@ from carbon_seed import seed_facility, seed_factor, seed_inventory
 from sortmark.carbon import close_ghg_inventory, inventory_scope_totals, record_carbon_activity
 from sortmark.errors import ConflictError
 from sortmark.records import get_record, list_records, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_three_scopes(store: Store, registry: SpecRegistry) -> tuple[int, int, dict[str, int]]:
+def seed_three_scopes(store: Store, registry: Registry) -> tuple[int, int, dict[str, int]]:
     """Facility, open inventory and one active factor per scope."""
     facility_id = seed_facility(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id)
@@ -38,7 +38,7 @@ def seed_three_scopes(store: Store, registry: SpecRegistry) -> tuple[int, int, d
     return facility_id, inventory_id, factors
 
 
-def test_record_activity_snapshots_factor_and_scope(store: Store, registry: SpecRegistry) -> None:
+def test_record_activity_snapshots_factor_and_scope(store: Store, registry: Registry) -> None:
     facility_id, inventory_id, factors = seed_three_scopes(store, registry)
     result = record_carbon_activity(
         store,
@@ -65,7 +65,7 @@ def test_record_activity_snapshots_factor_and_scope(store: Store, registry: Spec
     assert stored["factor_milli_kg_per_unit"] == 2680
 
 
-def test_record_activity_refuses_unusable_factor(store: Store, registry: SpecRegistry) -> None:
+def test_record_activity_refuses_unusable_factor(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     draft_id = seed_factor(store, registry, code="DRAFT1", activate=False)
     with pytest.raises(ConflictError):
@@ -107,7 +107,7 @@ def test_record_activity_refuses_unusable_factor(store: Store, registry: SpecReg
 
 
 def test_record_activity_refuses_closed_or_foreign_inventory(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id, inventory_id, factors = seed_three_scopes(store, registry)
     transition_record(store, registry, "ghg-inventory", inventory_id, "closed")
@@ -140,7 +140,7 @@ def test_record_activity_refuses_closed_or_foreign_inventory(
 
 def record_three_activities(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     inventory_id: int,
     factors: dict[str, int],
@@ -178,7 +178,7 @@ def record_three_activities(
     )
 
 
-def test_close_inventory_aggregates_scope_totals(store: Store, registry: SpecRegistry) -> None:
+def test_close_inventory_aggregates_scope_totals(store: Store, registry: Registry) -> None:
     facility_id, inventory_id, factors = seed_three_scopes(store, registry)
     record_three_activities(store, registry, facility_id, inventory_id, factors)
     assert inventory_scope_totals(store, inventory_id) == {
@@ -201,7 +201,7 @@ def test_close_inventory_aggregates_scope_totals(store: Store, registry: SpecReg
     assert inventory["scope2_kg"] == 20700
 
 
-def test_close_inventory_excludes_void_activities(store: Store, registry: SpecRegistry) -> None:
+def test_close_inventory_excludes_void_activities(store: Store, registry: Registry) -> None:
     facility_id, inventory_id, factors = seed_three_scopes(store, registry)
     record_three_activities(store, registry, facility_id, inventory_id, factors)
     extra = record_carbon_activity(
@@ -223,7 +223,7 @@ def test_close_inventory_excludes_void_activities(store: Store, registry: SpecRe
     assert result["total_kg"] == 58600
 
 
-def test_close_inventory_refuses_draft_and_closed(store: Store, registry: SpecRegistry) -> None:
+def test_close_inventory_refuses_draft_and_closed(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id, open_it=False)
     with pytest.raises(ConflictError):
@@ -239,7 +239,7 @@ def test_close_inventory_refuses_draft_and_closed(store: Store, registry: SpecRe
     assert inventory["total_kg"] == 0
 
 
-def test_activity_without_inventory_still_records(store: Store, registry: SpecRegistry) -> None:
+def test_activity_without_inventory_still_records(store: Store, registry: Registry) -> None:
     facility_id, inventory_id, factors = seed_three_scopes(store, registry)
     result = record_carbon_activity(
         store,
