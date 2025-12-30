@@ -23,11 +23,11 @@ from sortmark.carbon_reports import (
     verification_summary,
 )
 from sortmark.records import create_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_report_scenario(store: Store, registry: SpecRegistry) -> int:
+def seed_report_scenario(store: Store, registry: Registry) -> int:
     """58600 kg gross, 40000 retired, project and target in flight."""
     facility_id = seed_facility(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id)
@@ -113,7 +113,7 @@ def seed_report_scenario(store: Store, registry: SpecRegistry) -> int:
     return facility_id
 
 
-def test_scope_category_and_facility_reports(store: Store, registry: SpecRegistry) -> None:
+def test_scope_category_and_facility_reports(store: Store, registry: Registry) -> None:
     facility_id = seed_report_scenario(store, registry)
     totals = scope_totals(store, registry)
     assert totals["gross_kg"] == 58600
@@ -147,7 +147,7 @@ def test_scope_category_and_facility_reports(store: Store, registry: SpecRegistr
     ]
 
 
-def test_inventory_and_offset_reports(store: Store, registry: SpecRegistry) -> None:
+def test_inventory_and_offset_reports(store: Store, registry: Registry) -> None:
     facility_id = seed_report_scenario(store, registry)
     inventories = inventory_standings(store, registry)
     assert len(inventories) == 1
@@ -185,9 +185,7 @@ def test_inventory_and_offset_reports(store: Store, registry: SpecRegistry) -> N
     assert retirements_by_year(store, registry) == [{"year": "2026", "retirements": 1, "kg": 40000}]
 
 
-def test_project_target_verification_and_factor_reports(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_project_target_verification_and_factor_reports(store: Store, registry: Registry) -> None:
     seed_report_scenario(store, registry)
     pipeline = project_pipeline(store, registry)
     assert pipeline["by_status"] == [
@@ -238,7 +236,7 @@ def test_project_target_verification_and_factor_reports(
     ]
 
 
-def test_combined_carbon_report(store: Store, registry: SpecRegistry) -> None:
+def test_combined_carbon_report(store: Store, registry: Registry) -> None:
     facility_id = seed_report_scenario(store, registry)
     report = carbon_report(store, registry, facility_id=facility_id)
     assert report["facility_id"] == facility_id
