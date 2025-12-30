@@ -15,11 +15,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_carbon import CARBON_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def test_carbon_specs_registered_with_migrations(store: Store, registry: SpecRegistry) -> None:
+def test_carbon_specs_registered_with_migrations(store: Store, registry: Registry) -> None:
     assert [spec.name for spec in CARBON_SPECS] == [
         "emission-factor",
         "ghg-inventory",
@@ -41,7 +41,7 @@ def test_carbon_specs_registered_with_migrations(store: Store, registry: SpecReg
     assert store.foreign_key_violations() == []
 
 
-def test_factor_and_inventory_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_factor_and_inventory_defaults(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     factor_id = seed_factor(store, registry, activate=False)
     factor = get_record(store, registry, "emission-factor", factor_id)
@@ -61,7 +61,7 @@ def test_factor_and_inventory_defaults(store: Store, registry: SpecRegistry) -> 
     assert inventory["status"] == "draft"
 
 
-def test_activity_credit_and_retirement_records(store: Store, registry: SpecRegistry) -> None:
+def test_activity_credit_and_retirement_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     factor_id = seed_factor(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id)
@@ -108,7 +108,7 @@ def test_activity_credit_and_retirement_records(store: Store, registry: SpecRegi
     assert retirement["quantity_kg"] == 40000
 
 
-def test_project_statement_and_target_records(store: Store, registry: SpecRegistry) -> None:
+def test_project_statement_and_target_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id)
     project_id = seed_project(store, registry, facility_id, activate=False)
@@ -154,7 +154,7 @@ def test_project_statement_and_target_records(store: Store, registry: SpecRegist
     assert [row["code"] for row in listed] == ["TGT2030"]
 
 
-def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+def test_status_moves_only_via_transition(store: Store, registry: Registry) -> None:
     factor_id = seed_factor(store, registry, activate=False)
     with pytest.raises(TransitionError):
         update_record(store, registry, "emission-factor", factor_id, {"status": "active"})
@@ -170,7 +170,7 @@ def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) 
         transition_record(store, registry, "emission-factor", factor_id, "active")
 
 
-def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry) -> None:
+def test_create_cannot_skip_initial_status(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(TransitionError):
         create_record(
@@ -188,7 +188,7 @@ def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry)
     assert list_records(store, registry, "ghg-inventory") == []
 
 
-def test_inventory_and_credit_transition_paths(store: Store, registry: SpecRegistry) -> None:
+def test_inventory_and_credit_transition_paths(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id, open_it=False)
     with pytest.raises(TransitionError):
@@ -209,7 +209,7 @@ def test_inventory_and_credit_transition_paths(store: Store, registry: SpecRegis
         transition_record(store, registry, "offset-credit", credit_id, "held")
 
 
-def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None:
+def test_field_validation_is_exact(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         seed_factor(store, registry, code="BAD1", scope="scope4")
@@ -255,7 +255,7 @@ def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None
         )
 
 
-def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_conflicts(store: Store, registry: Registry) -> None:
     seed_factor(store, registry)
     with pytest.raises(ConflictError):
         seed_factor(store, registry)
