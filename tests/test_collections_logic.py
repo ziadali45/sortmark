@@ -36,12 +36,12 @@ from sortmark.collections import (
 from sortmark.collections_reports import collections_report
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return collections_registry()
 
 
@@ -86,7 +86,7 @@ def test_net_weight_overtime_and_due_dates() -> None:
 
 
 def seed_stop(
-    store: Store, registry: SpecRegistry, round_id: int, code: str, sequence: int
+    store: Store, registry: Registry, round_id: int, code: str, sequence: int
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -103,7 +103,7 @@ def seed_stop(
     )
 
 
-def test_round_collect_miss_and_complete_exact(store: Store, registry: SpecRegistry) -> None:
+def test_round_collect_miss_and_complete_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     round_row = seed_round(store, registry, ids)
     stops = [
@@ -136,7 +136,7 @@ def test_round_collect_miss_and_complete_exact(store: Store, registry: SpecRegis
     assert stored["collected_kg"] == 1800
 
 
-def test_complete_round_refuses_pending_stops(store: Store, registry: SpecRegistry) -> None:
+def test_complete_round_refuses_pending_stops(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     round_row = seed_round(store, registry, ids)
     seed_stop(store, registry, row_int(round_row, "id"), "STOP-1", 1)
@@ -148,7 +148,7 @@ def test_complete_round_refuses_pending_stops(store: Store, registry: SpecRegist
     )
 
 
-def seed_container(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def seed_container(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -163,7 +163,7 @@ def seed_container(store: Store, registry: SpecRegistry, ids: dict[str, int]) ->
     )
 
 
-def test_container_delivery_lifecycle(store: Store, registry: SpecRegistry) -> None:
+def test_container_delivery_lifecycle(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     container = seed_container(store, registry, ids)
     delivery = create_record(
@@ -203,7 +203,7 @@ def test_container_delivery_lifecycle(store: Store, registry: SpecRegistry) -> N
     assert stored["current_kg"] == 0
 
 
-def test_weigh_round_and_reschedule_missed(store: Store, registry: SpecRegistry) -> None:
+def test_weigh_round_and_reschedule_missed(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     round_row = seed_round(store, registry, ids)
     start_round(store, registry, row_int(round_row, "id"))
@@ -237,7 +237,7 @@ def test_weigh_round_and_reschedule_missed(store: Store, registry: SpecRegistry)
     assert rescheduled["rescheduled_on"] == "2027-01-08"
 
 
-def test_crew_shift_and_service_point_collection(store: Store, registry: SpecRegistry) -> None:
+def test_crew_shift_and_service_point_collection(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     crew = create_record(
         store,
@@ -273,7 +273,7 @@ def test_crew_shift_and_service_point_collection(store: Store, registry: SpecReg
         collect_service_point(store, registry, row_int(point, "id"), collected_on="2027-01-05")
 
 
-def test_collections_report_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_collections_report_exact_aggregates(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     round_row = seed_round(store, registry, ids)
     stops = [
