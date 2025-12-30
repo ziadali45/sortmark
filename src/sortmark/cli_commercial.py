@@ -11,7 +11,7 @@ from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, call
 from sortmark.invoicing import invoice_for_shipment
 from sortmark.payments import allocate_payment, apply_credit_note
 from sortmark.settlements import build_settlement
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
@@ -90,7 +90,7 @@ def _add_invoice_shipment(subparsers: SubParsers) -> None:
     )
 
 
-def _apply_credit_note(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _apply_credit_note(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return apply_credit_note(
         store, registry, args.credit_note_id, args.invoice_id, args.amount_cents, actor=args.actor
     )

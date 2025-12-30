@@ -77,12 +77,12 @@ from sortmark.schema_timber import TIMBER_MIGRATIONS
 from sortmark.schema_tyres import TYRES_MIGRATIONS
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
 from sortmark.schema_water import WATER_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Migration, Store
 
 
-def build_registry() -> SpecRegistry:
-    registry = SpecRegistry()
+def build_registry() -> Registry:
+    registry = Registry()
     register_core(registry)
     register_ops(registry)
     register_quality(registry)

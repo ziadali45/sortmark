@@ -24,8 +24,8 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -41,7 +41,7 @@ __all__ = [
 
 def _restate_credit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     credit: Record,
     retired_kg: int,
     *,
@@ -65,7 +65,7 @@ def _restate_credit(
 
 def purchase_offset_credit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -115,9 +115,10 @@ def purchase_offset_credit(
     return {"credit": credit, "total_cost_cents": total_cost, "balance_kg": quantity_kg}
 
 
+@atomic
 def retire_offsets(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     credit_id: int,
     *,
     code: str,
@@ -137,42 +138,41 @@ def retire_offsets(
     """
     require_date("retired_on", retired_on)
     require_positive("quantity_kg", quantity_kg)
-    with store.transaction():
-        credit = _record_in_status(
-            store,
-            registry,
-            "offset-credit",
-            credit_id,
-            ("held", "partially_retired"),
-            "offset credit",
+    credit = _record_in_status(
+        store,
+        registry,
+        "offset-credit",
+        credit_id,
+        ("held", "partially_retired"),
+        "offset credit",
+    )
+    expires_on = str(credit["expires_on"])
+    if expires_on and retired_on > expires_on:
+        raise ConflictError(f"offset credit {credit['code']} expired on {expires_on}")
+    held = row_int(credit, "quantity_kg")
+    already = row_int(credit, "retired_kg")
+    balance = offset_balance_kg(held, already)
+    if quantity_kg > balance:
+        raise ConflictError(
+            f"offset credit {credit['code']} holds {balance} kg, cannot retire {quantity_kg}"
         )
-        expires_on = str(credit["expires_on"])
-        if expires_on and retired_on > expires_on:
-            raise ConflictError(f"offset credit {credit['code']} expired on {expires_on}")
-        held = row_int(credit, "quantity_kg")
-        already = row_int(credit, "retired_kg")
-        balance = offset_balance_kg(held, already)
-        if quantity_kg > balance:
-            raise ConflictError(
-                f"offset credit {credit['code']} holds {balance} kg, cannot retire {quantity_kg}"
-            )
-        if inventory_id is not None:
-            inventory = get_record(store, registry, "ghg-inventory", inventory_id)
-            if row_int(inventory, "facility_id") != row_int(credit, "facility_id"):
-                raise ConflictError(f"inventory {inventory['code']} is at another facility")
-        values: Record = {
-            "code": code,
-            "credit_id": credit_id,
-            "retired_on": retired_on,
-            "quantity_kg": quantity_kg,
-            "beneficiary": beneficiary,
-            "reason": reason,
-        }
-        if inventory_id is not None:
-            values["inventory_id"] = inventory_id
-        retirement = create_record(store, registry, "offset-retirement", values, actor=actor)
-        new_retired = already + quantity_kg
-        credit = _restate_credit(store, registry, credit, new_retired, actor=actor)
+    if inventory_id is not None:
+        inventory = get_record(store, registry, "ghg-inventory", inventory_id)
+        if row_int(inventory, "facility_id") != row_int(credit, "facility_id"):
+            raise ConflictError(f"inventory {inventory['code']} is at another facility")
+    values: Record = {
+        "code": code,
+        "credit_id": credit_id,
+        "retired_on": retired_on,
+        "quantity_kg": quantity_kg,
+        "beneficiary": beneficiary,
+        "reason": reason,
+    }
+    if inventory_id is not None:
+        values["inventory_id"] = inventory_id
+    retirement = create_record(store, registry, "offset-retirement", values, actor=actor)
+    new_retired = already + quantity_kg
+    credit = _restate_credit(store, registry, credit, new_retired, actor=actor)
     return {
         "retirement": retirement,
         "credit": credit,
@@ -185,9 +185,10 @@ def retire_offsets(
     }
 
 
+@atomic
 def void_offset_retirement(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     retirement_id: int,
     *,
     actor: str = "cli",
@@ -200,19 +201,18 @@ def void_offset_retirement(
     counts. An expired or cancelled credit keeps its standing;
     only its arithmetic is restored.
     """
-    with store.transaction():
-        retirement = get_record(store, registry, "offset-retirement", retirement_id)
-        if str(retirement["status"]) == "void":
-            raise ConflictError(f"retirement {retirement['code']} is already void")
-        credit_id = row_int(retirement, "credit_id")
-        credit = get_record(store, registry, "offset-credit", credit_id)
-        restored = row_int(credit, "retired_kg") - row_int(retirement, "quantity_kg")
-        if restored < 0:
-            raise ConflictError(f"offset credit {credit['code']} balance would go negative")
-        voided = transition_record(
-            store, registry, "offset-retirement", retirement_id, "void", actor=actor
-        )
-        credit = _restate_credit(store, registry, credit, restored, actor=actor)
+    retirement = get_record(store, registry, "offset-retirement", retirement_id)
+    if str(retirement["status"]) == "void":
+        raise ConflictError(f"retirement {retirement['code']} is already void")
+    credit_id = row_int(retirement, "credit_id")
+    credit = get_record(store, registry, "offset-credit", credit_id)
+    restored = row_int(credit, "retired_kg") - row_int(retirement, "quantity_kg")
+    if restored < 0:
+        raise ConflictError(f"offset credit {credit['code']} balance would go negative")
+    voided = transition_record(
+        store, registry, "offset-retirement", retirement_id, "void", actor=actor
+    )
+    credit = _restate_credit(store, registry, credit, restored, actor=actor)
     return {
         "retirement": voided,
         "credit": credit,
@@ -221,9 +221,10 @@ def void_offset_retirement(
     }
 
 
+@atomic
 def record_project_saving(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     project_id: int,
     *,
     saving_kg: int,
@@ -237,27 +238,26 @@ def record_project_saving(
     it and an active one never quietly passes its expectation.
     """
     require_positive("saving_kg", saving_kg)
-    with store.transaction():
-        project = _record_in_status(
-            store, registry, "reduction-project", project_id, ("active",), "reduction project"
+    project = _record_in_status(
+        store, registry, "reduction-project", project_id, ("active",), "reduction project"
+    )
+    expected = row_int(project, "expected_annual_saving_kg")
+    realised = row_int(project, "realised_saving_kg") + saving_kg
+    update_record(
+        store,
+        registry,
+        "reduction-project",
+        project_id,
+        {"realised_saving_kg": realised},
+        actor=actor,
+    )
+    completed = expected > 0 and realised >= expected
+    if completed:
+        project = transition_record(
+            store, registry, "reduction-project", project_id, "completed", actor=actor
         )
-        expected = row_int(project, "expected_annual_saving_kg")
-        realised = row_int(project, "realised_saving_kg") + saving_kg
-        update_record(
-            store,
-            registry,
-            "reduction-project",
-            project_id,
-            {"realised_saving_kg": realised},
-            actor=actor,
-        )
-        completed = expected > 0 and realised >= expected
-        if completed:
-            project = transition_record(
-                store, registry, "reduction-project", project_id, "completed", actor=actor
-            )
-        else:
-            project = get_record(store, registry, "reduction-project", project_id)
+    else:
+        project = get_record(store, registry, "reduction-project", project_id)
     return {
         "project": project,
         "realised_saving_kg": realised,

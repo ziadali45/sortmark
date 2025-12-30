@@ -6,11 +6,11 @@ from carbon_seed import seed_credit, seed_facility, seed_inventory
 from sortmark.carbon import purchase_offset_credit, retire_offsets, void_offset_retirement
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def test_purchase_prices_whole_quantity(store: Store, registry: SpecRegistry) -> None:
+def test_purchase_prices_whole_quantity(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     result = purchase_offset_credit(
         store,
@@ -35,7 +35,7 @@ def test_purchase_prices_whole_quantity(store: Store, registry: SpecRegistry) ->
     assert credit["status"] == "held"
 
 
-def test_purchase_refuses_dead_or_empty_credit(store: Store, registry: SpecRegistry) -> None:
+def test_purchase_refuses_dead_or_empty_credit(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         purchase_offset_credit(
@@ -67,7 +67,7 @@ def test_purchase_refuses_dead_or_empty_credit(store: Store, registry: SpecRegis
     assert list_records(store, registry, "offset-credit") == []
 
 
-def test_retire_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+def test_retire_partial_then_full(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     inventory_id = seed_inventory(store, registry, facility_id)
     credit_id = seed_credit(store, registry, facility_id)
@@ -120,7 +120,7 @@ def test_retire_partial_then_full(store: Store, registry: SpecRegistry) -> None:
     assert [row["code"] for row in retirements] == ["RET1", "RET2"]
 
 
-def test_retire_past_balance_leaves_no_row(store: Store, registry: SpecRegistry) -> None:
+def test_retire_past_balance_leaves_no_row(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     credit_id = seed_credit(store, registry, facility_id, quantity_kg=50000)
     with pytest.raises(ConflictError):
@@ -140,7 +140,7 @@ def test_retire_past_balance_leaves_no_row(store: Store, registry: SpecRegistry)
     assert credit["status"] == "held"
 
 
-def test_retire_after_expiry_refused(store: Store, registry: SpecRegistry) -> None:
+def test_retire_after_expiry_refused(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     credit_id = seed_credit(store, registry, facility_id, expires_on="2026-12-31")
     on_expiry = retire_offsets(
@@ -169,7 +169,7 @@ def test_retire_after_expiry_refused(store: Store, registry: SpecRegistry) -> No
     assert credit["retired_kg"] == 10000
 
 
-def test_void_retirement_restores_balance(store: Store, registry: SpecRegistry) -> None:
+def test_void_retirement_restores_balance(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     credit_id = seed_credit(store, registry, facility_id)
     retired = retire_offsets(
@@ -198,7 +198,7 @@ def test_void_retirement_restores_balance(store: Store, registry: SpecRegistry) 
         void_offset_retirement(store, registry, row_int(retirement, "id"))
 
 
-def test_void_one_of_two_retirements(store: Store, registry: SpecRegistry) -> None:
+def test_void_one_of_two_retirements(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     credit_id = seed_credit(store, registry, facility_id)
     retire_offsets(
@@ -230,7 +230,7 @@ def test_void_one_of_two_retirements(store: Store, registry: SpecRegistry) -> No
     assert credit["status"] == "partially_retired"
 
 
-def test_duplicate_retirement_code_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_retirement_code_rolls_back(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     credit_id = seed_credit(store, registry, facility_id)
     retire_offsets(
@@ -261,7 +261,7 @@ def test_duplicate_retirement_code_rolls_back(store: Store, registry: SpecRegist
     assert [row["code"] for row in retirements] == ["RET1"]
 
 
-def test_retire_against_foreign_inventory_refused(store: Store, registry: SpecRegistry) -> None:
+def test_retire_against_foreign_inventory_refused(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     foreign_inventory = seed_inventory(store, registry, other_id, code="INV2")
