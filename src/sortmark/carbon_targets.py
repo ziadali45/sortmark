@@ -10,13 +10,13 @@ from sortmark.errors import ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, row_int, transition_record, update_record
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 
 def set_carbon_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -57,9 +57,10 @@ def set_carbon_target(
     return {"target": target, "target_kg": target_kg, "required_reduction_kg": base_kg - target_kg}
 
 
+@atomic
 def close_carbon_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     current_kg: int,
@@ -67,17 +68,14 @@ def close_carbon_target(
 ) -> Record:
     """Close a target met or missed on its current emissions."""
     require_non_negative("current_kg", current_kg)
-    with store.transaction():
-        target = _record_in_status(
-            store, registry, "carbon-target", target_id, ("active",), "carbon target"
-        )
-        update_record(
-            store, registry, "carbon-target", target_id, {"current_kg": current_kg}, actor=actor
-        )
-        outcome = "met" if current_kg <= row_int(target, "target_kg") else "missed"
-        closed = transition_record(
-            store, registry, "carbon-target", target_id, outcome, actor=actor
-        )
+    target = _record_in_status(
+        store, registry, "carbon-target", target_id, ("active",), "carbon target"
+    )
+    update_record(
+        store, registry, "carbon-target", target_id, {"current_kg": current_kg}, actor=actor
+    )
+    outcome = "met" if current_kg <= row_int(target, "target_kg") else "missed"
+    closed = transition_record(store, registry, "carbon-target", target_id, outcome, actor=actor)
     base_kg = row_int(target, "base_kg")
     target_kg = row_int(target, "target_kg")
     return {

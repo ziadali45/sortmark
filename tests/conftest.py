@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import build_registry, open_store
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
@@ -16,5 +16,5 @@ def store(tmp_path: Path) -> Iterator[Store]:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()

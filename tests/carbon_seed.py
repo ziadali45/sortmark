@@ -7,11 +7,11 @@ CLI would, so tests start from states the system can reach.
 
 from sortmark.carbon import purchase_offset_credit
 from sortmark.records import create_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> int:
+def seed_facility(store: Store, registry: Registry, code: str = "MRF1") -> int:
     facility = create_record(
         store, registry, "facility", {"code": code, "name": "North Plant", "city": "Leeds"}
     )
@@ -20,7 +20,7 @@ def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> i
 
 def seed_factor(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str = "DIESEL",
     scope: str = "scope1",
@@ -54,7 +54,7 @@ def seed_factor(
 
 def seed_inventory(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "INV2026",
@@ -83,7 +83,7 @@ def seed_inventory(
 
 def seed_credit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "OFF1",
@@ -112,7 +112,7 @@ def seed_credit(
 
 def seed_project(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "LED1",

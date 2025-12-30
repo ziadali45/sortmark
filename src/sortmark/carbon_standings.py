@@ -8,7 +8,7 @@ arithmetic in :mod:`sortmark.carbon`.
 
 from sortmark.carbon import target_progress_bp, target_standing
 from sortmark.records import row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 
 
@@ -30,7 +30,7 @@ def grouped_rows(
     ]
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> Records:
+def target_standings(store: Store, registry: Registry) -> Records:
     """Carbon targets with progress against each ceiling."""
     rows = store.query(
         "SELECT id, code, facility_id, label, base_year, base_kg, target_year, "
@@ -63,7 +63,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> Records:
     return standings
 
 
-def verification_summary(store: Store, registry: SpecRegistry) -> Record:
+def verification_summary(store: Store, registry: Registry) -> Record:
     """Issued verification opinions and discrepancies, summed in SQL."""
     by_opinion = grouped_rows(
         store,
@@ -87,7 +87,7 @@ def verification_summary(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def factor_catalogue(store: Store, registry: SpecRegistry) -> Records:
+def factor_catalogue(store: Store, registry: Registry) -> Records:
     """Emission factors counted by scope and standing, in SQL."""
     return grouped_rows(
         store,
