@@ -13,12 +13,12 @@ from sortmark.env_reports import diversion_summary, permit_conditions_due
 from sortmark.gate import expire_gate_passes
 from sortmark.people import assign_role, authorize, revoke_role
 from sortmark.people_reports import headcount_by_role, overdue_passes
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 from sortmark.visitors import overdue_visitors
 
 
-def _assign_role(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _assign_role(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return assign_role(
         store, registry, args.user_id, args.role_id, on_date=args.on, actor=args.actor
     )
@@ -38,7 +38,7 @@ def _add_assign_role(subparsers: SubParsers) -> None:
     )
 
 
-def _revoke_role(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _revoke_role(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return revoke_role(
         store, registry, args.user_id, args.role_id, on_date=args.on, actor=args.actor
     )
@@ -58,7 +58,7 @@ def _add_revoke_role(subparsers: SubParsers) -> None:
     )
 
 
-def _authorize(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _authorize(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "user_id": args.user_id,
         "permission": args.permission,
@@ -79,16 +79,16 @@ def _add_authorize(subparsers: SubParsers) -> None:
     )
 
 
-def _expire_passes(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _expire_passes(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     expired = expire_gate_passes(store, registry, on_date=args.on, actor=args.actor)
     return {"expired": expired}
 
 
-def _overdue_passes(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _overdue_passes(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"passes": overdue_passes(store, args.on)}
 
 
-def _overdue_visitors(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _overdue_visitors(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     visitors = overdue_visitors(store, args.now, max_dwell_minutes=args.max_dwell_minutes)
     return {"visitors": visitors}
 
@@ -120,11 +120,11 @@ def _add_gate_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _diversion(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _diversion(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"rows": diversion_summary(store, args.facility_id, args.month)}
 
 
-def _permit_due(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _permit_due(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"conditions": permit_conditions_due(store, args.on, args.within_days)}
 
 
@@ -152,18 +152,18 @@ def _add_env_commands(subparsers: SubParsers) -> None:
 
 
 def _receivables_ageing(
-    store: Store, registry: SpecRegistry, args: argparse.Namespace
+    store: Store, registry: Registry, args: argparse.Namespace
 ) -> dict[str, int]:
     return receivables_ageing(
         store, as_of=args.as_of, terms_days=args.terms_days, party_id=args.party_id
     )
 
 
-def _settlements_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _settlements_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"rows": settlements_by_party_month(store)}
 
 
-def _headcount(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _headcount(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"rows": headcount_by_role(store)}
 
 

@@ -7,13 +7,7 @@ Every handler returns JSON-serialisable data and records
 :mod:`sortmark.spares`.
 """
 
-from sortmark.cli_common import (
-    CommandArg,
-    SubParsers,
-    add_domain_command,
-    call_handler,
-    id_handler,
-)
+from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, call_handler, id_handler
 from sortmark.spares import adjust_spare_stock, issue_spare, receive_spare, return_spare
 
 
