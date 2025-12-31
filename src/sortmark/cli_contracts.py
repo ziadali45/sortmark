@@ -42,11 +42,11 @@ from sortmark.contracts import (
     score_tender_bids,
     sign_amendment,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
-def _score_tender(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _score_tender(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"ranked_bids": score_tender_bids(store, registry, args.tender_id, actor=args.actor)}
 
 
@@ -85,7 +85,7 @@ def _add_award_tender(subparsers: SubParsers) -> None:
     )
 
 
-def _contract_blockers(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _contract_blockers(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     blockers = activation_blockers(store, registry, args.contract_id, on_date=args.on)
     return {"blockers": list(blockers)}
 
@@ -207,7 +207,7 @@ def _add_sweep_contracts(subparsers: SubParsers) -> None:
     )
 
 
-def _contracts_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _contracts_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "committed_vs_delivered": committed_vs_delivered(store),
         "contract_status": contract_status_totals(store),
