@@ -50,7 +50,7 @@ from sortmark.finance_reports import (
     finance_summary,
     run_depreciation,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 FINANCE_COMMAND_PERMISSIONS = {
@@ -77,7 +77,7 @@ FINANCE_COMMAND_PERMISSIONS = {
 }
 
 
-def _budget_blockers(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _budget_blockers(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"blockers": list(budget_blockers(store, registry, args.budget_id))}
 
 
@@ -115,7 +115,7 @@ def _add_budget_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _allocate_costs(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _allocate_costs(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"allocations": allocate_to_cost_centres(store, registry, total_cents=args.total_cents)}
 
 
@@ -196,7 +196,7 @@ def _add_accrual_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _finance_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _finance_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return finance_summary(store, on_date=args.on_date)
 
 
