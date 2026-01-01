@@ -35,7 +35,7 @@ from sortmark.fleet_reports import (
     tank_levels,
     tyre_alerts,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 FLEET_COMMAND_PERMISSIONS = {
@@ -49,7 +49,7 @@ FLEET_COMMAND_PERMISSIONS = {
 }
 
 
-def _serviced(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _serviced(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     result = complete_fleet_service(
         store,
         reg,
@@ -70,11 +70,11 @@ def _serviced(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Reco
     }
 
 
-def _sweep_driver_checks(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _sweep_driver_checks(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return sweep_driver_checks(store, reg, on_date=args.on, actor=args.actor)
 
 
-def _fleet_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _fleet_report(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return {
         "tank_levels": tank_levels(store, reg),
         "fuel_consumption": fuel_consumption(store, reg),
