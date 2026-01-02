@@ -40,13 +40,13 @@ from sortmark.contracts import (
 )
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_contracts_specs import seed_base, seed_contract, seed_line, seed_tender
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -196,7 +196,7 @@ def test_fulfilment_bp_exact() -> None:
 
 def seed_bid(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     tender_id: int,
     party_id: int,
     code: str,
@@ -223,7 +223,7 @@ def seed_bid(
 
 
 def seed_evaluating_tender(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "TEN1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "TEN1"
 ) -> tuple[int, int, int]:
     """Tender in evaluating with the cheap and the quality bid."""
     tender = seed_tender(store, registry, ids, code=code)
@@ -237,7 +237,7 @@ def seed_evaluating_tender(
     return tender_id, int(str(cheap["id"])), int(str(quality["id"]))
 
 
-def test_score_tender_bids_exact_ranking(store: Store, registry: SpecRegistry) -> None:
+def test_score_tender_bids_exact_ranking(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender_id, cheap_id, quality_id = seed_evaluating_tender(store, registry, ids)
     ranked = score_tender_bids(store, registry, tender_id)
@@ -251,7 +251,7 @@ def test_score_tender_bids_exact_ranking(store: Store, registry: SpecRegistry) -
     assert get_record(store, registry, "tender-bid", cheap_id)["status"] == "submitted"
 
 
-def test_score_tender_bids_refuses_bad_state(store: Store, registry: SpecRegistry) -> None:
+def test_score_tender_bids_refuses_bad_state(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender = seed_tender(store, registry, ids)
     tender_id = int(str(tender["id"]))
@@ -262,7 +262,7 @@ def test_score_tender_bids_refuses_bad_state(store: Store, registry: SpecRegistr
         score_tender_bids(store, registry, tender_id)
 
 
-def test_award_tender_creates_contract_and_line(store: Store, registry: SpecRegistry) -> None:
+def test_award_tender_creates_contract_and_line(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender_id, cheap_id, quality_id = seed_evaluating_tender(store, registry, ids)
     result = award_tender(
@@ -294,7 +294,7 @@ def test_award_tender_creates_contract_and_line(store: Store, registry: SpecRegi
     assert get_record(store, registry, "tender-bid", quality_id)["status"] == "lost"
 
 
-def test_award_tender_rolls_back_on_duplicate_code(store: Store, registry: SpecRegistry) -> None:
+def test_award_tender_rolls_back_on_duplicate_code(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     seed_contract(store, registry, ids, code="CON1")
     tender_id, cheap_id, quality_id = seed_evaluating_tender(store, registry, ids)
@@ -317,9 +317,7 @@ def test_award_tender_rolls_back_on_duplicate_code(store: Store, registry: SpecR
     assert store.scalar("SELECT COUNT(*) FROM contract_lines") == 0
 
 
-def test_award_tender_refuses_open_tender_and_bad_term(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_award_tender_refuses_open_tender_and_bad_term(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender = seed_tender(store, registry, ids)
     tender_id = int(str(tender["id"]))
@@ -349,7 +347,7 @@ def test_award_tender_refuses_open_tender_and_bad_term(
 
 def seed_signed_amendment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     contract_id: int,
     *,
     signed_on: str = "2026-12-20",
@@ -377,7 +375,7 @@ def seed_signed_amendment(
     )
 
 
-def test_activation_blockers_cover_each_gate(store: Store, registry: SpecRegistry) -> None:
+def test_activation_blockers_cover_each_gate(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract = seed_contract(store, registry, ids)
     contract_id = int(str(contract["id"]))
@@ -401,7 +399,7 @@ def test_activation_blockers_cover_each_gate(store: Store, registry: SpecRegistr
     )
 
 
-def test_activate_contract_moves_lines_atomically(store: Store, registry: SpecRegistry) -> None:
+def test_activate_contract_moves_lines_atomically(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract = seed_contract(store, registry, ids)
     contract_id = int(str(contract["id"]))
@@ -417,9 +415,7 @@ def test_activate_contract_moves_lines_atomically(store: Store, registry: SpecRe
         activate_contract(store, registry, contract_id, on_date="2027-01-02")
 
 
-def seed_active_contract(
-    store: Store, registry: SpecRegistry, ids: dict[str, int]
-) -> tuple[int, int]:
+def seed_active_contract(store: Store, registry: Registry, ids: dict[str, int]) -> tuple[int, int]:
     """Active contract CON1 with active line LINE1; returns both ids."""
     contract = seed_contract(store, registry, ids)
     contract_id = int(str(contract["id"]))
@@ -429,14 +425,14 @@ def seed_active_contract(
     return contract_id, int(str(line["id"]))
 
 
-def make_amendment(store: Store, registry: SpecRegistry, values: dict[str, object]) -> int:
+def make_amendment(store: Store, registry: Registry, values: dict[str, object]) -> int:
     amendment = create_record(store, registry, "contract-amendment", values)
     amendment_id = int(str(amendment["id"]))
     sign_amendment(store, registry, amendment_id, signed_on="2027-02-01")
     return amendment_id
 
 
-def test_apply_extension_and_price_amendments(store: Store, registry: SpecRegistry) -> None:
+def test_apply_extension_and_price_amendments(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, _ = seed_active_contract(store, registry, ids)
     extension = make_amendment(
@@ -486,7 +482,7 @@ def test_apply_extension_and_price_amendments(store: Store, registry: SpecRegist
     assert contract["price_cents_per_tonne"] == 14000
 
 
-def test_apply_volume_amendment_and_refusals(store: Store, registry: SpecRegistry) -> None:
+def test_apply_volume_amendment_and_refusals(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, line_id = seed_active_contract(store, registry, ids)
     volume = make_amendment(
@@ -536,7 +532,7 @@ def test_apply_volume_amendment_and_refusals(store: Store, registry: SpecRegistr
         apply_amendment(store, registry, int(str(draft["id"])))
 
 
-def test_record_delivery_fulfils_line(store: Store, registry: SpecRegistry) -> None:
+def test_record_delivery_fulfils_line(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     _, line_id = seed_active_contract(store, registry, ids)
     updated = record_delivery(store, registry, line_id, kg=120000, on_date="2027-03-31")
@@ -554,7 +550,7 @@ def test_record_delivery_fulfils_line(store: Store, registry: SpecRegistry) -> N
 
 
 def seed_milestone(
-    store: Store, registry: SpecRegistry, contract_id: int, line_id: int, code: str = "MS1"
+    store: Store, registry: Registry, contract_id: int, line_id: int, code: str = "MS1"
 ) -> int:
     milestone = create_record(
         store,
@@ -574,7 +570,7 @@ def seed_milestone(
     return int(str(milestone["id"]))
 
 
-def test_complete_milestone_met_on_time(store: Store, registry: SpecRegistry) -> None:
+def test_complete_milestone_met_on_time(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, line_id = seed_active_contract(store, registry, ids)
     milestone_id = seed_milestone(store, registry, contract_id, line_id)
@@ -594,7 +590,7 @@ def test_complete_milestone_met_on_time(store: Store, registry: SpecRegistry) ->
         )
 
 
-def test_complete_milestone_missed_earns_exact_credit(store: Store, registry: SpecRegistry) -> None:
+def test_complete_milestone_missed_earns_exact_credit(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, line_id = seed_active_contract(store, registry, ids)
     milestone_id = seed_milestone(store, registry, contract_id, line_id)
@@ -624,7 +620,7 @@ def test_complete_milestone_missed_earns_exact_credit(store: Store, registry: Sp
 
 
 def test_complete_milestone_rolls_back_on_duplicate_credit(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     contract_id, line_id = seed_active_contract(store, registry, ids)
@@ -655,7 +651,7 @@ def test_complete_milestone_rolls_back_on_duplicate_credit(
         complete_milestone(store, registry, second, achieved_kg=90000, completed_on="2027-03-31")
 
 
-def test_apply_price_review_moves_contract_and_lines(store: Store, registry: SpecRegistry) -> None:
+def test_apply_price_review_moves_contract_and_lines(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, line_id = seed_active_contract(store, registry, ids)
     index = create_record(
@@ -721,7 +717,7 @@ def test_apply_price_review_moves_contract_and_lines(store: Store, registry: Spe
     assert fall["new_price_cents_per_tonne"] == 13324
 
 
-def test_sweep_contracts_expires_and_lists_renewals(store: Store, registry: SpecRegistry) -> None:
+def test_sweep_contracts_expires_and_lists_renewals(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, _ = seed_active_contract(store, registry, ids)
     result = sweep_contracts(store, registry, on_date="2027-12-15", renew_within_days=30)
@@ -741,7 +737,7 @@ def test_sweep_contracts_expires_and_lists_renewals(store: Store, registry: Spec
         sweep_contracts(store, registry, on_date="2028-01-02", renew_within_days=-1)
 
 
-def test_committed_vs_delivered_report(store: Store, registry: SpecRegistry) -> None:
+def test_committed_vs_delivered_report(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, line_id = seed_active_contract(store, registry, ids)
     record_delivery(store, registry, line_id, kg=120000, on_date="2027-03-31")
@@ -780,7 +776,7 @@ def test_committed_vs_delivered_report(store: Store, registry: SpecRegistry) -> 
     ]
 
 
-def test_tender_and_milestone_reports(store: Store, registry: SpecRegistry) -> None:
+def test_tender_and_milestone_reports(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender_id, _, _ = seed_evaluating_tender(store, registry, ids)
     score_tender_bids(store, registry, tender_id)
@@ -824,7 +820,7 @@ def test_tender_and_milestone_reports(store: Store, registry: SpecRegistry) -> N
     ]
 
 
-def test_expiring_unsigned_and_review_reports(store: Store, registry: SpecRegistry) -> None:
+def test_expiring_unsigned_and_review_reports(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract_id, _ = seed_active_contract(store, registry, ids)
     expiring = expiring_contracts(store, on_date="2027-12-15", within_days=30)
@@ -863,7 +859,7 @@ def test_expiring_unsigned_and_review_reports(store: Store, registry: SpecRegist
     assert history[0]["status"] == "applied"
 
 
-def run_cli(store: Store, registry: SpecRegistry, argv: list[str]) -> object:
+def run_cli(store: Store, registry: Registry, argv: list[str]) -> object:
     parser = argparse.ArgumentParser()
     parser.add_argument("--actor", default="cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -872,7 +868,7 @@ def run_cli(store: Store, registry: SpecRegistry, argv: list[str]) -> object:
     return args.handler(store, registry, args)
 
 
-def test_cli_tender_award_and_activation_flow(store: Store, registry: SpecRegistry) -> None:
+def test_cli_tender_award_and_activation_flow(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender_id, _, _ = seed_evaluating_tender(store, registry, ids)
     scored = run_cli(store, registry, ["score-tender", "--tender-id", str(tender_id)])
@@ -941,7 +937,7 @@ def test_cli_tender_award_and_activation_flow(store: Store, registry: SpecRegist
     assert active["status"] == "active"
 
 
-def test_cli_report_and_sweep(store: Store, registry: SpecRegistry) -> None:
+def test_cli_report_and_sweep(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     seed_active_contract(store, registry, ids)
     report = run_cli(store, registry, ["contracts-report", "--on", "2027-06-01"])

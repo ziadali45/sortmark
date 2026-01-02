@@ -8,11 +8,11 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def make_facility(store: Store, registry: SpecRegistry) -> dict[str, object]:
+def make_facility(store: Store, registry: Registry) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -21,20 +21,20 @@ def make_facility(store: Store, registry: SpecRegistry) -> dict[str, object]:
     )
 
 
-def test_facility_create_normalises_code(store: Store, registry: SpecRegistry) -> None:
+def test_facility_create_normalises_code(store: Store, registry: Registry) -> None:
     facility = make_facility(store, registry)
     assert facility["code"] == "MRF1"
     assert facility["status"] == "active"
     assert get_by_code(store, registry, "facility", "mrf1")["id"] == facility["id"]
 
 
-def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_conflicts(store: Store, registry: Registry) -> None:
     make_facility(store, registry)
     with pytest.raises(ConflictError):
         make_facility(store, registry)
 
 
-def test_material_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_material_defaults(store: Store, registry: Registry) -> None:
     material = create_record(
         store,
         registry,
@@ -46,7 +46,7 @@ def test_material_defaults(store: Store, registry: SpecRegistry) -> None:
     assert material["price_cents_per_tonne"] == 0
 
 
-def test_material_bad_category(store: Store, registry: SpecRegistry) -> None:
+def test_material_bad_category(store: Store, registry: Registry) -> None:
     with pytest.raises(ValidationError, match="category"):
         create_record(
             store,
@@ -56,7 +56,7 @@ def test_material_bad_category(store: Store, registry: SpecRegistry) -> None:
         )
 
 
-def test_line_requires_real_facility(store: Store, registry: SpecRegistry) -> None:
+def test_line_requires_real_facility(store: Store, registry: Registry) -> None:
     with pytest.raises(ValidationError, match="facility_id"):
         create_record(
             store,
@@ -71,7 +71,7 @@ def test_line_requires_real_facility(store: Store, registry: SpecRegistry) -> No
         )
 
 
-def test_facility_transition_rules(store: Store, registry: SpecRegistry) -> None:
+def test_facility_transition_rules(store: Store, registry: Registry) -> None:
     facility = make_facility(store, registry)
     fid = int(str(facility["id"]))
     suspended = transition_record(store, registry, "facility", fid, "suspended")
@@ -82,7 +82,7 @@ def test_facility_transition_rules(store: Store, registry: SpecRegistry) -> None
         transition_record(store, registry, "facility", fid, "active")
 
 
-def test_update_and_list_filter(store: Store, registry: SpecRegistry) -> None:
+def test_update_and_list_filter(store: Store, registry: Registry) -> None:
     facility = make_facility(store, registry)
     updated = update_record(store, registry, "facility", int(str(facility["id"])), {"city": "York"})
     assert updated["city"] == "York"

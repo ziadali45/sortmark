@@ -14,12 +14,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_contracts import CONTRACT_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -31,7 +31,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """Facility, material, buyer and supplier parties."""
     facility = create_record(
         store,
@@ -66,7 +66,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_contract(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "CON1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "CON1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -85,7 +85,7 @@ def seed_contract(
 
 
 def seed_tender(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "TEN1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "TEN1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -103,7 +103,7 @@ def seed_tender(
     )
 
 
-def test_contract_specs_register_without_duplicates(registry: SpecRegistry) -> None:
+def test_contract_specs_register_without_duplicates(registry: Registry) -> None:
     names = [spec.name for spec in CONTRACT_SPECS]
     assert names == [
         "tender",
@@ -141,7 +141,7 @@ def test_contract_migrations_apply_once(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_tender_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> None:
+def test_tender_defaults_and_lifecycle(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender = seed_tender(store, registry, ids)
     assert tender["status"] == "draft"
@@ -160,7 +160,7 @@ def test_tender_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> 
     assert get_by_code(store, registry, "tender", "ten1")["id"] == tender_id
 
 
-def test_tender_validation_rejects_bad_values(store: Store, registry: SpecRegistry) -> None:
+def test_tender_validation_rejects_bad_values(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {
         "code": "TEN9",
@@ -182,7 +182,7 @@ def test_tender_validation_rejects_bad_values(store: Store, registry: SpecRegist
         create_record(store, registry, "tender", {**base, "closes_on": "30-11-2026"})
 
 
-def test_bid_defaults_ordering_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_bid_defaults_ordering_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tender = seed_tender(store, registry, ids)
     tender_id = int(str(tender["id"]))
@@ -233,7 +233,7 @@ def test_bid_defaults_ordering_and_transitions(store: Store, registry: SpecRegis
 
 
 def seed_line(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], contract_id: int
+    store: Store, registry: Registry, ids: dict[str, int], contract_id: int
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -252,7 +252,7 @@ def seed_line(
     )
 
 
-def test_contract_line_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_contract_line_defaults_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract = seed_contract(store, registry, ids)
     line = seed_line(store, registry, ids, int(str(contract["id"])))
@@ -278,7 +278,7 @@ def test_contract_line_defaults_and_transitions(store: Store, registry: SpecRegi
         )
 
 
-def test_amendment_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_amendment_defaults_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract = seed_contract(store, registry, ids)
     amendment = create_record(
@@ -309,7 +309,7 @@ def test_amendment_defaults_and_transitions(store: Store, registry: SpecRegistry
         transition_record(store, registry, "contract-amendment", amendment_id, "void")
 
 
-def test_milestone_review_and_credit_specs(store: Store, registry: SpecRegistry) -> None:
+def test_milestone_review_and_credit_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     contract = seed_contract(store, registry, ids)
     contract_id = int(str(contract["id"]))
