@@ -17,11 +17,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_collections import COLLECTIONS_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def collections_registry() -> SpecRegistry:
+def collections_registry() -> Registry:
     """App registry plus collections, exactly once either way."""
     registry = build_registry()
     if "collection-round" not in registry.names():
@@ -39,7 +39,7 @@ def collections_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return collections_registry()
 
 
@@ -50,7 +50,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """One facility, one material and one council party."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -72,7 +72,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_round(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "ROUND-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "ROUND-1"
 ) -> dict[str, object]:
     """Council round planned for four stops and 2,000 kg."""
     return create_record(
@@ -119,7 +119,7 @@ def test_spec_names_and_tables() -> None:
     ]
 
 
-def test_registry_registers_collections_once(registry: SpecRegistry) -> None:
+def test_registry_registers_collections_once(registry: Registry) -> None:
     names = registry.names()
     for spec in COLLECTIONS_SPECS:
         assert names.count(spec.name) == 1
@@ -133,7 +133,7 @@ def test_tables_created(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_round_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_round_defaults_and_code_lookup(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     round_row = create_record(
         store,
@@ -155,7 +155,7 @@ def test_round_defaults_and_code_lookup(store: Store, registry: SpecRegistry) ->
     assert get_by_code(store, registry, "collection-round", "ROUND-9")["id"] == round_row["id"]
 
 
-def test_round_rejects_negative_plan(store: Store, registry: SpecRegistry) -> None:
+def test_round_rejects_negative_plan(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {
         "code": "ROUND-X",
@@ -171,7 +171,7 @@ def test_round_rejects_negative_plan(store: Store, registry: SpecRegistry) -> No
     assert list_records(store, registry, "collection-round") == []
 
 
-def test_stop_container_delivery_specs(store: Store, registry: SpecRegistry) -> None:
+def test_stop_container_delivery_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     round_row = seed_round(store, registry, ids)
     stop = create_record(
@@ -222,7 +222,7 @@ def test_stop_container_delivery_specs(store: Store, registry: SpecRegistry) -> 
         )
 
 
-def test_missed_crew_weighing_point_specs(store: Store, registry: SpecRegistry) -> None:
+def test_missed_crew_weighing_point_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     round_row = seed_round(store, registry, ids)
     missed = create_record(

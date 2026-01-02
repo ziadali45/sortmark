@@ -32,7 +32,7 @@ from sortmark.residue import (
     reject_residue_load,
 )
 from sortmark.shifts import schedule_shift
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
@@ -147,7 +147,7 @@ def _add_residue_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _overdue_retests(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _overdue_retests(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"samples": overdue_retests(store, args.on)}
 
 
@@ -207,7 +207,7 @@ def _add_env_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _record_effluent(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _record_effluent(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     sample, classification = record_sample(
         store,
         reg,
