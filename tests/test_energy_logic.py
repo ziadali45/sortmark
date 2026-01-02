@@ -40,20 +40,14 @@ from sortmark.energy_reports import (
     void_bill_allocations,
 )
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import (
-    create_record,
-    get_record,
-    list_records,
-    row_int,
-    transition_record,
-)
-from sortmark.specs import SpecRegistry
+from sortmark.records import create_record, get_record, list_records, row_int, transition_record
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_energy_specs import seed_bill, seed_facility, seed_meter, seed_tariff
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     reg = build_registry()
     if "energy-meter" not in reg.names():
         register_energy(reg)
@@ -246,9 +240,7 @@ def test_certificate_and_carbon_figures_exact() -> None:
         carbon_figures(energy_kwh=-1, processed_kg=250000, emission_factor_g_per_kwh=207)
 
 
-def seed_january(
-    store: Store, registry: SpecRegistry, billed_cents: int = 670000
-) -> dict[str, int]:
+def seed_january(store: Store, registry: Registry, billed_cents: int = 670000) -> dict[str, int]:
     """Facility, meter, active tariff, verified January readings, bill."""
     facility_id = seed_facility(store, registry)
     meter = seed_meter(store, registry, facility_id)
@@ -284,7 +276,7 @@ def seed_january(
     }
 
 
-def test_record_reading_rollover_and_guards(store: Store, registry: SpecRegistry) -> None:
+def test_record_reading_rollover_and_guards(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry)
     reading = get_record(store, registry, "meter-reading", ids["reading_id"])
     assert reading["previous_register_kwh"] == 99900
@@ -343,7 +335,7 @@ def test_record_reading_rollover_and_guards(store: Store, registry: SpecRegistry
         )
 
 
-def test_activate_tariff_retires_previous(store: Store, registry: SpecRegistry) -> None:
+def test_activate_tariff_retires_previous(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     first = seed_tariff(store, registry, facility_id, code="TAR1")
     second = seed_tariff(store, registry, facility_id, code="TAR2")
@@ -356,7 +348,7 @@ def test_activate_tariff_retires_previous(store: Store, registry: SpecRegistry) 
         activate_tariff(store, registry, row_int(second, "id"))
 
 
-def test_reconcile_bill_within_tolerance(store: Store, registry: SpecRegistry) -> None:
+def test_reconcile_bill_within_tolerance(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry)
     bill = reconcile_bill(store, registry, ids["bill_id"])
     assert bill["status"] == "reconciled"
@@ -368,7 +360,7 @@ def test_reconcile_bill_within_tolerance(store: Store, registry: SpecRegistry) -
         reconcile_bill(store, registry, ids["bill_id"])
 
 
-def test_reconcile_bill_disputes_variance(store: Store, registry: SpecRegistry) -> None:
+def test_reconcile_bill_disputes_variance(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry, billed_cents=800000)
     bill = reconcile_bill(store, registry, ids["bill_id"])
     assert bill["status"] == "disputed"
@@ -380,7 +372,7 @@ def test_reconcile_bill_disputes_variance(store: Store, registry: SpecRegistry) 
     assert settled["variance_bp"] == 1985
 
 
-def test_allocate_approve_pay_bill_exact(store: Store, registry: SpecRegistry) -> None:
+def test_allocate_approve_pay_bill_exact(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry)
     with pytest.raises(ConflictError):
         approve_bill(store, registry, ids["bill_id"])
@@ -405,7 +397,7 @@ def test_allocate_approve_pay_bill_exact(store: Store, registry: SpecRegistry) -
     assert paid["status"] == "paid"
 
 
-def test_allocate_bill_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_allocate_bill_rolls_back(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry)
     reconcile_bill(store, registry, ids["bill_id"])
     shares = (
@@ -427,7 +419,7 @@ def test_allocate_bill_rolls_back(store: Store, registry: SpecRegistry) -> None:
     assert list_records(store, registry, "energy-allocation") == []
 
 
-def test_demand_event_and_certificate_retirement(store: Store, registry: SpecRegistry) -> None:
+def test_demand_event_and_certificate_retirement(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry)
     event = record_demand_event(
         store,
@@ -481,7 +473,7 @@ def test_demand_event_and_certificate_retirement(store: Store, registry: SpecReg
         retire_certificate(store, registry, row_int(cert, "id"), kwh=1, retired_on="2027-02-04")
 
 
-def test_carbon_sweep_and_replace_meter(store: Store, registry: SpecRegistry) -> None:
+def test_carbon_sweep_and_replace_meter(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry)
     entry = post_carbon_entry(
         store,
@@ -543,7 +535,7 @@ def test_carbon_sweep_and_replace_meter(store: Store, registry: SpecRegistry) ->
     assert retired["status"] == "retired"
 
 
-def test_evaluate_target_and_void_allocations(store: Store, registry: SpecRegistry) -> None:
+def test_evaluate_target_and_void_allocations(store: Store, registry: Registry) -> None:
     ids = seed_january(store, registry)
     target = create_record(
         store,
