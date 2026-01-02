@@ -39,7 +39,7 @@ from sortmark.maintenance_reports import (
     maintenance_summary,
     overdue_work_orders,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
@@ -130,7 +130,7 @@ def _add_work_order_moves(subparsers: SubParsers) -> None:
     )
 
 
-def _generate_due_work(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _generate_due_work(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "created": generate_due_work_orders(
             store, registry, on_date=args.on, code_prefix=args.code_prefix, actor=args.actor
@@ -138,13 +138,13 @@ def _generate_due_work(store: Store, registry: SpecRegistry, args: argparse.Name
     }
 
 
-def _escalate_work_orders(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _escalate_work_orders(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "raised": escalate_overdue_work_orders(store, registry, on_date=args.on, actor=args.actor)
     }
 
 
-def _overdue_schedules(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _overdue_schedules(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"schedules": overdue_schedules(store, args.on)}
 
 
@@ -225,19 +225,19 @@ def _add_downtime_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _low_stock(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _low_stock(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"parts": low_stock_report(store)}
 
 
-def _availability(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _availability(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"equipment": availability_by_equipment(store)}
 
 
-def _overdue_work_orders(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _overdue_work_orders(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"work_orders": overdue_work_orders(store, args.on)}
 
 
-def _maintenance_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _maintenance_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return maintenance_summary(store, args.on)
 
 
