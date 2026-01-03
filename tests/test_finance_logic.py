@@ -47,20 +47,14 @@ from sortmark.finance_reports import (
     submit_capex,
     void_capex_spend,
 )
-from sortmark.records import (
-    create_record,
-    get_record,
-    list_records,
-    row_int,
-    transition_record,
-)
+from sortmark.records import create_record, get_record, list_records, row_int, transition_record
 from sortmark.schema_finance import FINANCE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     built = build_registry()
     if "cost-centre" not in built.names():
         register_finance(built)
@@ -78,7 +72,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
 
 
 def seed_centre(
-    store: Store, registry: SpecRegistry, code: str = "OPS1", weight_bp: int = 6000
+    store: Store, registry: Registry, code: str = "OPS1", weight_bp: int = 6000
 ) -> dict[str, object]:
     facility = create_record(
         store, registry, "facility", {"code": f"F-{code}", "name": "North Plant", "city": "Leeds"}
@@ -97,7 +91,7 @@ def seed_centre(
 
 
 def seed_active_budget(
-    store: Store, registry: SpecRegistry, centre_id: int
+    store: Store, registry: Registry, centre_id: int
 ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
     budget = create_record(
         store,
@@ -231,7 +225,7 @@ def test_capex_approval_gates_by_threshold() -> None:
         capex_ceiling_cents(100, 10_001)
 
 
-def test_budget_approval_blockers_and_activation(store: Store, registry: SpecRegistry) -> None:
+def test_budget_approval_blockers_and_activation(store: Store, registry: Registry) -> None:
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
     budget = create_record(
@@ -291,7 +285,7 @@ def test_budget_approval_blockers_and_activation(store: Store, registry: SpecReg
     assert active["status"] == "active"
 
 
-def test_record_actual_and_forecast_revision(store: Store, registry: SpecRegistry) -> None:
+def test_record_actual_and_forecast_revision(store: Store, registry: Registry) -> None:
     centre = seed_centre(store, registry)
     budget, energy, labour = seed_active_budget(store, registry, row_int(centre, "id"))
     energy_id = row_int(energy, "id")
@@ -347,7 +341,7 @@ def test_record_actual_and_forecast_revision(store: Store, registry: SpecRegistr
     assert rollup["lines"] == 2
 
 
-def test_allocate_to_cost_centres_exact(store: Store, registry: SpecRegistry) -> None:
+def test_allocate_to_cost_centres_exact(store: Store, registry: Registry) -> None:
     seed_centre(store, registry, "OPS1", 6000)
     seed_centre(store, registry, "MNT1", 4000)
     closed = seed_centre(store, registry, "OLD1", 10_000)
@@ -359,7 +353,7 @@ def test_allocate_to_cost_centres_exact(store: Store, registry: SpecRegistry) ->
     assert sum(row_int(row, "share_cents") for row in allocations) == 100_001
 
 
-def test_accrual_posting_and_exact_reversal(store: Store, registry: SpecRegistry) -> None:
+def test_accrual_posting_and_exact_reversal(store: Store, registry: Registry) -> None:
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
     _budget, energy, _labour = seed_active_budget(store, registry, centre_id)
@@ -438,7 +432,7 @@ def test_accrual_posting_and_exact_reversal(store: Store, registry: SpecRegistry
 
 
 def seed_project(
-    store: Store, registry: SpecRegistry, centre_id: int, code: str = "CAP1"
+    store: Store, registry: Registry, centre_id: int, code: str = "CAP1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -456,7 +450,7 @@ def seed_project(
     )
 
 
-def test_capex_gates_spend_and_completion(store: Store, registry: SpecRegistry) -> None:
+def test_capex_gates_spend_and_completion(store: Store, registry: Registry) -> None:
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
     project = seed_project(store, registry, centre_id)
@@ -538,7 +532,7 @@ def test_capex_gates_spend_and_completion(store: Store, registry: SpecRegistry) 
     assert completed["spent_cents"] == 4_950_000
 
 
-def test_capex_reject_and_zero_request(store: Store, registry: SpecRegistry) -> None:
+def test_capex_reject_and_zero_request(store: Store, registry: Registry) -> None:
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
     empty = create_record(
@@ -563,7 +557,7 @@ def test_capex_reject_and_zero_request(store: Store, registry: SpecRegistry) -> 
     assert by_status["rejected"]["requested_cents"] == 4_500_000
 
 
-def test_capitalise_depreciate_dispose_and_reports(store: Store, registry: SpecRegistry) -> None:
+def test_capitalise_depreciate_dispose_and_reports(store: Store, registry: Registry) -> None:
     centre = seed_centre(store, registry)
     centre_id = row_int(centre, "id")
     _budget, energy, _labour = seed_active_budget(store, registry, centre_id)
