@@ -5,18 +5,18 @@ from sortmark.domain_env import register_env
 from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record, list_records, transition_record
 from sortmark.schema_env import ENV_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def env_registry(store: Store) -> SpecRegistry:
+def env_registry(store: Store) -> Registry:
     registry = build_registry()
     store.migrate(ENV_MIGRATIONS)
     return registry
 
 
-def seed_facility_party(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_facility_party(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -37,7 +37,7 @@ def seed_facility_party(store: Store, registry: SpecRegistry) -> dict[str, int]:
     }
 
 
-def make_site(store: Store, registry: SpecRegistry, operator_id: int) -> dict[str, object]:
+def make_site(store: Store, registry: Registry, operator_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -74,7 +74,7 @@ def test_env_migrations_apply_once(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_register_env_adds_six_entities(store: Store, env_registry: SpecRegistry) -> None:
+def test_register_env_adds_six_entities(store: Store, env_registry: Registry) -> None:
     names = env_registry.names()
     for name in (
         "disposal-site",
@@ -89,7 +89,7 @@ def test_register_env_adds_six_entities(store: Store, env_registry: SpecRegistry
         register_env(env_registry)
 
 
-def test_disposal_site_defaults_and_transitions(store: Store, env_registry: SpecRegistry) -> None:
+def test_disposal_site_defaults_and_transitions(store: Store, env_registry: Registry) -> None:
     ids = seed_facility_party(store, env_registry)
     site = create_record(
         store,
@@ -121,7 +121,7 @@ def test_disposal_site_defaults_and_transitions(store: Store, env_registry: Spec
 
 
 def test_disposal_site_rejects_bad_kind_and_missing_party(
-    store: Store, env_registry: SpecRegistry
+    store: Store, env_registry: Registry
 ) -> None:
     ids = seed_facility_party(store, env_registry)
     with pytest.raises(ValidationError, match="kind must be one of"):
@@ -146,7 +146,7 @@ def test_disposal_site_rejects_bad_kind_and_missing_party(
     assert list_records(store, env_registry, "disposal-site") == []
 
 
-def test_residue_load_lifecycle_and_refs(store: Store, env_registry: SpecRegistry) -> None:
+def test_residue_load_lifecycle_and_refs(store: Store, env_registry: Registry) -> None:
     ids = seed_facility_party(store, env_registry)
     site = make_site(store, env_registry, ids["operator_id"])
     load = create_record(
@@ -192,7 +192,7 @@ def test_residue_load_lifecycle_and_refs(store: Store, env_registry: SpecRegistr
         )
 
 
-def test_emission_reading_defaults(store: Store, env_registry: SpecRegistry) -> None:
+def test_emission_reading_defaults(store: Store, env_registry: Registry) -> None:
     ids = seed_facility_party(store, env_registry)
     reading = create_record(
         store,
@@ -240,7 +240,7 @@ def test_emission_reading_defaults(store: Store, env_registry: SpecRegistry) -> 
         )
 
 
-def test_effluent_and_noise_defaults(store: Store, env_registry: SpecRegistry) -> None:
+def test_effluent_and_noise_defaults(store: Store, env_registry: Registry) -> None:
     ids = seed_facility_party(store, env_registry)
     sample = create_record(
         store,
@@ -275,7 +275,7 @@ def test_effluent_and_noise_defaults(store: Store, env_registry: SpecRegistry) -
     assert noise["status"] == "recorded"
 
 
-def test_permit_condition_cycle(store: Store, env_registry: SpecRegistry) -> None:
+def test_permit_condition_cycle(store: Store, env_registry: Registry) -> None:
     ids = seed_facility_party(store, env_registry)
     condition = create_record(
         store,
@@ -307,7 +307,7 @@ def test_permit_condition_cycle(store: Store, env_registry: SpecRegistry) -> Non
         transition_record(store, env_registry, "permit-condition", condition_id, "open")
 
 
-def test_env_audit_rows_written(store: Store, env_registry: SpecRegistry) -> None:
+def test_env_audit_rows_written(store: Store, env_registry: Registry) -> None:
     ids = seed_facility_party(store, env_registry)
     site = make_site(store, env_registry, ids["operator_id"])
     transition_record(
