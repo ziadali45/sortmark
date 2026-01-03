@@ -7,12 +7,7 @@ import pytest
 from sortmark.app import all_migrations, build_registry
 from sortmark.cli_energy import ENERGY_COMMAND_PERMISSIONS, add_energy_commands
 from sortmark.domain_energy import ENERGY_SPECS, register_energy
-from sortmark.energy import (
-    activate_tariff,
-    reconcile_bill,
-    record_reading,
-    verify_reading,
-)
+from sortmark.energy import activate_tariff, reconcile_bill, record_reading, verify_reading
 from sortmark.energy_reports import (
     AllocationShare,
     allocate_bill,
@@ -44,12 +39,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_energy import ENERGY_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     # Local registration, guarded so the suite still passes once
     # the energy specs are wired into build_registry centrally.
     reg = build_registry()
@@ -66,7 +61,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store,
         registry,
@@ -77,7 +72,7 @@ def seed_facility(store: Store, registry: SpecRegistry) -> int:
 
 
 def seed_meter(
-    store: Store, registry: SpecRegistry, facility_id: int, code: str = "MTR1"
+    store: Store, registry: Registry, facility_id: int, code: str = "MTR1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -98,7 +93,7 @@ def seed_meter(
 
 
 def seed_tariff(
-    store: Store, registry: SpecRegistry, facility_id: int, code: str = "TAR1"
+    store: Store, registry: Registry, facility_id: int, code: str = "TAR1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -124,7 +119,7 @@ def seed_tariff(
 
 def seed_bill(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     meter_id: int,
     tariff_id: int,
     code: str = "BILL1",
@@ -148,7 +143,7 @@ def seed_bill(
     )
 
 
-def test_energy_specs_register_without_duplicates(registry: SpecRegistry) -> None:
+def test_energy_specs_register_without_duplicates(registry: Registry) -> None:
     names = [spec.name for spec in ENERGY_SPECS]
     assert names == [
         "energy-meter",
@@ -190,7 +185,7 @@ def test_energy_migrations_apply_once(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_meter_defaults_transitions_and_validation(store: Store, registry: SpecRegistry) -> None:
+def test_meter_defaults_transitions_and_validation(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     meter = seed_meter(store, registry, facility_id)
     assert meter["status"] == "active"
@@ -241,7 +236,7 @@ def test_meter_defaults_transitions_and_validation(store: Store, registry: SpecR
         )
 
 
-def test_reading_and_tariff_specs(store: Store, registry: SpecRegistry) -> None:
+def test_reading_and_tariff_specs(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     meter = seed_meter(store, registry, facility_id)
     reading = create_record(
@@ -287,7 +282,7 @@ def test_reading_and_tariff_specs(store: Store, registry: SpecRegistry) -> None:
         )
 
 
-def test_bill_spec_lifecycle(store: Store, registry: SpecRegistry) -> None:
+def test_bill_spec_lifecycle(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     meter = seed_meter(store, registry, facility_id)
     tariff = seed_tariff(store, registry, facility_id)
@@ -313,7 +308,7 @@ def test_bill_spec_lifecycle(store: Store, registry: SpecRegistry) -> None:
         )
 
 
-def test_allocation_and_demand_specs(store: Store, registry: SpecRegistry) -> None:
+def test_allocation_and_demand_specs(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     line = create_record(
         store,
@@ -378,7 +373,7 @@ def test_allocation_and_demand_specs(store: Store, registry: SpecRegistry) -> No
         transition_record(store, registry, "demand-event", row_int(event, "id"), "verified")
 
 
-def test_certificate_and_carbon_specs(store: Store, registry: SpecRegistry) -> None:
+def test_certificate_and_carbon_specs(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     cert = create_record(
         store,
@@ -440,7 +435,7 @@ def test_certificate_and_carbon_specs(store: Store, registry: SpecRegistry) -> N
     assert [row["code"] for row in entries] == ["CO1"]
 
 
-def seed_report_scenario(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_report_scenario(store: Store, registry: Registry) -> dict[str, int]:
     """January reconciled/allocated/paid, with demand, cert, carbon."""
     facility_id = seed_facility(store, registry)
     meter = seed_meter(store, registry, facility_id)
@@ -532,7 +527,7 @@ def seed_report_scenario(store: Store, registry: SpecRegistry) -> dict[str, int]
     }
 
 
-def test_energy_reports_exact_values(store: Store, registry: SpecRegistry) -> None:
+def test_energy_reports_exact_values(store: Store, registry: Registry) -> None:
     ids = seed_report_scenario(store, registry)
     consumption = consumption_by_utility(store, month="2027-01")
     assert consumption == [
@@ -574,7 +569,7 @@ def test_energy_reports_exact_values(store: Store, registry: SpecRegistry) -> No
     assert peaks[0]["charge_cents"] == 108000
 
 
-def test_energy_reports_coverage_carbon_cost(store: Store, registry: SpecRegistry) -> None:
+def test_energy_reports_coverage_carbon_cost(store: Store, registry: Registry) -> None:
     ids = seed_report_scenario(store, registry)
     coverage = certificate_coverage_by_facility(store)
     assert coverage == [
@@ -633,7 +628,7 @@ def test_energy_reports_coverage_carbon_cost(store: Store, registry: SpecRegistr
     }
 
 
-def run_energy_cli(store: Store, registry: SpecRegistry, argv: list[str]) -> object:
+def run_energy_cli(store: Store, registry: Registry, argv: list[str]) -> object:
     parser = argparse.ArgumentParser(prog="sortmark")
     parser.add_argument("--actor", default="cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -642,7 +637,7 @@ def run_energy_cli(store: Store, registry: SpecRegistry, argv: list[str]) -> obj
     return args.handler(store, registry, args)
 
 
-def test_energy_cli_commands_and_permissions(store: Store, registry: SpecRegistry) -> None:
+def test_energy_cli_commands_and_permissions(store: Store, registry: Registry) -> None:
     assert ENERGY_COMMAND_PERMISSIONS["record-meter-reading"] == "energy.write"
     assert ENERGY_COMMAND_PERMISSIONS["allocate-bill"] == "energy.write"
     assert ENERGY_COMMAND_PERMISSIONS["evaluate-energy-target"] == "energy.write"
