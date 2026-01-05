@@ -38,7 +38,7 @@ from sortmark.organics import (
     start_curing,
 )
 from sortmark.organics_reports import organics_report
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 ORGANICS_COMMAND_PERMISSIONS = {
@@ -60,7 +60,7 @@ ORGANICS_COMMAND_PERMISSIONS = {
 }
 
 
-def _form_windrow(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _form_windrow(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return form_windrow(
         store,
         reg,

@@ -14,18 +14,18 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_ewaste import EWASTE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_intake(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_intake(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -68,7 +68,7 @@ def test_ewaste_specs_registered_with_migrations(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_intake_and_batch_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_intake_and_batch_defaults_and_transitions(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     intake = seed_intake(store, registry, facility_id)
     assert intake["status"] == "received"
@@ -102,7 +102,7 @@ def test_intake_and_batch_defaults_and_transitions(store: Store, registry: SpecR
     assert [row["code"] for row in list_records(store, registry, "dismantle-batch")] == ["DB-1"]
 
 
-def test_lot_records_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_lot_records_and_transitions(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     board = create_record(
         store,
@@ -163,7 +163,7 @@ def test_lot_records_and_transitions(store: Store, registry: SpecRegistry) -> No
     assert row_int(cable, "copper_bp") == 5500
 
 
-def test_hazardous_shipment_cert_and_validation(store: Store, registry: SpecRegistry) -> None:
+def test_hazardous_shipment_cert_and_validation(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     intake_id = row_int(seed_intake(store, registry, facility_id), "id")
     hazardous = create_record(

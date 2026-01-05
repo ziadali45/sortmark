@@ -17,12 +17,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_finance import FINANCE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     built = build_registry()
     if "cost-centre" not in built.names():
         register_finance(built)
@@ -39,7 +39,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
@@ -47,7 +47,7 @@ def seed_facility(store: Store, registry: SpecRegistry) -> int:
 
 
 def seed_centre(
-    store: Store, registry: SpecRegistry, facility_id: int, code: str = "OPS1"
+    store: Store, registry: Registry, facility_id: int, code: str = "OPS1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -65,7 +65,7 @@ def seed_centre(
 
 
 def seed_budget(
-    store: Store, registry: SpecRegistry, centre_id: int, code: str = "BUD27"
+    store: Store, registry: Registry, centre_id: int, code: str = "BUD27"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -84,7 +84,7 @@ def seed_budget(
 
 
 def seed_line(
-    store: Store, registry: SpecRegistry, budget_id: int, code: str = "LINE1"
+    store: Store, registry: Registry, budget_id: int, code: str = "LINE1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -100,7 +100,7 @@ def seed_line(
     )
 
 
-def test_finance_specs_register_without_duplicates(registry: SpecRegistry) -> None:
+def test_finance_specs_register_without_duplicates(registry: Registry) -> None:
     names = [spec.name for spec in FINANCE_SPECS]
     assert names == [
         "cost-centre",
@@ -143,7 +143,7 @@ def test_finance_migrations_apply_once(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_cost_centre_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> None:
+def test_cost_centre_defaults_and_lifecycle(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     centre = seed_centre(store, registry, facility_id)
     assert centre["status"] == "active"
@@ -162,7 +162,7 @@ def test_cost_centre_defaults_and_lifecycle(store: Store, registry: SpecRegistry
         update_record(store, registry, "cost-centre", centre_id, {"status": "active"})
 
 
-def test_cost_centre_validation(store: Store, registry: SpecRegistry) -> None:
+def test_cost_centre_validation(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     base = {"code": "OPS9", "facility_id": facility_id, "name": "Maintenance"}
     with pytest.raises(ValidationError):
@@ -179,7 +179,7 @@ def test_cost_centre_validation(store: Store, registry: SpecRegistry) -> None:
         create_record(store, registry, "cost-centre", base)
 
 
-def test_budget_and_line_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_budget_and_line_defaults_and_transitions(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     centre = seed_centre(store, registry, facility_id)
     budget = seed_budget(store, registry, row_int(centre, "id"))
@@ -242,7 +242,7 @@ def test_budget_and_line_defaults_and_transitions(store: Store, registry: SpecRe
 
 
 def seed_project(
-    store: Store, registry: SpecRegistry, centre_id: int, code: str = "CAP1"
+    store: Store, registry: Registry, centre_id: int, code: str = "CAP1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -259,7 +259,7 @@ def seed_project(
     )
 
 
-def test_accrual_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_accrual_defaults_and_transitions(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     centre = seed_centre(store, registry, facility_id)
     accrual = create_record(
@@ -313,7 +313,7 @@ def test_accrual_defaults_and_transitions(store: Store, registry: SpecRegistry) 
         )
 
 
-def test_capex_project_and_spend_specs(store: Store, registry: SpecRegistry) -> None:
+def test_capex_project_and_spend_specs(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     centre = seed_centre(store, registry, facility_id)
     project = seed_project(store, registry, row_int(centre, "id"))
@@ -364,7 +364,7 @@ def test_capex_project_and_spend_specs(store: Store, registry: SpecRegistry) -> 
         )
 
 
-def test_fixed_asset_and_depreciation_specs(store: Store, registry: SpecRegistry) -> None:
+def test_fixed_asset_and_depreciation_specs(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     centre = seed_centre(store, registry, facility_id)
     asset = create_record(
@@ -431,7 +431,7 @@ def test_fixed_asset_and_depreciation_specs(store: Store, registry: SpecRegistry
         )
 
 
-def test_forecast_revision_spec(store: Store, registry: SpecRegistry) -> None:
+def test_forecast_revision_spec(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     centre = seed_centre(store, registry, facility_id)
     budget = seed_budget(store, registry, row_int(centre, "id"))
@@ -492,7 +492,7 @@ def test_forecast_revision_spec(store: Store, registry: SpecRegistry) -> None:
         )
 
 
-def test_finance_cli_commands_and_permissions(store: Store, registry: SpecRegistry) -> None:
+def test_finance_cli_commands_and_permissions(store: Store, registry: Registry) -> None:
     assert len(FINANCE_COMMAND_PERMISSIONS) == 20
     writes = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items() if perm == "finance.write"]
     reads = [name for name, perm in FINANCE_COMMAND_PERMISSIONS.items() if perm == "report.view"]

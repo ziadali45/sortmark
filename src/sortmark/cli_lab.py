@@ -50,7 +50,7 @@ from sortmark.lab_reports import (
     sample_status_totals,
     turnaround_by_material,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
@@ -239,7 +239,7 @@ def _add_calibration_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _lab_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _lab_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "compliance": lab_compliance(store, on_date=args.on, sla_days=args.sla_days),
         "sample_status": sample_status_totals(store),

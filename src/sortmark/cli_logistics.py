@@ -37,11 +37,11 @@ from sortmark.logistics_reports import (
     haulage_cost_by_carrier,
     overdue_bookings,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
-def _quote_haulage(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _quote_haulage(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     quote = quote_haulage(
         args.kg,
         args.distance_km,
@@ -103,7 +103,7 @@ def _add_book_dispatch(subparsers: SubParsers) -> None:
     )
 
 
-def _allocate_bale(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _allocate_bale(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return allocate_bale(
         store, registry, args.booking_id, args.bale_id, code=args.code, actor=args.actor
     )
@@ -164,7 +164,7 @@ def _add_dispatch_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _export_checklist(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _export_checklist(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     documents = create_export_checklist(
         store,
         registry,
@@ -217,7 +217,7 @@ def _add_export_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _logistics_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _logistics_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "cost_by_carrier": haulage_cost_by_carrier(store),
         "carrier_utilisation": carrier_utilisation(store),

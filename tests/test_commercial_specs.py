@@ -5,18 +5,18 @@ from sortmark.domain_commercial import COMMERCIAL_SPECS, register_commercial
 from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, list_records, transition_record
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def cregistry(store: Store) -> SpecRegistry:
+def cregistry(store: Store) -> Registry:
     registry = build_registry()
     store.migrate(COMMERCIAL_MIGRATIONS)
     return registry
 
 
-def seed_party_material(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_party_material(store: Store, registry: Registry) -> dict[str, int]:
     material = create_record(
         store,
         registry,
@@ -59,7 +59,7 @@ def test_migration_versions_are_12_and_13(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_register_commercial_adds_six_entities(cregistry: SpecRegistry) -> None:
+def test_register_commercial_adds_six_entities(cregistry: Registry) -> None:
     names = cregistry.names()
     for name in ("price-index", "settlement", "payment", "credit-note", "rebate", "deduction"):
         assert name in names
@@ -75,7 +75,7 @@ def test_register_commercial_adds_six_entities(cregistry: SpecRegistry) -> None:
         register_commercial(cregistry)
 
 
-def test_price_index_lifecycle(store: Store, cregistry: SpecRegistry) -> None:
+def test_price_index_lifecycle(store: Store, cregistry: Registry) -> None:
     ids = seed_party_material(store, cregistry)
     index = create_record(
         store,
@@ -108,7 +108,7 @@ def test_price_index_lifecycle(store: Store, cregistry: SpecRegistry) -> None:
     assert len(list_records(store, cregistry, "price-index")) == 1
 
 
-def test_price_index_negative_movement_and_bad_ref(store: Store, cregistry: SpecRegistry) -> None:
+def test_price_index_negative_movement_and_bad_ref(store: Store, cregistry: Registry) -> None:
     ids = seed_party_material(store, cregistry)
     index = create_record(
         store,
@@ -141,7 +141,7 @@ def test_price_index_negative_movement_and_bad_ref(store: Store, cregistry: Spec
         )
 
 
-def test_settlement_defaults_and_transitions(store: Store, cregistry: SpecRegistry) -> None:
+def test_settlement_defaults_and_transitions(store: Store, cregistry: Registry) -> None:
     ids = seed_party_material(store, cregistry)
     settlement = create_record(
         store,
@@ -179,7 +179,7 @@ def test_settlement_defaults_and_transitions(store: Store, cregistry: SpecRegist
     assert transition_record(store, cregistry, "settlement", sid, "paid")["status"] == "paid"
 
 
-def test_payment_defaults_and_method_validation(store: Store, cregistry: SpecRegistry) -> None:
+def test_payment_defaults_and_method_validation(store: Store, cregistry: Registry) -> None:
     ids = seed_party_material(store, cregistry)
     payment = create_record(
         store,
@@ -223,7 +223,7 @@ def test_payment_defaults_and_method_validation(store: Store, cregistry: SpecReg
         )
 
 
-def test_credit_note_rebate_deduction_specs(store: Store, cregistry: SpecRegistry) -> None:
+def test_credit_note_rebate_deduction_specs(store: Store, cregistry: Registry) -> None:
     ids = seed_party_material(store, cregistry)
     note = create_record(
         store,
