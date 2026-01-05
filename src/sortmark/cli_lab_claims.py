@@ -21,11 +21,11 @@ from sortmark.lab_claims import (
     settle_claim,
     verify_claim_evidence,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
-def _valuation(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _valuation(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return asdict(claim_valuation(args.claimed_kg, args.price_cents_per_tonne, args.excess_bp))
 
 
