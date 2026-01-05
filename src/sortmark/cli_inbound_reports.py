@@ -16,11 +16,11 @@ from sortmark.inbound_reports import (
     sampling_compliance,
     supplier_quality,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
-def _supplier_quality(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _supplier_quality(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "rows": supplier_quality(
             store,
@@ -31,23 +31,23 @@ def _supplier_quality(store: Store, registry: SpecRegistry, args: argparse.Names
     }
 
 
-def _contamination_trend(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _contamination_trend(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"rows": contamination_trend(store, args.facility_id)}
 
 
-def _published_scorecards(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _published_scorecards(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"rows": published_scorecards(store, args.facility_id)}
 
 
-def _findings_summary(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _findings_summary(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return findings_summary(store, args.on)
 
 
-def _appeal_outcomes(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _appeal_outcomes(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return appeal_outcomes(store)
 
 
-def _sampling_compliance(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _sampling_compliance(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"rows": sampling_compliance(store, args.facility_id)}
 
 

@@ -26,11 +26,11 @@ from sortmark.ewaste_reports import (
     shipments_by_status,
 )
 from sortmark.records import create_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_plant(store: Store, registry: SpecRegistry) -> int:
+def seed_plant(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
@@ -120,7 +120,7 @@ def seed_plant(store: Store, registry: SpecRegistry) -> int:
     return facility_id
 
 
-def seed_outbound(store: Store, registry: SpecRegistry, facility_id: int) -> None:
+def seed_outbound(store: Store, registry: Registry, facility_id: int) -> None:
     component = create_record(
         store,
         registry,
@@ -184,7 +184,7 @@ def seed_outbound(store: Store, registry: SpecRegistry, facility_id: int) -> Non
     issue_destruction_cert(store, registry, row_int(cert, "id"))
 
 
-def test_intake_and_dismantle_reports(store: Store, registry: SpecRegistry) -> None:
+def test_intake_and_dismantle_reports(store: Store, registry: Registry) -> None:
     facility_id = seed_plant(store, registry)
     seed_outbound(store, registry, facility_id)
     intakes = intakes_by_category(store)
@@ -214,7 +214,7 @@ def test_intake_and_dismantle_reports(store: Store, registry: SpecRegistry) -> N
         open_intakes(store, on_date="12-03-2026")
 
 
-def test_lot_reports_exact(store: Store, registry: SpecRegistry) -> None:
+def test_lot_reports_exact(store: Store, registry: Registry) -> None:
     facility_id = seed_plant(store, registry)
     seed_outbound(store, registry, facility_id)
     boards = board_lots_by_grade(store)
@@ -249,7 +249,7 @@ def test_lot_reports_exact(store: Store, registry: SpecRegistry) -> None:
     ]
 
 
-def test_shipment_destruction_and_combined_report(store: Store, registry: SpecRegistry) -> None:
+def test_shipment_destruction_and_combined_report(store: Store, registry: Registry) -> None:
     facility_id = seed_plant(store, registry)
     seed_outbound(store, registry, facility_id)
     shipments = shipments_by_status(store)
@@ -275,7 +275,7 @@ def test_shipment_destruction_and_combined_report(store: Store, registry: SpecRe
         ewaste_report(store, registry, on_date="not-a-date")
 
 
-def test_empty_reports(store: Store, registry: SpecRegistry) -> None:
+def test_empty_reports(store: Store, registry: Registry) -> None:
     assert intakes_by_category(store) == []
     assert dismantle_summary(store) == {
         "batches": 0,

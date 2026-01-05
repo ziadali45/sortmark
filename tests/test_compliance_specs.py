@@ -12,11 +12,11 @@ from sortmark.domain_compliance import COMPLIANCE_SPECS, register_compliance
 from sortmark.errors import ValidationError
 from sortmark.records import create_record
 from sortmark.schema_compliance import COMPLIANCE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def compliance_registry() -> SpecRegistry:
+def compliance_registry() -> Registry:
     registry = build_registry()
     if "accreditation" not in registry.names():
         register_compliance(registry)
@@ -32,7 +32,7 @@ def compliance_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return compliance_registry()
 
 
@@ -43,7 +43,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store,
         registry,
@@ -69,7 +69,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
     }
 
 
-def seed_accreditation(store: Store, registry: SpecRegistry, facility_id: int) -> int:
+def seed_accreditation(store: Store, registry: Registry, facility_id: int) -> int:
     row = create_record(
         store,
         registry,
@@ -119,7 +119,7 @@ def test_compliance_migration_versions(store: Store) -> None:
     assert applied[-1] == 104
 
 
-def test_accreditation_defaults_and_choices(store: Store, registry: SpecRegistry) -> None:
+def test_accreditation_defaults_and_choices(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     row = create_record(
         store,
@@ -153,7 +153,7 @@ def test_accreditation_defaults_and_choices(store: Store, registry: SpecRegistry
         )
 
 
-def test_evidence_return_and_line_specs(store: Store, registry: SpecRegistry) -> None:
+def test_evidence_return_and_line_specs(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     accreditation_id = seed_accreditation(store, registry, base["facility_id"])
     note = create_record(
@@ -200,7 +200,7 @@ def test_evidence_return_and_line_specs(store: Store, registry: SpecRegistry) ->
     assert line["shortfall_kg"] == 0
 
 
-def test_submission_permit_obligation_visit_specs(store: Store, registry: SpecRegistry) -> None:
+def test_submission_permit_obligation_visit_specs(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     submission = create_record(
         store,

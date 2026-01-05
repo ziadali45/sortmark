@@ -44,18 +44,18 @@ from sortmark.env_reports import (
 from sortmark.errors import NotFoundError, ValidationError
 from sortmark.records import create_record, row_int, transition_record, update_record
 from sortmark.schema_env import ENV_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def env_registry(store: Store) -> SpecRegistry:
+def env_registry(store: Store) -> Registry:
     registry = build_registry()
     store.migrate(ENV_MIGRATIONS)
     return registry
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -166,7 +166,7 @@ def test_noise_bands_exact() -> None:
 
 def record_dust(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     code: str,
     value_milli: int,
@@ -187,7 +187,7 @@ def record_dust(
     )
 
 
-def test_record_emission_classifies(store: Store, env_registry: SpecRegistry) -> None:
+def test_record_emission_classifies(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     reading = record_dust(store, env_registry, facility_id, "EM1", 6000, "2026-12-25")
     assert reading["classification"] == "breach"
@@ -196,7 +196,7 @@ def test_record_emission_classifies(store: Store, env_registry: SpecRegistry) ->
     assert calm["classification"] == "compliant"
 
 
-def test_escalation_from_stored_readings(store: Store, env_registry: SpecRegistry) -> None:
+def test_escalation_from_stored_readings(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     record_dust(store, env_registry, facility_id, "EM1", 6000, "2026-12-21")
     record_dust(store, env_registry, facility_id, "EM2", 3000, "2026-12-22")
@@ -216,7 +216,7 @@ def test_escalation_from_stored_readings(store: Store, env_registry: SpecRegistr
     assert rolling_average_milli(recent_values_milli(store, facility_id, "dust", 4), 4) == 5325
 
 
-def test_record_noise_returns_band(store: Store, env_registry: SpecRegistry) -> None:
+def test_record_noise_returns_band(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     result = record_noise(
         store,
@@ -291,7 +291,7 @@ def test_retest_due_dates_exact() -> None:
         retest_due_on("25-12-2026", "marginal")
 
 
-def test_record_sample_assesses_and_schedules(store: Store, env_registry: SpecRegistry) -> None:
+def test_record_sample_assesses_and_schedules(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     sample, classification = record_sample(
         store,
@@ -313,7 +313,7 @@ def test_record_sample_assesses_and_schedules(store: Store, env_registry: SpecRe
     assert pending["status"] == "retest_pending"
 
 
-def test_marginal_sample_compliant_with_retest(store: Store, env_registry: SpecRegistry) -> None:
+def test_marginal_sample_compliant_with_retest(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     sample, classification = record_sample(
         store,
@@ -346,7 +346,7 @@ def test_marginal_sample_compliant_with_retest(store: Store, env_registry: SpecR
     assert clean["retest_due_on"] == ""
 
 
-def test_assess_existing_sample_and_overdue(store: Store, env_registry: SpecRegistry) -> None:
+def test_assess_existing_sample_and_overdue(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     raw = create_record(
         store,
@@ -370,7 +370,7 @@ def test_assess_existing_sample_and_overdue(store: Store, env_registry: SpecRegi
     assert overdue[0]["status"] == "noncompliant"
 
 
-def seed_report_data(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_report_data(store: Store, registry: Registry) -> dict[str, int]:
     facility_id = seed_facility(store, registry)
     party = create_record(
         store, registry, "party", {"code": "TIPCO", "name": "Tip Co", "kind": "supplier"}
@@ -429,7 +429,7 @@ def seed_report_data(store: Store, registry: SpecRegistry) -> dict[str, int]:
     return {"facility_id": facility_id, "site_id": int(str(site["id"]))}
 
 
-def test_residue_reports_exact(store: Store, env_registry: SpecRegistry) -> None:
+def test_residue_reports_exact(store: Store, env_registry: Registry) -> None:
     ids = seed_report_data(store, env_registry)
     by_site = residue_by_site_month(store)
     assert by_site == [
@@ -452,7 +452,7 @@ def test_residue_reports_exact(store: Store, env_registry: SpecRegistry) -> None
     ]
 
 
-def test_diversion_summary_exact(store: Store, env_registry: SpecRegistry) -> None:
+def test_diversion_summary_exact(store: Store, env_registry: Registry) -> None:
     ids = seed_report_data(store, env_registry)
     rows = diversion_summary(store, ids["facility_id"], "2026-12")
     assert rows == [
@@ -472,7 +472,7 @@ def test_diversion_summary_exact(store: Store, env_registry: SpecRegistry) -> No
         diversion_summary(store, month="Dec 2026")
 
 
-def test_exceedances_by_parameter_exact(store: Store, env_registry: SpecRegistry) -> None:
+def test_exceedances_by_parameter_exact(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     record_dust(store, env_registry, facility_id, "EM1", 3000, "2026-12-01")
     record_dust(store, env_registry, facility_id, "EM2", 4500, "2026-12-02")
@@ -497,7 +497,7 @@ def test_exceedances_by_parameter_exact(store: Store, env_registry: SpecRegistry
     assert monthly[0]["limit_milli"] == 5000
 
 
-def test_reclassify_after_limit_change(store: Store, env_registry: SpecRegistry) -> None:
+def test_reclassify_after_limit_change(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     reading = record_dust(store, env_registry, facility_id, "EM1", 4500, "2026-12-01")
     assert reading["classification"] == "warning"
@@ -510,7 +510,7 @@ def test_reclassify_after_limit_change(store: Store, env_registry: SpecRegistry)
         reclassify_emission(store, env_registry, 999)
 
 
-def test_effluent_and_noise_reports(store: Store, env_registry: SpecRegistry) -> None:
+def test_effluent_and_noise_reports(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     for code, value in (("EFF1", 90000), ("EFF2", 150000)):
         record_sample(
@@ -554,7 +554,7 @@ def test_effluent_and_noise_reports(store: Store, env_registry: SpecRegistry) ->
     assert noise[0]["avg_decibel_tenths"] == 712
 
 
-def test_permit_conditions_due_report(store: Store, env_registry: SpecRegistry) -> None:
+def test_permit_conditions_due_report(store: Store, env_registry: Registry) -> None:
     facility_id = seed_facility(store, env_registry)
     for code, due_on, status in (
         ("PC1", "2026-12-20", "overdue"),

@@ -14,11 +14,11 @@ from sortmark.ewaste_ops import (
     manifest_hazardous_component,
 )
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> int:
+def seed_facility(store: Store, registry: Registry, code: str = "MRF1") -> int:
     facility = create_record(
         store, registry, "facility", {"code": code, "name": "North Plant", "city": "Leeds"}
     )
@@ -27,7 +27,7 @@ def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> i
 
 def seed_intake(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "IN-1",
@@ -57,7 +57,7 @@ def seed_intake(
 
 def seed_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     intake_id: int | None,
     *,
@@ -77,7 +77,7 @@ def seed_batch(
     return create_record(store, registry, "dismantle-batch", values)
 
 
-def test_accept_intake_values_and_gates(store: Store, registry: SpecRegistry) -> None:
+def test_accept_intake_values_and_gates(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     intake = seed_intake(store, registry, facility_id)
     result = accept_device_intake(store, registry, row_int(intake, "id"))
@@ -93,7 +93,7 @@ def test_accept_intake_values_and_gates(store: Store, registry: SpecRegistry) ->
         accept_device_intake(store, registry, row_int(intake, "id"))
 
 
-def test_accept_intake_quarantine_reject_and_rollback(store: Store, registry: SpecRegistry) -> None:
+def test_accept_intake_quarantine_reject_and_rollback(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     dirty = seed_intake(store, registry, facility_id, code="IN-2", hazardous_bp=1500)
     result = accept_device_intake(store, registry, row_int(dirty, "id"))
@@ -116,7 +116,7 @@ def test_accept_intake_quarantine_reject_and_rollback(store: Store, registry: Sp
     assert row_int(stored_broken, "total_cents") == 0
 
 
-def test_complete_batch_yield_and_intake_transition(store: Store, registry: SpecRegistry) -> None:
+def test_complete_batch_yield_and_intake_transition(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     intake = seed_intake(store, registry, facility_id)
     accept_device_intake(store, registry, row_int(intake, "id"))
@@ -142,7 +142,7 @@ def test_complete_batch_yield_and_intake_transition(store: Store, registry: Spec
         complete_dismantle_batch(store, registry, row_int(batch, "id"), recovered_grams=1)
 
 
-def test_complete_batch_rollback_and_facility_guard(store: Store, registry: SpecRegistry) -> None:
+def test_complete_batch_rollback_and_facility_guard(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     intake = seed_intake(store, registry, facility_id)
@@ -172,7 +172,7 @@ def test_complete_batch_rollback_and_facility_guard(store: Store, registry: Spec
         complete_dismantle_batch(store, registry, row_int(early, "id"), recovered_grams=1000)
 
 
-def test_book_board_and_cable_lots(store: Store, registry: SpecRegistry) -> None:
+def test_book_board_and_cable_lots(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     batch = seed_batch(store, registry, facility_id, None)
@@ -239,7 +239,7 @@ def test_book_board_and_cable_lots(store: Store, registry: SpecRegistry) -> None
         )
 
 
-def test_classify_battery_quarantines_high_lot(store: Store, registry: SpecRegistry) -> None:
+def test_classify_battery_quarantines_high_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     lot = create_record(
         store,
@@ -284,7 +284,7 @@ def test_classify_battery_quarantines_high_lot(store: Store, registry: SpecRegis
     assert get_record(store, registry, "battery-lot", row_int(calm, "id"))["status"] == ("stored")
 
 
-def test_manifest_hazardous_and_dispatch_shipment(store: Store, registry: SpecRegistry) -> None:
+def test_manifest_hazardous_and_dispatch_shipment(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     component = create_record(
         store,
@@ -352,7 +352,7 @@ def test_manifest_hazardous_and_dispatch_shipment(store: Store, registry: SpecRe
     )
 
 
-def test_issue_destruction_cert_and_rollback(store: Store, registry: SpecRegistry) -> None:
+def test_issue_destruction_cert_and_rollback(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     intake = seed_intake(store, registry, facility_id)

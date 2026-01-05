@@ -49,7 +49,7 @@ from sortmark.energy_reports import (
     void_bill_allocations,
 )
 from sortmark.errors import ValidationError
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 ENERGY_COMMAND_PERMISSIONS = {
@@ -91,7 +91,7 @@ def _parse_shares(raw: list[str]) -> tuple[AllocationShare, ...]:
     return tuple(shares)
 
 
-def _allocate(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _allocate(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "allocations": allocate_bill(
             store, registry, args.bill_id, _parse_shares(args.share), actor=args.actor
@@ -174,7 +174,7 @@ def _add_allocate_bill(subparsers: SubParsers) -> None:
     )
 
 
-def _sweep_certificates(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _sweep_certificates(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return sweep_expired_certificates(store, registry, on_date=args.on, actor=args.actor)
 
 
@@ -263,7 +263,7 @@ def _add_carbon_and_meter_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _energy_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _energy_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "consumption_by_utility": consumption_by_utility(store, month=args.month),
         "bill_status": bill_status_totals(store),

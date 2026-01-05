@@ -32,12 +32,12 @@ from sortmark.compliance import (
 from sortmark.compliance_reports import compliance_report
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return compliance_registry()
 
 
@@ -84,7 +84,7 @@ def test_headroom_expiry_lateness_and_visit_outcome() -> None:
         visit_outcome(1, 2)
 
 
-def seed_return_line(store: Store, registry: SpecRegistry, party_id: int, material_id: int) -> int:
+def seed_return_line(store: Store, registry: Registry, party_id: int, material_id: int) -> int:
     ret = create_record(
         store,
         registry,
@@ -110,9 +110,7 @@ def seed_return_line(store: Store, registry: SpecRegistry, party_id: int, materi
     return row_int(line, "id")
 
 
-def test_issue_evidence_note_moves_accreditation_total(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_issue_evidence_note_moves_accreditation_total(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     accreditation_id = seed_accreditation(store, registry, base["facility_id"])
     result = issue_evidence_note(
@@ -138,7 +136,7 @@ def test_issue_evidence_note_moves_accreditation_total(
     assert result["value_cents"] == 250_000
 
 
-def test_redeem_evidence_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+def test_redeem_evidence_partial_then_full(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     accreditation_id = seed_accreditation(store, registry, base["facility_id"])
     issued = issue_evidence_note(
@@ -182,7 +180,7 @@ def test_redeem_evidence_partial_then_full(store: Store, registry: SpecRegistry)
 
 
 def test_issue_evidence_note_refuses_over_limit_and_expired(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     base = seed_base(store, registry)
     accreditation_id = seed_accreditation(store, registry, base["facility_id"])
@@ -227,9 +225,7 @@ def test_issue_evidence_note_refuses_over_limit_and_expired(
     assert row["issued_kg"] == 0
 
 
-def test_redeem_refuses_over_redeem_and_wrong_material(
-    store: Store, registry: SpecRegistry
-) -> None:
+def test_redeem_refuses_over_redeem_and_wrong_material(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     accreditation_id = seed_accreditation(store, registry, base["facility_id"])
     issued = issue_evidence_note(
@@ -280,7 +276,7 @@ def test_redeem_refuses_over_redeem_and_wrong_material(
     assert row["status"] == "issued"
 
 
-def test_submit_producer_return_totals_lines(store: Store, registry: SpecRegistry) -> None:
+def test_submit_producer_return_totals_lines(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     accreditation_id = seed_accreditation(store, registry, base["facility_id"])
     issued = issue_evidence_note(
@@ -312,7 +308,7 @@ def test_submit_producer_return_totals_lines(store: Store, registry: SpecRegistr
         submit_producer_return(store, registry, row_int(line, "return_id"))
 
 
-def test_submit_empty_return_refuses(store: Store, registry: SpecRegistry) -> None:
+def test_submit_empty_return_refuses(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     ret = create_record(
         store,
@@ -331,7 +327,7 @@ def test_submit_empty_return_refuses(store: Store, registry: SpecRegistry) -> No
     assert row["status"] == "draft"
 
 
-def test_submit_regulatory_submission_states_lateness(store: Store, registry: SpecRegistry) -> None:
+def test_submit_regulatory_submission_states_lateness(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     submission = create_record(
         store,
@@ -358,7 +354,7 @@ def test_submit_regulatory_submission_states_lateness(store: Store, registry: Sp
         )
 
 
-def test_complete_regulator_visit_outcomes(store: Store, registry: SpecRegistry) -> None:
+def test_complete_regulator_visit_outcomes(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     visit = create_record(
         store,
@@ -386,7 +382,7 @@ def test_complete_regulator_visit_outcomes(store: Store, registry: SpecRegistry)
         )
 
 
-def test_fulfil_obligation_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+def test_fulfil_obligation_partial_then_full(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     obligation = create_record(
         store,
@@ -416,7 +412,7 @@ def test_fulfil_obligation_partial_then_full(store: Store, registry: SpecRegistr
     assert full["fulfilment_bp"] == 10_000
 
 
-def test_compliance_report_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_compliance_report_aggregates(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     accreditation_id = seed_accreditation(store, registry, base["facility_id"])
     issued = issue_evidence_note(
