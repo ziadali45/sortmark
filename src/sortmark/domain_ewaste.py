@@ -9,7 +9,7 @@ integer basis points and money integer cents.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -294,5 +294,5 @@ EWASTE_SPECS = (
 )
 
 
-def register_ewaste(registry: SpecRegistry) -> None:
+def register_ewaste(registry: Registry) -> None:
     registry.register_all(EWASTE_SPECS)
