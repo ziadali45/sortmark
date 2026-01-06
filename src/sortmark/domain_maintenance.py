@@ -11,7 +11,7 @@ from sortmark.specs import (
     ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     cents_field,
     choice_field,
     code_field,
@@ -214,5 +214,5 @@ MAINTENANCE_SPECS = (
 )
 
 
-def register_maintenance(registry: SpecRegistry) -> None:
+def register_maintenance(registry: Registry) -> None:
     registry.register_all(MAINTENANCE_SPECS)
