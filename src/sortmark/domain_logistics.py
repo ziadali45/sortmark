@@ -13,7 +13,7 @@ produced and commercial sold.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -244,5 +244,5 @@ LOGISTICS_SPECS = (
 )
 
 
-def register_logistics(registry: SpecRegistry) -> None:
+def register_logistics(registry: Registry) -> None:
     registry.register_all(LOGISTICS_SPECS)

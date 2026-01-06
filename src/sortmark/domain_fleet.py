@@ -13,7 +13,7 @@ tenths of a millimetre, money integer cents.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -227,5 +227,5 @@ FLEET_SPECS = (
 )
 
 
-def register_fleet(registry: SpecRegistry) -> None:
+def register_fleet(registry: Registry) -> None:
     registry.register_all(FLEET_SPECS)
