@@ -12,7 +12,7 @@ money is integer cents per kilogram.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     choice_field,
     code_field,
@@ -279,5 +279,5 @@ METALS_SPECS = (
 )
 
 
-def register_metals(registry: SpecRegistry) -> None:
+def register_metals(registry: Registry) -> None:
     registry.register_all(METALS_SPECS)
