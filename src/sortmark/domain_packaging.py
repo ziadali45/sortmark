@@ -11,7 +11,7 @@ shelf. Quantities are whole units of each item's own measure.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     cents_field,
     choice_field,
     code_field,
@@ -213,5 +213,5 @@ PACKAGING_SPECS = (
 )
 
 
-def register_packaging(registry: SpecRegistry) -> None:
+def register_packaging(registry: Registry) -> None:
     registry.register_all(PACKAGING_SPECS)
