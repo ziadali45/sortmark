@@ -12,7 +12,7 @@ tenths of a degree; money is integer cents per tonne.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     choice_field,
     code_field,
@@ -227,5 +227,5 @@ ORGANICS_SPECS = (
 )
 
 
-def register_organics(registry: SpecRegistry) -> None:
+def register_organics(registry: Registry) -> None:
     registry.register_all(ORGANICS_SPECS)
