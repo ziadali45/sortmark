@@ -13,7 +13,7 @@ from sortmark.specs import (
     ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -246,5 +246,5 @@ TEXTILES_SPECS = (
 )
 
 
-def register_textiles(registry: SpecRegistry) -> None:
+def register_textiles(registry: Registry) -> None:
     registry.register_all(TEXTILES_SPECS)
