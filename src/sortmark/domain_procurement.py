@@ -13,7 +13,7 @@ approves them for payment. Money is integer cents throughout.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -240,5 +240,5 @@ PROCUREMENT_SPECS = (
 )
 
 
-def register_procurement(registry: SpecRegistry) -> None:
+def register_procurement(registry: Registry) -> None:
     registry.register_all(PROCUREMENT_SPECS)
