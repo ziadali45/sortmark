@@ -14,7 +14,7 @@ from sortmark.specs import (
     ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -255,5 +255,5 @@ TIMBER_SPECS = (
 )
 
 
-def register_timber(registry: SpecRegistry) -> None:
+def register_timber(registry: Registry) -> None:
     registry.register_all(TIMBER_SPECS)

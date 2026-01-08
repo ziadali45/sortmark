@@ -2,7 +2,7 @@
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     cents_field,
     choice_field,
     code_field,
@@ -75,5 +75,5 @@ CONTRACT_SPEC = EntitySpec(
 )
 
 
-def register_stock(registry: SpecRegistry) -> None:
+def register_stock(registry: Registry) -> None:
     registry.register_all((MOVEMENT_SPEC, RUN_SPEC, CONTRACT_SPEC))
