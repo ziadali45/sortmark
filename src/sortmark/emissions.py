@@ -15,13 +15,13 @@ from sortmark.emission_rules import (
 )
 from sortmark.errors import NotFoundError, ValidationError
 from sortmark.records import create_record, row_int, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
 def record_emission(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -37,7 +37,7 @@ def record_emission(
 
 def reclassify_emission(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     reading_id: int,
     *,
     actor: str = "cli",
@@ -96,7 +96,7 @@ def recent_values_milli(store: Store, facility_id: int, parameter: str, limit: i
 
 def record_noise(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
