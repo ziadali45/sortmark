@@ -61,13 +61,13 @@ from sortmark.lab_reports import (
 )
 from sortmark.lab_reports import test_status_totals as lab_test_status_totals
 from sortmark.records import create_record, get_record, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_lab_specs import seed_base, seed_limit, seed_sample
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -221,7 +221,7 @@ def sample_values(ids: dict[str, int]) -> dict[str, object]:
     }
 
 
-def test_register_sample_requires_consistent_source(store: Store, registry: SpecRegistry) -> None:
+def test_register_sample_requires_consistent_source(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     values = sample_values(ids)
     values["bale_id"] = None
@@ -252,7 +252,7 @@ def test_register_sample_requires_consistent_source(store: Store, registry: Spec
     assert sample["bale_id"] is None
 
 
-def test_custody_chain_seal_dispatch_receive(store: Store, registry: SpecRegistry) -> None:
+def test_custody_chain_seal_dispatch_receive(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     sample = register_sample(store, registry, sample_values(ids))
     sid = int(str(sample["id"]))
@@ -270,7 +270,7 @@ def test_custody_chain_seal_dispatch_receive(store: Store, registry: SpecRegistr
     assert turnaround_days(received) is None
 
 
-def received_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> int:
+def received_sample(store: Store, registry: Registry, ids: dict[str, int]) -> int:
     sample = register_sample(store, registry, sample_values(ids))
     sid = int(str(sample["id"]))
     seal_sample(store, registry, sid, seal_ref="SEAL-9")
@@ -278,7 +278,7 @@ def received_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -
     return sid
 
 
-def test_schedule_test_gates_sample_and_limit(store: Store, registry: SpecRegistry) -> None:
+def test_schedule_test_gates_sample_and_limit(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     limit = seed_limit(store, registry, ids)
     sample = seed_sample(store, registry, ids)
@@ -317,7 +317,7 @@ def test_schedule_test_gates_sample_and_limit(store: Store, registry: SpecRegist
 
 
 def run_test(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], *, measured: int, code: str = "RES1"
+    store: Store, registry: Registry, ids: dict[str, int], *, measured: int, code: str = "RES1"
 ) -> dict[str, object]:
     """Received sample, active limit, running test, recorded result."""
     limit = seed_limit(store, registry, ids)
@@ -343,7 +343,7 @@ def run_test(
     )
 
 
-def test_record_result_judges_and_snapshots_limit(store: Store, registry: SpecRegistry) -> None:
+def test_record_result_judges_and_snapshots_limit(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     result = run_test(store, registry, ids, measured=230)
     # 230 vs limit 200, tolerance 50: marginal, +30, +1500 bp.
@@ -368,7 +368,7 @@ def test_record_result_judges_and_snapshots_limit(store: Store, registry: SpecRe
         )
 
 
-def test_record_result_rolls_back_on_code_conflict(store: Store, registry: SpecRegistry) -> None:
+def test_record_result_rolls_back_on_code_conflict(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     first = run_test(store, registry, ids, measured=180, code="RES1")
     assert first["verdict"] == "pass"
@@ -391,7 +391,7 @@ def test_record_result_rolls_back_on_code_conflict(store: Store, registry: SpecR
     assert results == []
 
 
-def test_report_sample_requires_finished_tests(store: Store, registry: SpecRegistry) -> None:
+def test_report_sample_requires_finished_tests(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     sid = received_sample(store, registry, ids)
     with pytest.raises(ConflictError, match="no lab tests"):
@@ -411,7 +411,7 @@ def test_report_sample_requires_finished_tests(store: Store, registry: SpecRegis
 
 
 def test_certificate_gated_on_verified_passing_results(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     with pytest.raises(ConflictError, match="no verified test results"):
@@ -455,7 +455,7 @@ def test_certificate_gated_on_verified_passing_results(
 
 
 def test_certificate_refused_when_verified_result_failed(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     result = run_test(store, registry, ids, measured=300)
@@ -468,7 +468,7 @@ def test_certificate_refused_when_verified_result_failed(
     assert store.query("SELECT * FROM quality_certificates") == []
 
 
-def test_certificate_counts_marginal_results(store: Store, registry: SpecRegistry) -> None:
+def test_certificate_counts_marginal_results(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     result = run_test(store, registry, ids, measured=230)
     verify_result(store, registry, int(str(result["id"])))
@@ -480,7 +480,7 @@ def test_certificate_counts_marginal_results(store: Store, registry: SpecRegistr
     assert certificate["worst_deviation_bp"] == 1500
 
 
-def test_activate_spec_limit_window_coherence(store: Store, registry: SpecRegistry) -> None:
+def test_activate_spec_limit_window_coherence(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     limit = create_record(
         store,
@@ -516,7 +516,7 @@ def claim_values(ids: dict[str, int]) -> dict[str, object]:
     }
 
 
-def test_open_claim_prices_and_validates_buyer(store: Store, registry: SpecRegistry) -> None:
+def test_open_claim_prices_and_validates_buyer(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     stranger = create_record(
         store, registry, "party", {"code": "BUYER2", "name": "Other", "kind": "buyer"}
@@ -533,7 +533,7 @@ def test_open_claim_prices_and_validates_buyer(store: Store, registry: SpecRegis
     assert claim["approved_cents"] == 0
 
 
-def test_claim_decision_requires_verified_evidence(store: Store, registry: SpecRegistry) -> None:
+def test_claim_decision_requires_verified_evidence(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     claim = open_claim(store, registry, claim_values(ids))
     cid = int(str(claim["id"]))
@@ -566,7 +566,7 @@ def test_claim_decision_requires_verified_evidence(store: Store, registry: SpecR
         add_claim_evidence(store, registry, {"code": "EVD2", "claim_id": cid, "reference": "LATE"})
 
 
-def test_claim_partial_and_rejected_decisions(store: Store, registry: SpecRegistry) -> None:
+def test_claim_partial_and_rejected_decisions(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     claim = open_claim(store, registry, claim_values(ids))
     cid = int(str(claim["id"]))
@@ -600,7 +600,7 @@ def test_claim_partial_and_rejected_decisions(store: Store, registry: SpecRegist
     assert rejected["approved_cents"] == 0
 
 
-def test_record_calibration_computes_verdict(store: Store, registry: SpecRegistry) -> None:
+def test_record_calibration_computes_verdict(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     check = record_calibration(
         store,
@@ -639,7 +639,7 @@ def test_record_calibration_computes_verdict(store: Store, registry: SpecRegistr
         )
 
 
-def seed_reported_lab(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_reported_lab(store: Store, registry: Registry) -> dict[str, int]:
     """One verified marginal result, reported sample, certificate, claim."""
     ids = seed_base(store, registry)
     result = run_test(store, registry, ids, measured=230)
@@ -688,7 +688,7 @@ def seed_reported_lab(store: Store, registry: SpecRegistry) -> dict[str, int]:
     return ids
 
 
-def test_lab_reports_exact_figures(store: Store, registry: SpecRegistry) -> None:
+def test_lab_reports_exact_figures(store: Store, registry: Registry) -> None:
     ids = seed_reported_lab(store, registry)
     assert sample_status_totals(store) == [
         {"status": "reported", "samples": 1, "weight_grams": 2500}
@@ -733,7 +733,7 @@ def test_lab_reports_exact_figures(store: Store, registry: SpecRegistry) -> None
     assert expiring_certificates(store, on_date="2026-12-01", within_days=7) == []
 
 
-def test_claim_and_calibration_reports(store: Store, registry: SpecRegistry) -> None:
+def test_claim_and_calibration_reports(store: Store, registry: Registry) -> None:
     ids = seed_reported_lab(store, registry)
     assert claim_status_totals(store) == [
         {
@@ -767,7 +767,7 @@ def test_claim_and_calibration_reports(store: Store, registry: SpecRegistry) -> 
         calibration_due(store, on_date="2026-12-28", within_days=-1)
 
 
-def test_overdue_samples_and_compliance_summary(store: Store, registry: SpecRegistry) -> None:
+def test_overdue_samples_and_compliance_summary(store: Store, registry: Registry) -> None:
     ids = seed_reported_lab(store, registry)
     assert overdue_samples(store, on_date="2027-01-15") == []
     stale = create_record(
@@ -802,7 +802,7 @@ def test_overdue_samples_and_compliance_summary(store: Store, registry: SpecRegi
         overdue_samples(store, on_date="15-01-2027")
 
 
-def test_lab_cli_commands_register_and_run(store: Store, registry: SpecRegistry) -> None:
+def test_lab_cli_commands_register_and_run(store: Store, registry: Registry) -> None:
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(dest="command", required=True)
     add_lab_commands(subparsers)

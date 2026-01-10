@@ -48,7 +48,7 @@ from sortmark.logistics_reports import (
     unit_status_totals,
 )
 from sortmark.records import create_record, get_record, transition_record, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_logistics_specs import seed_base, seed_carrier
 
@@ -218,7 +218,7 @@ def test_checklist_status_cleared_outstanding_expired() -> None:
 
 
 def seed_rate(
-    store: Store, registry: SpecRegistry, carrier_id: int, *, activate: bool = True
+    store: Store, registry: Registry, carrier_id: int, *, activate: bool = True
 ) -> dict[str, object]:
     rate = create_record(
         store,
@@ -243,7 +243,7 @@ def seed_rate(
 
 
 def seed_unit(
-    store: Store, registry: SpecRegistry, carrier_id: int, ids: dict[str, int]
+    store: Store, registry: Registry, carrier_id: int, ids: dict[str, int]
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -259,11 +259,11 @@ def seed_unit(
     )
 
 
-def confirm_shipment(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+def confirm_shipment(store: Store, registry: Registry, ids: dict[str, int]) -> None:
     transition_record(store, registry, "shipment", ids["shipment_id"], "confirmed")
 
 
-def second_bale(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> int:
+def second_bale(store: Store, registry: Registry, ids: dict[str, int]) -> int:
     bale = create_record(
         store,
         registry,
@@ -293,7 +293,7 @@ def booking_values(ids: dict[str, int], carrier_id: int) -> dict[str, object]:
 
 
 def test_book_dispatch_quotes_from_rate_and_unit_capacity(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
@@ -315,7 +315,7 @@ def test_book_dispatch_quotes_from_rate_and_unit_capacity(
 
 
 def test_book_dispatch_refuses_unconfirmed_and_wrong_facility(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
@@ -336,7 +336,7 @@ def test_book_dispatch_refuses_unconfirmed_and_wrong_facility(
 
 
 def test_book_dispatch_refuses_noncompliant_carrier_and_export_gap(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
@@ -346,19 +346,13 @@ def test_book_dispatch_refuses_noncompliant_carrier_and_export_gap(
     values["destination_country"] = ""
     with pytest.raises(ValidationError, match="destination_country"):
         book_dispatch(store, registry, values)
-    update_record(
-        store,
-        registry,
-        "carrier",
-        carrier_id,
-        {"insurance_expires_on": "2026-12-01"},
-    )
+    update_record(store, registry, "carrier", carrier_id, {"insurance_expires_on": "2026-12-01"})
     with pytest.raises(ConflictError, match="insurance expired"):
         book_dispatch(store, registry, booking_values(ids, carrier_id))
 
 
 def test_book_dispatch_refuses_small_capacity_and_bad_rate(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
@@ -376,7 +370,7 @@ def test_book_dispatch_refuses_small_capacity_and_bad_rate(
 
 
 def test_book_dispatch_refuses_unavailable_or_foreign_unit(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
@@ -390,7 +384,7 @@ def test_book_dispatch_refuses_unavailable_or_foreign_unit(
         book_dispatch(store, registry, values)
 
 
-def seed_booked(store: Store, registry: SpecRegistry) -> tuple[dict[str, int], dict[str, object]]:
+def seed_booked(store: Store, registry: Registry) -> tuple[dict[str, int], dict[str, object]]:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
     carrier_id = int(str(carrier["id"]))
@@ -407,7 +401,7 @@ def seed_booked(store: Store, registry: SpecRegistry) -> tuple[dict[str, int], d
     return ids, booking
 
 
-def test_allocate_bale_reserves_and_updates_totals(store: Store, registry: SpecRegistry) -> None:
+def test_allocate_bale_reserves_and_updates_totals(store: Store, registry: Registry) -> None:
     ids, booking = seed_booked(store, registry)
     allocation = allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
     assert allocation["status"] == "allocated"
@@ -422,7 +416,7 @@ def test_allocate_bale_reserves_and_updates_totals(store: Store, registry: SpecR
 
 
 def test_allocate_bale_refuses_duplicate_and_over_shipment(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids, _booking = seed_booked(store, registry)
     allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
@@ -446,7 +440,7 @@ def test_allocate_bale_refuses_duplicate_and_over_shipment(
         allocate_bale(store, registry, ids["booking_id"], int(str(third["id"])), code="BB3")
 
 
-def test_remove_bale_releases_reservation(store: Store, registry: SpecRegistry) -> None:
+def test_remove_bale_releases_reservation(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     allocation = allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
     removed = remove_bale(store, registry, int(str(allocation["id"])))
@@ -462,7 +456,7 @@ def test_remove_bale_releases_reservation(store: Store, registry: SpecRegistry) 
     assert again["status"] == "allocated"
 
 
-def clear_checklist(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+def clear_checklist(store: Store, registry: Registry, ids: dict[str, int]) -> None:
     documents = create_export_checklist(
         store,
         registry,
@@ -484,7 +478,7 @@ def clear_checklist(store: Store, registry: SpecRegistry, ids: dict[str, int]) -
         verify_document(store, registry, doc_id, verified_by="gate clerk", on_date="2026-12-27")
 
 
-def test_export_checklist_creation_is_idempotent(store: Store, registry: SpecRegistry) -> None:
+def test_export_checklist_creation_is_idempotent(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     created = create_export_checklist(
         store,
@@ -511,7 +505,7 @@ def test_export_checklist_creation_is_idempotent(store: Store, registry: SpecReg
     assert len(shipment_documents(store, registry, ids["shipment_id"])) == 8
 
 
-def test_prepare_and_verify_document_rules(store: Store, registry: SpecRegistry) -> None:
+def test_prepare_and_verify_document_rules(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     created = create_export_checklist(
         store, registry, ids["shipment_id"], code_prefix="DOC", export_flag="domestic"
@@ -544,14 +538,14 @@ def test_prepare_and_verify_document_rules(store: Store, registry: SpecRegistry)
     assert verified["verified_by"] == "clerk"
 
 
-def load_full_booking(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+def load_full_booking(store: Store, registry: Registry, ids: dict[str, int]) -> None:
     allocate_bale(store, registry, ids["booking_id"], ids["bale_id"], code="BB1")
     bale2 = second_bale(store, registry, ids)
     allocate_bale(store, registry, ids["booking_id"], bale2, code="BB2")
     start_loading(store, registry, ids["booking_id"])
 
 
-def test_dispatch_blocked_until_checklist_complete(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_blocked_until_checklist_complete(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     load_full_booking(store, registry, ids)
     with pytest.raises(ConflictError, match="customs_declaration is not verified"):
@@ -562,7 +556,7 @@ def test_dispatch_blocked_until_checklist_complete(store: Store, registry: SpecR
     assert shipment["status"] == "confirmed"
 
 
-def test_dispatch_and_deliver_move_everything(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_and_deliver_move_everything(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     load_full_booking(store, registry, ids)
     clear_checklist(store, registry, ids)
@@ -601,7 +595,7 @@ def test_dispatch_and_deliver_move_everything(store: Store, registry: SpecRegist
 
 
 def test_dispatch_rolls_back_on_movement_code_conflict(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids, _booking = seed_booked(store, registry)
     load_full_booking(store, registry, ids)
@@ -636,7 +630,7 @@ def test_dispatch_rolls_back_on_movement_code_conflict(
     assert [row["status"] for row in allocations] == ["loaded", "loaded"]
 
 
-def test_cancel_booking_releases_bales_and_unit(store: Store, registry: SpecRegistry) -> None:
+def test_cancel_booking_releases_bales_and_unit(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     load_full_booking(store, registry, ids)
     cancelled = cancel_booking(store, registry, ids["booking_id"])
@@ -650,7 +644,7 @@ def test_cancel_booking_releases_bales_and_unit(store: Store, registry: SpecRegi
         cancel_booking(store, registry, ids["booking_id"])
 
 
-def seed_dispatched(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_dispatched(store: Store, registry: Registry) -> dict[str, int]:
     ids, _booking = seed_booked(store, registry)
     load_full_booking(store, registry, ids)
     clear_checklist(store, registry, ids)
@@ -660,7 +654,7 @@ def seed_dispatched(store: Store, registry: SpecRegistry) -> dict[str, int]:
     return ids
 
 
-def test_record_and_arrive_standalone_unit_movement(store: Store, registry: SpecRegistry) -> None:
+def test_record_and_arrive_standalone_unit_movement(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
     unit = seed_unit(store, registry, int(str(carrier["id"])), ids)
@@ -701,7 +695,7 @@ def test_record_and_arrive_standalone_unit_movement(store: Store, registry: Spec
     assert get_record(store, registry, "transport-unit", unit_id)["status"] == "available"
 
 
-def test_haulage_reports_exact_cost_per_tonne(store: Store, registry: SpecRegistry) -> None:
+def test_haulage_reports_exact_cost_per_tonne(store: Store, registry: Registry) -> None:
     ids = seed_dispatched(store, registry)
     by_carrier = haulage_cost_by_carrier(store)
     assert len(by_carrier) == 1
@@ -728,7 +722,7 @@ def test_haulage_reports_exact_cost_per_tonne(store: Store, registry: SpecRegist
     ]
 
 
-def test_compliance_reports(store: Store, registry: SpecRegistry) -> None:
+def test_compliance_reports(store: Store, registry: Registry) -> None:
     ids = seed_dispatched(store, registry)
     completeness = export_completeness(store)
     assert completeness == [
@@ -752,7 +746,7 @@ def test_compliance_reports(store: Store, registry: SpecRegistry) -> None:
         carriers_expiring(store, on_date="2026-12-01", within_days=-1)
 
 
-def test_overdue_bookings_report(store: Store, registry: SpecRegistry) -> None:
+def test_overdue_bookings_report(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     assert overdue_bookings(store, on_date="2026-12-28") == []
     overdue = overdue_bookings(store, on_date="2027-01-02")
