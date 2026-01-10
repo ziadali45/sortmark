@@ -37,8 +37,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import days_between, require_date
 
 __all__ = [
@@ -95,13 +95,14 @@ def period_days(period_start: str, period_end: str) -> int:
     return days
 
 
-def _meter_readings(store: Store, reg: SpecRegistry, meter_id: int) -> Records:
+def _meter_readings(store: Store, reg: Registry, meter_id: int) -> Records:
     return list_all_records(store, reg, "meter-reading", filters={"meter_id": meter_id})
 
 
+@atomic
 def record_reading(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     meter_id: int,
@@ -111,22 +112,21 @@ def record_reading(
     actor: str = "cli",
 ) -> Record:
     """Record a reading; duplicate checks and write share one transaction."""
-    with store.transaction():
-        return _record_reading(
-            store,
-            registry,
-            code=code,
-            meter_id=meter_id,
-            read_on=read_on,
-            register_kwh=register_kwh,
-            kind=kind,
-            actor=actor,
-        )
+    return _record_reading(
+        store,
+        registry,
+        code=code,
+        meter_id=meter_id,
+        read_on=read_on,
+        register_kwh=register_kwh,
+        kind=kind,
+        actor=actor,
+    )
 
 
 def _record_reading(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     meter_id: int,
@@ -188,26 +188,24 @@ def _record_reading(
         )
 
 
+@atomic
 def verify_reading(
-    store: Store, registry: SpecRegistry, reading_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, reading_id: int, *, actor: str = "cli"
 ) -> Record:
     """Verify a recorded reading; only verified kWh bills reconcile.
 
     The status check runs inside the write transaction so the
     reading cannot move between check and transition.
     """
-    with store.transaction():
-        reading = get_record(store, registry, "meter-reading", reading_id)
-        if str(reading["status"]) != "recorded":
-            raise ConflictError(f"reading {reading['code']} is {reading['status']}, not recorded")
-        return transition_record(
-            store, registry, "meter-reading", reading_id, "verified", actor=actor
-        )
+    reading = get_record(store, registry, "meter-reading", reading_id)
+    if str(reading["status"]) != "recorded":
+        raise ConflictError(f"reading {reading['code']} is {reading['status']}, not recorded")
+    return transition_record(store, registry, "meter-reading", reading_id, "verified", actor=actor)
 
 
 def metered_kwh(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     meter_id: int,
     *,
     period_start: str,
@@ -223,7 +221,7 @@ def metered_kwh(
 
 
 def activate_tariff(
-    store: Store, registry: SpecRegistry, tariff_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, tariff_id: int, *, actor: str = "cli"
 ) -> Record:
     """Activate a draft tariff, retiring any other active tariff
     for the same facility and utility in one transaction."""
@@ -257,7 +255,7 @@ def activate_tariff(
 
 def reconcile_bill(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     bill_id: int,
     *,
     tolerance_bp: int = 200,
