@@ -11,11 +11,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_logistics import LOGISTICS_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """Facility, material, buyer, haulier party, shipment and bale."""
     facility = create_record(
         store,
@@ -77,7 +77,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
     }
 
 
-def seed_carrier(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def seed_carrier(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -111,7 +111,7 @@ def test_migration_versions_are_21_22_23(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_register_logistics_adds_seven_entities(registry: SpecRegistry) -> None:
+def test_register_logistics_adds_seven_entities(registry: Registry) -> None:
     names = registry.names()
     for name in (
         "carrier",
@@ -137,7 +137,7 @@ def test_register_logistics_adds_seven_entities(registry: SpecRegistry) -> None:
     assert build_registry().names()[-7:] == registry.names()[-7:]
 
 
-def test_carrier_defaults_lifecycle_and_bad_values(store: Store, registry: SpecRegistry) -> None:
+def test_carrier_defaults_lifecycle_and_bad_values(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
     assert carrier["mode"] == "road"
@@ -161,7 +161,7 @@ def test_carrier_defaults_lifecycle_and_bad_values(store: Store, registry: SpecR
         create_record(store, registry, "carrier", {"code": "CAR3", "party_id": 9999})
 
 
-def test_haulage_rate_and_transport_unit_specs(store: Store, registry: SpecRegistry) -> None:
+def test_haulage_rate_and_transport_unit_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
     rate = create_record(
@@ -224,7 +224,7 @@ def test_haulage_rate_and_transport_unit_specs(store: Store, registry: SpecRegis
     assert len(list_records(store, registry, "transport-unit")) == 1
 
 
-def seed_booking(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def seed_booking(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     carrier = seed_carrier(store, registry, ids)
     return create_record(
         store,
@@ -245,7 +245,7 @@ def seed_booking(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> d
     )
 
 
-def test_dispatch_booking_and_booking_bale_specs(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_booking_and_booking_bale_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     booking = seed_booking(store, registry, ids)
     assert booking["status"] == "draft"
@@ -292,7 +292,7 @@ def test_dispatch_booking_and_booking_bale_specs(store: Store, registry: SpecReg
         )
 
 
-def test_unit_movement_and_export_document_specs(store: Store, registry: SpecRegistry) -> None:
+def test_unit_movement_and_export_document_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     booking = seed_booking(store, registry, ids)
     unit = create_record(

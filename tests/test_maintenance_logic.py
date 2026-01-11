@@ -68,12 +68,12 @@ from sortmark.spares import (
     suggested_reorder_qty,
     weighted_average_cost_cents,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.transfer import export_data, import_data
 
 
-def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_plant(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -219,7 +219,7 @@ def test_availability_and_reliability_exact() -> None:
         downtime_end_minute(1440, 10)
 
 
-def test_open_start_hold_complete_work_order(store: Store, registry: SpecRegistry) -> None:
+def test_open_start_hold_complete_work_order(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     order = open_work_order(
         store,
@@ -273,7 +273,7 @@ def test_open_start_hold_complete_work_order(store: Store, registry: SpecRegistr
     assert audits[0]["actor"] == "fitter"
 
 
-def test_open_work_order_guards_and_cancel(store: Store, registry: SpecRegistry) -> None:
+def test_open_work_order_guards_and_cancel(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     transition_record(store, registry, "user", ids["user_id"], "suspended")
     with pytest.raises(ConflictError, match="cannot take work"):
@@ -323,7 +323,7 @@ def test_open_work_order_guards_and_cancel(store: Store, registry: SpecRegistry)
 
 
 def make_schedule(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str, next_due: str
+    store: Store, registry: Registry, ids: dict[str, int], code: str, next_due: str
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -343,7 +343,7 @@ def make_schedule(
 
 
 def test_generate_due_work_orders_and_complete_advances_schedule(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_plant(store, registry)
     overdue = make_schedule(store, registry, ids, "PM-OLD", "2026-12-10")
@@ -385,7 +385,7 @@ def test_generate_due_work_orders_and_complete_advances_schedule(
     assert equipment["status"] == "operational"
 
 
-def test_complete_schedule_and_escalate_overdue(store: Store, registry: SpecRegistry) -> None:
+def test_complete_schedule_and_escalate_overdue(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     schedule = make_schedule(store, registry, ids, "PM-1", "2027-01-10")
     advanced = complete_schedule(store, registry, int(str(schedule["id"])), done_on="2026-12-25")
@@ -434,7 +434,7 @@ def test_complete_schedule_and_escalate_overdue(store: Store, registry: SpecRegi
         generate_due_work_orders(store, registry, on_date="2026-12-25", code_prefix="")
 
 
-def make_spare(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def make_spare(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -453,7 +453,7 @@ def make_spare(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dic
     )
 
 
-def test_receive_spare_blends_cost_and_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_receive_spare_blends_cost_and_rolls_back(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     spare = make_spare(store, registry, ids)
     spare_id = int(str(spare["id"]))
@@ -505,7 +505,7 @@ def test_receive_spare_blends_cost_and_rolls_back(store: Store, registry: SpecRe
         )
 
 
-def test_issue_spare_updates_stock_cost_and_ledger(store: Store, registry: SpecRegistry) -> None:
+def test_issue_spare_updates_stock_cost_and_ledger(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     spare = make_spare(store, registry, ids)
     order = open_work_order(
@@ -563,7 +563,7 @@ def test_issue_spare_updates_stock_cost_and_ledger(store: Store, registry: SpecR
         )
 
 
-def test_return_spare_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+def test_return_spare_partial_then_full(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     spare = make_spare(store, registry, ids)
     order = open_work_order(
@@ -608,7 +608,7 @@ def test_return_spare_partial_then_full(store: Store, registry: SpecRegistry) ->
     ]
 
 
-def test_adjust_and_write_off_spare_stock(store: Store, registry: SpecRegistry) -> None:
+def test_adjust_and_write_off_spare_stock(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     spare_id = int(str(make_spare(store, registry, ids)["id"]))
 
@@ -636,7 +636,7 @@ def test_adjust_and_write_off_spare_stock(store: Store, registry: SpecRegistry) 
         adjust("ADJ-6", 1, "receipt")
 
 
-def test_record_and_verify_downtime(store: Store, registry: SpecRegistry) -> None:
+def test_record_and_verify_downtime(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     order = open_work_order(
         store,
@@ -689,7 +689,7 @@ def test_record_and_verify_downtime(store: Store, registry: SpecRegistry) -> Non
         )
 
 
-def test_maintenance_reports_exact(store: Store, registry: SpecRegistry) -> None:
+def test_maintenance_reports_exact(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     spare = make_spare(store, registry, ids)
     order = open_work_order(
@@ -958,7 +958,7 @@ def test_maintenance_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixtur
         main(["--db", str(db), "work-order", "update", "1", "--status", "open"])
 
 
-def test_maintenance_import_validation_inherited(store: Store, registry: SpecRegistry) -> None:
+def test_maintenance_import_validation_inherited(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     make_spare(store, registry, ids)
     payload = export_data(store, registry)
