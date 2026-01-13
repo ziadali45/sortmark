@@ -109,7 +109,9 @@ def test_source_and_lot_defaults_and_transitions(store: Store, registry: Registr
     assert source["status"] == "active"
     assert source["party_id"] is None
     assert row_int(source, "contracted_kg_per_month") == 120000
-    suspended = transition_record(store, registry, "metal-source", row_int(source, "id"), "suspended")
+    suspended = transition_record(
+        store, registry, "metal-source", row_int(source, "id"), "suspended"
+    )
     assert suspended["status"] == "suspended"
     lot = seed_lot(store, registry, facility_id, row_int(source, "id"))
     assert lot["status"] == "received"
