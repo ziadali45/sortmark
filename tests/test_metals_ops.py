@@ -12,11 +12,11 @@ from sortmark.metals_trading import (
     complete_shear_order,
 )
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
@@ -25,7 +25,7 @@ def seed_facility(store: Store, registry: SpecRegistry) -> int:
 
 def seed_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "LOT-1",
@@ -66,7 +66,7 @@ def seed_lot(
     )
 
 
-def test_accept_metal_lot_prices_and_splits(store: Store, registry: SpecRegistry) -> None:
+def test_accept_metal_lot_prices_and_splits(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     lot = seed_lot(store, registry, facility_id)
     result = accept_metal_lot(store, registry, row_int(lot, "id"))
@@ -83,7 +83,7 @@ def test_accept_metal_lot_prices_and_splits(store: Store, registry: SpecRegistry
 
 
 def test_accept_metal_lot_quarantine_reject_and_base_price(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     dirty = seed_lot(store, registry, facility_id, code="LOT-Q", contamination_bp=400)
@@ -104,7 +104,7 @@ def test_accept_metal_lot_quarantine_reject_and_base_price(
 
 
 def test_magnet_run_recovers_ferrous_and_separates_lot(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     lot = seed_lot(store, registry, facility_id)
@@ -156,7 +156,7 @@ def test_magnet_run_recovers_ferrous_and_separates_lot(
 
 
 def test_eddy_run_recovers_nonferrous_and_processes_lot(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     lot_id = row_int(seed_lot(store, registry, facility_id), "id")
@@ -206,7 +206,7 @@ def test_eddy_run_recovers_nonferrous_and_processes_lot(
 
 
 def seed_grade(
-    store: Store, registry: SpecRegistry, facility_id: int, *, price: int = 0
+    store: Store, registry: Registry, facility_id: int, *, price: int = 0
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -225,7 +225,7 @@ def seed_grade(
     )
 
 
-def test_activate_metal_grade_prices_from_band(store: Store, registry: SpecRegistry) -> None:
+def test_activate_metal_grade_prices_from_band(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     grade = seed_grade(store, registry, facility_id)
     result = activate_metal_grade(store, registry, row_int(grade, "id"))
@@ -237,7 +237,7 @@ def test_activate_metal_grade_prices_from_band(store: Store, registry: SpecRegis
         activate_metal_grade(store, registry, row_int(grade, "id"))
 
 
-def test_complete_shear_order_reports_yield(store: Store, registry: SpecRegistry) -> None:
+def test_complete_shear_order_reports_yield(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     order = create_record(
         store,
@@ -268,7 +268,7 @@ def test_complete_shear_order_reports_yield(store: Store, registry: SpecRegistry
         complete_shear_order(store, registry, row_int(order, "id"), output_kg=1)
 
 
-def test_bale_metal_prices_density_and_advances(store: Store, registry: SpecRegistry) -> None:
+def test_bale_metal_prices_density_and_advances(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     grade = seed_grade(store, registry, facility_id)
     with pytest.raises(ConflictError):
@@ -331,7 +331,7 @@ def test_bale_metal_prices_density_and_advances(store: Store, registry: SpecRegi
 
 
 def seed_target(
-    store: Store, registry: SpecRegistry, facility_id: int, *, code: str, actual_kg: int = 0
+    store: Store, registry: Registry, facility_id: int, *, code: str, actual_kg: int = 0
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -351,7 +351,7 @@ def seed_target(
     )
 
 
-def test_close_metal_target_met_and_missed(store: Store, registry: SpecRegistry) -> None:
+def test_close_metal_target_met_and_missed(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     missed = seed_target(store, registry, facility_id, code="MT-MISS")
     result = close_metal_target(store, registry, row_int(missed, "id"), actual_kg=8500)
