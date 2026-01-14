@@ -4,11 +4,11 @@ from sortmark.bales import grade_bale, grade_for, price_shipment, shipment_value
 from sortmark.errors import ValidationError
 from sortmark.loads import acceptance_decision, net_weight_kg, process_load, receive_load
 from sortmark.records import create_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -46,7 +46,7 @@ def test_acceptance_threshold_boundary() -> None:
     assert acceptance_decision(2501, 2500) == "rejected"
 
 
-def test_receive_load_accepts_and_processes(store: Store, registry: SpecRegistry) -> None:
+def test_receive_load_accepts_and_processes(store: Store, registry: Registry) -> None:
     ids = seed(store, registry)
     load = receive_load(
         store,
@@ -66,7 +66,7 @@ def test_receive_load_accepts_and_processes(store: Store, registry: SpecRegistry
     assert processed["status"] == "processed"
 
 
-def test_receive_load_rejects_dirty(store: Store, registry: SpecRegistry) -> None:
+def test_receive_load_rejects_dirty(store: Store, registry: Registry) -> None:
     ids = seed(store, registry)
     load = receive_load(
         store,
@@ -93,7 +93,7 @@ def test_grade_bands_exact() -> None:
     assert grade_for(2501, 500, 2500) == "reject"
 
 
-def test_grade_bale_and_reject(store: Store, registry: SpecRegistry) -> None:
+def test_grade_bale_and_reject(store: Store, registry: Registry) -> None:
     ids = seed(store, registry)
     bale = create_record(
         store,
@@ -120,7 +120,7 @@ def test_shipment_value_rounding() -> None:
     assert shipment_value_cents(0, 12000) == 0
 
 
-def test_price_shipment(store: Store, registry: SpecRegistry) -> None:
+def test_price_shipment(store: Store, registry: Registry) -> None:
     ids = seed(store, registry)
     shipment = create_record(
         store,
