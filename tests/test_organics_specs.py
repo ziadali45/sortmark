@@ -17,12 +17,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_organics import ORGANICS_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -34,14 +34,14 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_party(store: Store, registry: SpecRegistry) -> int:
+def seed_party(store: Store, registry: Registry) -> int:
     party = create_record(
         store, registry, "party", {"code": "FARM1", "name": "Hill Farm", "kind": "buyer"}
     )
@@ -49,7 +49,7 @@ def seed_party(store: Store, registry: SpecRegistry) -> int:
 
 
 def seed_batch(
-    store: Store, registry: SpecRegistry, facility_id: int, code: str = "FB-1"
+    store: Store, registry: Registry, facility_id: int, code: str = "FB-1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -71,7 +71,7 @@ def seed_batch(
 
 
 def seed_windrow(
-    store: Store, registry: SpecRegistry, facility_id: int, code: str = "W-1"
+    store: Store, registry: Registry, facility_id: int, code: str = "W-1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -109,7 +109,7 @@ def test_organics_specs_registered_with_migrations() -> None:
     assert versions == sorted(set(versions))
 
 
-def test_feedstock_batch_defaults_and_transition(store: Store, registry: SpecRegistry) -> None:
+def test_feedstock_batch_defaults_and_transition(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     batch = seed_batch(store, registry, facility_id)
     assert batch["status"] == "received"
@@ -127,7 +127,7 @@ def test_feedstock_batch_defaults_and_transition(store: Store, registry: SpecReg
         transition_record(store, registry, "feedstock-batch", row_int(batch, "id"), "accepted")
 
 
-def test_windrow_lifecycle_and_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_windrow_lifecycle_and_lookup(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     windrow = seed_windrow(store, registry, facility_id)
     assert windrow["status"] == "forming"
@@ -156,7 +156,7 @@ def test_windrow_lifecycle_and_lookup(store: Store, registry: SpecRegistry) -> N
         )
 
 
-def test_turning_screening_and_quality_records(store: Store, registry: SpecRegistry) -> None:
+def test_turning_screening_and_quality_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
     turning = create_record(
@@ -214,7 +214,7 @@ def test_turning_screening_and_quality_records(store: Store, registry: SpecRegis
     assert row_int(quality, "germination_bp") == 8500
 
 
-def test_digestate_biogas_and_dispatch_records(store: Store, registry: SpecRegistry) -> None:
+def test_digestate_biogas_and_dispatch_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     party_id = seed_party(store, registry)
     tank = create_record(
