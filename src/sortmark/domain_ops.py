@@ -2,7 +2,7 @@
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -132,5 +132,5 @@ INCIDENT_SPEC = EntitySpec(
 )
 
 
-def register_ops(registry: SpecRegistry) -> None:
+def register_ops(registry: Registry) -> None:
     registry.register_all((LOAD_SPEC, BALE_SPEC, SHIPMENT_SPEC, EQUIPMENT_SPEC, INCIDENT_SPEC))

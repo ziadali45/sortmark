@@ -23,7 +23,7 @@ from sortmark.domain_safety_checks import TRAINING_COURSES as TRAINING_COURSES
 from sortmark.specs import (
     EntitySpec,
     FieldSpec,
-    SpecRegistry,
+    Registry,
     cents_field,
     choice_field,
     code_field,
@@ -256,5 +256,5 @@ SAFETY_SPECS = (
 )
 
 
-def register_safety(registry: SpecRegistry) -> None:
+def register_safety(registry: Registry) -> None:
     registry.register_all(SAFETY_SPECS)

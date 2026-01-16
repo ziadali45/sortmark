@@ -29,13 +29,13 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date, require_text
 
 
 def approve_bill(
-    store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, bill_id: int, *, actor: str = "cli"
 ) -> Record:
     """Approve a reconciled bill for payment."""
     bill = get_record(store, registry, "utility-bill", bill_id)
@@ -45,7 +45,7 @@ def approve_bill(
         return transition_record(store, registry, "utility-bill", bill_id, "approved", actor=actor)
 
 
-def pay_bill(store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli") -> Record:
+def pay_bill(store: Store, registry: Registry, bill_id: int, *, actor: str = "cli") -> Record:
     """Mark an approved bill paid; disputed bills never pay."""
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) != "approved":
@@ -66,7 +66,7 @@ class AllocationShare:
 
 def allocate_bill(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     bill_id: int,
     shares: tuple[AllocationShare, ...],
     *,
@@ -122,7 +122,7 @@ def allocate_bill(
 
 def record_demand_event(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     meter_id: int,
@@ -167,7 +167,7 @@ def record_demand_event(
 
 def retire_certificate(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     certificate_id: int,
     *,
     kwh: int,
@@ -208,7 +208,7 @@ def retire_certificate(
 
 def post_carbon_entry(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -250,7 +250,7 @@ def post_carbon_entry(
 
 
 def sweep_expired_certificates(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Expire held certificates whose expiry has passed by ``on_date``."""
     require_date("on_date", on_date)
@@ -270,7 +270,7 @@ def sweep_expired_certificates(
 
 def replace_meter(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     meter_id: int,
     *,
     code: str,

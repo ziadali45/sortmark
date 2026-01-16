@@ -8,7 +8,7 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.metals import accept_metal_lot, record_magnet_run
 from sortmark.metals_trading import bale_metal
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_metals_ops import seed_facility, seed_grade, seed_lot
 
@@ -18,7 +18,7 @@ def test_metals_write_permission_is_registered() -> None:
     assert PERMISSIONS.count("metals.write") == 1
 
 
-def test_accept_and_magnet_write_audit_rows(store: Store, registry: SpecRegistry) -> None:
+def test_accept_and_magnet_write_audit_rows(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     lot_id = row_int(seed_lot(store, registry, facility_id), "id")
     accept_metal_lot(store, registry, lot_id, actor="ruth")
@@ -54,7 +54,7 @@ def test_accept_and_magnet_write_audit_rows(store: Store, registry: SpecRegistry
     assert counts[("magnet-separation-run", "create")] == 1
 
 
-def test_failed_magnet_run_leaves_lot_accepted(store: Store, registry: SpecRegistry) -> None:
+def test_failed_magnet_run_leaves_lot_accepted(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     lot_id = row_int(seed_lot(store, registry, facility_id), "id")
     accept_metal_lot(store, registry, lot_id)
@@ -74,7 +74,7 @@ def test_failed_magnet_run_leaves_lot_accepted(store: Store, registry: SpecRegis
     assert audit_trail(store, entity="magnet-separation-run") == []
 
 
-def test_draft_grade_bale_writes_no_bale(store: Store, registry: SpecRegistry) -> None:
+def test_draft_grade_bale_writes_no_bale(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     grade = seed_grade(store, registry, facility_id)
     with pytest.raises(ConflictError):

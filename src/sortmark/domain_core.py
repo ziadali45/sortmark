@@ -2,7 +2,7 @@
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -89,5 +89,5 @@ LINE_SPEC = EntitySpec(
 )
 
 
-def register_core(registry: SpecRegistry) -> None:
+def register_core(registry: Registry) -> None:
     registry.register_all((FACILITY_SPEC, MATERIAL_SPEC, PARTY_SPEC, LINE_SPEC))

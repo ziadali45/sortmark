@@ -10,7 +10,7 @@ shares integer basis points and money integer cents.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -287,5 +287,5 @@ RDF_SPECS = (
 )
 
 
-def register_rdf(registry: SpecRegistry) -> None:
+def register_rdf(registry: Registry) -> None:
     registry.register_all(RDF_SPECS)

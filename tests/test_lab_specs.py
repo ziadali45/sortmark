@@ -14,12 +14,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_lab import LAB_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -31,7 +31,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """Facility, material, buyer, shipment and bale for lab tests."""
     facility = create_record(
         store,
@@ -105,7 +105,7 @@ def test_migration_versions_are_27_28_29(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_register_lab_adds_eight_entities(registry: SpecRegistry) -> None:
+def test_register_lab_adds_eight_entities(registry: Registry) -> None:
     names = registry.names()
     for name in (
         "spec-limit",
@@ -133,7 +133,7 @@ def test_register_lab_adds_eight_entities(registry: SpecRegistry) -> None:
 
 
 def seed_limit(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], *, activate: bool = True
+    store: Store, registry: Registry, ids: dict[str, int], *, activate: bool = True
 ) -> dict[str, object]:
     limit = create_record(
         store,
@@ -156,7 +156,7 @@ def seed_limit(
     return limit
 
 
-def seed_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def seed_sample(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -175,7 +175,7 @@ def seed_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> di
     )
 
 
-def test_spec_limit_defaults_lifecycle_and_bad_values(store: Store, registry: SpecRegistry) -> None:
+def test_spec_limit_defaults_lifecycle_and_bad_values(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     limit = seed_limit(store, registry, ids, activate=False)
     assert limit["status"] == "draft"
@@ -217,7 +217,7 @@ def test_spec_limit_defaults_lifecycle_and_bad_values(store: Store, registry: Sp
         )
 
 
-def test_lab_sample_custody_lifecycle(store: Store, registry: SpecRegistry) -> None:
+def test_lab_sample_custody_lifecycle(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     sample = seed_sample(store, registry, ids)
     assert sample["status"] == "collected"
@@ -248,7 +248,7 @@ def test_lab_sample_custody_lifecycle(store: Store, registry: SpecRegistry) -> N
         )
 
 
-def test_lab_test_and_result_specs(store: Store, registry: SpecRegistry) -> None:
+def test_lab_test_and_result_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     limit = seed_limit(store, registry, ids)
     sample = seed_sample(store, registry, ids)
@@ -306,7 +306,7 @@ def test_lab_test_and_result_specs(store: Store, registry: SpecRegistry) -> None
         )
 
 
-def test_certificate_and_calibration_specs(store: Store, registry: SpecRegistry) -> None:
+def test_certificate_and_calibration_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     certificate = create_record(
         store,
@@ -357,7 +357,7 @@ def test_certificate_and_calibration_specs(store: Store, registry: SpecRegistry)
     )
 
 
-def test_buyer_claim_and_evidence_specs(store: Store, registry: SpecRegistry) -> None:
+def test_buyer_claim_and_evidence_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     claim = create_record(
         store,

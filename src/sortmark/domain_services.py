@@ -15,7 +15,7 @@ moves only through the declared transitions; the gated operations in
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -233,5 +233,5 @@ SERVICE_SPECS = (
 )
 
 
-def register_services(registry: SpecRegistry) -> None:
+def register_services(registry: Registry) -> None:
     registry.register_all(SERVICE_SPECS)

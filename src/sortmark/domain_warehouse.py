@@ -15,7 +15,7 @@ Weights are integer kilograms throughout.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     cents_field,
     choice_field,
     code_field,
@@ -226,5 +226,5 @@ WAREHOUSE_SPECS = (
 )
 
 
-def register_warehouse(registry: SpecRegistry) -> None:
+def register_warehouse(registry: Registry) -> None:
     registry.register_all(WAREHOUSE_SPECS)

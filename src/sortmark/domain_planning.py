@@ -17,7 +17,7 @@ close the loop when actuals drift beyond the plan's threshold.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     choice_field,
     code_field,
@@ -283,5 +283,5 @@ PLANNING_SPECS = (
 )
 
 
-def register_planning(registry: SpecRegistry) -> None:
+def register_planning(registry: Registry) -> None:
     registry.register_all(PLANNING_SPECS)

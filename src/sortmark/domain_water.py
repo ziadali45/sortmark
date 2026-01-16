@@ -12,7 +12,7 @@ turbidity tenths, so every figure is exact.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     choice_field,
     code_field,
     date_field,
@@ -206,5 +206,5 @@ WATER_SPECS = (
 )
 
 
-def register_water(registry: SpecRegistry) -> None:
+def register_water(registry: Registry) -> None:
     registry.register_all(WATER_SPECS)

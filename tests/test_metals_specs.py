@@ -17,12 +17,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_metals import METALS_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -34,14 +34,14 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_source(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_source(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -58,7 +58,7 @@ def seed_source(store: Store, registry: SpecRegistry, facility_id: int) -> dict[
 
 
 def seed_lot(
-    store: Store, registry: SpecRegistry, facility_id: int, source_id: int
+    store: Store, registry: Registry, facility_id: int, source_id: int
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -103,7 +103,7 @@ def test_metals_specs_registered_with_migrations(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_source_and_lot_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_source_and_lot_defaults_and_transitions(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source = seed_source(store, registry, facility_id)
     assert source["status"] == "active"
@@ -125,7 +125,7 @@ def test_source_and_lot_defaults_and_transitions(store: Store, registry: SpecReg
     assert [row["code"] for row in list_records(store, registry, "metal-lot")] == ["LOT-1"]
 
 
-def test_run_grade_and_shear_records(store: Store, registry: SpecRegistry) -> None:
+def test_run_grade_and_shear_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = row_int(seed_source(store, registry, facility_id), "id")
     lot_id = row_int(seed_lot(store, registry, facility_id, source_id), "id")
@@ -204,7 +204,7 @@ def test_run_grade_and_shear_records(store: Store, registry: SpecRegistry) -> No
     assert row_int(updated, "output_kg") == 10
 
 
-def test_bale_target_and_validation(store: Store, registry: SpecRegistry) -> None:
+def test_bale_target_and_validation(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     bale = create_record(
         store,

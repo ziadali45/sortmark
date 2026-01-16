@@ -12,7 +12,7 @@ throughout; prices are cents per kilogram.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -238,5 +238,5 @@ TYRES_SPECS = (
 )
 
 
-def register_tyres(registry: SpecRegistry) -> None:
+def register_tyres(registry: Registry) -> None:
     registry.register_all(TYRES_SPECS)

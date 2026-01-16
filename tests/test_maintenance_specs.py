@@ -7,11 +7,11 @@ from sortmark.domain_maintenance import MAINTENANCE_SPECS, register_maintenance
 from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record, list_records, transition_record, update_record
 from sortmark.schema_maintenance import MAINTENANCE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_plant(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -66,7 +66,7 @@ def test_maintenance_migrations_apply_once(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_register_maintenance_adds_six_entities(registry: SpecRegistry) -> None:
+def test_register_maintenance_adds_six_entities(registry: Registry) -> None:
     assert [(spec.name, spec.table) for spec in MAINTENANCE_SPECS] == [
         ("maintenance-schedule", "maintenance_schedules"),
         ("work-order", "work_orders"),
@@ -83,7 +83,7 @@ def test_register_maintenance_adds_six_entities(registry: SpecRegistry) -> None:
     assert build_registry().get("work-order").status_field == "status"
 
 
-def test_schedule_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_schedule_defaults_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     schedule = create_record(
         store,
@@ -116,7 +116,7 @@ def test_schedule_defaults_and_transitions(store: Store, registry: SpecRegistry)
 
 
 def test_schedule_rejects_bad_interval_and_missing_equipment(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_plant(store, registry)
     with pytest.raises(ValidationError, match="interval_days must be at least 1"):
@@ -147,7 +147,7 @@ def test_schedule_rejects_bad_interval_and_missing_equipment(
     assert list_records(store, registry, "maintenance-schedule") == []
 
 
-def make_work_order(store: Store, registry: SpecRegistry, equipment_id: int) -> dict[str, object]:
+def make_work_order(store: Store, registry: Registry, equipment_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -162,7 +162,7 @@ def make_work_order(store: Store, registry: SpecRegistry, equipment_id: int) -> 
 
 
 def test_work_order_defaults_lifecycle_and_status_guard(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_plant(store, registry)
     order = make_work_order(store, registry, ids["equipment_id"])
@@ -203,7 +203,7 @@ def test_work_order_defaults_lifecycle_and_status_guard(
         )
 
 
-def make_spare(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def make_spare(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -223,7 +223,7 @@ def make_spare(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dic
     )
 
 
-def test_spare_part_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_spare_part_defaults_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     spare = make_spare(store, registry, ids)
     assert spare["unit"] == "each"
@@ -245,7 +245,7 @@ def test_spare_part_defaults_and_transitions(store: Store, registry: SpecRegistr
         )
 
 
-def test_part_line_movement_and_downtime_specs(store: Store, registry: SpecRegistry) -> None:
+def test_part_line_movement_and_downtime_specs(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     order = make_work_order(store, registry, ids["equipment_id"])
     spare = make_spare(store, registry, ids)
