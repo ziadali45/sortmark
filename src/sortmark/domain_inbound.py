@@ -13,7 +13,7 @@ cents throughout.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -210,5 +210,5 @@ INBOUND_SPECS = (
 )
 
 
-def register_inbound(registry: SpecRegistry) -> None:
+def register_inbound(registry: Registry) -> None:
     registry.register_all(INBOUND_SPECS)

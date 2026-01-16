@@ -11,7 +11,7 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
 from sortmark.records import create_record, drop_none, get_record, transition_record, update_record
 from sortmark.records import row_int as _row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
@@ -70,7 +70,7 @@ def downtime_end_minute(start_minute: int, duration_minutes: int) -> int:
 
 def record_downtime(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -114,7 +114,7 @@ def record_downtime(
 
 
 def verify_downtime(
-    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, event_id: int, *, actor: str = "cli"
 ) -> Record:
     """Verify a recorded downtime event for reporting."""
     return transition_record(store, registry, "downtime-event", event_id, "verified", actor=actor)

@@ -19,7 +19,7 @@ per tonne. Status moves only through the declared transitions.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -291,5 +291,5 @@ ENERGY_SPECS = (
 )
 
 
-def register_energy(registry: SpecRegistry) -> None:
+def register_energy(registry: Registry) -> None:
     registry.register_all(ENERGY_SPECS)

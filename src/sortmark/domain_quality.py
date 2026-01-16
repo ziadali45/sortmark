@@ -3,7 +3,7 @@
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     code_field,
@@ -56,5 +56,5 @@ INVOICE_SPEC = EntitySpec(
 )
 
 
-def register_quality(registry: SpecRegistry) -> None:
+def register_quality(registry: Registry) -> None:
     registry.register_all((SAMPLE_SPEC, INVOICE_SPEC))

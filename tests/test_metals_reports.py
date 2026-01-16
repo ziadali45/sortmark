@@ -10,11 +10,11 @@ from sortmark.metals_reports import (
     target_standings,
 )
 from sortmark.records import create_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
@@ -23,7 +23,7 @@ def seed_facility(store: Store, registry: SpecRegistry) -> int:
 
 def seed_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str,
@@ -66,7 +66,7 @@ def seed_lot(
     return row_int(lot, "id")
 
 
-def seed_plant(store: Store, registry: SpecRegistry) -> int:
+def seed_plant(store: Store, registry: Registry) -> int:
     facility_id = seed_facility(store, registry)
     steel_id = seed_lot(
         store,
@@ -124,7 +124,7 @@ def seed_plant(store: Store, registry: SpecRegistry) -> int:
     return facility_id
 
 
-def test_lots_by_metal_type_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_lots_by_metal_type_aggregates(store: Store, registry: Registry) -> None:
     seed_plant(store, registry)
     rows = lots_by_metal_type(store)
     assert rows == [
@@ -149,7 +149,7 @@ def test_lots_by_metal_type_aggregates(store: Store, registry: SpecRegistry) -> 
     ]
 
 
-def test_separation_summaries_exact(store: Store, registry: SpecRegistry) -> None:
+def test_separation_summaries_exact(store: Store, registry: Registry) -> None:
     seed_plant(store, registry)
     assert magnet_summary(store) == {
         "runs": 1,
@@ -175,7 +175,7 @@ def test_separation_summaries_exact(store: Store, registry: SpecRegistry) -> Non
     }
 
 
-def seed_trading(store: Store, registry: SpecRegistry, facility_id: int) -> None:
+def seed_trading(store: Store, registry: Registry, facility_id: int) -> None:
     order = create_record(
         store,
         registry,
@@ -249,7 +249,7 @@ def seed_trading(store: Store, registry: SpecRegistry, facility_id: int) -> None
     )
 
 
-def test_shear_bales_and_targets_exact(store: Store, registry: SpecRegistry) -> None:
+def test_shear_bales_and_targets_exact(store: Store, registry: Registry) -> None:
     facility_id = seed_plant(store, registry)
     seed_trading(store, registry, facility_id)
     assert shear_summary(store) == {
@@ -290,7 +290,7 @@ def test_shear_bales_and_targets_exact(store: Store, registry: SpecRegistry) -> 
     assert targets[0]["shortfall_kg"] == 1500
 
 
-def test_combined_and_empty_metals_report(store: Store, registry: SpecRegistry) -> None:
+def test_combined_and_empty_metals_report(store: Store, registry: Registry) -> None:
     empty = metals_report(store, registry, on_date="2026-03-16")
     assert empty["lot_kg"] == 0
     assert empty["bale_kg"] == 0
