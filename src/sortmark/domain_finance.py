@@ -20,7 +20,7 @@ rewinding a settled one.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -304,5 +304,5 @@ FINANCE_SPECS = (
 )
 
 
-def register_finance(registry: SpecRegistry) -> None:
+def register_finance(registry: Registry) -> None:
     registry.register_all(FINANCE_SPECS)

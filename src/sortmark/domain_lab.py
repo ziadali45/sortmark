@@ -23,7 +23,7 @@ from sortmark.domain_lab_claims import EVIDENCE_KINDS as EVIDENCE_KINDS
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     choice_field,
     code_field,
     date_field,
@@ -245,5 +245,5 @@ LAB_SPECS = (
 )
 
 
-def register_lab(registry: SpecRegistry) -> None:
+def register_lab(registry: Registry) -> None:
     registry.register_all(LAB_SPECS)

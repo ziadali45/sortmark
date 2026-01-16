@@ -12,7 +12,7 @@ of a bar, so every reading is an exact integer.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     choice_field,
     code_field,
     date_field,
@@ -224,5 +224,5 @@ FIRE_SPECS = (
 )
 
 
-def register_fire(registry: SpecRegistry) -> None:
+def register_fire(registry: Registry) -> None:
     registry.register_all(FIRE_SPECS)

@@ -56,19 +56,13 @@ from sortmark.organics import (
     windrow_age_days,
     woodchip_needed_kg,
 )
-from sortmark.records import (
-    create_record,
-    get_record,
-    list_records,
-    row_int,
-    transition_record,
-)
-from sortmark.specs import SpecRegistry
+from sortmark.records import create_record, get_record, list_records, row_int, transition_record
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -80,14 +74,14 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_party(store: Store, registry: SpecRegistry) -> int:
+def seed_party(store: Store, registry: Registry) -> int:
     party = create_record(
         store, registry, "party", {"code": "FARM1", "name": "Hill Farm", "kind": "buyer"}
     )
@@ -96,7 +90,7 @@ def seed_party(store: Store, registry: SpecRegistry) -> int:
 
 def seed_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     code: str,
     *,
@@ -286,7 +280,7 @@ def test_digestate_and_biogas_rules() -> None:
         biogas_verdict(6000, 4001)
 
 
-def test_accept_feedstock_gate_outcomes(store: Store, registry: SpecRegistry) -> None:
+def test_accept_feedstock_gate_outcomes(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     good = seed_batch(store, registry, facility_id, "FB-1")
     result = accept_feedstock(store, registry, row_int(good, "id"))
@@ -306,7 +300,7 @@ def test_accept_feedstock_gate_outcomes(store: Store, registry: SpecRegistry) ->
         accept_feedstock(store, registry, row_int(good, "id"))
 
 
-def test_form_windrow_consumes_accepted_batches(store: Store, registry: SpecRegistry) -> None:
+def test_form_windrow_consumes_accepted_batches(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     first = seed_batch(store, registry, facility_id, "FB-1")
     second = seed_batch(
@@ -347,7 +341,7 @@ def test_form_windrow_consumes_accepted_batches(store: Store, registry: SpecRegi
     assert active["status"] == "active"
 
 
-def test_form_windrow_rolls_back_on_unaccepted_batch(store: Store, registry: SpecRegistry) -> None:
+def test_form_windrow_rolls_back_on_unaccepted_batch(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     accepted = seed_batch(store, registry, facility_id, "FB-1")
     pending = seed_batch(store, registry, facility_id, "FB-2", wet_kg=8000)
@@ -378,7 +372,7 @@ def test_form_windrow_rolls_back_on_unaccepted_batch(store: Store, registry: Spe
 
 
 def seed_windrow(
-    store: Store, registry: SpecRegistry, facility_id: int, code: str = "W-1"
+    store: Store, registry: Registry, facility_id: int, code: str = "W-1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -396,12 +390,12 @@ def seed_windrow(
     )
 
 
-def advance_windrow(store: Store, registry: SpecRegistry, windrow_id: int, *targets: str) -> None:
+def advance_windrow(store: Store, registry: Registry, windrow_id: int, *targets: str) -> None:
     for target in targets:
         transition_record(store, registry, "windrow", windrow_id, target)
 
 
-def test_record_turning_waters_and_reports(store: Store, registry: SpecRegistry) -> None:
+def test_record_turning_waters_and_reports(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
     with pytest.raises(ConflictError):
@@ -437,7 +431,7 @@ def test_record_turning_waters_and_reports(store: Store, registry: SpecRegistry)
     assert row_int(stored, "current_kg") == 40800
 
 
-def test_curing_and_maturity_age_gates(store: Store, registry: SpecRegistry) -> None:
+def test_curing_and_maturity_age_gates(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
     advance_windrow(store, registry, windrow_id, "active")
@@ -455,7 +449,7 @@ def test_curing_and_maturity_age_gates(store: Store, registry: SpecRegistry) -> 
     assert windrow["status"] == "mature"
 
 
-def test_quality_test_grades_and_pathogen_return(store: Store, registry: SpecRegistry) -> None:
+def test_quality_test_grades_and_pathogen_return(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
     advance_windrow(store, registry, windrow_id, "active", "curing", "mature")
@@ -494,7 +488,7 @@ def test_quality_test_grades_and_pathogen_return(store: Store, registry: SpecReg
     assert stored["status"] == "curing"
 
 
-def test_record_screening_restates_windrow(store: Store, registry: SpecRegistry) -> None:
+def test_record_screening_restates_windrow(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")
     advance_windrow(store, registry, windrow_id, "active", "curing", "mature")
@@ -533,7 +527,7 @@ def test_record_screening_restates_windrow(store: Store, registry: SpecRegistry)
 
 
 def seed_digestate_tank(
-    store: Store, registry: SpecRegistry, facility_id: int
+    store: Store, registry: Registry, facility_id: int
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -551,7 +545,7 @@ def seed_digestate_tank(
     )
 
 
-def test_digestate_fill_and_empty(store: Store, registry: SpecRegistry) -> None:
+def test_digestate_fill_and_empty(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     tank_id = row_int(seed_digestate_tank(store, registry, facility_id), "id")
     filled = fill_digestate(store, registry, tank_id, litres=2000)
@@ -570,7 +564,7 @@ def test_digestate_fill_and_empty(store: Store, registry: SpecRegistry) -> None:
     assert whole["solids_kg"] == 1350
 
 
-def test_record_biogas_reading_energy(store: Store, registry: SpecRegistry) -> None:
+def test_record_biogas_reading_energy(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     tank_id = row_int(seed_digestate_tank(store, registry, facility_id), "id")
     result = record_biogas_reading(
@@ -606,7 +600,7 @@ def test_record_biogas_reading_energy(store: Store, registry: SpecRegistry) -> N
     assert weak["energy_kwh"] == 2560
 
 
-def test_book_advance_and_cancel_dispatch(store: Store, registry: SpecRegistry) -> None:
+def test_book_advance_and_cancel_dispatch(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     party_id = seed_party(store, registry)
     windrow_id = row_int(seed_windrow(store, registry, facility_id), "id")

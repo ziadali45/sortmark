@@ -11,7 +11,7 @@ and basis points are integers throughout.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -239,5 +239,5 @@ PLASTICS_SPECS = (
 )
 
 
-def register_plastics(registry: SpecRegistry) -> None:
+def register_plastics(registry: Registry) -> None:
     registry.register_all(PLASTICS_SPECS)

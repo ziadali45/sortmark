@@ -18,12 +18,12 @@ from sortmark.organics_reports import (
     windrow_standings,
 )
 from sortmark.records import create_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -35,7 +35,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_pad(store: Store, registry: SpecRegistry) -> tuple[int, int, int]:
+def seed_pad(store: Store, registry: Registry) -> tuple[int, int, int]:
     """Seed one facility, party and windrow; return their ids."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -65,7 +65,7 @@ def seed_pad(store: Store, registry: SpecRegistry) -> tuple[int, int, int]:
 
 def seed_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     code: str,
     kind: str,
@@ -95,7 +95,7 @@ def seed_batch(
         transition_record(store, registry, "feedstock-batch", row_int(batch, "id"), "accepted")
 
 
-def test_feedstock_by_kind_exact(store: Store, registry: SpecRegistry) -> None:
+def test_feedstock_by_kind_exact(store: Store, registry: Registry) -> None:
     facility_id, _, _ = seed_pad(store, registry)
     seed_batch(store, registry, facility_id, "FB-1", "food_waste", 12000, 7200, accept=True)
     seed_batch(store, registry, facility_id, "FB-2", "green_waste", 8000, 3200)
@@ -118,7 +118,7 @@ def test_feedstock_by_kind_exact(store: Store, registry: SpecRegistry) -> None:
     ]
 
 
-def test_windrow_standings_exact(store: Store, registry: SpecRegistry) -> None:
+def test_windrow_standings_exact(store: Store, registry: Registry) -> None:
     facility_id, _, windrow_id = seed_pad(store, registry)
     closed = create_record(
         store,
@@ -155,7 +155,7 @@ def test_windrow_standings_exact(store: Store, registry: SpecRegistry) -> None:
 
 
 def seed_turning(
-    store: Store, registry: SpecRegistry, windrow_id: int, code: str, temp: int, water: int
+    store: Store, registry: Registry, windrow_id: int, code: str, temp: int, water: int
 ) -> None:
     create_record(
         store,
@@ -174,7 +174,7 @@ def seed_turning(
     )
 
 
-def test_turning_compliance_exact(store: Store, registry: SpecRegistry) -> None:
+def test_turning_compliance_exact(store: Store, registry: Registry) -> None:
     _, _, windrow_id = seed_pad(store, registry)
     assert turning_compliance(store)["turnings"] == 0
     seed_turning(store, registry, windrow_id, "T-1", 620, 800)
@@ -189,7 +189,7 @@ def test_turning_compliance_exact(store: Store, registry: SpecRegistry) -> None:
     }
 
 
-def test_screening_and_quality_summaries(store: Store, registry: SpecRegistry) -> None:
+def test_screening_and_quality_summaries(store: Store, registry: Registry) -> None:
     _, _, windrow_id = seed_pad(store, registry)
     assert screening_summary(store)["screenings"] == 0
     create_record(
@@ -240,7 +240,7 @@ def test_screening_and_quality_summaries(store: Store, registry: SpecRegistry) -
     }
 
 
-def test_digestate_standings_exact(store: Store, registry: SpecRegistry) -> None:
+def test_digestate_standings_exact(store: Store, registry: Registry) -> None:
     facility_id, _, _ = seed_pad(store, registry)
     tank = create_record(
         store,
@@ -274,7 +274,7 @@ def test_digestate_standings_exact(store: Store, registry: SpecRegistry) -> None
 
 
 def seed_biogas_and_dispatch(
-    store: Store, registry: SpecRegistry, facility_id: int, party_id: int
+    store: Store, registry: Registry, facility_id: int, party_id: int
 ) -> None:
     for code, methane, co2, flow in (("BG-1", 5800, 3900, 1200), ("BG-2", 3200, 6100, 800)):
         create_record(
@@ -318,7 +318,7 @@ def seed_biogas_and_dispatch(
             )
 
 
-def test_biogas_and_dispatch_summaries(store: Store, registry: SpecRegistry) -> None:
+def test_biogas_and_dispatch_summaries(store: Store, registry: Registry) -> None:
     facility_id, party_id, _ = seed_pad(store, registry)
     assert biogas_summary(store)["readings"] == 0
     seed_biogas_and_dispatch(store, registry, facility_id, party_id)
@@ -348,7 +348,7 @@ def test_biogas_and_dispatch_summaries(store: Store, registry: SpecRegistry) -> 
     ]
 
 
-def test_combined_organics_report(store: Store, registry: SpecRegistry) -> None:
+def test_combined_organics_report(store: Store, registry: Registry) -> None:
     facility_id, party_id, windrow_id = seed_pad(store, registry)
     seed_batch(store, registry, facility_id, "FB-1", "food_waste", 12000, 7200, accept=True)
     seed_turning(store, registry, windrow_id, "T-1", 620, 800)

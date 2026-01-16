@@ -10,7 +10,7 @@ from sortmark.errors import ValidationError
 from sortmark.specs import (
     EntitySpec,
     FieldSpec,
-    SpecRegistry,
+    Registry,
     choice_field,
     code_field,
     date_field,
@@ -237,5 +237,5 @@ PEOPLE_SPECS = (
 )
 
 
-def register_people(registry: SpecRegistry) -> None:
+def register_people(registry: Registry) -> None:
     registry.register_all(PEOPLE_SPECS)

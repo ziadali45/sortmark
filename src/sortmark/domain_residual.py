@@ -13,7 +13,7 @@ from sortmark.specs import (
     ACTIVE_TRANSITIONS,
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -234,5 +234,5 @@ RESIDUAL_SPECS = (
 )
 
 
-def register_residual(registry: SpecRegistry) -> None:
+def register_residual(registry: Registry) -> None:
     registry.register_all(RESIDUAL_SPECS)

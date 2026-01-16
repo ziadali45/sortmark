@@ -5,12 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tests.test_packaging_specs import (
-    packaging_registry,
-    packaging_store,
-    seed_base,
-    seed_item,
-)
+from tests.test_packaging_specs import packaging_registry, packaging_store, seed_base, seed_item
 
 from sortmark.cli_packaging import PACKAGING_COMMAND_PERMISSIONS, add_packaging_commands
 from sortmark.errors import ConflictError, ValidationError
@@ -35,12 +30,12 @@ from sortmark.packaging import (
 )
 from sortmark.packaging_reports import packaging_report
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return packaging_registry()
 
 
@@ -97,7 +92,7 @@ def test_wrap_verdict_and_pallet_deposit() -> None:
 
 
 def seed_stocked_item(
-    store: Store, registry: SpecRegistry, ids: dict[str, int]
+    store: Store, registry: Registry, ids: dict[str, int]
 ) -> dict[str, object]:
     """Film item with two batches: 50 at 1200, then 50 at 1400."""
     item = seed_item(store, registry, ids)
@@ -127,7 +122,7 @@ def seed_stocked_item(
     return stored
 
 
-def test_receive_batch_blends_cost_and_balance(store: Store, registry: SpecRegistry) -> None:
+def test_receive_batch_blends_cost_and_balance(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_stocked_item(store, registry, ids)
     assert item["on_hand"] == 100
@@ -145,7 +140,7 @@ def test_receive_batch_blends_cost_and_balance(store: Store, registry: SpecRegis
         )
 
 
-def test_issue_packaging_fifo_allocations_exact(store: Store, registry: SpecRegistry) -> None:
+def test_issue_packaging_fifo_allocations_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_stocked_item(store, registry, ids)
     issued = issue_packaging(
@@ -175,7 +170,7 @@ def test_issue_packaging_fifo_allocations_exact(store: Store, registry: SpecRegi
     ]
 
 
-def test_issue_packaging_refuses_beyond_shelf(store: Store, registry: SpecRegistry) -> None:
+def test_issue_packaging_refuses_beyond_shelf(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_stocked_item(store, registry, ids)
     with pytest.raises(ConflictError, match="holds 100, cannot issue 101"):
@@ -190,7 +185,7 @@ def test_issue_packaging_refuses_beyond_shelf(store: Store, registry: SpecRegist
     assert get_record(store, registry, "packaging-item", row_int(item, "id"))["on_hand"] == 100
 
 
-def test_reconcile_count_restates_balance(store: Store, registry: SpecRegistry) -> None:
+def test_reconcile_count_restates_balance(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_stocked_item(store, registry, ids)
     count = create_record(
@@ -215,7 +210,7 @@ def test_reconcile_count_restates_balance(store: Store, registry: SpecRegistry) 
     assert get_record(store, registry, "packaging-item", row_int(item, "id"))["on_hand"] == 97
 
 
-def test_use_labels_closes_batch_when_accounted(store: Store, registry: SpecRegistry) -> None:
+def test_use_labels_closes_batch_when_accounted(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     batch = create_record(
         store,
@@ -240,7 +235,7 @@ def test_use_labels_closes_batch_when_accounted(store: Store, registry: SpecRegi
     assert stored["status"] == "closed"
 
 
-def test_move_pallets_directions_and_deposit(store: Store, registry: SpecRegistry) -> None:
+def test_move_pallets_directions_and_deposit(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     pool = create_record(
         store,
@@ -266,7 +261,7 @@ def test_move_pallets_directions_and_deposit(store: Store, registry: SpecRegistr
     assert stored["on_hand"] == 80
 
 
-def test_wrap_check_and_supplier_return_credit(store: Store, registry: SpecRegistry) -> None:
+def test_wrap_check_and_supplier_return_credit(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_stocked_item(store, registry, ids)
     check = record_wrap_check(
@@ -303,7 +298,7 @@ def test_wrap_check_and_supplier_return_credit(store: Store, registry: SpecRegis
     assert get_record(store, registry, "packaging-item", row_int(item, "id"))["on_hand"] == 97
 
 
-def test_packaging_report_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_packaging_report_exact_aggregates(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_stocked_item(store, registry, ids)
     issue_packaging(

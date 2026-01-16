@@ -11,7 +11,7 @@ is integer tenths of a decibel, matching the schema.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -210,5 +210,5 @@ ENV_SPECS = (
 )
 
 
-def register_env(registry: SpecRegistry) -> None:
+def register_env(registry: Registry) -> None:
     registry.register_all(ENV_SPECS)

@@ -11,7 +11,7 @@ calendar arithmetic on the sampled date.
 from sortmark.emission_rules import utilisation_bp
 from sortmark.errors import ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import add_days
 
@@ -65,7 +65,7 @@ def retest_due_on(sampled_on: str, classification: str) -> str:
 
 def assess_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     sample_id: int,
     *,
     actor: str = "cli",
@@ -94,7 +94,7 @@ def assess_sample(
 
 def record_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -112,7 +112,7 @@ def record_sample(
 
 def schedule_retest(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     sample_id: int,
     *,
     actor: str = "cli",
