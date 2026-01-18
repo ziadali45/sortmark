@@ -10,7 +10,7 @@ from sortmark.ewaste import recovery_yield_bp, yield_verdict
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int
 from sortmark.records import summary_int as _sum_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
@@ -259,7 +259,7 @@ def open_intakes(store: Store, *, on_date: str) -> Records:
     ]
 
 
-def ewaste_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def ewaste_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined e-waste report for intakes, lots and shipments."""
     require_date("on_date", on_date)
     intakes = intakes_by_category(store)
