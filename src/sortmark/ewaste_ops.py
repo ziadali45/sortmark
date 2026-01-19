@@ -40,13 +40,14 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_choice
 
 
+@atomic
 def accept_device_intake(
-    store: Store, registry: SpecRegistry, intake_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, intake_id: int, *, actor: str = "cli"
 ) -> Record:
     """Gate a received intake and value its expected recovery.
 
@@ -55,38 +56,37 @@ def accept_device_intake(
     the category recovery share and value, priced in the same
     transaction that moves the status.
     """
-    with store.transaction():
-        intake = get_record(store, registry, "device-intake", intake_id)
-        if str(intake["status"]) not in ("received", "quarantined"):
-            raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
-        units = row_int(intake, "units")
-        data_bearing = row_int(intake, "data_bearing_units")
-        if data_bearing > units:
-            raise ValidationError("data_bearing_units exceeds units")
-        if row_int(intake, "battery_units") > units:
-            raise ValidationError("battery_units exceeds units")
-        hazardous = row_int(intake, "hazardous_bp")
-        contamination = row_int(intake, "contamination_bp")
-        verdict = intake_verdict(hazardous, contamination)
-        category = str(intake["category"])
-        gross = row_int(intake, "gross_grams")
-        expected = expected_recovered_grams(gross, category)
-        total = intake_value_cents(gross, category)
-        update_record(
-            store,
-            registry,
-            "device-intake",
-            intake_id,
-            {"expected_recovered_grams": expected, "total_cents": total},
-            actor=actor,
+    intake = get_record(store, registry, "device-intake", intake_id)
+    if str(intake["status"]) not in ("received", "quarantined"):
+        raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
+    units = row_int(intake, "units")
+    data_bearing = row_int(intake, "data_bearing_units")
+    if data_bearing > units:
+        raise ValidationError("data_bearing_units exceeds units")
+    if row_int(intake, "battery_units") > units:
+        raise ValidationError("battery_units exceeds units")
+    hazardous = row_int(intake, "hazardous_bp")
+    contamination = row_int(intake, "contamination_bp")
+    verdict = intake_verdict(hazardous, contamination)
+    category = str(intake["category"])
+    gross = row_int(intake, "gross_grams")
+    expected = expected_recovered_grams(gross, category)
+    total = intake_value_cents(gross, category)
+    update_record(
+        store,
+        registry,
+        "device-intake",
+        intake_id,
+        {"expected_recovered_grams": expected, "total_cents": total},
+        actor=actor,
+    )
+    target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
+    if target == str(intake["status"]):
+        updated = get_record(store, registry, "device-intake", intake_id)
+    else:
+        updated = transition_record(
+            store, registry, "device-intake", intake_id, target, actor=actor
         )
-        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
-        if target == str(intake["status"]):
-            updated = get_record(store, registry, "device-intake", intake_id)
-        else:
-            updated = transition_record(
-                store, registry, "device-intake", intake_id, target, actor=actor
-            )
     return {
         "intake": updated,
         "verdict": verdict,
@@ -99,7 +99,7 @@ def accept_device_intake(
 
 def complete_dismantle_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     recovered_grams: int,
@@ -176,7 +176,7 @@ def complete_dismantle_batch(
 
 def book_circuit_board_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -217,7 +217,7 @@ def book_circuit_board_lot(
 
 
 def classify_battery_lot(
-    store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, lot_id: int, *, actor: str = "cli"
 ) -> Record:
     """Classify a stored battery lot and price its disposal.
 
