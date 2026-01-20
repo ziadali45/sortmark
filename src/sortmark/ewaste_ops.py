@@ -97,6 +97,7 @@ def accept_device_intake(
     }
 
 
+@atomic
 def complete_dismantle_batch(
     store: Store,
     registry: Registry,
@@ -120,50 +121,44 @@ def complete_dismantle_batch(
     require_non_negative("residue_grams", residue_grams)
     require_non_negative("hazardous_grams", hazardous_grams)
     require_non_negative("units_processed", units_processed)
-    with store.transaction():
-        batch = get_record(store, registry, "dismantle-batch", batch_id)
-        if str(batch["status"]) not in ("planned", "in_progress"):
-            raise ConflictError(f"dismantle batch {batch['code']} is {batch['status']}")
-        input_grams = row_int(batch, "input_grams")
-        require_positive("input_grams", input_grams)
-        loss = dismantle_loss_grams(input_grams, recovered_grams, residue_grams, hazardous_grams)
-        category = "mixed"
-        intake_id = batch["device_intake_id"]
-        if intake_id is not None:
-            intake = get_record(store, registry, "device-intake", int(str(intake_id)))
-            require_at_facility(intake, row_int(batch, "facility_id"), "device intake")
-            if str(intake["status"]) not in ("accepted", "dismantled"):
-                raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
-            if input_grams > row_int(intake, "gross_grams"):
-                raise ValidationError("input_grams exceeds the intake gross_grams")
-            if units_processed > row_int(intake, "units"):
-                raise ValidationError("units_processed exceeds the intake units")
-            category = str(intake["category"])
-        update_record(
-            store,
-            registry,
-            "dismantle-batch",
-            batch_id,
-            {
-                "recovered_grams": recovered_grams,
-                "residue_grams": residue_grams,
-                "hazardous_grams": hazardous_grams,
-                "units_processed": units_processed,
-            },
-            actor=actor,
+    batch = get_record(store, registry, "dismantle-batch", batch_id)
+    if str(batch["status"]) not in ("planned", "in_progress"):
+        raise ConflictError(f"dismantle batch {batch['code']} is {batch['status']}")
+    input_grams = row_int(batch, "input_grams")
+    require_positive("input_grams", input_grams)
+    loss = dismantle_loss_grams(input_grams, recovered_grams, residue_grams, hazardous_grams)
+    category = "mixed"
+    intake_id = batch["device_intake_id"]
+    if intake_id is not None:
+        intake = get_record(store, registry, "device-intake", int(str(intake_id)))
+        require_at_facility(intake, row_int(batch, "facility_id"), "device intake")
+        if str(intake["status"]) not in ("accepted", "dismantled"):
+            raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
+        if input_grams > row_int(intake, "gross_grams"):
+            raise ValidationError("input_grams exceeds the intake gross_grams")
+        if units_processed > row_int(intake, "units"):
+            raise ValidationError("units_processed exceeds the intake units")
+        category = str(intake["category"])
+    update_record(
+        store,
+        registry,
+        "dismantle-batch",
+        batch_id,
+        {
+            "recovered_grams": recovered_grams,
+            "residue_grams": residue_grams,
+            "hazardous_grams": hazardous_grams,
+            "units_processed": units_processed,
+        },
+        actor=actor,
+    )
+    updated = transition_record(
+        store, registry, "dismantle-batch", batch_id, "completed", actor=actor
+    )
+    if intake_id is not None and str(intake["status"]) == "accepted":
+        transition_record(
+            store, registry, "device-intake", int(str(intake_id)), "dismantled", actor=actor
         )
-        updated = transition_record(
-            store, registry, "dismantle-batch", batch_id, "completed", actor=actor
-        )
-        if intake_id is not None and str(intake["status"]) == "accepted":
-            transition_record(
-                store,
-                registry,
-                "device-intake",
-                int(str(intake_id)),
-                "dismantled",
-                actor=actor,
-            )
     yield_bp = recovery_yield_bp(recovered_grams, input_grams)
     return {
         "batch": updated,
@@ -174,6 +169,7 @@ def complete_dismantle_batch(
     }
 
 
+@atomic
 def book_circuit_board_lot(
     store: Store,
     registry: Registry,
@@ -198,21 +194,20 @@ def book_circuit_board_lot(
     require_non_negative("price_cents_per_kg", price_cents_per_kg)
     price = price_cents_per_kg or board_price_cents_per_kg(grade)
     total = board_value_at_price_cents(grams, price, contamination_bp)
-    with store.transaction():
-        _batch_at_facility(store, registry, dismantle_batch_id, facility_id)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "grade": grade,
-            "grams": grams,
-            "contamination_bp": contamination_bp,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if dismantle_batch_id is not None:
-            values["dismantle_batch_id"] = dismantle_batch_id
-        lot = create_record(store, registry, "circuit-board-lot", values, actor=actor)
+    _batch_at_facility(store, registry, dismantle_batch_id, facility_id)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "label": label,
+        "grade": grade,
+        "grams": grams,
+        "contamination_bp": contamination_bp,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if dismantle_batch_id is not None:
+        values["dismantle_batch_id"] = dismantle_batch_id
+    lot = create_record(store, registry, "circuit-board-lot", values, actor=actor)
     return {"lot": lot, "price_cents_per_kg": price, "total_cents": total}
 
 
