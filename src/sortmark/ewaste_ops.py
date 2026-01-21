@@ -211,6 +211,7 @@ def book_circuit_board_lot(
     return {"lot": lot, "price_cents_per_kg": price, "total_cents": total}
 
 
+@atomic
 def classify_battery_lot(
     store: Store, registry: Registry, lot_id: int, *, actor: str = "cli"
 ) -> Record:
@@ -220,30 +221,29 @@ def classify_battery_lot(
     state of charge; high and critical lots are quarantined in
     the same transaction that stores the class and fee.
     """
-    with store.transaction():
-        lot = get_record(store, registry, "battery-lot", lot_id)
-        if str(lot["status"]) not in ("stored", "quarantined"):
-            raise ConflictError(f"battery lot {lot['code']} is {lot['status']}")
-        chemistry = str(lot["chemistry"])
-        units = row_int(lot, "units")
-        damaged = row_int(lot, "damaged_units")
-        charge = row_int(lot, "state_of_charge_bp")
-        hazard = battery_hazard_class(chemistry, damaged, units, charge)
-        fee = battery_disposal_fee_cents(row_int(lot, "grams"), hazard)
-        update_record(
-            store,
-            registry,
-            "battery-lot",
-            lot_id,
-            {"hazard_class": hazard, "total_cents": fee},
-            actor=actor,
+    lot = get_record(store, registry, "battery-lot", lot_id)
+    if str(lot["status"]) not in ("stored", "quarantined"):
+        raise ConflictError(f"battery lot {lot['code']} is {lot['status']}")
+    chemistry = str(lot["chemistry"])
+    units = row_int(lot, "units")
+    damaged = row_int(lot, "damaged_units")
+    charge = row_int(lot, "state_of_charge_bp")
+    hazard = battery_hazard_class(chemistry, damaged, units, charge)
+    fee = battery_disposal_fee_cents(row_int(lot, "grams"), hazard)
+    update_record(
+        store,
+        registry,
+        "battery-lot",
+        lot_id,
+        {"hazard_class": hazard, "total_cents": fee},
+        actor=actor,
+    )
+    if hazard in ("high", "critical") and str(lot["status"]) == "stored":
+        updated = transition_record(
+            store, registry, "battery-lot", lot_id, "quarantined", actor=actor
         )
-        if hazard in ("high", "critical") and str(lot["status"]) == "stored":
-            updated = transition_record(
-                store, registry, "battery-lot", lot_id, "quarantined", actor=actor
-            )
-        else:
-            updated = get_record(store, registry, "battery-lot", lot_id)
+    else:
+        updated = get_record(store, registry, "battery-lot", lot_id)
     return {
         "lot": updated,
         "hazard_class": hazard,
