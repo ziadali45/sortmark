@@ -18,8 +18,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 DOMESTIC_DOC_TYPES = ("waste_transfer_note", "packing_list")
@@ -90,16 +90,17 @@ def document_blockers(documents: Records, *, export_flag: str, on_date: str) -> 
     return tuple(f"export document {doc_type} is not verified" for doc_type in status.outstanding)
 
 
-def shipment_documents(store: Store, registry: SpecRegistry, shipment_id: int) -> Records:
+def shipment_documents(store: Store, registry: Registry, shipment_id: int) -> Records:
     """Every checklist document recorded against a shipment."""
     return list_all_records(
         store, registry, "export-document", filters={"shipment_id": shipment_id}
     )
 
 
+@atomic
 def create_export_checklist(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     shipment_id: int,
     *,
     code_prefix: str,
@@ -122,25 +123,25 @@ def create_export_checklist(
     if include_optional:
         wanted.extend((doc_type, "optional") for doc_type in OPTIONAL_DOC_TYPES)
     created: Records = []
-    with store.transaction():
-        for doc_type, requirement in wanted:
-            if doc_type in existing:
-                continue
-            values: Record = {
-                "code": f"{code_prefix}-{doc_type.upper()}",
-                "shipment_id": shipment_id,
-                "doc_type": doc_type,
-                "requirement": requirement,
-            }
-            if booking_id is not None:
-                values["booking_id"] = booking_id
-            created.append(create_record(store, registry, "export-document", values, actor=actor))
+    for doc_type, requirement in wanted:
+        if doc_type in existing:
+            continue
+        values: Record = {
+            "code": f"{code_prefix}-{doc_type.upper()}",
+            "shipment_id": shipment_id,
+            "doc_type": doc_type,
+            "requirement": requirement,
+        }
+        if booking_id is not None:
+            values["booking_id"] = booking_id
+        created.append(create_record(store, registry, "export-document", values, actor=actor))
     return created
 
 
+@atomic
 def prepare_document(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     document_id: int,
     *,
     reference: str,
@@ -156,21 +157,21 @@ def prepare_document(
             raise ValidationError("expires_on is before issued_on")
     if not reference.strip():
         raise ValidationError("reference must be a non-empty string")
-    with store.transaction():
-        transition_record(store, registry, "export-document", document_id, "prepared", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "export-document",
-            document_id,
-            {"reference": reference, "issued_on": issued_on, "expires_on": expires_on},
-            actor=actor,
-        )
+    transition_record(store, registry, "export-document", document_id, "prepared", actor=actor)
+    return update_record(
+        store,
+        registry,
+        "export-document",
+        document_id,
+        {"reference": reference, "issued_on": issued_on, "expires_on": expires_on},
+        actor=actor,
+    )
 
 
+@atomic
 def verify_document(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     document_id: int,
     *,
     verified_by: str,
@@ -185,13 +186,7 @@ def verify_document(
         raise ConflictError(f"document {document['code']} expired {expires}")
     if not verified_by.strip():
         raise ValidationError("verified_by must be a non-empty string")
-    with store.transaction():
-        transition_record(store, registry, "export-document", document_id, "verified", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "export-document",
-            document_id,
-            {"verified_by": verified_by},
-            actor=actor,
-        )
+    transition_record(store, registry, "export-document", document_id, "verified", actor=actor)
+    return update_record(
+        store, registry, "export-document", document_id, {"verified_by": verified_by}, actor=actor
+    )
