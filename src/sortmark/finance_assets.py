@@ -9,21 +9,16 @@ declared status transitions, with exact cents from
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.finance import book_value_cents, depreciable_cents, depreciation_for_months
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import (
-    create_record,
-    get_record,
-    row_int,
-    transition_record,
-    update_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def run_depreciation(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     asset_id: int,
@@ -54,45 +49,43 @@ def run_depreciation(
     )
     accumulated = row_int(asset, "accumulated_cents") + amount
     months_after = min(life, elapsed + months)
-    with store.transaction():
-        entry = create_record(
-            store,
-            registry,
-            "depreciation-entry",
-            {
-                "code": code,
-                "asset_id": asset_id,
-                "period_start": period_start,
-                "period_end": period_end,
-                "months": months_after - elapsed,
-                "amount_cents": amount,
-                "accumulated_after_cents": accumulated,
-                "book_value_after_cents": book_value_cents(
-                    row_int(asset, "cost_cents"), accumulated
-                ),
-            },
-            actor=actor,
+    entry = create_record(
+        store,
+        registry,
+        "depreciation-entry",
+        {
+            "code": code,
+            "asset_id": asset_id,
+            "period_start": period_start,
+            "period_end": period_end,
+            "months": months_after - elapsed,
+            "amount_cents": amount,
+            "accumulated_after_cents": accumulated,
+            "book_value_after_cents": book_value_cents(row_int(asset, "cost_cents"), accumulated),
+        },
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "fixed-asset",
+        asset_id,
+        {"accumulated_cents": accumulated, "months_depreciated": months_after},
+        actor=actor,
+    )
+    if accumulated >= depreciable_cents(
+        row_int(asset, "cost_cents"), row_int(asset, "residual_cents")
+    ):
+        transition_record(
+            store, registry, "fixed-asset", asset_id, "fully_depreciated", actor=actor
         )
-        update_record(
-            store,
-            registry,
-            "fixed-asset",
-            asset_id,
-            {"accumulated_cents": accumulated, "months_depreciated": months_after},
-            actor=actor,
-        )
-        if accumulated >= depreciable_cents(
-            row_int(asset, "cost_cents"), row_int(asset, "residual_cents")
-        ):
-            transition_record(
-                store, registry, "fixed-asset", asset_id, "fully_depreciated", actor=actor
-            )
     return entry
 
 
+@atomic
 def dispose_asset(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     asset_id: int,
     *,
     proceeds_cents: int,
@@ -108,18 +101,15 @@ def dispose_asset(
     if disposed_on < str(asset["acquired_on"]):
         raise ValidationError("disposed_on must not be before acquired_on")
     book = book_value_cents(row_int(asset, "cost_cents"), row_int(asset, "accumulated_cents"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "fixed-asset",
-            asset_id,
-            {"disposal_proceeds_cents": proceeds_cents, "disposed_on": disposed_on},
-            actor=actor,
-        )
-        disposed = transition_record(
-            store, registry, "fixed-asset", asset_id, "disposed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "fixed-asset",
+        asset_id,
+        {"disposal_proceeds_cents": proceeds_cents, "disposed_on": disposed_on},
+        actor=actor,
+    )
+    disposed = transition_record(store, registry, "fixed-asset", asset_id, "disposed", actor=actor)
     return {
         "asset": disposed,
         "book_value_cents": book,
