@@ -18,12 +18,12 @@ from sortmark.fire import (
     zone_stock_bp,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 
-def zone_risk_register(store: Store, registry: SpecRegistry) -> Records:
+def zone_risk_register(store: Store, registry: Registry) -> Records:
     """Every zone by live risk score, highest first."""
     rows: Records = []
     for zone in list_all_records(store, registry, "fire-zone"):
@@ -50,7 +50,7 @@ def zone_risk_register(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def extinguisher_due_list(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def extinguisher_due_list(store: Store, registry: Registry, *, on_date: str) -> Records:
     """In-service and overdue extinguishers by next service date."""
     require_date("on_date", on_date)
     rows: Records = []
@@ -76,7 +76,7 @@ def extinguisher_due_list(store: Store, registry: SpecRegistry, *, on_date: str)
     return rows
 
 
-def alarm_test_summary(store: Store, registry: SpecRegistry) -> Records:
+def alarm_test_summary(store: Store, registry: Registry) -> Records:
     """Alarm device pass rates grouped by facility."""
     grouped: dict[int, Record] = {}
     tests = rows_by_status(store, registry, "fire-alarm-test", ("recorded", "verified"))
@@ -98,7 +98,7 @@ def alarm_test_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def hydrant_adequacy(store: Store, registry: SpecRegistry) -> Records:
+def hydrant_adequacy(store: Store, registry: Registry) -> Records:
     """Latest hydrant check per location with its adequacy verdict."""
     latest: dict[str, Record] = {}
     checks = rows_by_status(store, registry, "hydrant-check", ("recorded", "verified"))
@@ -125,7 +125,7 @@ def hydrant_adequacy(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def open_thermal_alarms(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def open_thermal_alarms(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Raised and acknowledged alarms with age and severity."""
     require_date("on_date", on_date)
     cameras = {
@@ -155,7 +155,7 @@ def open_thermal_alarms(store: Store, registry: SpecRegistry, *, on_date: str) -
     return rows
 
 
-def hot_load_summary(store: Store, registry: SpecRegistry) -> Records:
+def hot_load_summary(store: Store, registry: Registry) -> Records:
     """Hot load events grouped by handling band and action."""
     grouped: dict[tuple[str, str], Record] = {}
     for event in list_all_records(store, registry, "hot-load-event"):
@@ -173,7 +173,7 @@ def hot_load_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def fire_watch_compliance(store: Store, registry: SpecRegistry) -> Records:
+def fire_watch_compliance(store: Store, registry: Registry) -> Records:
     """Watch completion and check coverage grouped by zone."""
     grouped: dict[int, Record] = {}
     for watch in list_all_records(store, registry, "fire-watch"):
@@ -209,7 +209,7 @@ def fire_watch_compliance(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def fire_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def fire_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined fire prevention report for one date."""
     require_date("on_date", on_date)
     zones = zone_risk_register(store, registry)
