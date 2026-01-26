@@ -9,21 +9,16 @@ threshold.
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.fire_rules import thermal_excess_x10, thermal_severity
 from sortmark.money import require_non_negative
-from sortmark.records import (
-    create_record,
-    get_record,
-    row_int,
-    transition_record,
-    update_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def raise_thermal_alarm(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     camera_id: int,
     *,
     code: str,
@@ -34,25 +29,24 @@ def raise_thermal_alarm(
     """Raise a thermal alarm past an active camera's threshold."""
     require_date("raised_on", raised_on)
     require_non_negative("peak_celsius_x10", peak_celsius_x10)
-    with store.transaction():
-        camera = get_record(store, registry, "thermal-camera", camera_id)
-        if str(camera["status"]) != "active":
-            raise ConflictError(f"camera {camera['code']} is {camera['status']}")
-        threshold = row_int(camera, "threshold_celsius_x10")
-        if peak_celsius_x10 <= threshold:
-            raise ValidationError(f"peak {peak_celsius_x10} does not exceed threshold {threshold}")
-        alarm = create_record(
-            store,
-            registry,
-            "thermal-alarm",
-            {
-                "code": code,
-                "camera_id": camera_id,
-                "raised_on": raised_on,
-                "peak_celsius_x10": peak_celsius_x10,
-            },
-            actor=actor,
-        )
+    camera = get_record(store, registry, "thermal-camera", camera_id)
+    if str(camera["status"]) != "active":
+        raise ConflictError(f"camera {camera['code']} is {camera['status']}")
+    threshold = row_int(camera, "threshold_celsius_x10")
+    if peak_celsius_x10 <= threshold:
+        raise ValidationError(f"peak {peak_celsius_x10} does not exceed threshold {threshold}")
+    alarm = create_record(
+        store,
+        registry,
+        "thermal-alarm",
+        {
+            "code": code,
+            "camera_id": camera_id,
+            "raised_on": raised_on,
+            "peak_celsius_x10": peak_celsius_x10,
+        },
+        actor=actor,
+    )
     return {
         "alarm": alarm,
         "excess_celsius_x10": thermal_excess_x10(peak_celsius_x10, threshold),
@@ -60,9 +54,10 @@ def raise_thermal_alarm(
     }
 
 
+@atomic
 def clear_thermal_alarm(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     alarm_id: int,
     *,
     cleared_on: str,
@@ -72,15 +67,14 @@ def clear_thermal_alarm(
 ) -> Record:
     """Acknowledge then clear a thermal alarm, or mark it false."""
     require_date("cleared_on", cleared_on)
-    with store.transaction():
-        alarm = get_record(store, registry, "thermal-alarm", alarm_id)
-        if str(alarm["status"]) not in ("raised", "acknowledged"):
-            raise ConflictError(f"thermal alarm {alarm['code']} is {alarm['status']}")
-        if cleared_on < str(alarm["raised_on"]):
-            raise ValidationError("cleared_on must not be before raised_on")
-        values: Record = {"cleared_on": cleared_on}
-        if acknowledged_by:
-            values["acknowledged_by"] = acknowledged_by
-        update_record(store, registry, "thermal-alarm", alarm_id, values, actor=actor)
-        target = "false_alarm" if false_alarm else "cleared"
-        return transition_record(store, registry, "thermal-alarm", alarm_id, target, actor=actor)
+    alarm = get_record(store, registry, "thermal-alarm", alarm_id)
+    if str(alarm["status"]) not in ("raised", "acknowledged"):
+        raise ConflictError(f"thermal alarm {alarm['code']} is {alarm['status']}")
+    if cleared_on < str(alarm["raised_on"]):
+        raise ValidationError("cleared_on must not be before raised_on")
+    values: Record = {"cleared_on": cleared_on}
+    if acknowledged_by:
+        values["acknowledged_by"] = acknowledged_by
+    update_record(store, registry, "thermal-alarm", alarm_id, values, actor=actor)
+    target = "false_alarm" if false_alarm else "cleared"
+    return transition_record(store, registry, "thermal-alarm", alarm_id, target, actor=actor)
