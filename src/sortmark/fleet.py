@@ -195,6 +195,7 @@ def record_odometer(
     return {"reading": reading, "distance_km": odometer_km - previous}
 
 
+@atomic
 def complete_vehicle_inspection(
     store: Store,
     registry: Registry,
@@ -205,28 +206,26 @@ def complete_vehicle_inspection(
     actor: str = "cli",
 ) -> Record:
     """Complete a planned inspection with its exact score/outcome."""
-    with store.transaction():
-        inspection = get_record(store, registry, "vehicle-inspection", inspection_id)
-        if str(inspection["status"]) != "planned":
-            raise ConflictError(
-                f"vehicle inspection {inspection['code']} is {inspection['status']}, not planned"
-            )
-        score, outcome = inspection_outcome(
-            checks_passed, row_int(inspection, "checks_total"), defects
+    inspection = get_record(store, registry, "vehicle-inspection", inspection_id)
+    if str(inspection["status"]) != "planned":
+        raise ConflictError(
+            f"vehicle inspection {inspection['code']} is {inspection['status']}, not planned"
         )
-        update_record(
-            store,
-            registry,
-            "vehicle-inspection",
-            inspection_id,
-            {"checks_passed": checks_passed, "defects": defects, "score_bp": score},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "vehicle-inspection", inspection_id, outcome, actor=actor
-        )
+    score, outcome = inspection_outcome(checks_passed, row_int(inspection, "checks_total"), defects)
+    update_record(
+        store,
+        registry,
+        "vehicle-inspection",
+        inspection_id,
+        {"checks_passed": checks_passed, "defects": defects, "score_bp": score},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "vehicle-inspection", inspection_id, outcome, actor=actor
+    )
 
 
+@atomic
 def complete_fleet_service(
     store: Store,
     registry: Registry,
@@ -254,45 +253,45 @@ def complete_fleet_service(
         interval_days=interval_days,
         interval_km=interval_km,
     )
-    with store.transaction():
-        service = get_record(store, registry, "fleet-service", service_id)
-        if str(service["status"]) != "scheduled":
-            raise ConflictError(
-                f"fleet service {service['code']} is {service['status']}, not scheduled"
-            )
-        update_record(
+    service = get_record(store, registry, "fleet-service", service_id)
+    if str(service["status"]) != "scheduled":
+        raise ConflictError(
+            f"fleet service {service['code']} is {service['status']}, not scheduled"
+        )
+    update_record(
+        store,
+        registry,
+        "fleet-service",
+        service_id,
+        {
+            "completed_on": completed_on,
+            "completed_odometer_km": odometer_km,
+            "cost_cents": cost_cents,
+        },
+        actor=actor,
+    )
+    completed = transition_record(
+        store, registry, "fleet-service", service_id, "completed", actor=actor
+    )
+    following = None
+    if next_code:
+        following = create_record(
             store,
             registry,
             "fleet-service",
-            service_id,
             {
-                "completed_on": completed_on,
-                "completed_odometer_km": odometer_km,
-                "cost_cents": cost_cents,
+                "code": next_code,
+                "vehicle_id": row_int(service, "vehicle_id"),
+                "kind": str(service["kind"]),
+                "due_on": due.due_on,
+                "due_odometer_km": due.due_odometer_km,
             },
             actor=actor,
         )
-        completed = transition_record(
-            store, registry, "fleet-service", service_id, "completed", actor=actor
-        )
-        following = None
-        if next_code:
-            following = create_record(
-                store,
-                registry,
-                "fleet-service",
-                {
-                    "code": next_code,
-                    "vehicle_id": row_int(service, "vehicle_id"),
-                    "kind": str(service["kind"]),
-                    "due_on": due.due_on,
-                    "due_odometer_km": due.due_odometer_km,
-                },
-                actor=actor,
-            )
     return {"service": completed, "next_service": following, "next_due": due}
 
 
+@atomic
 def sweep_driver_checks(
     store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
@@ -303,16 +302,15 @@ def sweep_driver_checks(
     """
     require_date("on_date", on_date)
     moved: Records = []
-    with store.transaction():
-        checks = list_all_records(store, registry, "driver-check")
-        for check in checks:
-            if str(check["status"]) == "suspended":
-                continue
-            target = licence_status(str(check["licence_expires_on"]), on_date)
-            if target != str(check["status"]):
-                moved.append(
-                    transition_record(
-                        store, registry, "driver-check", row_int(check, "id"), target, actor=actor
-                    )
+    checks = list_all_records(store, registry, "driver-check")
+    for check in checks:
+        if str(check["status"]) == "suspended":
+            continue
+        target = licence_status(str(check["licence_expires_on"]), on_date)
+        if target != str(check["status"]):
+            moved.append(
+                transition_record(
+                    store, registry, "driver-check", row_int(check, "id"), target, actor=actor
                 )
+            )
     return {"on_date": on_date, "moved": len(moved), "checks": moved}
