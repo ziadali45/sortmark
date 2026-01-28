@@ -15,12 +15,12 @@ from sortmark.fleet import (
     tyre_life_bp,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import parse_date, require_date
 
 
-def tank_levels(store: Store, registry: SpecRegistry) -> Records:
+def tank_levels(store: Store, registry: Registry) -> Records:
     """Every tank with fill share, ullage and reorder flag."""
     rows: Records = []
     for tank in list_all_records(store, registry, "fuel-tank"):
@@ -44,7 +44,7 @@ def tank_levels(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def fuel_consumption(store: Store, registry: SpecRegistry) -> Records:
+def fuel_consumption(store: Store, registry: Registry) -> Records:
     """Per-vehicle litres, cost and consumption over issue odometers.
 
     Distance is the span between the lowest and highest issue
@@ -81,7 +81,7 @@ def fuel_consumption(store: Store, registry: SpecRegistry) -> Records:
 
 
 def services_due(
-    store: Store, registry: SpecRegistry, *, on_date: str, odometer_km: int = 0
+    store: Store, registry: Registry, *, on_date: str, odometer_km: int = 0
 ) -> Records:
     """Scheduled services due by date or by a current odometer."""
     require_date("on_date", on_date)
@@ -106,7 +106,7 @@ def services_due(
     return rows
 
 
-def tyre_alerts(store: Store, registry: SpecRegistry) -> Records:
+def tyre_alerts(store: Store, registry: Registry) -> Records:
     """Fitted tyres at or below 3.0mm tread, thinnest first."""
     rows: Records = []
     fitted = list_all_records(store, registry, "tyre-record", filters={"status": "fitted"})
@@ -129,7 +129,7 @@ def tyre_alerts(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def licence_expiry(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def licence_expiry(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Driver checks expiring within 90 days or already expired."""
     require_date("on_date", on_date)
     on = parse_date("on_date", on_date)
@@ -154,7 +154,7 @@ def licence_expiry(store: Store, registry: SpecRegistry, *, on_date: str) -> Rec
     return rows
 
 
-def inspection_summary(store: Store, registry: SpecRegistry) -> Records:
+def inspection_summary(store: Store, registry: Registry) -> Records:
     """Completed and failed vehicle inspections, worst score first."""
     rows: Records = []
     inspections = rows_by_status(store, registry, "vehicle-inspection", ("completed", "failed"))
@@ -174,7 +174,7 @@ def inspection_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def delivery_summary(store: Store, registry: SpecRegistry) -> Records:
+def delivery_summary(store: Store, registry: Registry) -> Records:
     """Received fuel deliveries grouped by tank: litres and cents."""
     grouped: dict[int, Record] = {}
     received = list_all_records(store, registry, "fuel-delivery", filters={"status": "received"})
