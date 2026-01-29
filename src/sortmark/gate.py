@@ -8,8 +8,8 @@ payload must fit capacity) and every movement lands in
 from sortmark.audit import record_audit
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date, require_datetime, require_int
 
 
@@ -22,7 +22,7 @@ def pass_valid_on(gate_pass: Record, on_date: str) -> bool:
 
 
 def issue_gate_pass(
-    store: Store, registry: SpecRegistry, pass_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, pass_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Issue a drafted pass after window and facility checks."""
     require_date("on_date", on_date)
@@ -38,13 +38,13 @@ def issue_gate_pass(
 
 
 def revoke_gate_pass(
-    store: Store, registry: SpecRegistry, pass_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, pass_id: int, *, actor: str = "cli"
 ) -> Record:
     return transition_record(store, registry, "gate-pass", pass_id, "revoked", actor=actor)
 
 
 def expire_gate_passes(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> list[int]:
     """Expire every issued pass whose window ended before ``on_date``."""
     require_date("on_date", on_date)
@@ -113,9 +113,10 @@ def _record_movement(
         )
 
 
+@atomic
 def check_in_vehicle(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     vehicle_id: int,
     facility_id: int,
     *,
@@ -139,39 +140,39 @@ def check_in_vehicle(
         if not pass_valid_on(gate_pass, moved_at[:10]):
             raise ConflictError(f"gate pass {gate_pass['code']} is not valid on {moved_at[:10]}")
     payload = payload_kg(gross_kg, row_int(vehicle, "tare_kg"), row_int(vehicle, "capacity_kg"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "vehicle",
-            vehicle_id,
-            {
-                "facility_id": facility_id,
-                "last_gross_kg": gross_kg,
-                "last_payload_kg": payload,
-                "checked_in_at": moved_at,
-                "checked_out_at": "",
-            },
-            actor=actor,
-        )
-        updated = transition_record(store, registry, "vehicle", vehicle_id, "on_site", actor=actor)
-        _record_movement(
-            store,
-            facility_id=facility_id,
-            vehicle_id=vehicle_id,
-            pass_id=pass_id,
-            direction="in",
-            gross_kg=gross_kg,
-            payload=payload,
-            moved_at=moved_at,
-            actor=actor,
-        )
+    update_record(
+        store,
+        registry,
+        "vehicle",
+        vehicle_id,
+        {
+            "facility_id": facility_id,
+            "last_gross_kg": gross_kg,
+            "last_payload_kg": payload,
+            "checked_in_at": moved_at,
+            "checked_out_at": "",
+        },
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "vehicle", vehicle_id, "on_site", actor=actor)
+    _record_movement(
+        store,
+        facility_id=facility_id,
+        vehicle_id=vehicle_id,
+        pass_id=pass_id,
+        direction="in",
+        gross_kg=gross_kg,
+        payload=payload,
+        moved_at=moved_at,
+        actor=actor,
+    )
     return updated
 
 
+@atomic
 def check_out_vehicle(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     vehicle_id: int,
     *,
     gross_kg: int,
@@ -186,25 +187,24 @@ def check_out_vehicle(
     if moved_at < str(vehicle["checked_in_at"]):
         raise ValidationError("check-out time precedes check-in time")
     payload = payload_kg(gross_kg, row_int(vehicle, "tare_kg"), row_int(vehicle, "capacity_kg"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "vehicle",
-            vehicle_id,
-            {"last_gross_kg": gross_kg, "last_payload_kg": payload, "checked_out_at": moved_at},
-            actor=actor,
-        )
-        updated = transition_record(store, registry, "vehicle", vehicle_id, "off_site", actor=actor)
-        _record_movement(
-            store,
-            facility_id=row_int(vehicle, "facility_id"),
-            vehicle_id=vehicle_id,
-            pass_id=None,
-            direction="out",
-            gross_kg=gross_kg,
-            payload=payload,
-            moved_at=moved_at,
-            actor=actor,
-        )
+    update_record(
+        store,
+        registry,
+        "vehicle",
+        vehicle_id,
+        {"last_gross_kg": gross_kg, "last_payload_kg": payload, "checked_out_at": moved_at},
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "vehicle", vehicle_id, "off_site", actor=actor)
+    _record_movement(
+        store,
+        facility_id=row_int(vehicle, "facility_id"),
+        vehicle_id=vehicle_id,
+        pass_id=None,
+        direction="out",
+        gross_kg=gross_kg,
+        payload=payload,
+        moved_at=moved_at,
+        actor=actor,
+    )
     return updated
