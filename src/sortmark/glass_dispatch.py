@@ -116,6 +116,7 @@ def deliver_cullet_shipment(
     return {"shipment": delivered, "net_cents": row_int(shipment, "net_cents")}
 
 
+@atomic
 def void_cullet_shipment(
     store: Store,
     registry: Registry,
@@ -124,32 +125,30 @@ def void_cullet_shipment(
     actor: str = "cli",
 ) -> Record:
     """Void a dispatched shipment, returning weight to its bunker."""
-    with store.transaction():
-        shipment = get_record(store, registry, "cullet-shipment", shipment_id)
-        if str(shipment["status"]) != "dispatched":
-            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
-        bunker_id = row_int(shipment, "bunker_id")
-        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-        headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
-        net_kg = row_int(shipment, "net_kg")
-        if net_kg > headroom:
-            raise ConflictError(
-                f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
-            )
-        bunker = update_record(
-            store,
-            registry,
-            "cullet-bunker",
-            bunker_id,
-            {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
-            actor=actor,
+    shipment = get_record(store, registry, "cullet-shipment", shipment_id)
+    if str(shipment["status"]) != "dispatched":
+        raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+    bunker_id = row_int(shipment, "bunker_id")
+    bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+    headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
+    net_kg = row_int(shipment, "net_kg")
+    if net_kg > headroom:
+        raise ConflictError(
+            f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
         )
-        voided = transition_record(
-            store, registry, "cullet-shipment", shipment_id, "void", actor=actor
-        )
+    bunker = update_record(
+        store,
+        registry,
+        "cullet-bunker",
+        bunker_id,
+        {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
+        actor=actor,
+    )
+    voided = transition_record(store, registry, "cullet-shipment", shipment_id, "void", actor=actor)
     return {"shipment": voided, "bunker": bunker}
 
 
+@atomic
 def close_glass_target(
     store: Store,
     registry: Registry,
@@ -169,21 +168,20 @@ def close_glass_target(
     require_non_negative("inbound_kg", inbound_kg)
     require_non_negative("recovered_kg", recovered_kg)
     rate = recovery_rate_bp(recovered_kg, inbound_kg)
-    with store.transaction():
-        target = get_record(store, registry, "glass-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"glass target {target['code']} is {target['status']}")
-        target_bp = row_int(target, "target_bp")
-        update_record(
-            store,
-            registry,
-            "glass-target",
-            target_id,
-            {"inbound_kg": inbound_kg, "recovered_kg": recovered_kg},
-            actor=actor,
-        )
-        outcome = "met" if rate >= target_bp else "missed"
-        closed = transition_record(store, registry, "glass-target", target_id, outcome, actor=actor)
+    target = get_record(store, registry, "glass-target", target_id)
+    if str(target["status"]) != "active":
+        raise ConflictError(f"glass target {target['code']} is {target['status']}")
+    target_bp = row_int(target, "target_bp")
+    update_record(
+        store,
+        registry,
+        "glass-target",
+        target_id,
+        {"inbound_kg": inbound_kg, "recovered_kg": recovered_kg},
+        actor=actor,
+    )
+    outcome = "met" if rate >= target_bp else "missed"
+    closed = transition_record(store, registry, "glass-target", target_id, outcome, actor=actor)
     return {
         "target": closed,
         "outcome": outcome,
