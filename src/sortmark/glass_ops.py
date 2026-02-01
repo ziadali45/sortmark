@@ -135,6 +135,7 @@ def run_colour_sort(
     }
 
 
+@atomic
 def receive_cullet_lot(
     store: Store,
     registry: Registry,
@@ -165,35 +166,32 @@ def receive_cullet_lot(
     validate_colour_mix(clear_bp, green_bp, amber_bp, other_bp)
     require_bp("contamination_bp", contamination_bp)
     require_bp("moisture_bp", moisture_bp)
-    with store.transaction():
-        source = get_record(store, registry, "cullet-source", source_id)
-        check_facility(source, facility_id, "source")
-        if str(source["status"]) != "active":
-            raise ConflictError(f"source {source['code']} is {source['status']}")
-        verdict = lot_verdict(contamination_bp, row_int(source, "contamination_limit_bp"))
-        lot = create_record(
-            store,
-            registry,
-            "cullet-lot",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "source_id": source_id,
-                "received_on": received_on,
-                "net_kg": net_kg,
-                "clear_bp": clear_bp,
-                "green_bp": green_bp,
-                "amber_bp": amber_bp,
-                "other_bp": other_bp,
-                "contamination_bp": contamination_bp,
-                "moisture_bp": moisture_bp,
-            },
-            actor=actor,
-        )
-        outcome = "rejected" if verdict == "rejected" else "accepted"
-        lot = transition_record(
-            store, registry, "cullet-lot", row_int(lot, "id"), outcome, actor=actor
-        )
+    source = get_record(store, registry, "cullet-source", source_id)
+    check_facility(source, facility_id, "source")
+    if str(source["status"]) != "active":
+        raise ConflictError(f"source {source['code']} is {source['status']}")
+    verdict = lot_verdict(contamination_bp, row_int(source, "contamination_limit_bp"))
+    lot = create_record(
+        store,
+        registry,
+        "cullet-lot",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "received_on": received_on,
+            "net_kg": net_kg,
+            "clear_bp": clear_bp,
+            "green_bp": green_bp,
+            "amber_bp": amber_bp,
+            "other_bp": other_bp,
+            "contamination_bp": contamination_bp,
+            "moisture_bp": moisture_bp,
+        },
+        actor=actor,
+    )
+    outcome = "rejected" if verdict == "rejected" else "accepted"
+    lot = transition_record(store, registry, "cullet-lot", row_int(lot, "id"), outcome, actor=actor)
     return {
         "lot": lot,
         "verdict": verdict,
@@ -202,6 +200,7 @@ def receive_cullet_lot(
     }
 
 
+@atomic
 def record_cullet_check(
     store: Store,
     registry: Registry,
@@ -232,36 +231,35 @@ def record_cullet_check(
     if lot_id is None and bunker_id is None:
         raise ValidationError("a cullet check needs a lot_id or a bunker_id")
     verdict = check_verdict(grade, ceramic_bp, metal_bp, organic_bp, moisture_bp)
-    with store.transaction():
-        lot: Record | None = None
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "checked_on": checked_on,
-            "checker": checker,
-            "grade": grade,
-            "ceramic_bp": ceramic_bp,
-            "metal_bp": metal_bp,
-            "organic_bp": organic_bp,
-            "moisture_bp": moisture_bp,
-        }
-        if lot_id is not None:
-            lot = get_record(store, registry, "cullet-lot", lot_id)
-            check_facility(lot, facility_id, "lot")
-            values["lot_id"] = lot_id
-        if bunker_id is not None:
-            bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-            check_facility(bunker, facility_id, "bunker")
-            if str(bunker["status"]) == "closed":
-                raise ConflictError(f"bunker {bunker['code']} is closed")
-            values["bunker_id"] = bunker_id
-        check = create_record(store, registry, "cullet-check", values, actor=actor)
-        lot_status = str(lot["status"]) if lot is not None else ""
-        if verdict == "fail" and lot is not None and lot_status == "accepted":
-            lot = transition_record(
-                store, registry, "cullet-lot", row_int(lot, "id"), "rejected", actor=actor
-            )
-            lot_status = str(lot["status"])
+    lot: Record | None = None
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "checked_on": checked_on,
+        "checker": checker,
+        "grade": grade,
+        "ceramic_bp": ceramic_bp,
+        "metal_bp": metal_bp,
+        "organic_bp": organic_bp,
+        "moisture_bp": moisture_bp,
+    }
+    if lot_id is not None:
+        lot = get_record(store, registry, "cullet-lot", lot_id)
+        check_facility(lot, facility_id, "lot")
+        values["lot_id"] = lot_id
+    if bunker_id is not None:
+        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+        check_facility(bunker, facility_id, "bunker")
+        if str(bunker["status"]) == "closed":
+            raise ConflictError(f"bunker {bunker['code']} is closed")
+        values["bunker_id"] = bunker_id
+    check = create_record(store, registry, "cullet-check", values, actor=actor)
+    lot_status = str(lot["status"]) if lot is not None else ""
+    if verdict == "fail" and lot is not None and lot_status == "accepted":
+        lot = transition_record(
+            store, registry, "cullet-lot", row_int(lot, "id"), "rejected", actor=actor
+        )
+        lot_status = str(lot["status"])
     return {
         "check": check,
         "verdict": verdict,
