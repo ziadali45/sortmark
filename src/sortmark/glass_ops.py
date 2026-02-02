@@ -268,6 +268,7 @@ def record_cullet_check(
     }
 
 
+@atomic
 def void_furnace_feed(
     store: Store,
     registry: Registry,
@@ -282,27 +283,24 @@ def void_furnace_feed(
     bunker refilled since the feed refuses the void rather than
     overflowing silently.
     """
-    with store.transaction():
-        batch = get_record(store, registry, "furnace-feed-batch", batch_id)
-        if str(batch["status"]) != "fed":
-            raise ConflictError(f"batch {batch['code']} is {batch['status']}")
-        bunker_id = row_int(batch, "bunker_id")
-        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-        headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
-        net_kg = row_int(batch, "net_kg")
-        if net_kg > headroom:
-            raise ConflictError(
-                f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
-            )
-        bunker = update_record(
-            store,
-            registry,
-            "cullet-bunker",
-            bunker_id,
-            {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
-            actor=actor,
+    batch = get_record(store, registry, "furnace-feed-batch", batch_id)
+    if str(batch["status"]) != "fed":
+        raise ConflictError(f"batch {batch['code']} is {batch['status']}")
+    bunker_id = row_int(batch, "bunker_id")
+    bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+    headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
+    net_kg = row_int(batch, "net_kg")
+    if net_kg > headroom:
+        raise ConflictError(
+            f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
         )
-        voided = transition_record(
-            store, registry, "furnace-feed-batch", batch_id, "void", actor=actor
-        )
+    bunker = update_record(
+        store,
+        registry,
+        "cullet-bunker",
+        bunker_id,
+        {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
+        actor=actor,
+    )
+    voided = transition_record(store, registry, "furnace-feed-batch", batch_id, "void", actor=actor)
     return {"batch": voided, "bunker": bunker}
