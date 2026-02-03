@@ -84,6 +84,7 @@ def cancel_audit(
     )
 
 
+@atomic
 def raise_finding(
     store: Store, registry: Registry, values: Record, *, actor: str = "cli"
 ) -> Record:
@@ -101,24 +102,19 @@ def raise_finding(
             record = get_record(store, registry, entity, int(str(values[key])))
             if record["facility_id"] != audit["facility_id"]:
                 raise ValidationError(f"{key} belongs to a different facility than the audit")
-    with store.transaction():
-        finding = create_record(store, registry, "audit-finding", values, actor=actor)
-        total = int(
-            str(
-                store.scalar(
-                    "SELECT COUNT(*) FROM audit_findings WHERE audit_id = ?", (audit["id"],)
-                )
-            )
-        )
-        update_record(
-            store,
-            registry,
-            "contamination-audit",
-            int(str(audit["id"])),
-            {"finding_count": total},
-            actor=actor,
-        )
-        return finding
+    finding = create_record(store, registry, "audit-finding", values, actor=actor)
+    total = int(
+        str(store.scalar("SELECT COUNT(*) FROM audit_findings WHERE audit_id = ?", (audit["id"],)))
+    )
+    update_record(
+        store,
+        registry,
+        "contamination-audit",
+        int(str(audit["id"])),
+        {"finding_count": total},
+        actor=actor,
+    )
+    return finding
 
 
 def acknowledge_finding(
@@ -137,6 +133,7 @@ def escalate_finding(
     return transition_record(store, registry, "audit-finding", finding_id, "escalated", actor=actor)
 
 
+@atomic
 def correct_finding(
     store: Store,
     registry: Registry,
@@ -148,16 +145,15 @@ def correct_finding(
     """Record the corrective action and mark the finding corrected."""
     if not corrective_action.strip():
         raise ValidationError("corrective_action must be a non-empty string")
-    with store.transaction():
-        transition_record(store, registry, "audit-finding", finding_id, "corrected", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "audit-finding",
-            finding_id,
-            {"corrective_action": corrective_action},
-            actor=actor,
-        )
+    transition_record(store, registry, "audit-finding", finding_id, "corrected", actor=actor)
+    return update_record(
+        store,
+        registry,
+        "audit-finding",
+        finding_id,
+        {"corrective_action": corrective_action},
+        actor=actor,
+    )
 
 
 def verify_finding(
@@ -167,16 +163,16 @@ def verify_finding(
     return transition_record(store, registry, "audit-finding", finding_id, "verified", actor=actor)
 
 
+@atomic
 def close_finding(
     store: Store, registry: Registry, finding_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Close a verified finding, stamping the closure date."""
     require_date("on_date", on_date)
-    with store.transaction():
-        transition_record(store, registry, "audit-finding", finding_id, "closed", actor=actor)
-        return update_record(
-            store, registry, "audit-finding", finding_id, {"closed_on": on_date}, actor=actor
-        )
+    transition_record(store, registry, "audit-finding", finding_id, "closed", actor=actor)
+    return update_record(
+        store, registry, "audit-finding", finding_id, {"closed_on": on_date}, actor=actor
+    )
 
 
 def overdue_findings(store: Store, on_date: str) -> Records:
