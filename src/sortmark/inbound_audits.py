@@ -11,27 +11,26 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.inbound_quality import check_date_order
 from sortmark.records import create_record, get_record, transition_record, update_record
 from sortmark.records import row_int as _int
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def start_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, audit_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Start a scheduled audit, stamping the start date atomically."""
     require_date("on_date", on_date)
-    with store.transaction():
-        transition_record(
-            store, registry, "contamination-audit", audit_id, "in_progress", actor=actor
-        )
-        return update_record(
-            store, registry, "contamination-audit", audit_id, {"started_on": on_date}, actor=actor
-        )
+    transition_record(store, registry, "contamination-audit", audit_id, "in_progress", actor=actor)
+    return update_record(
+        store, registry, "contamination-audit", audit_id, {"started_on": on_date}, actor=actor
+    )
 
 
+@atomic
 def complete_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, audit_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Complete an audit once no critical finding is still open.
 
@@ -45,44 +44,39 @@ def complete_audit(
         check_date_order("started_on", started_on, "on_date", on_date)
     else:
         require_date("on_date", on_date)
-    with store.transaction():
-        open_critical = int(
-            str(
-                store.scalar(
-                    "SELECT COUNT(*) FROM audit_findings WHERE audit_id = ? "
-                    "AND severity = 'critical' AND status NOT IN ('verified', 'closed')",
-                    (audit_id,),
-                )
+    open_critical = int(
+        str(
+            store.scalar(
+                "SELECT COUNT(*) FROM audit_findings WHERE audit_id = ? "
+                "AND severity = 'critical' AND status NOT IN ('verified', 'closed')",
+                (audit_id,),
             )
         )
-        if open_critical:
-            raise ConflictError(
-                f"audit {audit['code']} has {open_critical} open critical finding(s)"
-            )
-        counts = store.query_one(
-            "SELECT COUNT(*) AS findings, COUNT(DISTINCT sample_id) AS samples "
-            "FROM audit_findings WHERE audit_id = ?",
-            (audit_id,),
-        )
-        transition_record(
-            store, registry, "contamination-audit", audit_id, "completed", actor=actor
-        )
-        return update_record(
-            store,
-            registry,
-            "contamination-audit",
-            audit_id,
-            {
-                "completed_on": on_date,
-                "finding_count": _int(counts or {}, "findings"),
-                "sample_count": _int(counts or {}, "samples"),
-            },
-            actor=actor,
-        )
+    )
+    if open_critical:
+        raise ConflictError(f"audit {audit['code']} has {open_critical} open critical finding(s)")
+    counts = store.query_one(
+        "SELECT COUNT(*) AS findings, COUNT(DISTINCT sample_id) AS samples "
+        "FROM audit_findings WHERE audit_id = ?",
+        (audit_id,),
+    )
+    transition_record(store, registry, "contamination-audit", audit_id, "completed", actor=actor)
+    return update_record(
+        store,
+        registry,
+        "contamination-audit",
+        audit_id,
+        {
+            "completed_on": on_date,
+            "finding_count": _int(counts or {}, "findings"),
+            "sample_count": _int(counts or {}, "samples"),
+        },
+        actor=actor,
+    )
 
 
 def cancel_audit(
-    store: Store, registry: SpecRegistry, audit_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, audit_id: int, *, actor: str = "cli"
 ) -> Record:
     """Cancel a scheduled or in-progress audit."""
     return transition_record(
@@ -91,7 +85,7 @@ def cancel_audit(
 
 
 def raise_finding(
-    store: Store, registry: SpecRegistry, values: Record, *, actor: str = "cli"
+    store: Store, registry: Registry, values: Record, *, actor: str = "cli"
 ) -> Record:
     """Raise a finding on an in-progress audit.
 
@@ -128,7 +122,7 @@ def raise_finding(
 
 
 def acknowledge_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, finding_id: int, *, actor: str = "cli"
 ) -> Record:
     """Acknowledge an open or escalated finding."""
     return transition_record(
@@ -137,7 +131,7 @@ def acknowledge_finding(
 
 
 def escalate_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, finding_id: int, *, actor: str = "cli"
 ) -> Record:
     """Escalate an open or acknowledged finding."""
     return transition_record(store, registry, "audit-finding", finding_id, "escalated", actor=actor)
@@ -145,7 +139,7 @@ def escalate_finding(
 
 def correct_finding(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     finding_id: int,
     *,
     corrective_action: str,
@@ -167,14 +161,14 @@ def correct_finding(
 
 
 def verify_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, finding_id: int, *, actor: str = "cli"
 ) -> Record:
     """Verify a corrected finding; it can then be closed."""
     return transition_record(store, registry, "audit-finding", finding_id, "verified", actor=actor)
 
 
 def close_finding(
-    store: Store, registry: SpecRegistry, finding_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, finding_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Close a verified finding, stamping the closure date."""
     require_date("on_date", on_date)
