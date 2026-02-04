@@ -32,8 +32,8 @@ from sortmark.quality_rules import (
 )
 from sortmark.records import create_record, get_record, transition_record, update_record
 from sortmark.records import row_int as _int
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 __all__ = [
     "GRADE_BANDS",
@@ -51,7 +51,7 @@ __all__ = [
 
 def build_scorecard(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     party_id: int,
@@ -113,8 +113,9 @@ def build_scorecard(
     return create_record(store, registry, "supplier-scorecard", values, actor=actor)
 
 
+@atomic
 def publish_scorecard(
-    store: Store, registry: SpecRegistry, scorecard_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, scorecard_id: int, *, actor: str = "cli"
 ) -> Record:
     """Publish a draft scorecard, superseding the previous edition.
 
@@ -124,27 +125,26 @@ def publish_scorecard(
     this scorecard cannot publish, the old edition stays published.
     """
     card = get_record(store, registry, "supplier-scorecard", scorecard_id)
-    with store.transaction():
-        others = store.query(
-            "SELECT id FROM supplier_scorecards WHERE id != ? AND party_id = ? "
-            "AND facility_id = ? AND period_start = ? AND period_end = ? "
-            "AND material_id IS ? AND status = 'published'",
-            (
-                scorecard_id,
-                card["party_id"],
-                card["facility_id"],
-                card["period_start"],
-                card["period_end"],
-                card["material_id"],
-            ),
+    others = store.query(
+        "SELECT id FROM supplier_scorecards WHERE id != ? AND party_id = ? "
+        "AND facility_id = ? AND period_start = ? AND period_end = ? "
+        "AND material_id IS ? AND status = 'published'",
+        (
+            scorecard_id,
+            card["party_id"],
+            card["facility_id"],
+            card["period_start"],
+            card["period_end"],
+            card["material_id"],
+        ),
+    )
+    for other in others:
+        transition_record(
+            store, registry, "supplier-scorecard", _int(other, "id"), "superseded", actor=actor
         )
-        for other in others:
-            transition_record(
-                store, registry, "supplier-scorecard", _int(other, "id"), "superseded", actor=actor
-            )
-        return transition_record(
-            store, registry, "supplier-scorecard", scorecard_id, "published", actor=actor
-        )
+    return transition_record(
+        store, registry, "supplier-scorecard", scorecard_id, "published", actor=actor
+    )
 
 
 APPEAL_WINDOW_DAYS = 28
@@ -152,7 +152,7 @@ APPEAL_WINDOW_DAYS = 28
 
 def lodge_appeal(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     load_id: int,
@@ -208,7 +208,7 @@ def lodge_appeal(
 
 
 def review_appeal(
-    store: Store, registry: SpecRegistry, appeal_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, appeal_id: int, *, actor: str = "cli"
 ) -> Record:
     """Move a submitted appeal under review."""
     return transition_record(
@@ -217,7 +217,7 @@ def review_appeal(
 
 
 def withdraw_appeal(
-    store: Store, registry: SpecRegistry, appeal_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, appeal_id: int, *, actor: str = "cli"
 ) -> Record:
     """Withdraw a submitted or under-review appeal."""
     return transition_record(
@@ -225,9 +225,10 @@ def withdraw_appeal(
     )
 
 
+@atomic
 def decide_appeal(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     appeal_id: int,
     *,
     outcome: str,
@@ -245,19 +246,18 @@ def decide_appeal(
     appeal = get_record(store, registry, "rejection-appeal", appeal_id)
     check_date_order("lodged_on", str(appeal["lodged_on"]), "decided_on", decided_on)
     reversal_cents, effective_bp = reversal_for(_int(appeal, "fee_cents"), outcome, reversal_bp)
-    with store.transaction():
-        transition_record(store, registry, "rejection-appeal", appeal_id, "decided", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "rejection-appeal",
-            appeal_id,
-            {
-                "outcome": outcome,
-                "reversal_cents": reversal_cents,
-                "reversal_bp": effective_bp,
-                "decided_on": decided_on,
-                "decision_note": decision_note,
-            },
-            actor=actor,
-        )
+    transition_record(store, registry, "rejection-appeal", appeal_id, "decided", actor=actor)
+    return update_record(
+        store,
+        registry,
+        "rejection-appeal",
+        appeal_id,
+        {
+            "outcome": outcome,
+            "reversal_cents": reversal_cents,
+            "reversal_bp": effective_bp,
+            "decided_on": decided_on,
+            "decision_note": decision_note,
+        },
+        actor=actor,
+    )
