@@ -12,16 +12,10 @@ from datetime import date, timedelta
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative
-from sortmark.records import (
-    create_record,
-    drop_none,
-    get_record,
-    transition_record,
-    update_record,
-)
+from sortmark.records import create_record, drop_none, get_record, transition_record, update_record
 from sortmark.records import row_int as _int
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 # (exclusive upper bound kg, samples per period, sample kg) bands.
@@ -90,7 +84,7 @@ def sampling_due_dates(start_on: str, interval_days: int, count: int) -> list[st
 
 
 def create_sampling_plan(
-    store: Store, registry: SpecRegistry, values: Record, *, actor: str = "cli"
+    store: Store, registry: Registry, values: Record, *, actor: str = "cli"
 ) -> Record:
     """Create a draft sampling plan sized by its tonnage band.
 
@@ -109,8 +103,9 @@ def create_sampling_plan(
     return create_record(store, registry, "sampling-plan", prepared, actor=actor)
 
 
+@atomic
 def activate_sampling_plan(
-    store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, plan_id: int, *, actor: str = "cli"
 ) -> Record:
     """Activate a draft plan, retiring the plan it replaces.
 
@@ -119,22 +114,22 @@ def activate_sampling_plan(
     never ambiguous — and a failed activation retires nothing.
     """
     plan = get_record(store, registry, "sampling-plan", plan_id)
-    with store.transaction():
-        others = store.query(
-            "SELECT id FROM sampling_plans WHERE id != ? AND facility_id = ? "
-            "AND material_id = ? AND party_id IS ? AND status = 'active'",
-            (plan_id, plan["facility_id"], plan["material_id"], plan["party_id"]),
+    others = store.query(
+        "SELECT id FROM sampling_plans WHERE id != ? AND facility_id = ? "
+        "AND material_id = ? AND party_id IS ? AND status = 'active'",
+        (plan_id, plan["facility_id"], plan["material_id"], plan["party_id"]),
+    )
+    for other in others:
+        transition_record(
+            store, registry, "sampling-plan", _int(other, "id"), "retired", actor=actor
         )
-        for other in others:
-            transition_record(
-                store, registry, "sampling-plan", _int(other, "id"), "retired", actor=actor
-            )
-        return transition_record(store, registry, "sampling-plan", plan_id, "active", actor=actor)
+    return transition_record(store, registry, "sampling-plan", plan_id, "active", actor=actor)
 
 
+@atomic
 def schedule_sampling_events(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     plan_id: int,
     *,
     code_prefix: str,
@@ -150,23 +145,22 @@ def schedule_sampling_events(
         raise ConflictError(f"sampling plan {plan['code']} requires no samples")
     due_dates = sampling_due_dates(start_on, _int(plan, "interval_days"), samples)
     events: Records = []
-    with store.transaction():
-        for index, due_on in enumerate(due_dates, start=1):
-            events.append(
-                create_record(
-                    store,
-                    registry,
-                    "sampling-event",
-                    {"code": f"{code_prefix}-{index:02d}", "plan_id": plan_id, "due_on": due_on},
-                    actor=actor,
-                )
+    for index, due_on in enumerate(due_dates, start=1):
+        events.append(
+            create_record(
+                store,
+                registry,
+                "sampling-event",
+                {"code": f"{code_prefix}-{index:02d}", "plan_id": plan_id, "due_on": due_on},
+                actor=actor,
             )
+        )
     return events
 
 
 def assign_sampling_event(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     plan_id: int,
@@ -199,9 +193,10 @@ def assign_sampling_event(
     return create_record(store, registry, "sampling-event", values, actor=actor)
 
 
+@atomic
 def collect_sampling_event(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     event_id: int,
     *,
     sample_id: int,
@@ -215,20 +210,19 @@ def collect_sampling_event(
     if sample["facility_id"] != plan["facility_id"] or sample["material_id"] != plan["material_id"]:
         raise ValidationError("sample does not match the sampling plan facility/material")
     require_date("collected_on", collected_on)
-    with store.transaction():
-        transition_record(store, registry, "sampling-event", event_id, "collected", actor=actor)
-        return update_record(
-            store,
-            registry,
-            "sampling-event",
-            event_id,
-            {"sample_id": sample_id, "collected_on": collected_on},
-            actor=actor,
-        )
+    transition_record(store, registry, "sampling-event", event_id, "collected", actor=actor)
+    return update_record(
+        store,
+        registry,
+        "sampling-event",
+        event_id,
+        {"sample_id": sample_id, "collected_on": collected_on},
+        actor=actor,
+    )
 
 
 def verify_sampling_event(
-    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, event_id: int, *, actor: str = "cli"
 ) -> Record:
     """Verify a collected event once its sample is verified."""
     event = get_record(store, registry, "sampling-event", event_id)
@@ -241,14 +235,15 @@ def verify_sampling_event(
 
 
 def waive_sampling_event(
-    store: Store, registry: SpecRegistry, event_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, event_id: int, *, actor: str = "cli"
 ) -> Record:
     """Waive a due, collected or missed sampling event."""
     return transition_record(store, registry, "sampling-event", event_id, "waived", actor=actor)
 
 
+@atomic
 def sweep_missed_sampling_events(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> int:
     """Mark every due event past its due date missed; return count."""
     require_date("on_date", on_date)
@@ -256,9 +251,8 @@ def sweep_missed_sampling_events(
         "SELECT id FROM sampling_events WHERE status = 'due' AND due_on < ? ORDER BY id",
         (on_date,),
     )
-    with store.transaction():
-        for event in overdue:
-            transition_record(
-                store, registry, "sampling-event", _int(event, "id"), "missed", actor=actor
-            )
+    for event in overdue:
+        transition_record(
+            store, registry, "sampling-event", _int(event, "id"), "missed", actor=actor
+        )
     return len(overdue)
