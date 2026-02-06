@@ -45,8 +45,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import days_between, require_date
 
 # Marginal deduction schedule: (band width in excess bp, deduction
@@ -112,7 +112,7 @@ def _optional_id(values: Record, field: str) -> int | None:
 
 def register_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -150,9 +150,10 @@ def register_sample(
     return create_record(store, registry, "lab-sample", prepared, actor=actor)
 
 
+@atomic
 def seal_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     sample_id: int,
     *,
     seal_ref: str,
@@ -161,21 +162,21 @@ def seal_sample(
     """Seal a collected sample under a tamper seal reference."""
     if not seal_ref.strip():
         raise ValidationError("seal_ref must be a non-empty string")
-    with store.transaction():
-        update_record(store, registry, "lab-sample", sample_id, {"seal_ref": seal_ref}, actor=actor)
-        return transition_record(store, registry, "lab-sample", sample_id, "sealed", actor=actor)
+    update_record(store, registry, "lab-sample", sample_id, {"seal_ref": seal_ref}, actor=actor)
+    return transition_record(store, registry, "lab-sample", sample_id, "sealed", actor=actor)
 
 
 def dispatch_sample(
-    store: Store, registry: SpecRegistry, sample_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, sample_id: int, *, actor: str = "cli"
 ) -> Record:
     """Send a sealed sample to the lab."""
     return transition_record(store, registry, "lab-sample", sample_id, "in_transit", actor=actor)
 
 
+@atomic
 def receive_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     sample_id: int,
     *,
     received_on: str,
@@ -190,11 +191,10 @@ def receive_sample(
     require_date("received_on", received_on)
     if received_on < str(sample["taken_on"]):
         raise ValidationError("received_on is before taken_on")
-    with store.transaction():
-        update_record(
-            store, registry, "lab-sample", sample_id, {"received_on": received_on}, actor=actor
-        )
-        return transition_record(store, registry, "lab-sample", sample_id, "received", actor=actor)
+    update_record(
+        store, registry, "lab-sample", sample_id, {"received_on": received_on}, actor=actor
+    )
+    return transition_record(store, registry, "lab-sample", sample_id, "received", actor=actor)
 
 
 def turnaround_days(sample: Record) -> int | None:
@@ -207,7 +207,7 @@ def turnaround_days(sample: Record) -> int | None:
 
 def schedule_test(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -237,9 +237,10 @@ def schedule_test(
     return create_record(store, registry, "lab-test", prepared, actor=actor)
 
 
+@atomic
 def start_test(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     test_id: int,
     *,
     analyst: str,
@@ -252,18 +253,17 @@ def start_test(
     sample = get_record(store, registry, "lab-sample", row_int(test, "sample_id"))
     if started_on < str(sample["received_on"] or sample["taken_on"]):
         raise ValidationError("started_on is before the sample reached the lab")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "lab-test",
-            test_id,
-            {"analyst": analyst, "started_on": started_on},
-            actor=actor,
+    update_record(
+        store,
+        registry,
+        "lab-test",
+        test_id,
+        {"analyst": analyst, "started_on": started_on},
+        actor=actor,
+    )
+    started = transition_record(store, registry, "lab-test", test_id, "running", actor=actor)
+    if sample["status"] == "received":
+        transition_record(
+            store, registry, "lab-sample", row_int(sample, "id"), "in_analysis", actor=actor
         )
-        started = transition_record(store, registry, "lab-test", test_id, "running", actor=actor)
-        if sample["status"] == "received":
-            transition_record(
-                store, registry, "lab-sample", row_int(sample, "id"), "in_analysis", actor=actor
-            )
-        return started
+    return started
