@@ -7,20 +7,14 @@ one transaction.
 """
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import (
-    create_record,
-    get_record,
-    list_all_records,
-    row_int,
-    transition_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.records import create_record, get_record, list_all_records, row_int, transition_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
 def shipment_results(
-    store: Store, registry: SpecRegistry, shipment_id: int, *, verified_only: bool = True
+    store: Store, registry: Registry, shipment_id: int, *, verified_only: bool = True
 ) -> Records:
     """Results behind a shipment, through its samples, in id order."""
     get_record(store, registry, "shipment", shipment_id)
@@ -47,9 +41,10 @@ def certificate_blockers(results: Records) -> tuple[str, ...]:
     return tuple(blockers)
 
 
+@atomic
 def issue_certificate(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     shipment_id: int,
@@ -77,40 +72,34 @@ def issue_certificate(
     if blockers:
         raise ConflictError("; ".join(blockers))
     samples = list_all_records(store, registry, "lab-sample", filters={"shipment_id": shipment_id})
-    with store.transaction():
-        certificate = create_record(
-            store,
-            registry,
-            "quality-certificate",
-            {
-                "code": code,
-                "shipment_id": shipment_id,
-                "facility_id": row_int(shipment, "facility_id"),
-                "material_id": row_int(shipment, "material_id"),
-                "party_id": row_int(shipment, "party_id"),
-                "sample_id": row_int(samples[0], "id") if samples else None,
-                "issued_on": issued_on,
-                "expires_on": expires_on,
-                "result_count": len(results),
-                "pass_count": sum(1 for r in results if r["verdict"] == "pass"),
-                "marginal_count": sum(1 for r in results if r["verdict"] == "marginal"),
-                "fail_count": 0,
-                "worst_deviation_bp": max(row_int(r, "deviation_bp") for r in results),
-            },
-            actor=actor,
-        )
-        return transition_record(
-            store,
-            registry,
-            "quality-certificate",
-            row_int(certificate, "id"),
-            "issued",
-            actor=actor,
-        )
+    certificate = create_record(
+        store,
+        registry,
+        "quality-certificate",
+        {
+            "code": code,
+            "shipment_id": shipment_id,
+            "facility_id": row_int(shipment, "facility_id"),
+            "material_id": row_int(shipment, "material_id"),
+            "party_id": row_int(shipment, "party_id"),
+            "sample_id": row_int(samples[0], "id") if samples else None,
+            "issued_on": issued_on,
+            "expires_on": expires_on,
+            "result_count": len(results),
+            "pass_count": sum(1 for r in results if r["verdict"] == "pass"),
+            "marginal_count": sum(1 for r in results if r["verdict"] == "marginal"),
+            "fail_count": 0,
+            "worst_deviation_bp": max(row_int(r, "deviation_bp") for r in results),
+        },
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "quality-certificate", row_int(certificate, "id"), "issued", actor=actor
+    )
 
 
 def revoke_certificate(
-    store: Store, registry: SpecRegistry, certificate_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, certificate_id: int, *, actor: str = "cli"
 ) -> Record:
     """Revoke a draft or issued certificate."""
     return transition_record(
