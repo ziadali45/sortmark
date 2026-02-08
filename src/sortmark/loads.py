@@ -8,8 +8,8 @@ gross minus tare and must be positive.
 
 from sortmark.errors import ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 
 def net_weight_kg(gross_kg: int, tare_kg: int) -> int:
@@ -22,9 +22,10 @@ def acceptance_decision(contamination_bp: int, reject_bp: int) -> str:
     return "rejected" if contamination_bp > reject_bp else "accepted"
 
 
+@atomic
 def receive_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -42,14 +43,11 @@ def receive_load(
     # Create as received and move through the declared transition
     # in one transaction, so the acceptance decision is audited
     # and no orphan received load can remain on failure.
-    with store.transaction():
-        load = create_record(store, registry, "load", prepared, actor=actor)
-        return transition_record(
-            store, registry, "load", row_int(load, "id"), decision, actor=actor
-        )
+    load = create_record(store, registry, "load", prepared, actor=actor)
+    return transition_record(store, registry, "load", row_int(load, "id"), decision, actor=actor)
 
 
 def process_load(
-    store: Store, registry: SpecRegistry, load_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, load_id: int, *, actor: str = "cli"
 ) -> Record:
     return transition_record(store, registry, "load", load_id, "processed", actor=actor)
