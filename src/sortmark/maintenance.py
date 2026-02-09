@@ -29,17 +29,11 @@ from sortmark.maintenance_rules import (
 )
 from sortmark.maintenance_rules import require_priority as _require_priority
 from sortmark.money import require_non_negative
-from sortmark.records import (
-    create_record,
-    drop_none,
-    get_record,
-    transition_record,
-    update_record,
-)
+from sortmark.records import create_record, drop_none, get_record, transition_record, update_record
 from sortmark.records import row_int as _row_int
 from sortmark.spares import work_order_parts_cents
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -59,7 +53,7 @@ __all__ = [
 ]
 
 
-def _check_assignee(store: Store, registry: SpecRegistry, values: Record) -> None:
+def _check_assignee(store: Store, registry: Registry, values: Record) -> None:
     user_id = values.get("assigned_user_id")
     if user_id is None:
         return
@@ -70,7 +64,7 @@ def _check_assignee(store: Store, registry: SpecRegistry, values: Record) -> Non
 
 def open_work_order(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -97,7 +91,7 @@ def open_work_order(
 
 
 def _release_equipment(
-    store: Store, registry: SpecRegistry, equipment_id: int, *, actor: str
+    store: Store, registry: Registry, equipment_id: int, *, actor: str
 ) -> None:
     """Return kit to operational when no work remains in progress."""
     equipment = get_record(store, registry, "equipment", equipment_id)
@@ -111,41 +105,40 @@ def _release_equipment(
         transition_record(store, registry, "equipment", equipment_id, "operational", actor=actor)
 
 
+@atomic
 def start_work_order(
-    store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, work_order_id: int, *, actor: str = "cli"
 ) -> Record:
     """Start work; operational equipment moves to maintenance with it."""
     order = get_record(store, registry, "work-order", work_order_id)
     equipment_id = _row_int(order, "equipment_id")
     equipment = get_record(store, registry, "equipment", equipment_id)
-    with store.transaction():
-        started = transition_record(
-            store, registry, "work-order", work_order_id, "in_progress", actor=actor
-        )
-        if equipment["status"] == "operational":
-            transition_record(
-                store, registry, "equipment", equipment_id, "maintenance", actor=actor
-            )
+    started = transition_record(
+        store, registry, "work-order", work_order_id, "in_progress", actor=actor
+    )
+    if equipment["status"] == "operational":
+        transition_record(store, registry, "equipment", equipment_id, "maintenance", actor=actor)
     return started
 
 
 def hold_work_order(
-    store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, work_order_id: int, *, actor: str = "cli"
 ) -> Record:
     """Park work (waiting on parts or access); kit stays in maintenance."""
     return transition_record(store, registry, "work-order", work_order_id, "on_hold", actor=actor)
 
 
 def resume_work_order(
-    store: Store, registry: SpecRegistry, work_order_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, work_order_id: int, *, actor: str = "cli"
 ) -> Record:
     """Resume held work, moving the equipment back to maintenance."""
     return start_work_order(store, registry, work_order_id, actor=actor)
 
 
+@atomic
 def cancel_work_order(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     work_order_id: int,
     *,
     closed_on: str = "",
@@ -157,20 +150,19 @@ def cancel_work_order(
         require_date("closed_on", closed_on)
         if closed_on < str(order["opened_on"]):
             raise ValidationError("closed_on is before opened_on")
-    with store.transaction():
-        cancelled = transition_record(
-            store, registry, "work-order", work_order_id, "cancelled", actor=actor
+    cancelled = transition_record(
+        store, registry, "work-order", work_order_id, "cancelled", actor=actor
+    )
+    if closed_on:
+        cancelled = update_record(
+            store, registry, "work-order", work_order_id, {"closed_on": closed_on}, actor=actor
         )
-        if closed_on:
-            cancelled = update_record(
-                store, registry, "work-order", work_order_id, {"closed_on": closed_on}, actor=actor
-            )
-        _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
+    _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
     return cancelled
 
 
 def _advance_schedule(
-    store: Store, registry: SpecRegistry, schedule_id: int, done_on: str, *, actor: str
+    store: Store, registry: Registry, schedule_id: int, done_on: str, *, actor: str
 ) -> Record:
     schedule = get_record(store, registry, "maintenance-schedule", schedule_id)
     if schedule["status"] == "retired":
@@ -190,7 +182,7 @@ def _advance_schedule(
 
 def complete_schedule(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     schedule_id: int,
     *,
     done_on: str,
@@ -218,7 +210,7 @@ def complete_schedule(
 
 def complete_work_order(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     work_order_id: int,
     *,
     closed_on: str,
@@ -279,7 +271,7 @@ def complete_work_order(
 
 def generate_due_work_orders(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     on_date: str,
     code_prefix: str,
