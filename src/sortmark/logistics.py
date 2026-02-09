@@ -19,15 +19,9 @@ from dataclasses import dataclass
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.records import (
-    create_record,
-    drop_none,
-    get_record,
-    row_int,
-    transition_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.records import create_record, drop_none, get_record, row_int, transition_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
@@ -147,9 +141,10 @@ def _booking_capacity(
     return shipment_kg
 
 
+@atomic
 def book_dispatch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -210,8 +205,7 @@ def book_dispatch(
         prepared["quoted_cents"] = quote.base_cents
         prepared["surcharge_cents"] = quote.surcharge_cents
         prepared["total_cents"] = quote.total_cents
-    with store.transaction():
-        booking = create_record(store, registry, "dispatch-booking", prepared, actor=actor)
-        return transition_record(
-            store, registry, "dispatch-booking", row_int(booking, "id"), "booked", actor=actor
-        )
+    booking = create_record(store, registry, "dispatch-booking", prepared, actor=actor)
+    return transition_record(
+        store, registry, "dispatch-booking", row_int(booking, "id"), "booked", actor=actor
+    )
