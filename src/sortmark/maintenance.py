@@ -180,6 +180,7 @@ def _advance_schedule(
     )
 
 
+@atomic
 def complete_schedule(
     store: Store,
     registry: Registry,
@@ -195,19 +196,19 @@ def complete_schedule(
     """
     require_date("done_on", done_on)
     schedule = get_record(store, registry, "maintenance-schedule", schedule_id)
-    with store.transaction():
-        advanced = _advance_schedule(store, registry, schedule_id, done_on, actor=actor)
-        update_record(
-            store,
-            registry,
-            "equipment",
-            _row_int(schedule, "equipment_id"),
-            {"last_service_on": done_on},
-            actor=actor,
-        )
+    advanced = _advance_schedule(store, registry, schedule_id, done_on, actor=actor)
+    update_record(
+        store,
+        registry,
+        "equipment",
+        _row_int(schedule, "equipment_id"),
+        {"last_service_on": done_on},
+        actor=actor,
+    )
     return advanced
 
 
+@atomic
 def complete_work_order(
     store: Store,
     registry: Registry,
@@ -248,24 +249,19 @@ def complete_work_order(
         "total_cost_cents": cost.total_cents,
         "downtime_minutes": downtime,
     }
-    with store.transaction():
-        update_record(store, registry, "work-order", work_order_id, values, actor=actor)
-        completed = transition_record(
-            store, registry, "work-order", work_order_id, "done", actor=actor
+    update_record(store, registry, "work-order", work_order_id, values, actor=actor)
+    completed = transition_record(store, registry, "work-order", work_order_id, "done", actor=actor)
+    if order["schedule_id"] is not None:
+        _advance_schedule(store, registry, _row_int(order, "schedule_id"), closed_on, actor=actor)
+        update_record(
+            store,
+            registry,
+            "equipment",
+            _row_int(order, "equipment_id"),
+            {"last_service_on": closed_on},
+            actor=actor,
         )
-        if order["schedule_id"] is not None:
-            _advance_schedule(
-                store, registry, _row_int(order, "schedule_id"), closed_on, actor=actor
-            )
-            update_record(
-                store,
-                registry,
-                "equipment",
-                _row_int(order, "equipment_id"),
-                {"last_service_on": closed_on},
-                actor=actor,
-            )
-        _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
+    _release_equipment(store, registry, _row_int(order, "equipment_id"), actor=actor)
     return completed
 
 
