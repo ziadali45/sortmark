@@ -265,6 +265,7 @@ def complete_work_order(
     return completed
 
 
+@atomic
 def generate_due_work_orders(
     store: Store,
     registry: Registry,
@@ -286,34 +287,33 @@ def generate_due_work_orders(
         "SELECT * FROM maintenance_schedules WHERE status = 'active' ORDER BY next_due_on, code"
     )
     created: Records = []
-    with store.transaction():
-        for schedule in schedules:
-            due = schedule_due(
-                str(schedule["next_due_on"]),
-                _row_int(schedule, "lead_days"),
-                on_date,
-                _row_int(schedule, "interval_days"),
-            )
-            if due.state == "scheduled":
-                continue
-            open_count = store.scalar(
-                "SELECT COUNT(*) FROM work_orders WHERE schedule_id = ? "
-                "AND status IN ('open', 'in_progress', 'on_hold')",
-                (schedule["id"],),
-            )
-            if int(str(open_count)) > 0:
-                continue
-            values: Record = {
-                "code": f"{code_prefix}-{schedule['code']}",
-                "equipment_id": schedule["equipment_id"],
-                "title": schedule["title"],
-                "kind": "preventive",
-                "priority": due.escalation,
-                "assigned_user_id": schedule["assigned_user_id"],
-                "schedule_id": schedule["id"],
-                "opened_on": on_date,
-                "due_on": schedule["next_due_on"],
-                "estimated_minutes": schedule["estimated_minutes"],
-            }
-            created.append(open_work_order(store, registry, values, actor=actor))
+    for schedule in schedules:
+        due = schedule_due(
+            str(schedule["next_due_on"]),
+            _row_int(schedule, "lead_days"),
+            on_date,
+            _row_int(schedule, "interval_days"),
+        )
+        if due.state == "scheduled":
+            continue
+        open_count = store.scalar(
+            "SELECT COUNT(*) FROM work_orders WHERE schedule_id = ? "
+            "AND status IN ('open', 'in_progress', 'on_hold')",
+            (schedule["id"],),
+        )
+        if int(str(open_count)) > 0:
+            continue
+        values: Record = {
+            "code": f"{code_prefix}-{schedule['code']}",
+            "equipment_id": schedule["equipment_id"],
+            "title": schedule["title"],
+            "kind": "preventive",
+            "priority": due.escalation,
+            "assigned_user_id": schedule["assigned_user_id"],
+            "schedule_id": schedule["id"],
+            "opened_on": on_date,
+            "due_on": schedule["next_due_on"],
+            "estimated_minutes": schedule["estimated_minutes"],
+        }
+        created.append(open_work_order(store, registry, values, actor=actor))
     return created
