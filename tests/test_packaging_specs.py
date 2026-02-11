@@ -17,11 +17,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_packaging import PACKAGING_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def packaging_registry() -> SpecRegistry:
+def packaging_registry() -> Registry:
     """App registry plus packaging, exactly once either way."""
     registry = build_registry()
     if "packaging-item" not in registry.names():
@@ -39,7 +39,7 @@ def packaging_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return packaging_registry()
 
 
@@ -50,7 +50,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """One facility, one material and one supplier party."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -72,7 +72,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_item(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "FILM-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "FILM-1"
 ) -> dict[str, object]:
     """Stretch film, reorder at 10 rolls."""
     return create_record(
@@ -117,7 +117,7 @@ def test_spec_names_and_tables() -> None:
     ]
 
 
-def test_registry_registers_packaging_once(registry: SpecRegistry) -> None:
+def test_registry_registers_packaging_once(registry: Registry) -> None:
     names = registry.names()
     for spec in PACKAGING_SPECS:
         assert names.count(spec.name) == 1
@@ -131,7 +131,7 @@ def test_tables_created(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_item_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_item_defaults_and_code_lookup(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = create_record(
         store,
@@ -147,7 +147,7 @@ def test_item_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> 
     assert get_by_code(store, registry, "packaging-item", "WIRE-9")["id"] == item["id"]
 
 
-def test_item_rejects_bad_kind_and_negative_stock(store: Store, registry: SpecRegistry) -> None:
+def test_item_rejects_bad_kind_and_negative_stock(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {"code": "ITEM-X", "facility_id": ids["facility_id"], "label": "Bad"}
     with pytest.raises(ValidationError):
@@ -157,7 +157,7 @@ def test_item_rejects_bad_kind_and_negative_stock(store: Store, registry: SpecRe
     assert list_records(store, registry, "packaging-item") == []
 
 
-def test_batch_usage_and_pool_specs(store: Store, registry: SpecRegistry) -> None:
+def test_batch_usage_and_pool_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_item(store, registry, ids)
     batch = create_record(
@@ -211,7 +211,7 @@ def test_batch_usage_and_pool_specs(store: Store, registry: SpecRegistry) -> Non
         )
 
 
-def test_label_wrap_count_return_specs(store: Store, registry: SpecRegistry) -> None:
+def test_label_wrap_count_return_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_item(store, registry, ids)
     labels = create_record(

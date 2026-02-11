@@ -15,11 +15,11 @@ from sortmark.paper_reports import (
     shipment_status_totals,
 )
 from sortmark.records import row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_full(store: Store, registry: SpecRegistry) -> tuple[int, int]:
+def seed_full(store: Store, registry: Registry) -> tuple[int, int]:
     facility_id, grade_id = seed_base(store, registry)
     lot = seed_fibre_lot(store, registry, facility_id, grade_id)
     seed_bale(
@@ -58,7 +58,7 @@ def seed_full(store: Store, registry: SpecRegistry) -> tuple[int, int]:
     return facility_id, grade_id
 
 
-def test_bales_by_grade(store: Store, registry: SpecRegistry) -> None:
+def test_bales_by_grade(store: Store, registry: Registry) -> None:
     facility_id, _ = seed_full(store, registry)
     rows = bales_by_grade(store, registry, facility_id=facility_id)
     assert len(rows) == 1
@@ -74,7 +74,7 @@ def test_bales_by_grade(store: Store, registry: SpecRegistry) -> None:
     assert bales_by_grade(store, registry, facility_id=9999)[0]["bales"] == 0
 
 
-def test_fibre_lot_standings_and_moisture(store: Store, registry: SpecRegistry) -> None:
+def test_fibre_lot_standings_and_moisture(store: Store, registry: Registry) -> None:
     seed_full(store, registry)
     lots = fibre_lot_standings(store, registry)
     assert len(lots) == 1
@@ -94,7 +94,7 @@ def test_fibre_lot_standings_and_moisture(store: Store, registry: SpecRegistry) 
     }
 
 
-def test_repulp_yield_and_monthly_shipments(store: Store, registry: SpecRegistry) -> None:
+def test_repulp_yield_and_monthly_shipments(store: Store, registry: Registry) -> None:
     seed_full(store, registry)
     yields = repulp_yield_by_grade(store, registry)
     assert len(yields) == 1
@@ -113,7 +113,7 @@ def test_repulp_yield_and_monthly_shipments(store: Store, registry: SpecRegistry
     assert months[0]["net_cents_per_tonne"] == 11500
 
 
-def test_status_totals_and_reject_summary(store: Store, registry: SpecRegistry) -> None:
+def test_status_totals_and_reject_summary(store: Store, registry: Registry) -> None:
     seed_full(store, registry)
     bales = {str(row["status"]): row for row in bale_status_totals(store)}
     assert bales["pulped"]["bales"] == 1
@@ -132,7 +132,7 @@ def test_status_totals_and_reject_summary(store: Store, registry: SpecRegistry) 
     assert rejects[0]["disposal_cents"] == 16000
 
 
-def test_combined_paper_report(store: Store, registry: SpecRegistry) -> None:
+def test_combined_paper_report(store: Store, registry: Registry) -> None:
     seed_full(store, registry)
     report = paper_report(store, registry, on_date="2026-02-28")
     assert report["on_date"] == "2026-02-28"
@@ -149,7 +149,7 @@ def test_combined_paper_report(store: Store, registry: SpecRegistry) -> None:
     assert len(by_grade) == 1
 
 
-def test_empty_paper_report(store: Store, registry: SpecRegistry) -> None:
+def test_empty_paper_report(store: Store, registry: Registry) -> None:
     report = paper_report(store, registry, on_date="2026-02-28")
     assert report["fibre_stock_g"] == 0
     assert report["accepted_g"] == 0
