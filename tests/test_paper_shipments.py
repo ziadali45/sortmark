@@ -13,11 +13,11 @@ from sortmark.paper_dispatch import (
     void_paper_shipment,
 )
 from sortmark.records import get_record, list_records, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def test_dispatch_prices_by_grade_and_draws_stock(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_prices_by_grade_and_draws_stock(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     lot = seed_fibre_lot(store, registry, facility_id, grade_id)
     result = dispatch_paper_shipment(
@@ -48,7 +48,7 @@ def test_dispatch_prices_by_grade_and_draws_stock(store: Store, registry: SpecRe
     assert updated_lot["status"] == "available"
 
 
-def test_dispatch_override_price_and_deplete_lot(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_override_price_and_deplete_lot(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     lot = seed_fibre_lot(store, registry, facility_id, grade_id)
     result = dispatch_paper_shipment(
@@ -83,7 +83,7 @@ def test_dispatch_override_price_and_deplete_lot(store: Store, registry: SpecReg
         )
 
 
-def test_dispatch_beyond_stock_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_beyond_stock_rolls_back(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     lot = seed_fibre_lot(store, registry, facility_id, grade_id)
     with pytest.raises(ConflictError):
@@ -103,7 +103,7 @@ def test_dispatch_beyond_stock_rolls_back(store: Store, registry: SpecRegistry) 
     assert unchanged["stock_g"] == 17000000
 
 
-def dispatch_ten_tonnes(store: Store, registry: SpecRegistry, facility_id: int, lot_id: int) -> int:
+def dispatch_ten_tonnes(store: Store, registry: Registry, facility_id: int, lot_id: int) -> int:
     result = dispatch_paper_shipment(
         store,
         registry,
@@ -119,7 +119,7 @@ def dispatch_ten_tonnes(store: Store, registry: SpecRegistry, facility_id: int, 
     return row_int(shipment, "id")
 
 
-def test_deliver_shipment_is_final(store: Store, registry: SpecRegistry) -> None:
+def test_deliver_shipment_is_final(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     lot = seed_fibre_lot(store, registry, facility_id, grade_id)
     shipment_id = dispatch_ten_tonnes(store, registry, facility_id, row_int(lot, "id"))
@@ -133,7 +133,7 @@ def test_deliver_shipment_is_final(store: Store, registry: SpecRegistry) -> None
         void_paper_shipment(store, registry, shipment_id)
 
 
-def test_void_shipment_returns_stock(store: Store, registry: SpecRegistry) -> None:
+def test_void_shipment_returns_stock(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     lot = seed_fibre_lot(store, registry, facility_id, grade_id)
     result = dispatch_paper_shipment(
@@ -157,7 +157,7 @@ def test_void_shipment_returns_stock(store: Store, registry: SpecRegistry) -> No
     assert restored_lot["status"] == "available"
 
 
-def test_remove_reject_load(store: Store, registry: SpecRegistry) -> None:
+def test_remove_reject_load(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     seed_fibre_lot(store, registry, facility_id, grade_id)
     rejects = list_records(store, registry, "reject-load")
