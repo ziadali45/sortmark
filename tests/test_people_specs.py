@@ -7,24 +7,24 @@ from sortmark.domain_people import PEOPLE_SPECS, register_people
 from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, transition_record, update_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def people_registry(store: Store) -> SpecRegistry:
+def people_registry(store: Store) -> Registry:
     registry = build_registry()
     assert store.migrate(PEOPLE_MIGRATIONS) == []
     return registry
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
     return int(str(facility["id"]))
 
 
-def seed_user(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_user(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
