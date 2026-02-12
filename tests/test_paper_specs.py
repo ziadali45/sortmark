@@ -15,7 +15,7 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_paper import PAPER_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
@@ -39,7 +39,7 @@ def test_paper_specs_registered_with_migrations() -> None:
     assert versions[-1] == 104
 
 
-def test_grade_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_grade_defaults(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     assert facility_id == 1
     grade = get_by_code(store, registry, "paper-grade", "OCC")
@@ -52,7 +52,7 @@ def test_grade_defaults(store: Store, registry: SpecRegistry) -> None:
 
 
 def test_grade_family_choice_and_status_bypass_refused(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
@@ -83,7 +83,7 @@ def test_grade_family_choice_and_status_bypass_refused(
         )
 
 
-def test_grade_transitions_and_update_guard(store: Store, registry: SpecRegistry) -> None:
+def test_grade_transitions_and_update_guard(store: Store, registry: Registry) -> None:
     _, grade_id = seed_base(store, registry)
     with pytest.raises(TransitionError):
         transition_record(store, registry, "paper-grade", grade_id, "active")
@@ -101,7 +101,7 @@ def test_grade_transitions_and_update_guard(store: Store, registry: SpecRegistry
     assert [row["code"] for row in listed] == ["OCC"]
 
 
-def test_duplicate_code_and_missing_ref_refused(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_and_missing_ref_refused(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     assert grade_id == 1
     with pytest.raises(ConflictError):
@@ -127,7 +127,7 @@ def test_duplicate_code_and_missing_ref_refused(store: Store, registry: SpecRegi
         )
 
 
-def test_bale_lot_shipment_and_reject_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_bale_lot_shipment_and_reject_defaults(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = create_record(
         store,
