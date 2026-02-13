@@ -17,11 +17,11 @@ from sortmark.plastics_reports import (
     shipment_summary,
     wash_totals,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def _seed_chain(store: Store, registry: SpecRegistry) -> tuple[int, int]:
+def _seed_chain(store: Store, registry: Registry) -> tuple[int, int]:
     """One full chain plus a rejected bale, a sample and a shipment.
 
     Chain: 1000 gross / 920 net bale, 900 washed to 810,
@@ -83,7 +83,7 @@ def _seed_chain(store: Store, registry: SpecRegistry) -> tuple[int, int]:
     return facility_id, resin_id
 
 
-def test_bale_reports_by_resin_grade_and_status(store: Store, registry: SpecRegistry) -> None:
+def test_bale_reports_by_resin_grade_and_status(store: Store, registry: Registry) -> None:
     facility_id, _resin_id = _seed_chain(store, registry)
     by_resin = bales_by_resin(store, registry, facility_id=facility_id)
     assert len(by_resin) == 1
@@ -111,7 +111,7 @@ def test_bale_reports_by_resin_grade_and_status(store: Store, registry: SpecRegi
     assert by_status["rejected"]["net_kg"] == 400
 
 
-def test_sample_wash_flake_and_extrusion_reports(store: Store, registry: SpecRegistry) -> None:
+def test_sample_wash_flake_and_extrusion_reports(store: Store, registry: Registry) -> None:
     facility_id, _resin_id = _seed_chain(store, registry)
     verdicts = samples_by_verdict(store, registry)
     assert len(verdicts) == 1
@@ -142,7 +142,7 @@ def test_sample_wash_flake_and_extrusion_reports(store: Store, registry: SpecReg
     assert extrusion["throughput_kg_per_hour"] == 200
 
 
-def test_pellet_shipment_and_resin_reports(store: Store, registry: SpecRegistry) -> None:
+def test_pellet_shipment_and_resin_reports(store: Store, registry: Registry) -> None:
     _seed_chain(store, registry)
     by_resin = pellets_by_resin(store, registry)
     assert len(by_resin) == 1
@@ -166,7 +166,7 @@ def test_pellet_shipment_and_resin_reports(store: Store, registry: SpecRegistry)
     assert catalogue[0]["pellet_price_cents_per_kg"] == 85
 
 
-def test_combined_report_and_empty_store(store: Store, registry: SpecRegistry) -> None:
+def test_combined_report_and_empty_store(store: Store, registry: Registry) -> None:
     empty = plastics_report(store, registry)
     assert empty["facility_id"] is None
     assert empty["bale_status"] == []
