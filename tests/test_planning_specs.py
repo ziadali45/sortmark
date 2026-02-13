@@ -17,12 +17,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_planning import PLANNING_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     built = build_registry()
     if "production-plan" not in built.names():
         register_planning(built)
@@ -39,7 +39,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """Facility, PET material and one sorting line rated 60 t/h."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -69,7 +69,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_plan(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "PLAN1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "PLAN1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -87,7 +87,7 @@ def seed_plan(
 
 def seed_plan_line(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     ids: dict[str, int],
     plan_id: int,
     code: str = "PL1",
@@ -110,7 +110,7 @@ def seed_plan_line(
     )
 
 
-def test_planning_specs_register_without_duplicates(registry: SpecRegistry) -> None:
+def test_planning_specs_register_without_duplicates(registry: Registry) -> None:
     names = [spec.name for spec in PLANNING_SPECS]
     assert names == [
         "production-plan",
@@ -149,7 +149,7 @@ def test_planning_migrations_apply_once(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_plan_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> None:
+def test_plan_defaults_and_lifecycle(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan = seed_plan(store, registry, ids)
     assert plan["status"] == "draft"
@@ -171,7 +171,7 @@ def test_plan_defaults_and_lifecycle(store: Store, registry: SpecRegistry) -> No
         update_record(store, registry, "production-plan", plan_id, {"status": "completed"})
 
 
-def test_plan_validation_rejects_bad_values(store: Store, registry: SpecRegistry) -> None:
+def test_plan_validation_rejects_bad_values(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {
         "code": "PLAN9",
@@ -192,7 +192,7 @@ def test_plan_validation_rejects_bad_values(store: Store, registry: SpecRegistry
         create_record(store, registry, "production-plan", {**base, "starts_on": "04-01-2027"})
 
 
-def test_plan_line_defaults_ordering_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_plan_line_defaults_ordering_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     second = seed_plan_line(store, registry, ids, plan_id, code="PL2", planned_kg=20000)
@@ -241,7 +241,7 @@ def test_plan_line_defaults_ordering_and_transitions(store: Store, registry: Spe
 
 
 def seed_capacity(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "CAP1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "CAP1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -259,7 +259,7 @@ def seed_capacity(
     )
 
 
-def test_capacity_forecast_and_availability_specs(store: Store, registry: SpecRegistry) -> None:
+def test_capacity_forecast_and_availability_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     capacity = seed_capacity(store, registry, ids)
     assert capacity["status"] == "draft"
@@ -322,7 +322,7 @@ def test_capacity_forecast_and_availability_specs(store: Store, registry: SpecRe
         )
 
 
-def test_reservation_downtime_and_review_specs(store: Store, registry: SpecRegistry) -> None:
+def test_reservation_downtime_and_review_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     plan_line = seed_plan_line(store, registry, ids, plan_id)
@@ -388,7 +388,7 @@ def test_reservation_downtime_and_review_specs(store: Store, registry: SpecRegis
         transition_record(store, registry, "plan-variance-review", review_id, "open")
 
 
-def run_cli(store: Store, registry: SpecRegistry, argv: list[str]) -> object:
+def run_cli(store: Store, registry: Registry, argv: list[str]) -> object:
     parser = argparse.ArgumentParser()
     parser.add_argument("--actor", default="cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -406,7 +406,7 @@ def test_cli_permissions_fragment() -> None:
     assert len(PLANNING_COMMAND_PERMISSIONS) == 13
 
 
-def test_cli_freeze_actual_and_report_flow(store: Store, registry: SpecRegistry) -> None:
+def test_cli_freeze_actual_and_report_flow(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     plan_line_id = row_int(seed_plan_line(store, registry, ids, plan_id), "id")
