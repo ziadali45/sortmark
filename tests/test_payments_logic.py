@@ -24,7 +24,7 @@ from sortmark.payments import (
 )
 from sortmark.records import create_record, get_record, transition_record
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 INVOICES = [
@@ -138,7 +138,7 @@ def test_ageing_buckets_exact() -> None:
 
 
 @pytest.fixture()
-def cregistry(store: Store) -> SpecRegistry:
+def cregistry(store: Store) -> Registry:
     registry = build_registry()
     store.migrate(COMMERCIAL_MIGRATIONS)
     return registry
@@ -146,7 +146,7 @@ def cregistry(store: Store) -> SpecRegistry:
 
 def make_invoice(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     code: str,
     party_id: int,
     total_cents: int,
@@ -172,7 +172,7 @@ def make_invoice(
     return invoice_id
 
 
-def seed_invoices(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_invoices(store: Store, registry: Registry) -> dict[str, int]:
     party = create_record(
         store, registry, "party", {"code": "BUYER1", "name": "Repro", "kind": "buyer"}
     )
@@ -193,7 +193,7 @@ def seed_invoices(store: Store, registry: SpecRegistry) -> dict[str, int]:
     }
 
 
-def test_allocate_payment_store_oldest_first(store: Store, cregistry: SpecRegistry) -> None:
+def test_allocate_payment_store_oldest_first(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     open_now = open_invoices(store, ids["party_id"])
     assert [(inv.invoice_id, inv.outstanding_cents) for inv in open_now] == [
@@ -229,7 +229,7 @@ def test_allocate_payment_store_oldest_first(store: Store, cregistry: SpecRegist
         invoice_outstanding(store, 999_999)
 
 
-def test_allocate_payment_unallocated_remainder(store: Store, cregistry: SpecRegistry) -> None:
+def test_allocate_payment_unallocated_remainder(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     allocate_payment(
         store,
@@ -284,7 +284,7 @@ def test_allocate_payment_unallocated_remainder(store: Store, cregistry: SpecReg
 
 def make_credit_note(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     code: str,
     party_id: int,
     amount_cents: int,
@@ -309,7 +309,7 @@ def make_credit_note(
     return note_id
 
 
-def test_apply_credit_note_partial_then_full(store: Store, cregistry: SpecRegistry) -> None:
+def test_apply_credit_note_partial_then_full(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     note_id = make_credit_note(store, cregistry, "CN1", ids["party_id"], 20_000)
     first = apply_credit_note(store, cregistry, note_id, ids["inv_a"], 12_000)
@@ -328,7 +328,7 @@ def test_apply_credit_note_partial_then_full(store: Store, cregistry: SpecRegist
         apply_credit_note(store, cregistry, note_id, ids["inv_a"], 100)
 
 
-def test_apply_credit_note_capped_by_invoice(store: Store, cregistry: SpecRegistry) -> None:
+def test_apply_credit_note_capped_by_invoice(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     note_id = make_credit_note(store, cregistry, "CN2", ids["party_id"], 40_000)
     result = apply_credit_note(store, cregistry, note_id, ids["inv_b"])
@@ -340,7 +340,7 @@ def test_apply_credit_note_capped_by_invoice(store: Store, cregistry: SpecRegist
     assert [inv.invoice_id for inv in open_invoices(store, ids["party_id"])] == [ids["inv_a"]]
 
 
-def test_apply_credit_note_rejects_bad_applications(store: Store, cregistry: SpecRegistry) -> None:
+def test_apply_credit_note_rejects_bad_applications(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     draft_id = make_credit_note(store, cregistry, "CN-D", ids["party_id"], 5_000, issue=False)
     with pytest.raises(ConflictError):
@@ -359,7 +359,7 @@ def test_apply_credit_note_rejects_bad_applications(store: Store, cregistry: Spe
         apply_credit_note(store, cregistry, note_id, ids["inv_a"], 0)
 
 
-def test_payments_by_method_report(store: Store, cregistry: SpecRegistry) -> None:
+def test_payments_by_method_report(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     allocate_payment(
         store,
@@ -407,7 +407,7 @@ def test_payments_by_method_report(store: Store, cregistry: SpecRegistry) -> Non
     assert [row["method"] for row in january] == ["card"]
 
 
-def test_receivables_ageing_report_exact(store: Store, cregistry: SpecRegistry) -> None:
+def test_receivables_ageing_report_exact(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     ageing = receivables_ageing(store, as_of="2026-12-31")
     assert ageing == {
@@ -442,7 +442,7 @@ def test_receivables_ageing_report_exact(store: Store, cregistry: SpecRegistry) 
     assert empty["current"] == 0
 
 
-def test_credit_notes_outstanding_report(store: Store, cregistry: SpecRegistry) -> None:
+def test_credit_notes_outstanding_report(store: Store, cregistry: Registry) -> None:
     ids = seed_invoices(store, cregistry)
     note_id = make_credit_note(store, cregistry, "CN-OUT", ids["party_id"], 20_000)
     apply_credit_note(store, cregistry, note_id, ids["inv_a"], 12_000)
@@ -459,7 +459,7 @@ def test_credit_notes_outstanding_report(store: Store, cregistry: SpecRegistry) 
 
 
 def test_allocate_payment_rolls_back_on_mid_loop_conflict(
-    store: Store, cregistry: SpecRegistry
+    store: Store, cregistry: Registry
 ) -> None:
     ids = seed_invoices(store, cregistry)
     # Pre-create the code the second allocation would use, so the

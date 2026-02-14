@@ -7,19 +7,13 @@ import pytest
 from paper_seed import seed_bale, seed_base
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.paper_ops import receive_paper_bale, record_moisture_test
-from sortmark.records import (
-    create_record,
-    get_record,
-    list_records,
-    row_int,
-    transition_record,
-)
-from sortmark.specs import SpecRegistry
+from sortmark.records import create_record, get_record, list_records, row_int, transition_record
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 def test_receive_bale_accepts_and_prices_dry_corrected(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id, grade_id = seed_base(store, registry)
     result = receive_paper_bale(
@@ -45,7 +39,7 @@ def test_receive_bale_accepts_and_prices_dry_corrected(
     assert bale["dry_g"] == 18200000
 
 
-def test_receive_wet_bale_rejected_but_recorded(store: Store, registry: SpecRegistry) -> None:
+def test_receive_wet_bale_rejected_but_recorded(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     result = receive_paper_bale(
         store,
@@ -66,7 +60,7 @@ def test_receive_wet_bale_rejected_but_recorded(store: Store, registry: SpecRegi
     assert [row["code"] for row in listed] == ["BALE-WET"]
 
 
-def test_receive_marginal_bale_named_and_accepted(store: Store, registry: SpecRegistry) -> None:
+def test_receive_marginal_bale_named_and_accepted(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     result = receive_paper_bale(
         store,
@@ -85,7 +79,7 @@ def test_receive_marginal_bale_named_and_accepted(store: Store, registry: SpecRe
 
 
 def test_receive_refuses_paused_grade_and_wrong_facility(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id, grade_id = seed_base(store, registry)
     other = create_record(
@@ -117,7 +111,7 @@ def test_receive_refuses_paused_grade_and_wrong_facility(
     assert list_records(store, registry, "paper-bale") == []
 
 
-def test_moisture_test_restates_bale_and_rejects_wet(store: Store, registry: SpecRegistry) -> None:
+def test_moisture_test_restates_bale_and_rejects_wet(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     result = record_moisture_test(
@@ -139,7 +133,7 @@ def test_moisture_test_restates_bale_and_rejects_wet(store: Store, registry: Spe
     assert updated["dry_g"] == 17000000
 
 
-def test_moisture_test_within_limit_keeps_bale(store: Store, registry: SpecRegistry) -> None:
+def test_moisture_test_within_limit_keeps_bale(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     result = record_moisture_test(
@@ -159,7 +153,7 @@ def test_moisture_test_within_limit_keeps_bale(store: Store, registry: SpecRegis
     assert updated["dry_g"] == 18200000
 
 
-def test_moisture_test_needs_a_subject_and_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_moisture_test_needs_a_subject_and_rolls_back(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     with pytest.raises(ValidationError):

@@ -40,13 +40,14 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_choice
 
 
+@atomic
 def accept_device_intake(
-    store: Store, registry: SpecRegistry, intake_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, intake_id: int, *, actor: str = "cli"
 ) -> Record:
     """Gate a received intake and value its expected recovery.
 
@@ -55,38 +56,37 @@ def accept_device_intake(
     the category recovery share and value, priced in the same
     transaction that moves the status.
     """
-    with store.transaction():
-        intake = get_record(store, registry, "device-intake", intake_id)
-        if str(intake["status"]) not in ("received", "quarantined"):
-            raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
-        units = row_int(intake, "units")
-        data_bearing = row_int(intake, "data_bearing_units")
-        if data_bearing > units:
-            raise ValidationError("data_bearing_units exceeds units")
-        if row_int(intake, "battery_units") > units:
-            raise ValidationError("battery_units exceeds units")
-        hazardous = row_int(intake, "hazardous_bp")
-        contamination = row_int(intake, "contamination_bp")
-        verdict = intake_verdict(hazardous, contamination)
-        category = str(intake["category"])
-        gross = row_int(intake, "gross_grams")
-        expected = expected_recovered_grams(gross, category)
-        total = intake_value_cents(gross, category)
-        update_record(
-            store,
-            registry,
-            "device-intake",
-            intake_id,
-            {"expected_recovered_grams": expected, "total_cents": total},
-            actor=actor,
+    intake = get_record(store, registry, "device-intake", intake_id)
+    if str(intake["status"]) not in ("received", "quarantined"):
+        raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
+    units = row_int(intake, "units")
+    data_bearing = row_int(intake, "data_bearing_units")
+    if data_bearing > units:
+        raise ValidationError("data_bearing_units exceeds units")
+    if row_int(intake, "battery_units") > units:
+        raise ValidationError("battery_units exceeds units")
+    hazardous = row_int(intake, "hazardous_bp")
+    contamination = row_int(intake, "contamination_bp")
+    verdict = intake_verdict(hazardous, contamination)
+    category = str(intake["category"])
+    gross = row_int(intake, "gross_grams")
+    expected = expected_recovered_grams(gross, category)
+    total = intake_value_cents(gross, category)
+    update_record(
+        store,
+        registry,
+        "device-intake",
+        intake_id,
+        {"expected_recovered_grams": expected, "total_cents": total},
+        actor=actor,
+    )
+    target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
+    if target == str(intake["status"]):
+        updated = get_record(store, registry, "device-intake", intake_id)
+    else:
+        updated = transition_record(
+            store, registry, "device-intake", intake_id, target, actor=actor
         )
-        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
-        if target == str(intake["status"]):
-            updated = get_record(store, registry, "device-intake", intake_id)
-        else:
-            updated = transition_record(
-                store, registry, "device-intake", intake_id, target, actor=actor
-            )
     return {
         "intake": updated,
         "verdict": verdict,
@@ -97,9 +97,10 @@ def accept_device_intake(
     }
 
 
+@atomic
 def complete_dismantle_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     recovered_grams: int,
@@ -120,50 +121,44 @@ def complete_dismantle_batch(
     require_non_negative("residue_grams", residue_grams)
     require_non_negative("hazardous_grams", hazardous_grams)
     require_non_negative("units_processed", units_processed)
-    with store.transaction():
-        batch = get_record(store, registry, "dismantle-batch", batch_id)
-        if str(batch["status"]) not in ("planned", "in_progress"):
-            raise ConflictError(f"dismantle batch {batch['code']} is {batch['status']}")
-        input_grams = row_int(batch, "input_grams")
-        require_positive("input_grams", input_grams)
-        loss = dismantle_loss_grams(input_grams, recovered_grams, residue_grams, hazardous_grams)
-        category = "mixed"
-        intake_id = batch["device_intake_id"]
-        if intake_id is not None:
-            intake = get_record(store, registry, "device-intake", int(str(intake_id)))
-            require_at_facility(intake, row_int(batch, "facility_id"), "device intake")
-            if str(intake["status"]) not in ("accepted", "dismantled"):
-                raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
-            if input_grams > row_int(intake, "gross_grams"):
-                raise ValidationError("input_grams exceeds the intake gross_grams")
-            if units_processed > row_int(intake, "units"):
-                raise ValidationError("units_processed exceeds the intake units")
-            category = str(intake["category"])
-        update_record(
-            store,
-            registry,
-            "dismantle-batch",
-            batch_id,
-            {
-                "recovered_grams": recovered_grams,
-                "residue_grams": residue_grams,
-                "hazardous_grams": hazardous_grams,
-                "units_processed": units_processed,
-            },
-            actor=actor,
+    batch = get_record(store, registry, "dismantle-batch", batch_id)
+    if str(batch["status"]) not in ("planned", "in_progress"):
+        raise ConflictError(f"dismantle batch {batch['code']} is {batch['status']}")
+    input_grams = row_int(batch, "input_grams")
+    require_positive("input_grams", input_grams)
+    loss = dismantle_loss_grams(input_grams, recovered_grams, residue_grams, hazardous_grams)
+    category = "mixed"
+    intake_id = batch["device_intake_id"]
+    if intake_id is not None:
+        intake = get_record(store, registry, "device-intake", int(str(intake_id)))
+        require_at_facility(intake, row_int(batch, "facility_id"), "device intake")
+        if str(intake["status"]) not in ("accepted", "dismantled"):
+            raise ConflictError(f"device intake {intake['code']} is {intake['status']}")
+        if input_grams > row_int(intake, "gross_grams"):
+            raise ValidationError("input_grams exceeds the intake gross_grams")
+        if units_processed > row_int(intake, "units"):
+            raise ValidationError("units_processed exceeds the intake units")
+        category = str(intake["category"])
+    update_record(
+        store,
+        registry,
+        "dismantle-batch",
+        batch_id,
+        {
+            "recovered_grams": recovered_grams,
+            "residue_grams": residue_grams,
+            "hazardous_grams": hazardous_grams,
+            "units_processed": units_processed,
+        },
+        actor=actor,
+    )
+    updated = transition_record(
+        store, registry, "dismantle-batch", batch_id, "completed", actor=actor
+    )
+    if intake_id is not None and str(intake["status"]) == "accepted":
+        transition_record(
+            store, registry, "device-intake", int(str(intake_id)), "dismantled", actor=actor
         )
-        updated = transition_record(
-            store, registry, "dismantle-batch", batch_id, "completed", actor=actor
-        )
-        if intake_id is not None and str(intake["status"]) == "accepted":
-            transition_record(
-                store,
-                registry,
-                "device-intake",
-                int(str(intake_id)),
-                "dismantled",
-                actor=actor,
-            )
     yield_bp = recovery_yield_bp(recovered_grams, input_grams)
     return {
         "batch": updated,
@@ -174,9 +169,10 @@ def complete_dismantle_batch(
     }
 
 
+@atomic
 def book_circuit_board_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -198,26 +194,26 @@ def book_circuit_board_lot(
     require_non_negative("price_cents_per_kg", price_cents_per_kg)
     price = price_cents_per_kg or board_price_cents_per_kg(grade)
     total = board_value_at_price_cents(grams, price, contamination_bp)
-    with store.transaction():
-        _batch_at_facility(store, registry, dismantle_batch_id, facility_id)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "grade": grade,
-            "grams": grams,
-            "contamination_bp": contamination_bp,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if dismantle_batch_id is not None:
-            values["dismantle_batch_id"] = dismantle_batch_id
-        lot = create_record(store, registry, "circuit-board-lot", values, actor=actor)
+    _batch_at_facility(store, registry, dismantle_batch_id, facility_id)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "label": label,
+        "grade": grade,
+        "grams": grams,
+        "contamination_bp": contamination_bp,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if dismantle_batch_id is not None:
+        values["dismantle_batch_id"] = dismantle_batch_id
+    lot = create_record(store, registry, "circuit-board-lot", values, actor=actor)
     return {"lot": lot, "price_cents_per_kg": price, "total_cents": total}
 
 
+@atomic
 def classify_battery_lot(
-    store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, lot_id: int, *, actor: str = "cli"
 ) -> Record:
     """Classify a stored battery lot and price its disposal.
 
@@ -225,30 +221,29 @@ def classify_battery_lot(
     state of charge; high and critical lots are quarantined in
     the same transaction that stores the class and fee.
     """
-    with store.transaction():
-        lot = get_record(store, registry, "battery-lot", lot_id)
-        if str(lot["status"]) not in ("stored", "quarantined"):
-            raise ConflictError(f"battery lot {lot['code']} is {lot['status']}")
-        chemistry = str(lot["chemistry"])
-        units = row_int(lot, "units")
-        damaged = row_int(lot, "damaged_units")
-        charge = row_int(lot, "state_of_charge_bp")
-        hazard = battery_hazard_class(chemistry, damaged, units, charge)
-        fee = battery_disposal_fee_cents(row_int(lot, "grams"), hazard)
-        update_record(
-            store,
-            registry,
-            "battery-lot",
-            lot_id,
-            {"hazard_class": hazard, "total_cents": fee},
-            actor=actor,
+    lot = get_record(store, registry, "battery-lot", lot_id)
+    if str(lot["status"]) not in ("stored", "quarantined"):
+        raise ConflictError(f"battery lot {lot['code']} is {lot['status']}")
+    chemistry = str(lot["chemistry"])
+    units = row_int(lot, "units")
+    damaged = row_int(lot, "damaged_units")
+    charge = row_int(lot, "state_of_charge_bp")
+    hazard = battery_hazard_class(chemistry, damaged, units, charge)
+    fee = battery_disposal_fee_cents(row_int(lot, "grams"), hazard)
+    update_record(
+        store,
+        registry,
+        "battery-lot",
+        lot_id,
+        {"hazard_class": hazard, "total_cents": fee},
+        actor=actor,
+    )
+    if hazard in ("high", "critical") and str(lot["status"]) == "stored":
+        updated = transition_record(
+            store, registry, "battery-lot", lot_id, "quarantined", actor=actor
         )
-        if hazard in ("high", "critical") and str(lot["status"]) == "stored":
-            updated = transition_record(
-                store, registry, "battery-lot", lot_id, "quarantined", actor=actor
-            )
-        else:
-            updated = get_record(store, registry, "battery-lot", lot_id)
+    else:
+        updated = get_record(store, registry, "battery-lot", lot_id)
     return {
         "lot": updated,
         "hazard_class": hazard,

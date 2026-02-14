@@ -2,7 +2,7 @@
 
 from sortmark.money import bp_share_cents
 from sortmark.records import create_record, get_record, row_int, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
@@ -16,7 +16,7 @@ def invoice_total_cents(amount_cents: int, tax_bp: int) -> int:
 
 def invoice_for_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     shipment_id: int,
@@ -44,7 +44,7 @@ def invoice_for_shipment(
 
 
 def retotal_invoice(
-    store: Store, registry: SpecRegistry, invoice_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, invoice_id: int, *, actor: str = "cli"
 ) -> Record:
     invoice = get_record(store, registry, "invoice", invoice_id)
     total = invoice_total_cents(row_int(invoice, "amount_cents"), row_int(invoice, "tax_bp"))

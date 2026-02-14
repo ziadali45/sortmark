@@ -20,21 +20,16 @@ from sortmark.glass import (
 )
 from sortmark.glass_ops import check_facility
 from sortmark.money import require_non_negative, require_positive
-from sortmark.records import (
-    create_record,
-    get_record,
-    row_int,
-    transition_record,
-    update_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def dispatch_cullet_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -63,102 +58,100 @@ def dispatch_cullet_shipment(
     price = price_cullet_shipment(
         net_kg, price_cents_per_tonne, contamination_bp, allowance_bp, haul_cents
     )
-    with store.transaction():
-        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-        check_facility(bunker, facility_id, "bunker")
-        if str(bunker["status"]) != "open":
-            raise ConflictError(f"bunker {bunker['code']} is {bunker['status']}")
-        if not grade_accepts_colour(grade, str(bunker["colour"])):
-            raise ConflictError(
-                f"grade {grade} cannot draw {bunker['colour']} cullet from bunker {bunker['code']}"
-            )
-        stock = row_int(bunker, "stock_kg")
-        if net_kg > stock:
-            raise ConflictError(f"bunker {bunker['code']} holds {stock} kg, cannot ship {net_kg}")
-        shipment = create_record(
-            store,
-            registry,
-            "cullet-shipment",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "bunker_id": bunker_id,
-                "buyer": buyer,
-                "grade": grade,
-                "shipped_on": shipped_on,
-                "net_kg": net_kg,
-                "price_cents_per_tonne": price_cents_per_tonne,
-                "contamination_bp": contamination_bp,
-                **price,
-            },
-            actor=actor,
+    bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+    check_facility(bunker, facility_id, "bunker")
+    if str(bunker["status"]) != "open":
+        raise ConflictError(f"bunker {bunker['code']} is {bunker['status']}")
+    if not grade_accepts_colour(grade, str(bunker["colour"])):
+        raise ConflictError(
+            f"grade {grade} cannot draw {bunker['colour']} cullet from bunker {bunker['code']}"
         )
-        bunker = update_record(
-            store,
-            registry,
-            "cullet-bunker",
-            bunker_id,
-            {"stock_kg": stock_after_kg(stock, 0, net_kg)},
-            actor=actor,
-        )
+    stock = row_int(bunker, "stock_kg")
+    if net_kg > stock:
+        raise ConflictError(f"bunker {bunker['code']} holds {stock} kg, cannot ship {net_kg}")
+    shipment = create_record(
+        store,
+        registry,
+        "cullet-shipment",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "bunker_id": bunker_id,
+            "buyer": buyer,
+            "grade": grade,
+            "shipped_on": shipped_on,
+            "net_kg": net_kg,
+            "price_cents_per_tonne": price_cents_per_tonne,
+            "contamination_bp": contamination_bp,
+            **price,
+        },
+        actor=actor,
+    )
+    bunker = update_record(
+        store,
+        registry,
+        "cullet-bunker",
+        bunker_id,
+        {"stock_kg": stock_after_kg(stock, 0, net_kg)},
+        actor=actor,
+    )
     return {"shipment": shipment, "bunker": bunker, "price": price}
 
 
+@atomic
 def deliver_cullet_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     shipment_id: int,
     *,
     actor: str = "cli",
 ) -> Record:
     """Mark a dispatched shipment delivered; delivery is final."""
-    with store.transaction():
-        shipment = get_record(store, registry, "cullet-shipment", shipment_id)
-        if str(shipment["status"]) != "dispatched":
-            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
-        delivered = transition_record(
-            store, registry, "cullet-shipment", shipment_id, "delivered", actor=actor
-        )
+    shipment = get_record(store, registry, "cullet-shipment", shipment_id)
+    if str(shipment["status"]) != "dispatched":
+        raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+    delivered = transition_record(
+        store, registry, "cullet-shipment", shipment_id, "delivered", actor=actor
+    )
     return {"shipment": delivered, "net_cents": row_int(shipment, "net_cents")}
 
 
+@atomic
 def void_cullet_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     shipment_id: int,
     *,
     actor: str = "cli",
 ) -> Record:
     """Void a dispatched shipment, returning weight to its bunker."""
-    with store.transaction():
-        shipment = get_record(store, registry, "cullet-shipment", shipment_id)
-        if str(shipment["status"]) != "dispatched":
-            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
-        bunker_id = row_int(shipment, "bunker_id")
-        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-        headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
-        net_kg = row_int(shipment, "net_kg")
-        if net_kg > headroom:
-            raise ConflictError(
-                f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
-            )
-        bunker = update_record(
-            store,
-            registry,
-            "cullet-bunker",
-            bunker_id,
-            {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
-            actor=actor,
+    shipment = get_record(store, registry, "cullet-shipment", shipment_id)
+    if str(shipment["status"]) != "dispatched":
+        raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+    bunker_id = row_int(shipment, "bunker_id")
+    bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+    headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
+    net_kg = row_int(shipment, "net_kg")
+    if net_kg > headroom:
+        raise ConflictError(
+            f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
         )
-        voided = transition_record(
-            store, registry, "cullet-shipment", shipment_id, "void", actor=actor
-        )
+    bunker = update_record(
+        store,
+        registry,
+        "cullet-bunker",
+        bunker_id,
+        {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
+        actor=actor,
+    )
+    voided = transition_record(store, registry, "cullet-shipment", shipment_id, "void", actor=actor)
     return {"shipment": voided, "bunker": bunker}
 
 
+@atomic
 def close_glass_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     inbound_kg: int,
@@ -175,21 +168,20 @@ def close_glass_target(
     require_non_negative("inbound_kg", inbound_kg)
     require_non_negative("recovered_kg", recovered_kg)
     rate = recovery_rate_bp(recovered_kg, inbound_kg)
-    with store.transaction():
-        target = get_record(store, registry, "glass-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"glass target {target['code']} is {target['status']}")
-        target_bp = row_int(target, "target_bp")
-        update_record(
-            store,
-            registry,
-            "glass-target",
-            target_id,
-            {"inbound_kg": inbound_kg, "recovered_kg": recovered_kg},
-            actor=actor,
-        )
-        outcome = "met" if rate >= target_bp else "missed"
-        closed = transition_record(store, registry, "glass-target", target_id, outcome, actor=actor)
+    target = get_record(store, registry, "glass-target", target_id)
+    if str(target["status"]) != "active":
+        raise ConflictError(f"glass target {target['code']} is {target['status']}")
+    target_bp = row_int(target, "target_bp")
+    update_record(
+        store,
+        registry,
+        "glass-target",
+        target_id,
+        {"inbound_kg": inbound_kg, "recovered_kg": recovered_kg},
+        actor=actor,
+    )
+    outcome = "met" if rate >= target_bp else "missed"
+    closed = transition_record(store, registry, "glass-target", target_id, outcome, actor=actor)
     return {
         "target": closed,
         "outcome": outcome,

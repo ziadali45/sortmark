@@ -1,21 +1,16 @@
 """Finance accruals: reversal entries and net position."""
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.records import (
-    create_record,
-    get_record,
-    row_int,
-    transition_record,
-    update_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def reverse_accrual(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     accrual_id: int,
     *,
     reversal_code: str,
@@ -50,14 +45,9 @@ def reverse_accrual(
     }
     if accrual["budget_line_id"] is not None:
         values["budget_line_id"] = row_int(accrual, "budget_line_id")
-    with store.transaction():
-        reversal = create_record(store, registry, "accrual", values, actor=actor)
-        update_record(
-            store, registry, "accrual", accrual_id, {"reversed_on": reversed_on}, actor=actor
-        )
-        original = transition_record(
-            store, registry, "accrual", accrual_id, "reversed", actor=actor
-        )
+    reversal = create_record(store, registry, "accrual", values, actor=actor)
+    update_record(store, registry, "accrual", accrual_id, {"reversed_on": reversed_on}, actor=actor)
+    original = transition_record(store, registry, "accrual", accrual_id, "reversed", actor=actor)
     return {"accrual": original, "reversal": reversal}
 
 

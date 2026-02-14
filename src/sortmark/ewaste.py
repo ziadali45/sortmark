@@ -9,12 +9,7 @@ Operations live in :mod:`sortmark.ewaste_ops`; reports in
 :mod:`sortmark.ewaste_reports`.
 """
 
-from sortmark.domain_ewaste import (
-    BOARD_GRADES,
-    CABLE_TYPES,
-    DEVICE_CATEGORIES,
-    HAZARDOUS_KINDS,
-)
+from sortmark.domain_ewaste import BOARD_GRADES, CABLE_TYPES, DEVICE_CATEGORIES, HAZARDOUS_KINDS
 from sortmark.errors import ValidationError
 from sortmark.ewaste_battery import CHEMISTRY_RISK as CHEMISTRY_RISK
 from sortmark.ewaste_battery import HAZARD_DISPOSAL_CENTS_PER_KG as HAZARD_DISPOSAL_CENTS_PER_KG
