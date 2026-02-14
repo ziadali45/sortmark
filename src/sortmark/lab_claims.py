@@ -27,14 +27,14 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
 def open_claim(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -68,9 +68,10 @@ def open_claim(
     return create_record(store, registry, "buyer-claim", prepared, actor=actor)
 
 
+@atomic
 def add_claim_evidence(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -80,17 +81,16 @@ def add_claim_evidence(
     if claim["status"] not in ("open", "under_review", "evidence_requested"):
         raise ConflictError(f"claim {claim['code']} is {claim['status']}, evidence is closed")
     prepared = drop_none(values)
-    with store.transaction():
-        evidence = create_record(store, registry, "claim-evidence", prepared, actor=actor)
-        if str(prepared.get("received_on") or ""):
-            evidence = transition_record(
-                store, registry, "claim-evidence", row_int(evidence, "id"), "received", actor=actor
-            )
-        return evidence
+    evidence = create_record(store, registry, "claim-evidence", prepared, actor=actor)
+    if str(prepared.get("received_on") or ""):
+        evidence = transition_record(
+            store, registry, "claim-evidence", row_int(evidence, "id"), "received", actor=actor
+        )
+    return evidence
 
 
 def verify_claim_evidence(
-    store: Store, registry: SpecRegistry, evidence_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, evidence_id: int, *, actor: str = "cli"
 ) -> Record:
     """Verify received claim evidence."""
     return transition_record(
@@ -99,14 +99,14 @@ def verify_claim_evidence(
 
 
 def review_claim(
-    store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, claim_id: int, *, actor: str = "cli"
 ) -> Record:
     """Move an open or evidence-awaiting claim under review."""
     return transition_record(store, registry, "buyer-claim", claim_id, "under_review", actor=actor)
 
 
 def request_claim_evidence(
-    store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, claim_id: int, *, actor: str = "cli"
 ) -> Record:
     """Ask the buyer for more evidence on a claim under review."""
     return transition_record(
@@ -114,7 +114,7 @@ def request_claim_evidence(
     )
 
 
-def claim_evidence_rows(store: Store, registry: SpecRegistry, claim_id: int) -> Records:
+def claim_evidence_rows(store: Store, registry: Registry, claim_id: int) -> Records:
     """Every evidence row on one claim, in id order."""
     get_record(store, registry, "buyer-claim", claim_id)
     return list_all_records(store, registry, "claim-evidence", filters={"claim_id": claim_id})
@@ -123,9 +123,10 @@ def claim_evidence_rows(store: Store, registry: SpecRegistry, claim_id: int) -> 
 DECISIONS = ("accepted", "partially_accepted", "rejected")
 
 
+@atomic
 def decide_claim(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     claim_id: int,
     *,
     decision: str,
@@ -169,27 +170,26 @@ def decide_claim(
         ]
         if not verified:
             raise ConflictError(f"claim {claim['code']} has no verified evidence")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "buyer-claim",
-            claim_id,
-            {"decision": decision, "decided_on": decided_on, "approved_cents": approved},
-            actor=actor,
-        )
-        return transition_record(store, registry, "buyer-claim", claim_id, decision, actor=actor)
+    update_record(
+        store,
+        registry,
+        "buyer-claim",
+        claim_id,
+        {"decision": decision, "decided_on": decided_on, "approved_cents": approved},
+        actor=actor,
+    )
+    return transition_record(store, registry, "buyer-claim", claim_id, decision, actor=actor)
 
 
 def settle_claim(
-    store: Store, registry: SpecRegistry, claim_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, claim_id: int, *, actor: str = "cli"
 ) -> Record:
     """Settle an accepted or partially accepted claim."""
     return transition_record(store, registry, "buyer-claim", claim_id, "settled", actor=actor)
 
 
 def activate_spec_limit(
-    store: Store, registry: SpecRegistry, limit_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, limit_id: int, *, actor: str = "cli"
 ) -> Record:
     """Activate a draft spec limit whose window is coherent."""
     limit = get_record(store, registry, "spec-limit", limit_id)
@@ -214,7 +214,7 @@ def calibration_verdict(measured: int, reference: int, tolerance: int) -> tuple[
 
 def record_calibration(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -244,7 +244,7 @@ def record_calibration(
 
 
 def verify_calibration(
-    store: Store, registry: SpecRegistry, check_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, check_id: int, *, actor: str = "cli"
 ) -> Record:
     """Verify a recorded calibration check."""
     return transition_record(

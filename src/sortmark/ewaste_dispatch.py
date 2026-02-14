@@ -16,14 +16,15 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def dispatch_ewaste_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     shipment_id: int,
     *,
     shipped_on: str | None = None,
@@ -37,26 +38,25 @@ def dispatch_ewaste_shipment(
     """
     if shipped_on is not None:
         require_date("shipped_on", shipped_on)
-    with store.transaction():
-        shipment = get_record(store, registry, "ewaste-shipment", shipment_id)
-        if str(shipment["status"]) != "planned":
-            raise ConflictError(f"ewaste shipment {shipment['code']} is {shipment['status']}")
-        grams = row_int(shipment, "grams")
-        require_positive("grams", grams)
-        value = row_int(shipment, "value_cents")
-        require_positive("value_cents", value)
-        net = shipment_net_cents(
-            value, row_int(shipment, "freight_cents"), row_int(shipment, "handling_bp")
-        )
-        if net <= 0:
-            raise ValidationError("shipment freight and handling exceed its value")
-        values: Record = {"total_cents": net}
-        if shipped_on is not None:
-            values["shipped_on"] = shipped_on
-        update_record(store, registry, "ewaste-shipment", shipment_id, values, actor=actor)
-        updated = transition_record(
-            store, registry, "ewaste-shipment", shipment_id, "dispatched", actor=actor
-        )
+    shipment = get_record(store, registry, "ewaste-shipment", shipment_id)
+    if str(shipment["status"]) != "planned":
+        raise ConflictError(f"ewaste shipment {shipment['code']} is {shipment['status']}")
+    grams = row_int(shipment, "grams")
+    require_positive("grams", grams)
+    value = row_int(shipment, "value_cents")
+    require_positive("value_cents", value)
+    net = shipment_net_cents(
+        value, row_int(shipment, "freight_cents"), row_int(shipment, "handling_bp")
+    )
+    if net <= 0:
+        raise ValidationError("shipment freight and handling exceed its value")
+    values: Record = {"total_cents": net}
+    if shipped_on is not None:
+        values["shipped_on"] = shipped_on
+    update_record(store, registry, "ewaste-shipment", shipment_id, values, actor=actor)
+    updated = transition_record(
+        store, registry, "ewaste-shipment", shipment_id, "dispatched", actor=actor
+    )
     return {
         "shipment": updated,
         "net_cents": net,
@@ -64,8 +64,9 @@ def dispatch_ewaste_shipment(
     }
 
 
+@atomic
 def issue_destruction_cert(
-    store: Store, registry: SpecRegistry, cert_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, cert_id: int, *, actor: str = "cli"
 ) -> Record:
     """Issue a draft destruction certificate at its exact fee.
 
@@ -73,32 +74,31 @@ def issue_destruction_cert(
     data-bearing count, and the intake must sit at the same
     facility; fee, rate and issued status land together.
     """
-    with store.transaction():
-        cert = get_record(store, registry, "data-destruction-cert", cert_id)
-        if str(cert["status"]) != "draft":
-            raise ConflictError(f"destruction cert {cert['code']} is {cert['status']}")
-        intake = get_record(store, registry, "device-intake", row_int(cert, "device_intake_id"))
-        require_at_facility(intake, row_int(cert, "facility_id"), "device intake")
-        units = row_int(cert, "units")
-        require_positive("units", units)
-        if units > row_int(intake, "data_bearing_units"):
-            raise ValidationError("units exceeds the intake data_bearing_units")
-        method = str(cert["method"])
-        rate = row_int(cert, "fee_cents_per_unit")
-        if rate == 0:
-            total = destruction_fee_cents(units, method)
-            rate = DESTRUCTION_FEE_CENTS_PER_UNIT[method]
-        else:
-            total = destruction_fee_at_rate_cents(units, rate)
-        update_record(
-            store,
-            registry,
-            "data-destruction-cert",
-            cert_id,
-            {"fee_cents_per_unit": rate, "total_cents": total},
-            actor=actor,
-        )
-        updated = transition_record(
-            store, registry, "data-destruction-cert", cert_id, "issued", actor=actor
-        )
+    cert = get_record(store, registry, "data-destruction-cert", cert_id)
+    if str(cert["status"]) != "draft":
+        raise ConflictError(f"destruction cert {cert['code']} is {cert['status']}")
+    intake = get_record(store, registry, "device-intake", row_int(cert, "device_intake_id"))
+    require_at_facility(intake, row_int(cert, "facility_id"), "device intake")
+    units = row_int(cert, "units")
+    require_positive("units", units)
+    if units > row_int(intake, "data_bearing_units"):
+        raise ValidationError("units exceeds the intake data_bearing_units")
+    method = str(cert["method"])
+    rate = row_int(cert, "fee_cents_per_unit")
+    if rate == 0:
+        total = destruction_fee_cents(units, method)
+        rate = DESTRUCTION_FEE_CENTS_PER_UNIT[method]
+    else:
+        total = destruction_fee_at_rate_cents(units, rate)
+    update_record(
+        store,
+        registry,
+        "data-destruction-cert",
+        cert_id,
+        {"fee_cents_per_unit": rate, "total_cents": total},
+        actor=actor,
+    )
+    updated = transition_record(
+        store, registry, "data-destruction-cert", cert_id, "issued", actor=actor
+    )
     return {"cert": updated, "fee_cents_per_unit": rate, "total_cents": total}

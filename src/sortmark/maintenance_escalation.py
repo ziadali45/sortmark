@@ -8,14 +8,15 @@ from sortmark.maintenance_rules import (
 )
 from sortmark.records import row_int as _row_int
 from sortmark.records import update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def escalate_overdue_work_orders(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     on_date: str,
     actor: str = "cli",
@@ -33,28 +34,27 @@ def escalate_overdue_work_orders(
         (on_date,),
     )
     raised: Records = []
-    with store.transaction():
-        for order in orders:
-            target = escalated_priority(str(order["priority"]), str(order["due_on"]), on_date)
-            if priority_rank(target) <= priority_rank(str(order["priority"])):
-                continue
-            update_record(
-                store,
-                registry,
-                "work-order",
-                _row_int(order, "id"),
-                {"priority": target},
-                actor=actor,
-            )
-            raised.append(
-                {
-                    "id": order["id"],
-                    "code": order["code"],
-                    "from_priority": order["priority"],
-                    "to_priority": target,
-                    "days_overdue": work_order_days_overdue(str(order["due_on"]), on_date),
-                }
-            )
+    for order in orders:
+        target = escalated_priority(str(order["priority"]), str(order["due_on"]), on_date)
+        if priority_rank(target) <= priority_rank(str(order["priority"])):
+            continue
+        update_record(
+            store,
+            registry,
+            "work-order",
+            _row_int(order, "id"),
+            {"priority": target},
+            actor=actor,
+        )
+        raised.append(
+            {
+                "id": order["id"],
+                "code": order["code"],
+                "from_priority": order["priority"],
+                "to_priority": target,
+                "days_overdue": work_order_days_overdue(str(order["due_on"]), on_date),
+            }
+        )
     return raised
 
 

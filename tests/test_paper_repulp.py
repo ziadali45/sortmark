@@ -8,11 +8,11 @@ from paper_seed import seed_bale, seed_base
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.paper_ops import charge_pulper_batch, run_repulp, void_pulper_batch
 from sortmark.records import get_record, list_records, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def charge(store: Store, registry: SpecRegistry, facility_id: int, bale_id: int) -> int:
+def charge(store: Store, registry: Registry, facility_id: int, bale_id: int) -> int:
     result = charge_pulper_batch(
         store,
         registry,
@@ -27,7 +27,7 @@ def charge(store: Store, registry: SpecRegistry, facility_id: int, bale_id: int)
     return row_int(batch, "id")
 
 
-def test_charge_bale_moves_to_pulped(store: Store, registry: SpecRegistry) -> None:
+def test_charge_bale_moves_to_pulped(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     result = charge_pulper_batch(
@@ -59,7 +59,7 @@ def test_charge_bale_moves_to_pulped(store: Store, registry: SpecRegistry) -> No
         )
 
 
-def test_void_batch_returns_bale(store: Store, registry: SpecRegistry) -> None:
+def test_void_batch_returns_bale(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     batch_id = charge(store, registry, facility_id, row_int(bale, "id"))
@@ -72,7 +72,7 @@ def test_void_batch_returns_bale(store: Store, registry: SpecRegistry) -> None:
         void_pulper_batch(store, registry, batch_id)
 
 
-def test_run_repulp_creates_fibre_and_reject(store: Store, registry: SpecRegistry) -> None:
+def test_run_repulp_creates_fibre_and_reject(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     batch_id = charge(store, registry, facility_id, row_int(bale, "id"))
@@ -111,7 +111,7 @@ def test_run_repulp_creates_fibre_and_reject(store: Store, registry: SpecRegistr
     assert batch["status"] == "completed"
 
 
-def test_repulp_balance_mismatch_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_repulp_balance_mismatch_rolls_back(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     batch_id = charge(store, registry, facility_id, row_int(bale, "id"))
@@ -138,7 +138,7 @@ def test_repulp_balance_mismatch_rolls_back(store: Store, registry: SpecRegistry
     assert batch["status"] == "charged"
 
 
-def test_repulp_completed_batch_refused(store: Store, registry: SpecRegistry) -> None:
+def test_repulp_completed_batch_refused(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     bale = seed_bale(store, registry, facility_id, grade_id)
     batch_id = charge(store, registry, facility_id, row_int(bale, "id"))

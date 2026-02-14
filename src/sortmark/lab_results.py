@@ -16,20 +16,21 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
-def sample_tests(store: Store, registry: SpecRegistry, sample_id: int) -> Records:
+def sample_tests(store: Store, registry: Registry, sample_id: int) -> Records:
     """Every lab test queued against one sample, in id order."""
     get_record(store, registry, "lab-sample", sample_id)
     return list_all_records(store, registry, "lab-test", filters={"sample_id": sample_id})
 
 
+@atomic
 def record_result(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     test_id: int,
     *,
     code: str,
@@ -63,43 +64,41 @@ def record_result(
         direction = str(limit["direction"])
         unit = str(limit["unit"])
     judged = judge_result(measured_value, limit_value, direction=direction, tolerance=tolerance)
-    with store.transaction():
-        result = create_record(
-            store,
-            registry,
-            "test-result",
-            {
-                "code": code,
-                "test_id": test_id,
-                "sample_id": row_int(test, "sample_id"),
-                "parameter": test["parameter"],
-                "unit": unit,
-                "measured_value": measured_value,
-                "limit_value": limit_value,
-                "deviation_value": judged.deviation_value,
-                "deviation_bp": judged.deviation_bp,
-                "verdict": judged.verdict,
-                "recorded_on": recorded_on,
-            },
-            actor=actor,
-        )
-        update_record(
-            store, registry, "lab-test", test_id, {"completed_on": recorded_on}, actor=actor
-        )
-        transition_record(store, registry, "lab-test", test_id, "completed", actor=actor)
-        return result
+    result = create_record(
+        store,
+        registry,
+        "test-result",
+        {
+            "code": code,
+            "test_id": test_id,
+            "sample_id": row_int(test, "sample_id"),
+            "parameter": test["parameter"],
+            "unit": unit,
+            "measured_value": measured_value,
+            "limit_value": limit_value,
+            "deviation_value": judged.deviation_value,
+            "deviation_bp": judged.deviation_bp,
+            "verdict": judged.verdict,
+            "recorded_on": recorded_on,
+        },
+        actor=actor,
+    )
+    update_record(store, registry, "lab-test", test_id, {"completed_on": recorded_on}, actor=actor)
+    transition_record(store, registry, "lab-test", test_id, "completed", actor=actor)
+    return result
 
 
 def verify_result(
-    store: Store, registry: SpecRegistry, result_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, result_id: int, *, actor: str = "cli"
 ) -> Record:
     """Verify a recorded result; only verified results certify."""
     return transition_record(store, registry, "test-result", result_id, "verified", actor=actor)
 
 
+@atomic
 def report_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     sample_id: int,
     *,
     reported_on: str,
@@ -122,8 +121,7 @@ def report_sample(
     if open_tests:
         codes = ", ".join(str(t["code"]) for t in open_tests)
         raise ConflictError(f"sample {sample['code']} has unfinished tests: {codes}")
-    with store.transaction():
-        update_record(
-            store, registry, "lab-sample", sample_id, {"reported_on": reported_on}, actor=actor
-        )
-        return transition_record(store, registry, "lab-sample", sample_id, "reported", actor=actor)
+    update_record(
+        store, registry, "lab-sample", sample_id, {"reported_on": reported_on}, actor=actor
+    )
+    return transition_record(store, registry, "lab-sample", sample_id, "reported", actor=actor)
