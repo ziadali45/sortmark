@@ -22,13 +22,13 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_choice
 
 
 def batch_at_facility(
-    store: Store, registry: SpecRegistry, batch_id: int | None, facility_id: int
+    store: Store, registry: Registry, batch_id: int | None, facility_id: int
 ) -> None:
     """Refuse a lot booked against another facility's batch."""
     if batch_id is None:
@@ -37,9 +37,10 @@ def batch_at_facility(
     require_at_facility(batch, facility_id, "dismantle batch")
 
 
+@atomic
 def book_cable_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -60,57 +61,56 @@ def book_cable_lot(
     require_positive("grams", grams)
     total = cable_value_cents(grams, cable_type, copper_bp, insulation_bp)
     price = cable_price_cents_per_kg(cable_type, copper_bp, insulation_bp)
-    with store.transaction():
-        batch_at_facility(store, registry, dismantle_batch_id, facility_id)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "cable_type": cable_type,
-            "grams": grams,
-            "copper_bp": copper_bp,
-            "insulation_bp": insulation_bp,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if dismantle_batch_id is not None:
-            values["dismantle_batch_id"] = dismantle_batch_id
-        lot = create_record(store, registry, "cable-lot", values, actor=actor)
+    batch_at_facility(store, registry, dismantle_batch_id, facility_id)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "label": label,
+        "cable_type": cable_type,
+        "grams": grams,
+        "copper_bp": copper_bp,
+        "insulation_bp": insulation_bp,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if dismantle_batch_id is not None:
+        values["dismantle_batch_id"] = dismantle_batch_id
+    lot = create_record(store, registry, "cable-lot", values, actor=actor)
     return {"lot": lot, "price_cents_per_kg": price, "total_cents": total}
 
 
+@atomic
 def manifest_hazardous_component(
-    store: Store, registry: SpecRegistry, component_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, component_id: int, *, actor: str = "cli"
 ) -> Record:
     """Manifest a hazardous component at its disposal rate.
 
     With no agreed rate the kind's indicative rate stands;
     the stored total and the manifested status land together.
     """
-    with store.transaction():
-        component = get_record(store, registry, "hazardous-component", component_id)
-        if str(component["status"]) not in ("stored", "quarantined"):
-            raise ConflictError(f"hazardous component {component['code']} is {component['status']}")
-        kind = str(component["kind"])
-        grams = row_int(component, "grams")
-        require_positive("grams", grams)
-        rate = row_int(component, "disposal_cents_per_kg")
-        if rate == 0:
-            rate = hazardous_rate_cents_per_kg(kind)
-            total = hazardous_disposal_cents(grams, kind)
-        else:
-            total = div_half_up(grams * rate, 1000)
-        update_record(
-            store,
-            registry,
-            "hazardous-component",
-            component_id,
-            {"disposal_cents_per_kg": rate, "total_cents": total},
-            actor=actor,
-        )
-        updated = transition_record(
-            store, registry, "hazardous-component", component_id, "manifested", actor=actor
-        )
+    component = get_record(store, registry, "hazardous-component", component_id)
+    if str(component["status"]) not in ("stored", "quarantined"):
+        raise ConflictError(f"hazardous component {component['code']} is {component['status']}")
+    kind = str(component["kind"])
+    grams = row_int(component, "grams")
+    require_positive("grams", grams)
+    rate = row_int(component, "disposal_cents_per_kg")
+    if rate == 0:
+        rate = hazardous_rate_cents_per_kg(kind)
+        total = hazardous_disposal_cents(grams, kind)
+    else:
+        total = div_half_up(grams * rate, 1000)
+    update_record(
+        store,
+        registry,
+        "hazardous-component",
+        component_id,
+        {"disposal_cents_per_kg": rate, "total_cents": total},
+        actor=actor,
+    )
+    updated = transition_record(
+        store, registry, "hazardous-component", component_id, "manifested", actor=actor
+    )
     return {
         "component": updated,
         "disposal_cents_per_kg": rate,

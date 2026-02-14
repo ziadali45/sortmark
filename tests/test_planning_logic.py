@@ -46,13 +46,13 @@ from sortmark.planning_reports import (
 )
 from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.schema_planning import PLANNING_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_planning_specs import seed_base, seed_capacity, seed_plan, seed_plan_line
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     built = build_registry()
     if "production-plan" not in built.names():
         register_planning(built)
@@ -151,7 +151,7 @@ def test_coverage_freeze_and_overlap_rules() -> None:
 
 def seed_availability(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     ids: dict[str, int],
     code: str = "AV1",
     available_kg: int = 100000,
@@ -174,7 +174,7 @@ def seed_availability(
 
 
 def seed_feasible_plan(
-    store: Store, registry: SpecRegistry, ids: dict[str, int]
+    store: Store, registry: Registry, ids: dict[str, int]
 ) -> tuple[int, int, int]:
     """Plan PLAN1, line PL1 80 t, capacity 90 t effective, 90 t free."""
     plan_id = row_int(seed_plan(store, registry, ids), "id")
@@ -184,7 +184,7 @@ def seed_feasible_plan(
     return plan_id, plan_line_id, capacity_id
 
 
-def test_plan_blockers_cover_each_gate(store: Store, registry: SpecRegistry) -> None:
+def test_plan_blockers_cover_each_gate(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     assert plan_blockers(store, registry, plan_id) == ("plan PLAN1 has no live plan lines",)
@@ -202,7 +202,7 @@ def test_plan_blockers_cover_each_gate(store: Store, registry: SpecRegistry) -> 
     )
 
 
-def test_freeze_plan_schedules_lines_and_totals(store: Store, registry: SpecRegistry) -> None:
+def test_freeze_plan_schedules_lines_and_totals(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
     assert plan_blockers(store, registry, plan_id) == ()
@@ -220,7 +220,7 @@ def test_freeze_plan_schedules_lines_and_totals(store: Store, registry: SpecRegi
         freeze_plan(store, registry, plan_id, frozen_on="2027-01-03")
 
 
-def test_freeze_refuses_infeasible_plan(store: Store, registry: SpecRegistry) -> None:
+def test_freeze_refuses_infeasible_plan(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id = row_int(seed_plan(store, registry, ids), "id")
     seed_plan_line(store, registry, ids, plan_id, planned_kg=95000)
@@ -235,7 +235,7 @@ def test_freeze_refuses_infeasible_plan(store: Store, registry: SpecRegistry) ->
     assert plan_blockers(store, registry, plan_id)[0] == "plan PLAN1 is cancelled, not draft"
 
 
-def test_reserve_capacity_and_conflicts(store: Store, registry: SpecRegistry) -> None:
+def test_reserve_capacity_and_conflicts(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
     reservation = reserve_capacity(
@@ -282,7 +282,7 @@ def test_reserve_capacity_and_conflicts(store: Store, registry: SpecRegistry) ->
     assert stored["status"] == "confirmed"
 
 
-def test_record_actual_and_variance_review(store: Store, registry: SpecRegistry) -> None:
+def test_record_actual_and_variance_review(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
     with pytest.raises(ConflictError, match="not live"):
@@ -313,7 +313,7 @@ def test_record_actual_and_variance_review(store: Store, registry: SpecRegistry)
     assert review["cause"] == "feedstock_shortage"
 
 
-def test_variance_review_none_inside_threshold(store: Store, registry: SpecRegistry) -> None:
+def test_variance_review_none_inside_threshold(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
     freeze_plan(store, registry, plan_id, frozen_on="2027-01-02")
@@ -328,7 +328,7 @@ def test_variance_review_none_inside_threshold(store: Store, registry: SpecRegis
         record_actual(store, registry, plan_line_id, actual_kg=-1, on_date="2027-01-10")
 
 
-def test_freeze_window_guard(store: Store, registry: SpecRegistry) -> None:
+def test_freeze_window_guard(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, _ = seed_feasible_plan(store, registry, ids)
     editable = assert_plan_line_editable(store, registry, plan_line_id, on_date="2027-01-02")
@@ -343,7 +343,7 @@ def test_freeze_window_guard(store: Store, registry: SpecRegistry) -> None:
 
 
 def seed_forecast(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str, forecast_kg: int
+    store: Store, registry: Registry, ids: dict[str, int], code: str, forecast_kg: int
 ) -> int:
     forecast = create_record(
         store,
@@ -363,7 +363,7 @@ def seed_forecast(
     return forecast_id
 
 
-def test_score_forecast_and_confirm_availability(store: Store, registry: SpecRegistry) -> None:
+def test_score_forecast_and_confirm_availability(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     forecast_id = seed_forecast(store, registry, ids, "FC1", 100000)
     scored = score_forecast(store, registry, forecast_id, actual_kg=90000)
@@ -393,7 +393,7 @@ def test_score_forecast_and_confirm_availability(store: Store, registry: SpecReg
     assert confirmed["coverage_bp"] == 8750
 
 
-def test_approve_downtime_window_exact_impact(store: Store, registry: SpecRegistry) -> None:
+def test_approve_downtime_window_exact_impact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     _, _, capacity_id = seed_feasible_plan(store, registry, ids)
     refresh_line_capacity(store, registry, capacity_id)
@@ -431,7 +431,7 @@ def test_approve_downtime_window_exact_impact(store: Store, registry: SpecRegist
     assert conflicts == ("approved downtime window DT1 overlaps the reservation",)
 
 
-def test_complete_sweep_rollback_and_reports(store: Store, registry: SpecRegistry) -> None:
+def test_complete_sweep_rollback_and_reports(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     plan_id, plan_line_id, capacity_id = seed_feasible_plan(store, registry, ids)
     reserve_capacity(

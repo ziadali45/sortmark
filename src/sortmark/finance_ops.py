@@ -17,15 +17,9 @@ from sortmark.finance import (
 )
 from sortmark.finance_assets import dispose_asset as dispose_asset
 from sortmark.finance_assets import run_depreciation as run_depreciation
-from sortmark.records import (
-    create_record,
-    get_record,
-    row_int,
-    transition_record,
-    update_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -43,13 +37,13 @@ __all__ = [
 
 
 def _move_project(
-    store: Store, registry: SpecRegistry, project_id: int, target: str, actor: str
+    store: Store, registry: Registry, project_id: int, target: str, actor: str
 ) -> Record:
     return transition_record(store, registry, "capex-project", project_id, target, actor=actor)
 
 
 def submit_capex(
-    store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, project_id: int, *, actor: str = "cli"
 ) -> Record:
     """Submit a proposed project for review; unfunded projects and
     inactive centres never reach the gate."""
@@ -62,9 +56,10 @@ def submit_capex(
     return _move_project(store, registry, project_id, "under_review", actor)
 
 
+@atomic
 def approve_capex(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     project_id: int,
     *,
     approved_cents: int,
@@ -93,35 +88,35 @@ def approve_capex(
             f"{approval_level} cannot approve {approved_cents} cents; "
             f"needs {required_approval_level(approved_cents)}"
         )
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "capex-project",
-            project_id,
-            {"approved_cents": approved_cents, "approval_level": approval_level},
-            actor=actor,
-        )
-        return _move_project(store, registry, project_id, "approved", actor)
+    update_record(
+        store,
+        registry,
+        "capex-project",
+        project_id,
+        {"approved_cents": approved_cents, "approval_level": approval_level},
+        actor=actor,
+    )
+    return _move_project(store, registry, project_id, "approved", actor)
 
 
 def start_capex(
-    store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, project_id: int, *, actor: str = "cli"
 ) -> Record:
     """Start work on an approved capital project."""
     return _move_project(store, registry, project_id, "in_progress", actor)
 
 
 def reject_capex(
-    store: Store, registry: SpecRegistry, project_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, project_id: int, *, actor: str = "cli"
 ) -> Record:
     """Reject a project under review; rejected is terminal."""
     return _move_project(store, registry, project_id, "rejected", actor)
 
 
+@atomic
 def record_capex_spend(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     project_id: int,
@@ -146,29 +141,27 @@ def record_capex_spend(
             f"spend would take project {project['code']} to {spent} cents, "
             f"past approved {row_int(project, 'approved_cents')} cents"
         )
-    with store.transaction():
-        spend = create_record(
-            store,
-            registry,
-            "capex-spend",
-            {
-                "code": code,
-                "project_id": project_id,
-                "description": description,
-                "amount_cents": amount_cents,
-                "spent_on": spent_on,
-                "supplier_name": supplier_name,
-            },
-            actor=actor,
-        )
-        update_record(
-            store, registry, "capex-project", project_id, {"spent_cents": spent}, actor=actor
-        )
+    spend = create_record(
+        store,
+        registry,
+        "capex-spend",
+        {
+            "code": code,
+            "project_id": project_id,
+            "description": description,
+            "amount_cents": amount_cents,
+            "spent_on": spent_on,
+            "supplier_name": supplier_name,
+        },
+        actor=actor,
+    )
+    update_record(store, registry, "capex-project", project_id, {"spent_cents": spent}, actor=actor)
     return spend
 
 
+@atomic
 def void_capex_spend(
-    store: Store, registry: SpecRegistry, spend_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, spend_id: int, *, actor: str = "cli"
 ) -> Record:
     """Void a spend and take its amount back off the project total."""
     spend = get_record(store, registry, "capex-spend", spend_id)
@@ -177,22 +170,22 @@ def void_capex_spend(
     project = get_record(store, registry, "capex-project", row_int(spend, "project_id"))
     if str(project["status"]) == "completed":
         raise ConflictError(f"capex project {project['code']} is completed; spend is final")
-    with store.transaction():
-        voided = transition_record(store, registry, "capex-spend", spend_id, "void", actor=actor)
-        update_record(
-            store,
-            registry,
-            "capex-project",
-            row_int(project, "id"),
-            {"spent_cents": row_int(project, "spent_cents") - row_int(spend, "amount_cents")},
-            actor=actor,
-        )
+    voided = transition_record(store, registry, "capex-spend", spend_id, "void", actor=actor)
+    update_record(
+        store,
+        registry,
+        "capex-project",
+        row_int(project, "id"),
+        {"spent_cents": row_int(project, "spent_cents") - row_int(spend, "amount_cents")},
+        actor=actor,
+    )
     return voided
 
 
+@atomic
 def complete_capex(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     project_id: int,
     *,
     ends_on: str,
@@ -210,16 +203,13 @@ def complete_capex(
         raise ConflictError(f"capex project {project['code']} has spent nothing to complete")
     if ends_on < str(project["starts_on"]):
         raise ValidationError("ends_on must not be before starts_on")
-    with store.transaction():
-        update_record(
-            store, registry, "capex-project", project_id, {"ends_on": ends_on}, actor=actor
-        )
-        return _move_project(store, registry, project_id, "completed", actor)
+    update_record(store, registry, "capex-project", project_id, {"ends_on": ends_on}, actor=actor)
+    return _move_project(store, registry, project_id, "completed", actor)
 
 
 def capitalise_capex(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     project_id: int,

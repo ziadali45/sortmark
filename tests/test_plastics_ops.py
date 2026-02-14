@@ -18,12 +18,12 @@ from sortmark.plastics_ops import (
     record_extrusion_run,
 )
 from sortmark.records import get_record, list_records
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 def test_produce_flake_batch_yield_value_and_bale_state(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
@@ -53,7 +53,7 @@ def test_produce_flake_batch_yield_value_and_bale_state(
     assert bale["status"] == "processed"
 
 
-def test_flake_refuses_unwashed_bale_and_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_flake_refuses_unwashed_bale_and_rolls_back(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_washed_bale(store, registry, facility_id, resin_id)
@@ -86,7 +86,7 @@ def test_flake_refuses_unwashed_bale_and_rolls_back(store: Store, registry: Spec
     assert [row["code"] for row in batches] == ["FLAKE1"]
 
 
-def test_extrusion_run_yield_and_batch_state(store: Store, registry: SpecRegistry) -> None:
+def test_extrusion_run_yield_and_batch_state(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     batch_id = seed_flake_batch(store, registry, facility_id, resin_id)
@@ -120,7 +120,7 @@ def test_extrusion_run_yield_and_batch_state(store: Store, registry: SpecRegistr
         )
 
 
-def test_extrusion_refuses_input_past_flake_held(store: Store, registry: SpecRegistry) -> None:
+def test_extrusion_refuses_input_past_flake_held(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     batch_id = seed_flake_batch(store, registry, facility_id, resin_id)
@@ -141,7 +141,7 @@ def test_extrusion_refuses_input_past_flake_held(store: Store, registry: SpecReg
     assert batch["status"] == "stored"
 
 
-def test_produce_pellet_lot_pricing_and_state(store: Store, registry: SpecRegistry) -> None:
+def test_produce_pellet_lot_pricing_and_state(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     result = produce_pellet_lot(
@@ -167,7 +167,7 @@ def test_produce_pellet_lot_pricing_and_state(store: Store, registry: SpecRegist
     assert lot["flake_batch_id"] is None
 
 
-def test_pellet_lot_refuses_purity_below_resin_floor(store: Store, registry: SpecRegistry) -> None:
+def test_pellet_lot_refuses_purity_below_resin_floor(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     with pytest.raises(ConflictError):
@@ -185,7 +185,7 @@ def test_pellet_lot_refuses_purity_below_resin_floor(store: Store, registry: Spe
     assert list_records(store, registry, "pellet-lot") == []
 
 
-def test_plan_and_dispatch_shipment_ships_lot_once(store: Store, registry: SpecRegistry) -> None:
+def test_plan_and_dispatch_shipment_ships_lot_once(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     lot_id = seed_pellet_lot(store, registry, facility_id, resin_id)
@@ -217,7 +217,7 @@ def test_plan_and_dispatch_shipment_ships_lot_once(store: Store, registry: SpecR
 
 
 def test_shipment_refuses_weight_past_lot_and_rolls_back(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)

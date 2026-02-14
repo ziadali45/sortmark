@@ -7,11 +7,11 @@ from sortmark.errors import ConflictError, ValidationError
 from sortmark.plastics import receive_plastic_bale, record_contamination_sample
 from sortmark.plastics_ops import record_wash_run, void_wash_run
 from sortmark.records import get_record, list_records, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def test_receive_bale_grades_and_snapshots_price(store: Store, registry: SpecRegistry) -> None:
+def test_receive_bale_grades_and_snapshots_price(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     result = receive_plastic_bale(
@@ -37,7 +37,7 @@ def test_receive_bale_grades_and_snapshots_price(store: Store, registry: SpecReg
 
 
 def test_receive_bale_past_limit_is_recorded_then_rejected(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
@@ -61,7 +61,7 @@ def test_receive_bale_past_limit_is_recorded_then_rejected(
 
 
 def test_receive_bale_refuses_inactive_resin_and_rolls_back(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry, activate=False)
@@ -79,7 +79,7 @@ def test_receive_bale_refuses_inactive_resin_and_rolls_back(
     assert list_records(store, registry, "plastic-bale") == []
 
 
-def test_sample_verdicts_against_resin_limit(store: Store, registry: SpecRegistry) -> None:
+def test_sample_verdicts_against_resin_limit(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_bale(store, registry, facility_id, resin_id)
@@ -111,7 +111,7 @@ def test_sample_verdicts_against_resin_limit(store: Store, registry: SpecRegistr
 
 
 def test_sample_refuses_other_facility_and_rejected_bale(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
@@ -143,7 +143,7 @@ def test_sample_refuses_other_facility_and_rejected_bale(
     assert list_records(store, registry, "contamination-sample") == []
 
 
-def test_wash_run_records_loss_and_moves_bale(store: Store, registry: SpecRegistry) -> None:
+def test_wash_run_records_loss_and_moves_bale(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_bale(store, registry, facility_id, resin_id)
@@ -178,7 +178,7 @@ def test_wash_run_records_loss_and_moves_bale(store: Store, registry: SpecRegist
         )
 
 
-def test_wash_refuses_input_past_net_and_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_wash_refuses_input_past_net_and_rolls_back(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_bale(store, registry, facility_id, resin_id)
@@ -211,7 +211,7 @@ def test_wash_refuses_input_past_net_and_rolls_back(store: Store, registry: Spec
         )
 
 
-def test_void_wash_run_reopens_bale(store: Store, registry: SpecRegistry) -> None:
+def test_void_wash_run_reopens_bale(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_washed_bale(store, registry, facility_id, resin_id)

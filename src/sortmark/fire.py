@@ -36,8 +36,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
@@ -57,9 +57,10 @@ def watch_coverage_bp(checks_completed: int, checks_required: int) -> int:
     return min(10000, ratio_bp(checks_completed, checks_required))
 
 
+@atomic
 def record_alarm_test(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -78,33 +79,30 @@ def record_alarm_test(
     """
     require_date("tested_on", tested_on)
     alarm_pass_bp(devices_tested, devices_failed)
-    with store.transaction():
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "tested_on": tested_on,
-            "tester": tester,
-            "devices_tested": devices_tested,
-            "devices_failed": devices_failed,
-        }
-        if zone_id is not None:
-            zone = get_record(store, registry, "fire-zone", zone_id)
-            if row_int(zone, "facility_id") != facility_id:
-                raise ConflictError(f"zone {zone['code']} is at another facility")
-            values["zone_id"] = zone_id
-        test = create_record(store, registry, "fire-alarm-test", values, actor=actor)
-        zone_status = ""
-        if zone_id is not None:
-            zone = get_record(store, registry, "fire-zone", zone_id)
-            if devices_failed > 0 and str(zone["status"]) == "active":
-                zone = transition_record(
-                    store, registry, "fire-zone", zone_id, "restricted", actor=actor
-                )
-            elif devices_failed == 0 and str(zone["status"]) == "restricted":
-                zone = transition_record(
-                    store, registry, "fire-zone", zone_id, "active", actor=actor
-                )
-            zone_status = str(zone["status"])
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "tested_on": tested_on,
+        "tester": tester,
+        "devices_tested": devices_tested,
+        "devices_failed": devices_failed,
+    }
+    if zone_id is not None:
+        zone = get_record(store, registry, "fire-zone", zone_id)
+        if row_int(zone, "facility_id") != facility_id:
+            raise ConflictError(f"zone {zone['code']} is at another facility")
+        values["zone_id"] = zone_id
+    test = create_record(store, registry, "fire-alarm-test", values, actor=actor)
+    zone_status = ""
+    if zone_id is not None:
+        zone = get_record(store, registry, "fire-zone", zone_id)
+        if devices_failed > 0 and str(zone["status"]) == "active":
+            zone = transition_record(
+                store, registry, "fire-zone", zone_id, "restricted", actor=actor
+            )
+        elif devices_failed == 0 and str(zone["status"]) == "restricted":
+            zone = transition_record(store, registry, "fire-zone", zone_id, "active", actor=actor)
+        zone_status = str(zone["status"])
     return {
         "test": test,
         "pass_bp": alarm_pass_bp(devices_tested, devices_failed),
@@ -112,9 +110,10 @@ def record_alarm_test(
     }
 
 
+@atomic
 def service_extinguisher(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     extinguisher_id: int,
     *,
     serviced_on: str,
@@ -130,51 +129,51 @@ def service_extinguisher(
     require_date("serviced_on", serviced_on)
     if not pressure_ok(pressure_bp):
         raise ValidationError(f"pressure_bp {pressure_bp} is below {MIN_PRESSURE_BP}")
-    with store.transaction():
-        unit = get_record(store, registry, "extinguisher", extinguisher_id)
-        if str(unit["status"]) not in ("in_service", "overdue"):
-            raise ConflictError(f"extinguisher {unit['code']} is {unit['status']}")
-        if serviced_on < str(unit["serviced_on"]):
-            raise ValidationError("serviced_on must not be before the last service")
-        updated = update_record(
-            store,
-            registry,
-            "extinguisher",
-            extinguisher_id,
-            {
-                "serviced_on": serviced_on,
-                "next_service_on": next_service_date(str(unit["kind"]), serviced_on),
-                "pressure_bp": pressure_bp,
-            },
-            actor=actor,
+    unit = get_record(store, registry, "extinguisher", extinguisher_id)
+    if str(unit["status"]) not in ("in_service", "overdue"):
+        raise ConflictError(f"extinguisher {unit['code']} is {unit['status']}")
+    if serviced_on < str(unit["serviced_on"]):
+        raise ValidationError("serviced_on must not be before the last service")
+    updated = update_record(
+        store,
+        registry,
+        "extinguisher",
+        extinguisher_id,
+        {
+            "serviced_on": serviced_on,
+            "next_service_on": next_service_date(str(unit["kind"]), serviced_on),
+            "pressure_bp": pressure_bp,
+        },
+        actor=actor,
+    )
+    if str(updated["status"]) == "overdue":
+        updated = transition_record(
+            store, registry, "extinguisher", extinguisher_id, "in_service", actor=actor
         )
-        if str(updated["status"]) == "overdue":
-            updated = transition_record(
-                store, registry, "extinguisher", extinguisher_id, "in_service", actor=actor
-            )
     return updated
 
 
+@atomic
 def sweep_overdue_extinguishers(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Move every in-service extinguisher past its date to overdue."""
     require_date("on_date", on_date)
     swept: list[str] = []
-    with store.transaction():
-        units = list_all_records(store, registry, "extinguisher", filters={"status": "in_service"})
-        for unit in units:
-            if str(unit["next_service_on"]) < on_date:
-                transition_record(
-                    store, registry, "extinguisher", row_int(unit, "id"), "overdue", actor=actor
-                )
-                swept.append(str(unit["code"]))
+    units = list_all_records(store, registry, "extinguisher", filters={"status": "in_service"})
+    for unit in units:
+        if str(unit["next_service_on"]) < on_date:
+            transition_record(
+                store, registry, "extinguisher", row_int(unit, "id"), "overdue", actor=actor
+            )
+            swept.append(str(unit["code"]))
     return {"on_date": on_date, "swept": swept, "count": len(swept)}
 
 
+@atomic
 def contain_hot_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     event_id: int,
     *,
     action: str,
@@ -188,23 +187,23 @@ def contain_hot_load(
     """
     if action not in ("cooled", "rejected", "quarantined"):
         raise ValidationError(f"unknown hot load action {action}")
-    with store.transaction():
-        event = get_record(store, registry, "hot-load-event", event_id)
-        if str(event["status"]) != "detected":
-            raise ConflictError(f"hot load {event['code']} is {event['status']}")
-        band = hot_load_band(row_int(event, "temperature_celsius_x10"))
-        if band == "burning" and action == "cooled":
-            raise ConflictError(f"hot load {event['code']} is burning and cannot be cooled")
-        update_record(store, registry, "hot-load-event", event_id, {"action": action}, actor=actor)
-        contained = transition_record(
-            store, registry, "hot-load-event", event_id, "contained", actor=actor
-        )
+    event = get_record(store, registry, "hot-load-event", event_id)
+    if str(event["status"]) != "detected":
+        raise ConflictError(f"hot load {event['code']} is {event['status']}")
+    band = hot_load_band(row_int(event, "temperature_celsius_x10"))
+    if band == "burning" and action == "cooled":
+        raise ConflictError(f"hot load {event['code']} is burning and cannot be cooled")
+    update_record(store, registry, "hot-load-event", event_id, {"action": action}, actor=actor)
+    contained = transition_record(
+        store, registry, "hot-load-event", event_id, "contained", actor=actor
+    )
     return {"event": contained, "band": band}
 
 
+@atomic
 def complete_fire_watch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     watch_id: int,
     *,
     checks_completed: int,
@@ -212,33 +211,33 @@ def complete_fire_watch(
 ) -> Record:
     """Complete a fire watch only when every required check walked."""
     require_non_negative("checks_completed", checks_completed)
-    with store.transaction():
-        watch = get_record(store, registry, "fire-watch", watch_id)
-        if str(watch["status"]) not in ("scheduled", "in_progress"):
-            raise ConflictError(f"fire watch {watch['code']} is {watch['status']}")
-        required = row_int(watch, "checks_required")
-        if required == 0:
-            required = watch_checks_required(row_int(watch, "duration_minutes"))
-        if checks_completed < required:
-            raise ConflictError(
-                f"fire watch {watch['code']} walked {checks_completed} of {required} checks"
-            )
-        update_record(
-            store,
-            registry,
-            "fire-watch",
-            watch_id,
-            {"checks_required": required, "checks_completed": checks_completed},
-            actor=actor,
+    watch = get_record(store, registry, "fire-watch", watch_id)
+    if str(watch["status"]) not in ("scheduled", "in_progress"):
+        raise ConflictError(f"fire watch {watch['code']} is {watch['status']}")
+    required = row_int(watch, "checks_required")
+    if required == 0:
+        required = watch_checks_required(row_int(watch, "duration_minutes"))
+    if checks_completed < required:
+        raise ConflictError(
+            f"fire watch {watch['code']} walked {checks_completed} of {required} checks"
         )
-        if str(watch["status"]) == "scheduled":
-            transition_record(store, registry, "fire-watch", watch_id, "in_progress", actor=actor)
-        return transition_record(store, registry, "fire-watch", watch_id, "completed", actor=actor)
+    update_record(
+        store,
+        registry,
+        "fire-watch",
+        watch_id,
+        {"checks_required": required, "checks_completed": checks_completed},
+        actor=actor,
+    )
+    if str(watch["status"]) == "scheduled":
+        transition_record(store, registry, "fire-watch", watch_id, "in_progress", actor=actor)
+    return transition_record(store, registry, "fire-watch", watch_id, "completed", actor=actor)
 
 
+@atomic
 def set_zone_stock(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     zone_id: int,
     *,
     current_stock_kg: int,
@@ -250,27 +249,21 @@ def set_zone_stock(
     fall until a clean alarm test lifts the restriction.
     """
     require_non_negative("current_stock_kg", current_stock_kg)
-    with store.transaction():
-        zone = get_record(store, registry, "fire-zone", zone_id)
-        if str(zone["status"]) == "closed":
-            raise ConflictError(f"fire zone {zone['code']} is closed")
-        if current_stock_kg > row_int(zone, "max_stock_kg"):
-            raise ConflictError(
-                f"zone {zone['code']} ceiling {zone['max_stock_kg']} kg cannot hold "
-                f"{current_stock_kg} kg"
-            )
-        if str(zone["status"]) == "restricted" and current_stock_kg > row_int(
-            zone, "current_stock_kg"
-        ):
-            raise ConflictError(f"zone {zone['code']} is restricted and takes no new stock")
-        updated = update_record(
-            store,
-            registry,
-            "fire-zone",
-            zone_id,
-            {"current_stock_kg": current_stock_kg},
-            actor=actor,
+    zone = get_record(store, registry, "fire-zone", zone_id)
+    if str(zone["status"]) == "closed":
+        raise ConflictError(f"fire zone {zone['code']} is closed")
+    if current_stock_kg > row_int(zone, "max_stock_kg"):
+        raise ConflictError(
+            f"zone {zone['code']} ceiling {zone['max_stock_kg']} kg cannot hold "
+            f"{current_stock_kg} kg"
         )
+    if str(zone["status"]) == "restricted" and current_stock_kg > row_int(
+        zone, "current_stock_kg"
+    ):
+        raise ConflictError(f"zone {zone['code']} is restricted and takes no new stock")
+    updated = update_record(
+        store, registry, "fire-zone", zone_id, {"current_stock_kg": current_stock_kg}, actor=actor
+    )
     return {
         "zone": updated,
         "stock_bp": zone_stock_bp(row_int(updated, "max_stock_kg"), current_stock_kg),

@@ -10,12 +10,12 @@ from sortmark.glass import GRADE_LIMITS_BP, MOISTURE_LIMIT_BP, MOISTURE_MARGINAL
 from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def bunker_standings(store: Store, registry: SpecRegistry) -> Records:
+def bunker_standings(store: Store, registry: Registry) -> Records:
     """Live bunkers by fill share, fullest first."""
     return store.query(
         "SELECT id AS bunker_id, code, label, facility_id, colour, status, "
@@ -32,7 +32,7 @@ def bunker_standings(store: Store, registry: SpecRegistry) -> Records:
 
 
 def lots_by_source(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Inbound lot weight and acceptance grouped by cullet source."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
@@ -59,7 +59,7 @@ def lots_by_source(
     )
 
 
-def colour_mix_totals(store: Store, registry: SpecRegistry) -> Record:
+def colour_mix_totals(store: Store, registry: Registry) -> Record:
     """Accepted inbound colour weights, share-weighted in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS lots, COALESCE(SUM(net_kg), 0) AS net_kg, "
@@ -80,7 +80,7 @@ def colour_mix_totals(store: Store, registry: SpecRegistry) -> Record:
 
 
 def sort_yield_by_colour(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Optical sorter yield and purity grouped by target colour."""
     clause, params = _facility_clause(facility_id, "facility_id")
@@ -115,7 +115,7 @@ def shipment_status_totals(store: Store) -> Records:
 
 
 def monthly_shipments(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Live cullet shipments by month: weight and net value."""
     clause, params = _facility_clause(facility_id, "facility_id")
@@ -134,7 +134,7 @@ def monthly_shipments(
 
 
 def feed_by_grade(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Furnace feed weight and virgin displacement by grade."""
     clause, params = _facility_clause(facility_id, "facility_id")
@@ -157,7 +157,7 @@ def _grade_limit_case(index: int) -> tuple[str, tuple[object, ...]]:
     return f"CASE {whens} ELSE 0 END", params
 
 
-def check_summary(store: Store, registry: SpecRegistry) -> Record:
+def check_summary(store: Store, registry: Registry) -> Record:
     """Cullet check verdict counts across live checks, in SQL."""
     total_case, total_params = _grade_limit_case(0)
     ceramic_case, ceramic_params = _grade_limit_case(1)
@@ -205,7 +205,7 @@ def check_summary(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> Records:
+def target_standings(store: Store, registry: Registry) -> Records:
     """Glass targets with achieved recovery against each goal."""
     return store.query(
         "SELECT id AS target_id, code, facility_id, period_start, "
@@ -219,7 +219,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def glass_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def glass_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined glass report: stock, sorting, shipments, targets."""
     require_date("on_date", on_date)
     totals = store.query_one(

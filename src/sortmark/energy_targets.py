@@ -3,19 +3,14 @@
 from sortmark.energy import period_days
 from sortmark.errors import ConflictError
 from sortmark.money import div_half_up
-from sortmark.records import (
-    get_record,
-    list_all_records,
-    row_int,
-    transition_record,
-    update_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 
+@atomic
 def evaluate_energy_target(
-    store: Store, registry: SpecRegistry, target_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, target_id: int, *, actor: str = "cli"
 ) -> Record:
     """Evaluate a draft/active target against verified consumption
     in its period: at/under target is ``met``, above ``missed``."""
@@ -40,22 +35,22 @@ def evaluate_energy_target(
     variance = actual - target_kwh
     variance_bp = div_half_up(variance * 10_000, target_kwh) if target_kwh else 0
     outcome = "met" if actual <= target_kwh else "missed"
-    with store.transaction():
-        if str(target["status"]) == "draft":
-            transition_record(store, registry, "energy-target", target_id, "active", actor=actor)
-        update_record(
-            store,
-            registry,
-            "energy-target",
-            target_id,
-            {"actual_kwh": actual, "variance_kwh": variance, "variance_bp": variance_bp},
-            actor=actor,
-        )
-        return transition_record(store, registry, "energy-target", target_id, outcome, actor=actor)
+    if str(target["status"]) == "draft":
+        transition_record(store, registry, "energy-target", target_id, "active", actor=actor)
+    update_record(
+        store,
+        registry,
+        "energy-target",
+        target_id,
+        {"actual_kwh": actual, "variance_kwh": variance, "variance_bp": variance_bp},
+        actor=actor,
+    )
+    return transition_record(store, registry, "energy-target", target_id, outcome, actor=actor)
 
 
+@atomic
 def void_bill_allocations(
-    store: Store, registry: SpecRegistry, bill_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, bill_id: int, *, actor: str = "cli"
 ) -> Record:
     """Void a bill's live allocations so it can be re-allocated.
 
@@ -73,9 +68,8 @@ def void_bill_allocations(
     ]
     if not live:
         raise ConflictError(f"bill {bill['code']} has no live allocations")
-    with store.transaction():
-        for row in live:
-            transition_record(
-                store, registry, "energy-allocation", row_int(row, "id"), "void", actor=actor
-            )
+    for row in live:
+        transition_record(
+            store, registry, "energy-allocation", row_int(row, "id"), "void", actor=actor
+        )
     return {"bill_id": bill_id, "voided": len(live), "codes": [str(row["code"]) for row in live]}

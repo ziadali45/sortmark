@@ -32,16 +32,17 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
 
 
+@atomic
 def run_colour_sort(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -70,63 +71,60 @@ def run_colour_sort(
     require_bp("purity_bp", purity_bp)
     if target_colour not in ("clear", "green", "amber"):
         raise ValidationError(f"unknown target colour {target_colour}")
-    with store.transaction():
-        lot = get_record(store, registry, "cullet-lot", lot_id)
-        check_facility(lot, facility_id, "lot")
-        if str(lot["status"]) != "accepted":
-            raise ConflictError(f"lot {lot['code']} is {lot['status']}")
-        remaining = row_int(lot, "net_kg") - row_int(lot, "processed_kg")
-        if input_kg > remaining:
-            raise ConflictError(
-                f"lot {lot['code']} has {remaining} kg left, cannot sort {input_kg}"
-            )
-        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-        check_facility(bunker, facility_id, "bunker")
-        if str(bunker["status"]) != "open":
-            raise ConflictError(f"bunker {bunker['code']} is {bunker['status']}")
-        if str(bunker["colour"]) not in (target_colour, "mixed"):
-            raise ConflictError(
-                f"bunker {bunker['code']} holds {bunker['colour']}, not {target_colour}"
-            )
-        headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
-        if accepted_kg > headroom:
-            raise ConflictError(
-                f"bunker {bunker['code']} has {headroom} kg headroom, cannot take {accepted_kg}"
-            )
-        run = create_record(
-            store,
-            registry,
-            "colour-sort-run",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "lot_id": lot_id,
-                "bunker_id": bunker_id,
-                "run_on": run_on,
-                "operator": operator,
-                "target_colour": target_colour,
-                "input_kg": input_kg,
-                "accepted_kg": accepted_kg,
-                "reject_kg": reject_kg,
-                "fines_kg": fines_kg,
-                "purity_bp": purity_bp,
-            },
-            actor=actor,
+    lot = get_record(store, registry, "cullet-lot", lot_id)
+    check_facility(lot, facility_id, "lot")
+    if str(lot["status"]) != "accepted":
+        raise ConflictError(f"lot {lot['code']} is {lot['status']}")
+    remaining = row_int(lot, "net_kg") - row_int(lot, "processed_kg")
+    if input_kg > remaining:
+        raise ConflictError(f"lot {lot['code']} has {remaining} kg left, cannot sort {input_kg}")
+    bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+    check_facility(bunker, facility_id, "bunker")
+    if str(bunker["status"]) != "open":
+        raise ConflictError(f"bunker {bunker['code']} is {bunker['status']}")
+    if str(bunker["colour"]) not in (target_colour, "mixed"):
+        raise ConflictError(
+            f"bunker {bunker['code']} holds {bunker['colour']}, not {target_colour}"
         )
-        bunker = update_record(
-            store,
-            registry,
-            "cullet-bunker",
-            bunker_id,
-            {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), accepted_kg, 0)},
-            actor=actor,
+    headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
+    if accepted_kg > headroom:
+        raise ConflictError(
+            f"bunker {bunker['code']} has {headroom} kg headroom, cannot take {accepted_kg}"
         )
-        processed = row_int(lot, "processed_kg") + input_kg
-        lot = update_record(
-            store, registry, "cullet-lot", lot_id, {"processed_kg": processed}, actor=actor
-        )
-        if processed == row_int(lot, "net_kg"):
-            lot = transition_record(store, registry, "cullet-lot", lot_id, "processed", actor=actor)
+    run = create_record(
+        store,
+        registry,
+        "colour-sort-run",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "lot_id": lot_id,
+            "bunker_id": bunker_id,
+            "run_on": run_on,
+            "operator": operator,
+            "target_colour": target_colour,
+            "input_kg": input_kg,
+            "accepted_kg": accepted_kg,
+            "reject_kg": reject_kg,
+            "fines_kg": fines_kg,
+            "purity_bp": purity_bp,
+        },
+        actor=actor,
+    )
+    bunker = update_record(
+        store,
+        registry,
+        "cullet-bunker",
+        bunker_id,
+        {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), accepted_kg, 0)},
+        actor=actor,
+    )
+    processed = row_int(lot, "processed_kg") + input_kg
+    lot = update_record(
+        store, registry, "cullet-lot", lot_id, {"processed_kg": processed}, actor=actor
+    )
+    if processed == row_int(lot, "net_kg"):
+        lot = transition_record(store, registry, "cullet-lot", lot_id, "processed", actor=actor)
     return {
         "run": run,
         "lot": lot,
@@ -137,9 +135,10 @@ def run_colour_sort(
     }
 
 
+@atomic
 def receive_cullet_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -167,35 +166,32 @@ def receive_cullet_lot(
     validate_colour_mix(clear_bp, green_bp, amber_bp, other_bp)
     require_bp("contamination_bp", contamination_bp)
     require_bp("moisture_bp", moisture_bp)
-    with store.transaction():
-        source = get_record(store, registry, "cullet-source", source_id)
-        check_facility(source, facility_id, "source")
-        if str(source["status"]) != "active":
-            raise ConflictError(f"source {source['code']} is {source['status']}")
-        verdict = lot_verdict(contamination_bp, row_int(source, "contamination_limit_bp"))
-        lot = create_record(
-            store,
-            registry,
-            "cullet-lot",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "source_id": source_id,
-                "received_on": received_on,
-                "net_kg": net_kg,
-                "clear_bp": clear_bp,
-                "green_bp": green_bp,
-                "amber_bp": amber_bp,
-                "other_bp": other_bp,
-                "contamination_bp": contamination_bp,
-                "moisture_bp": moisture_bp,
-            },
-            actor=actor,
-        )
-        outcome = "rejected" if verdict == "rejected" else "accepted"
-        lot = transition_record(
-            store, registry, "cullet-lot", row_int(lot, "id"), outcome, actor=actor
-        )
+    source = get_record(store, registry, "cullet-source", source_id)
+    check_facility(source, facility_id, "source")
+    if str(source["status"]) != "active":
+        raise ConflictError(f"source {source['code']} is {source['status']}")
+    verdict = lot_verdict(contamination_bp, row_int(source, "contamination_limit_bp"))
+    lot = create_record(
+        store,
+        registry,
+        "cullet-lot",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "received_on": received_on,
+            "net_kg": net_kg,
+            "clear_bp": clear_bp,
+            "green_bp": green_bp,
+            "amber_bp": amber_bp,
+            "other_bp": other_bp,
+            "contamination_bp": contamination_bp,
+            "moisture_bp": moisture_bp,
+        },
+        actor=actor,
+    )
+    outcome = "rejected" if verdict == "rejected" else "accepted"
+    lot = transition_record(store, registry, "cullet-lot", row_int(lot, "id"), outcome, actor=actor)
     return {
         "lot": lot,
         "verdict": verdict,
@@ -204,9 +200,10 @@ def receive_cullet_lot(
     }
 
 
+@atomic
 def record_cullet_check(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -234,36 +231,35 @@ def record_cullet_check(
     if lot_id is None and bunker_id is None:
         raise ValidationError("a cullet check needs a lot_id or a bunker_id")
     verdict = check_verdict(grade, ceramic_bp, metal_bp, organic_bp, moisture_bp)
-    with store.transaction():
-        lot: Record | None = None
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "checked_on": checked_on,
-            "checker": checker,
-            "grade": grade,
-            "ceramic_bp": ceramic_bp,
-            "metal_bp": metal_bp,
-            "organic_bp": organic_bp,
-            "moisture_bp": moisture_bp,
-        }
-        if lot_id is not None:
-            lot = get_record(store, registry, "cullet-lot", lot_id)
-            check_facility(lot, facility_id, "lot")
-            values["lot_id"] = lot_id
-        if bunker_id is not None:
-            bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-            check_facility(bunker, facility_id, "bunker")
-            if str(bunker["status"]) == "closed":
-                raise ConflictError(f"bunker {bunker['code']} is closed")
-            values["bunker_id"] = bunker_id
-        check = create_record(store, registry, "cullet-check", values, actor=actor)
-        lot_status = str(lot["status"]) if lot is not None else ""
-        if verdict == "fail" and lot is not None and lot_status == "accepted":
-            lot = transition_record(
-                store, registry, "cullet-lot", row_int(lot, "id"), "rejected", actor=actor
-            )
-            lot_status = str(lot["status"])
+    lot: Record | None = None
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "checked_on": checked_on,
+        "checker": checker,
+        "grade": grade,
+        "ceramic_bp": ceramic_bp,
+        "metal_bp": metal_bp,
+        "organic_bp": organic_bp,
+        "moisture_bp": moisture_bp,
+    }
+    if lot_id is not None:
+        lot = get_record(store, registry, "cullet-lot", lot_id)
+        check_facility(lot, facility_id, "lot")
+        values["lot_id"] = lot_id
+    if bunker_id is not None:
+        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+        check_facility(bunker, facility_id, "bunker")
+        if str(bunker["status"]) == "closed":
+            raise ConflictError(f"bunker {bunker['code']} is closed")
+        values["bunker_id"] = bunker_id
+    check = create_record(store, registry, "cullet-check", values, actor=actor)
+    lot_status = str(lot["status"]) if lot is not None else ""
+    if verdict == "fail" and lot is not None and lot_status == "accepted":
+        lot = transition_record(
+            store, registry, "cullet-lot", row_int(lot, "id"), "rejected", actor=actor
+        )
+        lot_status = str(lot["status"])
     return {
         "check": check,
         "verdict": verdict,
@@ -272,9 +268,10 @@ def record_cullet_check(
     }
 
 
+@atomic
 def void_furnace_feed(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     actor: str = "cli",
@@ -286,27 +283,24 @@ def void_furnace_feed(
     bunker refilled since the feed refuses the void rather than
     overflowing silently.
     """
-    with store.transaction():
-        batch = get_record(store, registry, "furnace-feed-batch", batch_id)
-        if str(batch["status"]) != "fed":
-            raise ConflictError(f"batch {batch['code']} is {batch['status']}")
-        bunker_id = row_int(batch, "bunker_id")
-        bunker = get_record(store, registry, "cullet-bunker", bunker_id)
-        headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
-        net_kg = row_int(batch, "net_kg")
-        if net_kg > headroom:
-            raise ConflictError(
-                f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
-            )
-        bunker = update_record(
-            store,
-            registry,
-            "cullet-bunker",
-            bunker_id,
-            {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
-            actor=actor,
+    batch = get_record(store, registry, "furnace-feed-batch", batch_id)
+    if str(batch["status"]) != "fed":
+        raise ConflictError(f"batch {batch['code']} is {batch['status']}")
+    bunker_id = row_int(batch, "bunker_id")
+    bunker = get_record(store, registry, "cullet-bunker", bunker_id)
+    headroom = bunker_headroom_kg(row_int(bunker, "capacity_kg"), row_int(bunker, "stock_kg"))
+    net_kg = row_int(batch, "net_kg")
+    if net_kg > headroom:
+        raise ConflictError(
+            f"bunker {bunker['code']} has {headroom} kg headroom, cannot take back {net_kg}"
         )
-        voided = transition_record(
-            store, registry, "furnace-feed-batch", batch_id, "void", actor=actor
-        )
+    bunker = update_record(
+        store,
+        registry,
+        "cullet-bunker",
+        bunker_id,
+        {"stock_kg": stock_after_kg(row_int(bunker, "stock_kg"), net_kg, 0)},
+        actor=actor,
+    )
+    voided = transition_record(store, registry, "furnace-feed-batch", batch_id, "void", actor=actor)
     return {"batch": voided, "bunker": bunker}

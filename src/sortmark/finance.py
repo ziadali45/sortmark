@@ -30,8 +30,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date, require_percent_bp
 
 MANAGER_LIMIT_CENTS = 500_000
@@ -67,7 +67,7 @@ def capex_ceiling_cents(requested_cents: int, contingency_bp: int) -> int:
     return div_half_up(requested_cents * (BP_WHOLE + contingency_bp), BP_WHOLE)
 
 
-def _rows(store: Store, registry: SpecRegistry, entity: str, field: str, value: int) -> Records:
+def _rows(store: Store, registry: Registry, entity: str, field: str, value: int) -> Records:
     return list_all_records(store, registry, entity, filters={field: value})
 
 
@@ -78,7 +78,7 @@ def require_positive_cents(name: str, value: int) -> int:
     return value
 
 
-def budget_blockers(store: Store, registry: SpecRegistry, budget_id: int) -> tuple[str, ...]:
+def budget_blockers(store: Store, registry: Registry, budget_id: int) -> tuple[str, ...]:
     """Reasons a draft budget may not be approved.
 
     The plan must be internally exact: at least one line, every
@@ -106,33 +106,33 @@ def budget_blockers(store: Store, registry: SpecRegistry, budget_id: int) -> tup
     return tuple(blockers)
 
 
+@atomic
 def approve_budget(
-    store: Store, registry: SpecRegistry, budget_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, budget_id: int, *, actor: str = "cli"
 ) -> Record:
     """Approve a draft budget and activate its lines atomically;
     unset forecasts start at plan."""
     blockers = budget_blockers(store, registry, budget_id)
     if blockers:
         raise ConflictError("; ".join(blockers))
-    with store.transaction():
-        for line in _rows(store, registry, "budget-line", "budget_id", budget_id):
-            if row_int(line, "forecast_cents") == 0 and row_int(line, "planned_cents") > 0:
-                update_record(
-                    store,
-                    registry,
-                    "budget-line",
-                    row_int(line, "id"),
-                    {"forecast_cents": row_int(line, "planned_cents")},
-                    actor=actor,
-                )
-            transition_record(
-                store, registry, "budget-line", row_int(line, "id"), "active", actor=actor
+    for line in _rows(store, registry, "budget-line", "budget_id", budget_id):
+        if row_int(line, "forecast_cents") == 0 and row_int(line, "planned_cents") > 0:
+            update_record(
+                store,
+                registry,
+                "budget-line",
+                row_int(line, "id"),
+                {"forecast_cents": row_int(line, "planned_cents")},
+                actor=actor,
             )
-        return transition_record(store, registry, "budget", budget_id, "approved", actor=actor)
+        transition_record(
+            store, registry, "budget-line", row_int(line, "id"), "active", actor=actor
+        )
+    return transition_record(store, registry, "budget", budget_id, "approved", actor=actor)
 
 
 def activate_budget(
-    store: Store, registry: SpecRegistry, budget_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, budget_id: int, *, actor: str = "cli"
 ) -> Record:
     """Move an approved budget to active; its centre must be active."""
     budget = get_record(store, registry, "budget", budget_id)
@@ -144,7 +144,7 @@ def activate_budget(
 
 def record_actual(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     line_id: int,
     *,
     amount_cents: int,
@@ -169,9 +169,10 @@ def record_actual(
     )
 
 
+@atomic
 def apply_forecast_revision(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     line_id: int,
@@ -190,38 +191,32 @@ def apply_forecast_revision(
     if new_forecast_cents < row_int(line, "actual_cents"):
         raise ValidationError("new_forecast_cents cannot be below actual_cents already spent")
     previous = row_int(line, "forecast_cents")
-    with store.transaction():
-        revision = create_record(
-            store,
-            registry,
-            "forecast-revision",
-            {
-                "code": code,
-                "budget_id": row_int(line, "budget_id"),
-                "budget_line_id": line_id,
-                "revised_on": revised_on,
-                "reason": reason,
-                "previous_forecast_cents": previous,
-                "new_forecast_cents": new_forecast_cents,
-                "delta_cents": forecast_delta_cents(previous, new_forecast_cents),
-            },
-            actor=actor,
-        )
-        revision = transition_record(
-            store, registry, "forecast-revision", row_int(revision, "id"), "applied", actor=actor
-        )
-        update_record(
-            store,
-            registry,
-            "budget-line",
-            line_id,
-            {"forecast_cents": new_forecast_cents},
-            actor=actor,
-        )
+    revision = create_record(
+        store,
+        registry,
+        "forecast-revision",
+        {
+            "code": code,
+            "budget_id": row_int(line, "budget_id"),
+            "budget_line_id": line_id,
+            "revised_on": revised_on,
+            "reason": reason,
+            "previous_forecast_cents": previous,
+            "new_forecast_cents": new_forecast_cents,
+            "delta_cents": forecast_delta_cents(previous, new_forecast_cents),
+        },
+        actor=actor,
+    )
+    revision = transition_record(
+        store, registry, "forecast-revision", row_int(revision, "id"), "applied", actor=actor
+    )
+    update_record(
+        store, registry, "budget-line", line_id, {"forecast_cents": new_forecast_cents}, actor=actor
+    )
     return revision
 
 
-def forecast_rollup(store: Store, registry: SpecRegistry, budget_id: int) -> Record:
+def forecast_rollup(store: Store, registry: Registry, budget_id: int) -> Record:
     """Planned, actual and forecast totals for one budget, exact.
 
     Cancelled and closed lines are excluded; every other line
@@ -255,7 +250,7 @@ def forecast_rollup(store: Store, registry: SpecRegistry, budget_id: int) -> Rec
     }
 
 
-def allocate_to_cost_centres(store: Store, registry: SpecRegistry, *, total_cents: int) -> Records:
+def allocate_to_cost_centres(store: Store, registry: Registry, *, total_cents: int) -> Records:
     """Split a shared cost across active centres by allocation weight.
 
     Shares come from :func:`allocation_shares`, so they sum to
@@ -280,7 +275,7 @@ def allocate_to_cost_centres(store: Store, registry: SpecRegistry, *, total_cent
 
 def post_accrual(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     cost_centre_id: int,

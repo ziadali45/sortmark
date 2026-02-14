@@ -21,11 +21,11 @@ from sortmark.people import (
 from sortmark.people_reports import headcount_by_role, headcount_by_status, users_without_role
 from sortmark.records import create_record, transition_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed(store: Store) -> tuple[SpecRegistry, dict[str, int]]:
+def seed(store: Store) -> tuple[Registry, dict[str, int]]:
     registry = build_registry()
     store.migrate(PEOPLE_MIGRATIONS)
     facility = create_record(
@@ -186,7 +186,7 @@ def test_activate_user_requires_active_role(store: Store) -> None:
         activate_user(store, registry, ids["u1"])
 
 
-def make_admin(store: Store, registry: SpecRegistry, ids: dict[str, int], user: str) -> None:
+def make_admin(store: Store, registry: Registry, ids: dict[str, int], user: str) -> None:
     assign_role(store, registry, ids[user], ids["admin_role"], on_date="2026-12-20")
     activate_user(store, registry, ids[user])
 

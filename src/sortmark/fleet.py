@@ -33,13 +33,14 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def receive_fuel_delivery(
-    store: Store, registry: SpecRegistry, delivery_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, delivery_id: int, *, actor: str = "cli"
 ) -> Record:
     """Receive a scheduled fuel delivery into its tank.
 
@@ -47,46 +48,43 @@ def receive_fuel_delivery(
     exactly the delivered litres, the tank remembers the per-litre
     cost, and the delivery total is priced in the same transaction.
     """
-    with store.transaction():
-        delivery = get_record(store, registry, "fuel-delivery", delivery_id)
-        if str(delivery["status"]) != "scheduled":
-            raise ConflictError(
-                f"fuel delivery {delivery['code']} is {delivery['status']}, not scheduled"
-            )
-        tank = get_record(store, registry, "fuel-tank", row_int(delivery, "tank_id"))
-        if str(tank["status"]) != "active":
-            raise ConflictError(f"fuel tank {tank['code']} is {tank['status']}, not active")
-        litres = row_int(delivery, "litres")
-        ullage = tank_ullage_litres(row_int(tank, "capacity_litres"), row_int(tank, "level_litres"))
-        if litres > ullage:
-            raise ConflictError(
-                f"delivery of {litres} litres exceeds ullage {ullage} on tank {tank['code']}"
-            )
-        update_record(
-            store,
-            registry,
-            "fuel-delivery",
-            delivery_id,
-            {"total_cents": fuel_value_cents(litres, row_int(delivery, "unit_cost_cents"))},
-            actor=actor,
+    delivery = get_record(store, registry, "fuel-delivery", delivery_id)
+    if str(delivery["status"]) != "scheduled":
+        raise ConflictError(
+            f"fuel delivery {delivery['code']} is {delivery['status']}, not scheduled"
         )
-        update_record(
-            store,
-            registry,
-            "fuel-tank",
-            row_int(tank, "id"),
-            {
-                "level_litres": row_int(tank, "level_litres") + litres,
-                "last_cost_cents_per_litre": row_int(delivery, "unit_cost_cents"),
-            },
-            actor=actor,
+    tank = get_record(store, registry, "fuel-tank", row_int(delivery, "tank_id"))
+    if str(tank["status"]) != "active":
+        raise ConflictError(f"fuel tank {tank['code']} is {tank['status']}, not active")
+    litres = row_int(delivery, "litres")
+    ullage = tank_ullage_litres(row_int(tank, "capacity_litres"), row_int(tank, "level_litres"))
+    if litres > ullage:
+        raise ConflictError(
+            f"delivery of {litres} litres exceeds ullage {ullage} on tank {tank['code']}"
         )
-        return transition_record(
-            store, registry, "fuel-delivery", delivery_id, "received", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "fuel-delivery",
+        delivery_id,
+        {"total_cents": fuel_value_cents(litres, row_int(delivery, "unit_cost_cents"))},
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "fuel-tank",
+        row_int(tank, "id"),
+        {
+            "level_litres": row_int(tank, "level_litres") + litres,
+            "last_cost_cents_per_litre": row_int(delivery, "unit_cost_cents"),
+        },
+        actor=actor,
+    )
+    return transition_record(store, registry, "fuel-delivery", delivery_id, "received", actor=actor)
 
 
-def last_odometer_km(store: Store, registry: SpecRegistry, vehicle_id: int) -> int:
+def last_odometer_km(store: Store, registry: Registry, vehicle_id: int) -> int:
     """Highest recorded odometer for a vehicle, or zero if none."""
     readings = list_all_records(
         store, registry, "odometer-reading", filters={"vehicle_id": vehicle_id}
@@ -97,9 +95,10 @@ def last_odometer_km(store: Store, registry: SpecRegistry, vehicle_id: int) -> i
     return max(values, default=0)
 
 
+@atomic
 def issue_fuel(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     tank_id: int,
     *,
     code: str,
@@ -119,48 +118,48 @@ def issue_fuel(
     require_date("issued_on", issued_on)
     _require_positive("litres", litres)
     _require_non_negative("odometer_km", odometer_km)
-    with store.transaction():
-        tank = get_record(store, registry, "fuel-tank", tank_id)
-        if str(tank["status"]) != "active":
-            raise ConflictError(f"fuel tank {tank['code']} is {tank['status']}, not active")
-        if litres > row_int(tank, "level_litres"):
-            raise ConflictError(
-                f"tank {tank['code']} holds {tank['level_litres']} litres, cannot issue {litres}"
-            )
-        get_record(store, registry, "vehicle", vehicle_id)
-        previous = last_odometer_km(store, registry, vehicle_id)
-        if odometer_km < previous:
-            raise ValidationError(f"odometer_km {odometer_km} is below last recorded {previous}")
-        issue = create_record(
-            store,
-            registry,
-            "fuel-issue",
-            {
-                "code": code,
-                "tank_id": tank_id,
-                "vehicle_id": vehicle_id,
-                "issued_on": issued_on,
-                "litres": litres,
-                "odometer_km": odometer_km,
-                "driver_name": driver_name,
-                "cost_cents": fuel_value_cents(litres, row_int(tank, "last_cost_cents_per_litre")),
-            },
-            actor=actor,
+    tank = get_record(store, registry, "fuel-tank", tank_id)
+    if str(tank["status"]) != "active":
+        raise ConflictError(f"fuel tank {tank['code']} is {tank['status']}, not active")
+    if litres > row_int(tank, "level_litres"):
+        raise ConflictError(
+            f"tank {tank['code']} holds {tank['level_litres']} litres, cannot issue {litres}"
         )
-        update_record(
-            store,
-            registry,
-            "fuel-tank",
-            tank_id,
-            {"level_litres": row_int(tank, "level_litres") - litres},
-            actor=actor,
-        )
+    get_record(store, registry, "vehicle", vehicle_id)
+    previous = last_odometer_km(store, registry, vehicle_id)
+    if odometer_km < previous:
+        raise ValidationError(f"odometer_km {odometer_km} is below last recorded {previous}")
+    issue = create_record(
+        store,
+        registry,
+        "fuel-issue",
+        {
+            "code": code,
+            "tank_id": tank_id,
+            "vehicle_id": vehicle_id,
+            "issued_on": issued_on,
+            "litres": litres,
+            "odometer_km": odometer_km,
+            "driver_name": driver_name,
+            "cost_cents": fuel_value_cents(litres, row_int(tank, "last_cost_cents_per_litre")),
+        },
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "fuel-tank",
+        tank_id,
+        {"level_litres": row_int(tank, "level_litres") - litres},
+        actor=actor,
+    )
     return issue
 
 
+@atomic
 def record_odometer(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     vehicle_id: int,
     *,
     code: str,
@@ -176,30 +175,30 @@ def record_odometer(
     """
     require_date("read_on", read_on)
     _require_non_negative("odometer_km", odometer_km)
-    with store.transaction():
-        get_record(store, registry, "vehicle", vehicle_id)
-        previous = last_odometer_km(store, registry, vehicle_id)
-        if odometer_km < previous:
-            raise ValidationError(f"odometer_km {odometer_km} is below last recorded {previous}")
-        reading = create_record(
-            store,
-            registry,
-            "odometer-reading",
-            {
-                "code": code,
-                "vehicle_id": vehicle_id,
-                "read_on": read_on,
-                "odometer_km": odometer_km,
-                "source": source,
-            },
-            actor=actor,
-        )
+    get_record(store, registry, "vehicle", vehicle_id)
+    previous = last_odometer_km(store, registry, vehicle_id)
+    if odometer_km < previous:
+        raise ValidationError(f"odometer_km {odometer_km} is below last recorded {previous}")
+    reading = create_record(
+        store,
+        registry,
+        "odometer-reading",
+        {
+            "code": code,
+            "vehicle_id": vehicle_id,
+            "read_on": read_on,
+            "odometer_km": odometer_km,
+            "source": source,
+        },
+        actor=actor,
+    )
     return {"reading": reading, "distance_km": odometer_km - previous}
 
 
+@atomic
 def complete_vehicle_inspection(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     inspection_id: int,
     *,
     checks_passed: int,
@@ -207,31 +206,29 @@ def complete_vehicle_inspection(
     actor: str = "cli",
 ) -> Record:
     """Complete a planned inspection with its exact score/outcome."""
-    with store.transaction():
-        inspection = get_record(store, registry, "vehicle-inspection", inspection_id)
-        if str(inspection["status"]) != "planned":
-            raise ConflictError(
-                f"vehicle inspection {inspection['code']} is {inspection['status']}, not planned"
-            )
-        score, outcome = inspection_outcome(
-            checks_passed, row_int(inspection, "checks_total"), defects
+    inspection = get_record(store, registry, "vehicle-inspection", inspection_id)
+    if str(inspection["status"]) != "planned":
+        raise ConflictError(
+            f"vehicle inspection {inspection['code']} is {inspection['status']}, not planned"
         )
-        update_record(
-            store,
-            registry,
-            "vehicle-inspection",
-            inspection_id,
-            {"checks_passed": checks_passed, "defects": defects, "score_bp": score},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "vehicle-inspection", inspection_id, outcome, actor=actor
-        )
+    score, outcome = inspection_outcome(checks_passed, row_int(inspection, "checks_total"), defects)
+    update_record(
+        store,
+        registry,
+        "vehicle-inspection",
+        inspection_id,
+        {"checks_passed": checks_passed, "defects": defects, "score_bp": score},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "vehicle-inspection", inspection_id, outcome, actor=actor
+    )
 
 
+@atomic
 def complete_fleet_service(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     service_id: int,
     *,
     completed_on: str,
@@ -256,47 +253,47 @@ def complete_fleet_service(
         interval_days=interval_days,
         interval_km=interval_km,
     )
-    with store.transaction():
-        service = get_record(store, registry, "fleet-service", service_id)
-        if str(service["status"]) != "scheduled":
-            raise ConflictError(
-                f"fleet service {service['code']} is {service['status']}, not scheduled"
-            )
-        update_record(
+    service = get_record(store, registry, "fleet-service", service_id)
+    if str(service["status"]) != "scheduled":
+        raise ConflictError(
+            f"fleet service {service['code']} is {service['status']}, not scheduled"
+        )
+    update_record(
+        store,
+        registry,
+        "fleet-service",
+        service_id,
+        {
+            "completed_on": completed_on,
+            "completed_odometer_km": odometer_km,
+            "cost_cents": cost_cents,
+        },
+        actor=actor,
+    )
+    completed = transition_record(
+        store, registry, "fleet-service", service_id, "completed", actor=actor
+    )
+    following = None
+    if next_code:
+        following = create_record(
             store,
             registry,
             "fleet-service",
-            service_id,
             {
-                "completed_on": completed_on,
-                "completed_odometer_km": odometer_km,
-                "cost_cents": cost_cents,
+                "code": next_code,
+                "vehicle_id": row_int(service, "vehicle_id"),
+                "kind": str(service["kind"]),
+                "due_on": due.due_on,
+                "due_odometer_km": due.due_odometer_km,
             },
             actor=actor,
         )
-        completed = transition_record(
-            store, registry, "fleet-service", service_id, "completed", actor=actor
-        )
-        following = None
-        if next_code:
-            following = create_record(
-                store,
-                registry,
-                "fleet-service",
-                {
-                    "code": next_code,
-                    "vehicle_id": row_int(service, "vehicle_id"),
-                    "kind": str(service["kind"]),
-                    "due_on": due.due_on,
-                    "due_odometer_km": due.due_odometer_km,
-                },
-                actor=actor,
-            )
     return {"service": completed, "next_service": following, "next_due": due}
 
 
+@atomic
 def sweep_driver_checks(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Move licence checks to expiring/expired as their dates land.
 
@@ -305,16 +302,15 @@ def sweep_driver_checks(
     """
     require_date("on_date", on_date)
     moved: Records = []
-    with store.transaction():
-        checks = list_all_records(store, registry, "driver-check")
-        for check in checks:
-            if str(check["status"]) == "suspended":
-                continue
-            target = licence_status(str(check["licence_expires_on"]), on_date)
-            if target != str(check["status"]):
-                moved.append(
-                    transition_record(
-                        store, registry, "driver-check", row_int(check, "id"), target, actor=actor
-                    )
+    checks = list_all_records(store, registry, "driver-check")
+    for check in checks:
+        if str(check["status"]) == "suspended":
+            continue
+        target = licence_status(str(check["licence_expires_on"]), on_date)
+        if target != str(check["status"]):
+            moved.append(
+                transition_record(
+                    store, registry, "driver-check", row_int(check, "id"), target, actor=actor
                 )
+            )
     return {"on_date": on_date, "moved": len(moved), "checks": moved}
