@@ -18,7 +18,7 @@ from sortmark.metals import (
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int
 from sortmark.records import summary_int as _sum_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
@@ -192,7 +192,7 @@ def target_standings(store: Store, *, on_date: str) -> Records:
     return result
 
 
-def metals_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def metals_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined metals report for lots, separation and trading."""
     require_date("on_date", on_date)
     bales = bales_by_metal_type(store)
