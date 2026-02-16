@@ -191,20 +191,17 @@ def close_metal_target(
     """Close an open target met or missed on its actual weight."""
     if actual_kg is not None:
         require_non_negative("actual_kg", actual_kg)
-    with store.transaction():
-        target = get_record(store, registry, "metal-target", target_id)
-        if str(target["status"]) != "open":
-            raise ConflictError(f"metal target {target['code']} is {target['status']}")
-        actual = row_int(target, "actual_kg") if actual_kg is None else actual_kg
-        target_kg = row_int(target, "target_kg")
-        verdict = target_verdict(actual, target_kg)
-        if actual_kg is not None:
-            update_record(
-                store, registry, "metal-target", target_id, {"actual_kg": actual}, actor=actor
-            )
-        updated = transition_record(
-            store, registry, "metal-target", target_id, verdict, actor=actor
+    target = get_record(store, registry, "metal-target", target_id)
+    if str(target["status"]) != "open":
+        raise ConflictError(f"metal target {target['code']} is {target['status']}")
+    actual = row_int(target, "actual_kg") if actual_kg is None else actual_kg
+    target_kg = row_int(target, "target_kg")
+    verdict = target_verdict(actual, target_kg)
+    if actual_kg is not None:
+        update_record(
+            store, registry, "metal-target", target_id, {"actual_kg": actual}, actor=actor
         )
+    updated = transition_record(store, registry, "metal-target", target_id, verdict, actor=actor)
     return {
         "target": updated,
         "verdict": verdict,
