@@ -71,8 +71,8 @@ from sortmark.organics_screening import record_quality_test as record_quality_te
 from sortmark.organics_screening import record_screening as record_screening
 from sortmark.organics_windrows import form_windrow as form_windrow
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 from sortmark.validation import require_percent_bp as _require_bp
 
@@ -128,8 +128,9 @@ __all__ = [
 ]
 
 
+@atomic
 def accept_feedstock(
-    store: Store, registry: SpecRegistry, batch_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, batch_id: int, *, actor: str = "cli"
 ) -> Record:
     """Gate a received batch: accept, quarantine or reject it.
 
@@ -137,20 +138,17 @@ def accept_feedstock(
     moisture, so the gate decision can always be reproduced
     from the stored figures.
     """
-    with store.transaction():
-        batch = get_record(store, registry, "feedstock-batch", batch_id)
-        if str(batch["status"]) not in ("received", "quarantined"):
-            raise ConflictError(f"feedstock batch {batch['code']} is {batch['status']}")
-        verdict = feedstock_verdict(
-            row_int(batch, "contamination_bp"), row_int(batch, "moisture_bp")
+    batch = get_record(store, registry, "feedstock-batch", batch_id)
+    if str(batch["status"]) not in ("received", "quarantined"):
+        raise ConflictError(f"feedstock batch {batch['code']} is {batch['status']}")
+    verdict = feedstock_verdict(row_int(batch, "contamination_bp"), row_int(batch, "moisture_bp"))
+    target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
+    if target == str(batch["status"]):
+        updated = batch
+    else:
+        updated = transition_record(
+            store, registry, "feedstock-batch", batch_id, target, actor=actor
         )
-        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
-        if target == str(batch["status"]):
-            updated = batch
-        else:
-            updated = transition_record(
-                store, registry, "feedstock-batch", batch_id, target, actor=actor
-            )
     return {
         "batch": updated,
         "verdict": verdict,
@@ -163,20 +161,21 @@ def accept_feedstock(
     }
 
 
+@atomic
 def activate_windrow(
-    store: Store, registry: SpecRegistry, windrow_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, windrow_id: int, *, actor: str = "cli"
 ) -> Record:
     """Move a forming windrow into its active heating phase."""
-    with store.transaction():
-        windrow = get_record(store, registry, "windrow", windrow_id)
-        if str(windrow["status"]) != "forming":
-            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
-        return transition_record(store, registry, "windrow", windrow_id, "active", actor=actor)
+    windrow = get_record(store, registry, "windrow", windrow_id)
+    if str(windrow["status"]) != "forming":
+        raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+    return transition_record(store, registry, "windrow", windrow_id, "active", actor=actor)
 
 
+@atomic
 def record_turning(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     windrow_id: int,
     *,
     code: str,
@@ -198,32 +197,31 @@ def record_turning(
     _require_bp("moisture_bp", moisture_bp)
     require_non_negative("water_added_litres", water_added_litres)
     before_verdict = temperature_verdict(temp_before_c_x10)
-    with store.transaction():
-        windrow = get_record(store, registry, "windrow", windrow_id)
-        if str(windrow["status"]) not in ("active", "curing"):
-            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
-        if turned_on < str(windrow["formed_on"]):
-            raise ValidationError("turned_on must not be before formed_on")
-        turning = create_record(
-            store,
-            registry,
-            "windrow-turning",
-            {
-                "code": code,
-                "windrow_id": windrow_id,
-                "turned_on": turned_on,
-                "operator": operator,
-                "temp_before_c_x10": temp_before_c_x10,
-                "temp_after_c_x10": temp_after_c_x10,
-                "moisture_bp": moisture_bp,
-                "water_added_litres": water_added_litres,
-            },
-            actor=actor,
-        )
-        current_kg = row_int(windrow, "current_kg") + water_added_litres
-        updated = update_record(
-            store, registry, "windrow", windrow_id, {"current_kg": current_kg}, actor=actor
-        )
+    windrow = get_record(store, registry, "windrow", windrow_id)
+    if str(windrow["status"]) not in ("active", "curing"):
+        raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+    if turned_on < str(windrow["formed_on"]):
+        raise ValidationError("turned_on must not be before formed_on")
+    turning = create_record(
+        store,
+        registry,
+        "windrow-turning",
+        {
+            "code": code,
+            "windrow_id": windrow_id,
+            "turned_on": turned_on,
+            "operator": operator,
+            "temp_before_c_x10": temp_before_c_x10,
+            "temp_after_c_x10": temp_after_c_x10,
+            "moisture_bp": moisture_bp,
+            "water_added_litres": water_added_litres,
+        },
+        actor=actor,
+    )
+    current_kg = row_int(windrow, "current_kg") + water_added_litres
+    updated = update_record(
+        store, registry, "windrow", windrow_id, {"current_kg": current_kg}, actor=actor
+    )
     return {
         "turning": turning,
         "windrow": updated,
@@ -234,8 +232,9 @@ def record_turning(
     }
 
 
+@atomic
 def start_curing(
-    store: Store, registry: SpecRegistry, windrow_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, windrow_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Move an active windrow to curing once it is old enough.
 
@@ -244,12 +243,11 @@ def start_curing(
     advice beside it.
     """
     require_date("on_date", on_date)
-    with store.transaction():
-        windrow = get_record(store, registry, "windrow", windrow_id)
-        if str(windrow["status"]) != "active":
-            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
-        age = windrow_age_days(str(windrow["formed_on"]), on_date)
-        if age < 28:
-            raise ConflictError(f"windrow {windrow['code']} is {age} days old, curing at 28")
-        updated = transition_record(store, registry, "windrow", windrow_id, "curing", actor=actor)
+    windrow = get_record(store, registry, "windrow", windrow_id)
+    if str(windrow["status"]) != "active":
+        raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+    age = windrow_age_days(str(windrow["formed_on"]), on_date)
+    if age < 28:
+        raise ConflictError(f"windrow {windrow['code']} is {age} days old, curing at 28")
+    updated = transition_record(store, registry, "windrow", windrow_id, "curing", actor=actor)
     return {"windrow": updated, "age_days": age, "expected_phase": expected_phase(age)}
