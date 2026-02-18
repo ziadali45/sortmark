@@ -17,9 +17,7 @@ from sortmark.organics_digestate_rules import biogas_energy_kwh as biogas_energy
 from sortmark.organics_digestate_rules import biogas_verdict as biogas_verdict
 from sortmark.organics_digestate_rules import days_to_full as days_to_full
 from sortmark.organics_digestate_rules import digestate_fill_bp as digestate_fill_bp
-from sortmark.organics_digestate_rules import (
-    digestate_headroom_litres as digestate_headroom_litres,
-)
+from sortmark.organics_digestate_rules import digestate_headroom_litres as digestate_headroom_litres
 from sortmark.organics_digestate_rules import digestate_solids_kg as digestate_solids_kg
 from sortmark.organics_digestate_rules import digestate_standing as digestate_standing
 from sortmark.organics_digestate_rules import flare_required as flare_required
