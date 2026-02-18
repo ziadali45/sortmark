@@ -16,7 +16,7 @@ from sortmark.organics import (
     windrow_age_days,
 )
 from sortmark.records import row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
@@ -45,7 +45,7 @@ def feedstock_by_kind(store: Store) -> Records:
     return result
 
 
-def windrow_standings(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def windrow_standings(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Live windrows by age, oldest first, with mass loss."""
     require_date("on_date", on_date)
     rows = store.query(
@@ -222,7 +222,7 @@ def dispatch_by_grade(store: Store) -> Records:
     return result
 
 
-def organics_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def organics_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined organics report for the pad, tanks and dispatch."""
     require_date("on_date", on_date)
     windrows = windrow_standings(store, registry, on_date=on_date)

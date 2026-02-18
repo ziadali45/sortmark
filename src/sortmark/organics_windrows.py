@@ -7,12 +7,7 @@ cannot be formed from batches that were never accepted.
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_positive
-from sortmark.organics_rules import (
-    blend_cn_x100,
-    blend_moisture_bp,
-    cn_verdict,
-    moisture_verdict,
-)
+from sortmark.organics_rules import blend_cn_x100, blend_moisture_bp, cn_verdict, moisture_verdict
 from sortmark.records import (
     create_record,
     get_record,
@@ -20,14 +15,15 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def form_windrow(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -50,52 +46,51 @@ def form_windrow(
         raise ValidationError("batch_ids must name at least one batch")
     if len(set(batch_ids)) != len(batch_ids):
         raise ValidationError("batch_ids must not repeat a batch")
-    with store.transaction():
-        batches = [get_record(store, registry, "feedstock-batch", bid) for bid in batch_ids]
-        for batch in batches:
-            if str(batch["status"]) != "accepted":
-                raise ConflictError(f"feedstock batch {batch['code']} is {batch['status']}")
-            require_at_facility(batch, facility_id, "feedstock batch")
-        total_kg = sum(row_int(batch, "wet_kg") for batch in batches)
-        require_positive("total_kg", total_kg)
-        windrow = create_record(
+    batches = [get_record(store, registry, "feedstock-batch", bid) for bid in batch_ids]
+    for batch in batches:
+        if str(batch["status"]) != "accepted":
+            raise ConflictError(f"feedstock batch {batch['code']} is {batch['status']}")
+        require_at_facility(batch, facility_id, "feedstock batch")
+    total_kg = sum(row_int(batch, "wet_kg") for batch in batches)
+    require_positive("total_kg", total_kg)
+    windrow = create_record(
+        store,
+        registry,
+        "windrow",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": label,
+            "formed_on": formed_on,
+            "initial_kg": total_kg,
+            "current_kg": total_kg,
+            "length_m": length_m,
+        },
+        actor=actor,
+    )
+    for batch in batches:
+        transition_record(
             store,
             registry,
-            "windrow",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "label": label,
-                "formed_on": formed_on,
-                "initial_kg": total_kg,
-                "current_kg": total_kg,
-                "length_m": length_m,
-            },
+            "feedstock-batch",
+            row_int(batch, "id"),
+            "consumed",
             actor=actor,
         )
-        for batch in batches:
-            transition_record(
-                store,
-                registry,
-                "feedstock-batch",
-                row_int(batch, "id"),
-                "consumed",
-                actor=actor,
+    moisture = blend_moisture_bp(
+        tuple((row_int(b, "wet_kg"), row_int(b, "moisture_bp")) for b in batches)
+    )
+    nitrogen = sum(row_int(b, "wet_kg") * row_int(b, "nitrogen_bp") for b in batches)
+    ratio = (
+        blend_cn_x100(
+            tuple(
+                (row_int(b, "wet_kg"), row_int(b, "carbon_bp"), row_int(b, "nitrogen_bp"))
+                for b in batches
             )
-        moisture = blend_moisture_bp(
-            tuple((row_int(b, "wet_kg"), row_int(b, "moisture_bp")) for b in batches)
         )
-        nitrogen = sum(row_int(b, "wet_kg") * row_int(b, "nitrogen_bp") for b in batches)
-        ratio = (
-            blend_cn_x100(
-                tuple(
-                    (row_int(b, "wet_kg"), row_int(b, "carbon_bp"), row_int(b, "nitrogen_bp"))
-                    for b in batches
-                )
-            )
-            if nitrogen
-            else 0
-        )
+        if nitrogen
+        else 0
+    )
     return {
         "windrow": windrow,
         "batches_consumed": len(batches),
