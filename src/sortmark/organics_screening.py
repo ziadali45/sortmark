@@ -15,14 +15,15 @@ from sortmark.organics_rules import (
     windrow_age_days,
 )
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def record_quality_test(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     windrow_id: int,
     *,
     code: str,
@@ -45,33 +46,30 @@ def record_quality_test(
     grade = maturity_grade(
         moisture_bp, organic_matter_bp, germination_bp, stability_index, pathogen_result
     )
-    with store.transaction():
-        windrow = get_record(store, registry, "windrow", windrow_id)
-        if str(windrow["status"]) in ("forming", "closed", "screened"):
-            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
-        test = create_record(
-            store,
-            registry,
-            "compost-quality-test",
-            {
-                "code": code,
-                "windrow_id": windrow_id,
-                "tested_on": tested_on,
-                "tester": tester,
-                "moisture_bp": moisture_bp,
-                "organic_matter_bp": organic_matter_bp,
-                "germination_bp": germination_bp,
-                "stability_index": stability_index,
-                "pathogen_result": pathogen_result,
-            },
-            actor=actor,
-        )
+    windrow = get_record(store, registry, "windrow", windrow_id)
+    if str(windrow["status"]) in ("forming", "closed", "screened"):
+        raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+    test = create_record(
+        store,
+        registry,
+        "compost-quality-test",
+        {
+            "code": code,
+            "windrow_id": windrow_id,
+            "tested_on": tested_on,
+            "tester": tester,
+            "moisture_bp": moisture_bp,
+            "organic_matter_bp": organic_matter_bp,
+            "germination_bp": germination_bp,
+            "stability_index": stability_index,
+            "pathogen_result": pathogen_result,
+        },
+        actor=actor,
+    )
+    windrow_status = str(windrow["status"])
+    if grade == "reject" and windrow_status == "mature":
+        windrow = transition_record(store, registry, "windrow", windrow_id, "curing", actor=actor)
         windrow_status = str(windrow["status"])
-        if grade == "reject" and windrow_status == "mature":
-            windrow = transition_record(
-                store, registry, "windrow", windrow_id, "curing", actor=actor
-            )
-            windrow_status = str(windrow["status"])
     return {
         "test": test,
         "grade": grade,
@@ -80,25 +78,26 @@ def record_quality_test(
     }
 
 
+@atomic
 def mature_windrow(
-    store: Store, registry: SpecRegistry, windrow_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, windrow_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Mark a curing windrow mature at eight weeks or older."""
     require_date("on_date", on_date)
-    with store.transaction():
-        windrow = get_record(store, registry, "windrow", windrow_id)
-        if str(windrow["status"]) != "curing":
-            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
-        age = windrow_age_days(str(windrow["formed_on"]), on_date)
-        if age < 56:
-            raise ConflictError(f"windrow {windrow['code']} is {age} days old, mature at 56")
-        updated = transition_record(store, registry, "windrow", windrow_id, "mature", actor=actor)
+    windrow = get_record(store, registry, "windrow", windrow_id)
+    if str(windrow["status"]) != "curing":
+        raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+    age = windrow_age_days(str(windrow["formed_on"]), on_date)
+    if age < 56:
+        raise ConflictError(f"windrow {windrow['code']} is {age} days old, mature at 56")
+    updated = transition_record(store, registry, "windrow", windrow_id, "mature", actor=actor)
     return {"windrow": updated, "age_days": age}
 
 
+@atomic
 def record_screening(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     windrow_id: int,
     *,
     code: str,
@@ -120,35 +119,32 @@ def record_screening(
     """
     require_date("screened_on", screened_on)
     shares = screening_shares_bp(input_kg, fine_kg, oversize_kg, reject_kg)
-    with store.transaction():
-        windrow = get_record(store, registry, "windrow", windrow_id)
-        if str(windrow["status"]) != "mature":
-            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
-        current_kg = row_int(windrow, "current_kg")
-        if input_kg > current_kg:
-            raise ConflictError(
-                f"windrow {windrow['code']} holds {current_kg} kg, cannot screen {input_kg}"
-            )
-        screening = create_record(
-            store,
-            registry,
-            "compost-screening",
-            {
-                "code": code,
-                "windrow_id": windrow_id,
-                "screened_on": screened_on,
-                "operator": operator,
-                "input_kg": input_kg,
-                "fine_kg": fine_kg,
-                "oversize_kg": oversize_kg,
-                "reject_kg": reject_kg,
-                "screen_mm": screen_mm,
-            },
-            actor=actor,
+    windrow = get_record(store, registry, "windrow", windrow_id)
+    if str(windrow["status"]) != "mature":
+        raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+    current_kg = row_int(windrow, "current_kg")
+    if input_kg > current_kg:
+        raise ConflictError(
+            f"windrow {windrow['code']} holds {current_kg} kg, cannot screen {input_kg}"
         )
-        remaining = current_kg - reject_kg - int(str(shares["loss_kg"]))
-        update_record(
-            store, registry, "windrow", windrow_id, {"current_kg": remaining}, actor=actor
-        )
-        updated = transition_record(store, registry, "windrow", windrow_id, "screened", actor=actor)
+    screening = create_record(
+        store,
+        registry,
+        "compost-screening",
+        {
+            "code": code,
+            "windrow_id": windrow_id,
+            "screened_on": screened_on,
+            "operator": operator,
+            "input_kg": input_kg,
+            "fine_kg": fine_kg,
+            "oversize_kg": oversize_kg,
+            "reject_kg": reject_kg,
+            "screen_mm": screen_mm,
+        },
+        actor=actor,
+    )
+    remaining = current_kg - reject_kg - int(str(shares["loss_kg"]))
+    update_record(store, registry, "windrow", windrow_id, {"current_kg": remaining}, actor=actor)
+    updated = transition_record(store, registry, "windrow", windrow_id, "screened", actor=actor)
     return {"screening": screening, "windrow": updated, "shares": shares, "remaining_kg": remaining}
