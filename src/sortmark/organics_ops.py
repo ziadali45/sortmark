@@ -22,35 +22,35 @@ from sortmark.organics_rules import (
     methane_m3,
 )
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry, SpecRegistry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def fill_digestate(
-    store: Store, registry: SpecRegistry, tank_id: int, *, litres: int, actor: str = "cli"
+    store: Store, registry: Registry, tank_id: int, *, litres: int, actor: str = "cli"
 ) -> Record:
     """Add digestate to an in-service tank, refusing past capacity."""
     require_positive("litres", litres)
-    with store.transaction():
-        tank = get_record(store, registry, "digestate-tank", tank_id)
-        if str(tank["status"]) != "in_service":
-            raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
-        capacity = row_int(tank, "capacity_litres")
-        current = row_int(tank, "current_litres")
-        if current + litres > capacity:
-            raise ConflictError(
-                f"digestate tank {tank['code']} holds {current} of {capacity} litres, "
-                f"cannot add {litres}"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "digestate-tank",
-            tank_id,
-            {"current_litres": current + litres},
-            actor=actor,
+    tank = get_record(store, registry, "digestate-tank", tank_id)
+    if str(tank["status"]) != "in_service":
+        raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
+    capacity = row_int(tank, "capacity_litres")
+    current = row_int(tank, "current_litres")
+    if current + litres > capacity:
+        raise ConflictError(
+            f"digestate tank {tank['code']} holds {current} of {capacity} litres, "
+            f"cannot add {litres}"
         )
+    updated = update_record(
+        store,
+        registry,
+        "digestate-tank",
+        tank_id,
+        {"current_litres": current + litres},
+        actor=actor,
+    )
     return {
         "tank": updated,
         "fill_bp": digestate_fill_bp(capacity, current + litres),
@@ -58,9 +58,10 @@ def fill_digestate(
     }
 
 
+@atomic
 def empty_digestate(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     tank_id: int,
     *,
     emptied_on: str,
@@ -74,27 +75,26 @@ def empty_digestate(
     just tanker volume.
     """
     require_date("emptied_on", emptied_on)
-    with store.transaction():
-        tank = get_record(store, registry, "digestate-tank", tank_id)
-        if str(tank["status"]) not in ("in_service", "cleaning"):
-            raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
-        if emptied_on < str(tank["emptied_on"]):
-            raise ValidationError("emptied_on must not be before the last emptying")
-        current = row_int(tank, "current_litres")
-        drawn = current if litres is None else litres
-        require_non_negative("litres", drawn)
-        if drawn > current:
-            raise ConflictError(
-                f"digestate tank {tank['code']} holds {current} litres, cannot draw {drawn}"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "digestate-tank",
-            tank_id,
-            {"current_litres": current - drawn, "emptied_on": emptied_on},
-            actor=actor,
+    tank = get_record(store, registry, "digestate-tank", tank_id)
+    if str(tank["status"]) not in ("in_service", "cleaning"):
+        raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
+    if emptied_on < str(tank["emptied_on"]):
+        raise ValidationError("emptied_on must not be before the last emptying")
+    current = row_int(tank, "current_litres")
+    drawn = current if litres is None else litres
+    require_non_negative("litres", drawn)
+    if drawn > current:
+        raise ConflictError(
+            f"digestate tank {tank['code']} holds {current} litres, cannot draw {drawn}"
         )
+    updated = update_record(
+        store,
+        registry,
+        "digestate-tank",
+        tank_id,
+        {"current_litres": current - drawn, "emptied_on": emptied_on},
+        actor=actor,
+    )
     return {
         "tank": updated,
         "drawn_litres": drawn,
