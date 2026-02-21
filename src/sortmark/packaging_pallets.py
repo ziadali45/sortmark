@@ -3,8 +3,8 @@
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
@@ -34,9 +34,10 @@ def pallet_deposit_cents(on_hand: int, damaged: int, deposit_cents: int) -> int:
     return (on_hand - damaged) * deposit_cents
 
 
+@atomic
 def move_pallets(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     pool_id: int,
     *,
     direction: str,
@@ -47,42 +48,42 @@ def move_pallets(
     if direction not in ("in", "out", "returned", "damaged"):
         raise ValidationError(f"unknown pallet direction {direction}")
     require_positive("quantity", quantity)
-    with store.transaction():
-        pool = get_record(store, registry, "pallet-pool", pool_id)
-        if str(pool["status"]) != "active":
-            raise ConflictError(f"pallet pool {pool['code']} is {pool['status']}")
-        on_hand = row_int(pool, "on_hand")
-        damaged = row_int(pool, "damaged")
-        if direction in ("in", "returned"):
-            on_hand += quantity
-        elif direction == "out":
-            if quantity > on_hand - damaged:
-                raise ConflictError(
-                    f"pool {pool['code']} has {on_hand - damaged} sound pallets, "
-                    f"cannot send {quantity}"
-                )
-            on_hand -= quantity
-        else:
-            if damaged + quantity > on_hand:
-                raise ConflictError(f"pool {pool['code']} cannot damage {quantity} pallets")
-            damaged += quantity
-        updated = update_record(
-            store,
-            registry,
-            "pallet-pool",
-            pool_id,
-            {"on_hand": on_hand, "damaged": damaged},
-            actor=actor,
-        )
+    pool = get_record(store, registry, "pallet-pool", pool_id)
+    if str(pool["status"]) != "active":
+        raise ConflictError(f"pallet pool {pool['code']} is {pool['status']}")
+    on_hand = row_int(pool, "on_hand")
+    damaged = row_int(pool, "damaged")
+    if direction in ("in", "returned"):
+        on_hand += quantity
+    elif direction == "out":
+        if quantity > on_hand - damaged:
+            raise ConflictError(
+                f"pool {pool['code']} has {on_hand - damaged} sound pallets, "
+                f"cannot send {quantity}"
+            )
+        on_hand -= quantity
+    else:
+        if damaged + quantity > on_hand:
+            raise ConflictError(f"pool {pool['code']} cannot damage {quantity} pallets")
+        damaged += quantity
+    updated = update_record(
+        store,
+        registry,
+        "pallet-pool",
+        pool_id,
+        {"on_hand": on_hand, "damaged": damaged},
+        actor=actor,
+    )
     return {
         "pool": updated,
         "deposit_cents": pallet_deposit_cents(on_hand, damaged, row_int(pool, "deposit_cents")),
     }
 
 
+@atomic
 def record_wrap_check(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -109,6 +110,5 @@ def record_wrap_check(
     }
     if bale_id is not None:
         values["bale_id"] = bale_id
-    with store.transaction():
-        check = create_record(store, registry, "wrap-check", values, actor=actor)
+    check = create_record(store, registry, "wrap-check", values, actor=actor)
     return {"check": check, "result": verdict}
