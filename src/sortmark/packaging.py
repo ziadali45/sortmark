@@ -110,70 +110,70 @@ def issue_packaging(
     require_date("used_on", used_on)
     require_positive("quantity", quantity)
     waste_bp(waste_quantity, quantity)
-    with store.transaction():
-        item = get_record(store, registry, "packaging-item", item_id)
-        if str(item["status"]) != "active":
-            raise ConflictError(f"packaging item {item['code']} is {item['status']}")
-        if quantity > row_int(item, "on_hand"):
-            raise ConflictError(
-                f"item {item['code']} holds {item['on_hand']}, cannot issue {quantity}"
-            )
-        batches = list_all_records(store, registry, "packaging-batch", filters={"item_id": item_id})
-        available = [batch for batch in batches if str(batch["status"]) == "available"]
-        remaining = quantity
-        allocations: Records = []
-        for batch in available:
-            if remaining == 0:
-                break
-            take = min(remaining, row_int(batch, "quantity_remaining"))
-            if take == 0:
-                continue
-            left = row_int(batch, "quantity_remaining") - take
-            update_record(
+    item = get_record(store, registry, "packaging-item", item_id)
+    if str(item["status"]) != "active":
+        raise ConflictError(f"packaging item {item['code']} is {item['status']}")
+    if quantity > row_int(item, "on_hand"):
+        raise ConflictError(
+            f"item {item['code']} holds {item['on_hand']}, cannot issue {quantity}"
+        )
+    batches = list_all_records(store, registry, "packaging-batch", filters={"item_id": item_id})
+    available = [batch for batch in batches if str(batch["status"]) == "available"]
+    remaining = quantity
+    allocations: Records = []
+    for batch in available:
+        if remaining == 0:
+            break
+        take = min(remaining, row_int(batch, "quantity_remaining"))
+        if take == 0:
+            continue
+        left = row_int(batch, "quantity_remaining") - take
+        update_record(
+            store,
+            registry,
+            "packaging-batch",
+            row_int(batch, "id"),
+            {"quantity_remaining": left},
+            actor=actor,
+        )
+        if left == 0:
+            transition_record(
                 store,
                 registry,
                 "packaging-batch",
                 row_int(batch, "id"),
-                {"quantity_remaining": left},
+                "depleted",
                 actor=actor,
             )
-            if left == 0:
-                transition_record(
-                    store,
-                    registry,
-                    "packaging-batch",
-                    row_int(batch, "id"),
-                    "depleted",
-                    actor=actor,
-                )
-            allocations.append({"batch_code": str(batch["code"]), "quantity": take})
-            remaining -= take
-        if remaining:
-            raise ConflictError(
-                f"item {item['code']} batches cover {quantity - remaining} of {quantity}"
-            )
-        values: Record = {
-            "code": code,
-            "item_id": item_id,
-            "used_on": used_on,
-            "quantity": quantity,
-            "bales_produced": bales_produced,
-            "waste_quantity": waste_quantity,
-        }
-        if material_id is not None:
-            values["material_id"] = material_id
-        usage = create_record(store, registry, "packaging-usage", values, actor=actor)
-        updated = update_record(
-            store,
-            registry,
-            "packaging-item",
-            item_id,
-            {"on_hand": row_int(item, "on_hand") - quantity},
-            actor=actor,
+        allocations.append({"batch_code": str(batch["code"]), "quantity": take})
+        remaining -= take
+    if remaining:
+        raise ConflictError(
+            f"item {item['code']} batches cover {quantity - remaining} of {quantity}"
         )
+    values: Record = {
+        "code": code,
+        "item_id": item_id,
+        "used_on": used_on,
+        "quantity": quantity,
+        "bales_produced": bales_produced,
+        "waste_quantity": waste_quantity,
+    }
+    if material_id is not None:
+        values["material_id"] = material_id
+    usage = create_record(store, registry, "packaging-usage", values, actor=actor)
+    updated = update_record(
+        store,
+        registry,
+        "packaging-item",
+        item_id,
+        {"on_hand": row_int(item, "on_hand") - quantity},
+        actor=actor,
+    )
     return {"usage": usage, "item": updated, "allocations": allocations}
 
 
+@atomic
 def reconcile_packaging_count(
     store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
 ) -> Record:
