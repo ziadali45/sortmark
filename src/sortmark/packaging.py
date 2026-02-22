@@ -31,14 +31,15 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry, SpecRegistry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def receive_packaging_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     item_id: int,
     *,
     code: str,
@@ -57,39 +58,39 @@ def receive_packaging_batch(
         require_date("expires_on", expires_on)
         if expires_on < received_on:
             raise ValidationError("expires_on must not be before received_on")
-    with store.transaction():
-        item = get_record(store, registry, "packaging-item", item_id)
-        if str(item["status"]) != "active":
-            raise ConflictError(f"packaging item {item['code']} is {item['status']}")
-        values: Record = {
-            "code": code,
-            "item_id": item_id,
-            "received_on": received_on,
-            "quantity": quantity,
-            "quantity_remaining": quantity,
-            "unit_cost_cents": unit_cost_cents,
-            "expires_on": expires_on,
-        }
-        if party_id is not None:
-            values["party_id"] = party_id
-        batch = create_record(store, registry, "packaging-batch", values, actor=actor)
-        blended = weighted_unit_cost_cents(
-            row_int(item, "on_hand"), row_int(item, "unit_cost_cents"), quantity, unit_cost_cents
-        )
-        updated = update_record(
-            store,
-            registry,
-            "packaging-item",
-            item_id,
-            {"on_hand": row_int(item, "on_hand") + quantity, "unit_cost_cents": blended},
-            actor=actor,
-        )
+    item = get_record(store, registry, "packaging-item", item_id)
+    if str(item["status"]) != "active":
+        raise ConflictError(f"packaging item {item['code']} is {item['status']}")
+    values: Record = {
+        "code": code,
+        "item_id": item_id,
+        "received_on": received_on,
+        "quantity": quantity,
+        "quantity_remaining": quantity,
+        "unit_cost_cents": unit_cost_cents,
+        "expires_on": expires_on,
+    }
+    if party_id is not None:
+        values["party_id"] = party_id
+    batch = create_record(store, registry, "packaging-batch", values, actor=actor)
+    blended = weighted_unit_cost_cents(
+        row_int(item, "on_hand"), row_int(item, "unit_cost_cents"), quantity, unit_cost_cents
+    )
+    updated = update_record(
+        store,
+        registry,
+        "packaging-item",
+        item_id,
+        {"on_hand": row_int(item, "on_hand") + quantity, "unit_cost_cents": blended},
+        actor=actor,
+    )
     return {"batch": batch, "item": updated}
 
 
+@atomic
 def issue_packaging(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     item_id: int,
     *,
     code: str,
@@ -264,32 +265,29 @@ def credit_supplier_return(
     in stock.
     """
     require_non_negative("credit_cents", credit_cents)
-    with store.transaction():
-        ret = get_record(store, registry, "supplier-return", return_id)
-        if str(ret["status"]) != "collected":
-            raise ConflictError(f"supplier return {ret['code']} is {ret['status']}")
-        item = get_record(store, registry, "packaging-item", row_int(ret, "item_id"))
-        quantity = row_int(ret, "quantity")
-        if quantity > row_int(item, "on_hand"):
-            raise ConflictError(
-                f"item {item['code']} holds {item['on_hand']}, cannot return {quantity}"
-            )
-        update_record(
-            store,
-            registry,
-            "packaging-item",
-            row_int(item, "id"),
-            {"on_hand": row_int(item, "on_hand") - quantity},
-            actor=actor,
+    ret = get_record(store, registry, "supplier-return", return_id)
+    if str(ret["status"]) != "collected":
+        raise ConflictError(f"supplier return {ret['code']} is {ret['status']}")
+    item = get_record(store, registry, "packaging-item", row_int(ret, "item_id"))
+    quantity = row_int(ret, "quantity")
+    if quantity > row_int(item, "on_hand"):
+        raise ConflictError(
+            f"item {item['code']} holds {item['on_hand']}, cannot return {quantity}"
         )
-        update_record(
-            store,
-            registry,
-            "supplier-return",
-            return_id,
-            {"credit_cents": credit_cents},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "supplier-return", return_id, "credited", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "packaging-item",
+        row_int(item, "id"),
+        {"on_hand": row_int(item, "on_hand") - quantity},
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "supplier-return",
+        return_id,
+        {"credit_cents": credit_cents},
+        actor=actor,
+    )
+    return transition_record(store, registry, "supplier-return", return_id, "credited", actor=actor)
