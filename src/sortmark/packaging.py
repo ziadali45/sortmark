@@ -31,7 +31,7 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry, SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
@@ -175,42 +175,42 @@ def issue_packaging(
 
 @atomic
 def reconcile_packaging_count(
-    store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, count_id: int, *, actor: str = "cli"
 ) -> Record:
     """Reconcile a counting packaging count onto the item balance."""
-    with store.transaction():
-        count = get_record(store, registry, "packaging-count", count_id)
-        if str(count["status"]) != "counting":
-            raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
-        item = get_record(store, registry, "packaging-item", row_int(count, "item_id"))
-        book = row_int(item, "on_hand")
-        counted = row_int(count, "counted_quantity")
-        variance = count_variance(book, counted)
-        update_record(
-            store,
-            registry,
-            "packaging-count",
-            count_id,
-            {"book_quantity": book, "variance": variance},
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "packaging-item",
-            row_int(item, "id"),
-            {"on_hand": counted},
-            actor=actor,
-        )
-        reconciled = transition_record(
-            store, registry, "packaging-count", count_id, "reconciled", actor=actor
-        )
+    count = get_record(store, registry, "packaging-count", count_id)
+    if str(count["status"]) != "counting":
+        raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
+    item = get_record(store, registry, "packaging-item", row_int(count, "item_id"))
+    book = row_int(item, "on_hand")
+    counted = row_int(count, "counted_quantity")
+    variance = count_variance(book, counted)
+    update_record(
+        store,
+        registry,
+        "packaging-count",
+        count_id,
+        {"book_quantity": book, "variance": variance},
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "packaging-item",
+        row_int(item, "id"),
+        {"on_hand": counted},
+        actor=actor,
+    )
+    reconciled = transition_record(
+        store, registry, "packaging-count", count_id, "reconciled", actor=actor
+    )
     return {"count": reconciled, "variance": variance}
 
 
+@atomic
 def use_labels(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     labels_used: int,
@@ -224,35 +224,33 @@ def use_labels(
     """
     require_non_negative("labels_used", labels_used)
     require_non_negative("labels_void", labels_void)
-    with store.transaction():
-        batch = get_record(store, registry, "label-batch", batch_id)
-        if str(batch["status"]) != "open":
-            raise ConflictError(f"label batch {batch['code']} is {batch['status']}")
-        used = row_int(batch, "labels_used") + labels_used
-        void = row_int(batch, "labels_void") + labels_void
-        printed = row_int(batch, "labels_printed")
-        if used + void > printed:
-            raise ConflictError(
-                f"label batch {batch['code']} printed {printed}, cannot account {used + void}"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "label-batch",
-            batch_id,
-            {"labels_used": used, "labels_void": void},
-            actor=actor,
+    batch = get_record(store, registry, "label-batch", batch_id)
+    if str(batch["status"]) != "open":
+        raise ConflictError(f"label batch {batch['code']} is {batch['status']}")
+    used = row_int(batch, "labels_used") + labels_used
+    void = row_int(batch, "labels_void") + labels_void
+    printed = row_int(batch, "labels_printed")
+    if used + void > printed:
+        raise ConflictError(
+            f"label batch {batch['code']} printed {printed}, cannot account {used + void}"
         )
-        if used + void == printed:
-            updated = transition_record(
-                store, registry, "label-batch", batch_id, "closed", actor=actor
-            )
+    updated = update_record(
+        store,
+        registry,
+        "label-batch",
+        batch_id,
+        {"labels_used": used, "labels_void": void},
+        actor=actor,
+    )
+    if used + void == printed:
+        updated = transition_record(store, registry, "label-batch", batch_id, "closed", actor=actor)
     return {"batch": updated, "yield_bp": label_yield_bp(used, printed)}
 
 
+@atomic
 def credit_supplier_return(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     return_id: int,
     *,
     credit_cents: int,
