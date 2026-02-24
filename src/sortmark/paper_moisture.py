@@ -8,12 +8,7 @@ price is applied.
 """
 
 from sortmark.errors import ValidationError
-from sortmark.money import (
-    div_half_up,
-    ratio_bp,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.money import require_bp as require_bp
 
 

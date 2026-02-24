@@ -9,12 +9,12 @@ the Python rules cannot drift apart silently.
 from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def fibre_lot_standings(store: Store, registry: SpecRegistry) -> Records:
+def fibre_lot_standings(store: Store, registry: Registry) -> Records:
     """Live fibre lots by fill share, fullest first."""
     return store.query(
         "SELECT id AS fibre_lot_id, code, facility_id, grade_id, status, "
@@ -32,7 +32,7 @@ def fibre_lot_standings(store: Store, registry: SpecRegistry) -> Records:
 
 
 def bales_by_grade(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Inbound bale weight and acceptance grouped by paper grade."""
     clause, params = _facility_clause(facility_id, "b.facility_id")
@@ -58,7 +58,7 @@ def bales_by_grade(
     )
 
 
-def moisture_summary(store: Store, registry: SpecRegistry) -> Record:
+def moisture_summary(store: Store, registry: Registry) -> Record:
     """Moisture test counts and average measured moisture, in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS tests, "
@@ -93,7 +93,7 @@ def shipment_status_totals(store: Store) -> Records:
 
 
 def repulp_yield_by_grade(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Repulp yield and loss grouped by the fibre lot grade."""
     clause, params = _facility_clause(facility_id, "r.facility_id")
@@ -116,7 +116,7 @@ def repulp_yield_by_grade(
 
 
 def monthly_shipments(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Live paper shipments by month: billable weight and value."""
     clause, params = _facility_clause(facility_id, "facility_id")
@@ -136,7 +136,7 @@ def monthly_shipments(
 
 
 def reject_summary(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Reject loads by destination: weight and disposal cost."""
     clause, params = _facility_clause(facility_id, "facility_id")
@@ -150,7 +150,7 @@ def reject_summary(
     )
 
 
-def paper_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def paper_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined paper report: bales, fibre, repulp, shipments."""
     require_date("on_date", on_date)
     totals = store.query_one(
