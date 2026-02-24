@@ -17,16 +17,17 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
 
 
+@atomic
 def run_repulp(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -57,70 +58,69 @@ def run_repulp(
     require_bp("moisture_bp", moisture_bp)
     require_bp("brightness_bp", brightness_bp)
     require_non_negative("disposal_cents_per_tonne", disposal_cents_per_tonne)
-    with store.transaction():
-        batch = get_record(store, registry, "pulper-batch", pulper_batch_id)
-        check_facility(batch, facility_id, "batch")
-        if str(batch["status"]) != "charged":
-            raise ConflictError(f"batch {batch['code']} is {batch['status']}")
-        input_g = row_int(batch, "input_g")
-        validate_repulp_balance(input_g, fibre_g, reject_g, loss_g)
-        bale = get_record(store, registry, "paper-bale", row_int(batch, "bale_id"))
-        lot = create_record(
-            store,
-            registry,
-            "fibre-lot",
-            {
-                "code": fibre_lot_code,
-                "facility_id": facility_id,
-                "grade_id": row_int(bale, "grade_id"),
-                "pulper_batch_id": pulper_batch_id,
-                "produced_on": run_on,
-                "net_g": fibre_g,
-                "dry_g": dry_weight_g(fibre_g, moisture_bp),
-                "stock_g": fibre_g,
-                "moisture_bp": moisture_bp,
-                "brightness_bp": brightness_bp,
-            },
-            actor=actor,
-        )
-        run = create_record(
-            store,
-            registry,
-            "repulp-run",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "pulper_batch_id": pulper_batch_id,
-                "fibre_lot_id": row_int(lot, "id"),
-                "run_on": run_on,
-                "operator": operator,
-                "input_g": input_g,
-                "fibre_g": fibre_g,
-                "reject_g": reject_g,
-                "loss_g": loss_g,
-                "yield_bp": fibre_yield_bp(fibre_g, input_g),
-            },
-            actor=actor,
-        )
-        reject = create_record(
-            store,
-            registry,
-            "reject-load",
-            {
-                "code": reject_code,
-                "facility_id": facility_id,
-                "repulp_run_id": row_int(run, "id"),
-                "destination": destination,
-                "removed_on": run_on,
-                "net_g": reject_g,
-                "moisture_bp": moisture_bp,
-                "disposal_cents": reject_disposal_cents(reject_g, disposal_cents_per_tonne),
-            },
-            actor=actor,
-        )
-        batch = transition_record(
-            store, registry, "pulper-batch", pulper_batch_id, "completed", actor=actor
-        )
+    batch = get_record(store, registry, "pulper-batch", pulper_batch_id)
+    check_facility(batch, facility_id, "batch")
+    if str(batch["status"]) != "charged":
+        raise ConflictError(f"batch {batch['code']} is {batch['status']}")
+    input_g = row_int(batch, "input_g")
+    validate_repulp_balance(input_g, fibre_g, reject_g, loss_g)
+    bale = get_record(store, registry, "paper-bale", row_int(batch, "bale_id"))
+    lot = create_record(
+        store,
+        registry,
+        "fibre-lot",
+        {
+            "code": fibre_lot_code,
+            "facility_id": facility_id,
+            "grade_id": row_int(bale, "grade_id"),
+            "pulper_batch_id": pulper_batch_id,
+            "produced_on": run_on,
+            "net_g": fibre_g,
+            "dry_g": dry_weight_g(fibre_g, moisture_bp),
+            "stock_g": fibre_g,
+            "moisture_bp": moisture_bp,
+            "brightness_bp": brightness_bp,
+        },
+        actor=actor,
+    )
+    run = create_record(
+        store,
+        registry,
+        "repulp-run",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "pulper_batch_id": pulper_batch_id,
+            "fibre_lot_id": row_int(lot, "id"),
+            "run_on": run_on,
+            "operator": operator,
+            "input_g": input_g,
+            "fibre_g": fibre_g,
+            "reject_g": reject_g,
+            "loss_g": loss_g,
+            "yield_bp": fibre_yield_bp(fibre_g, input_g),
+        },
+        actor=actor,
+    )
+    reject = create_record(
+        store,
+        registry,
+        "reject-load",
+        {
+            "code": reject_code,
+            "facility_id": facility_id,
+            "repulp_run_id": row_int(run, "id"),
+            "destination": destination,
+            "removed_on": run_on,
+            "net_g": reject_g,
+            "moisture_bp": moisture_bp,
+            "disposal_cents": reject_disposal_cents(reject_g, disposal_cents_per_tonne),
+        },
+        actor=actor,
+    )
+    batch = transition_record(
+        store, registry, "pulper-batch", pulper_batch_id, "completed", actor=actor
+    )
     return {
         "run": run,
         "batch": batch,
