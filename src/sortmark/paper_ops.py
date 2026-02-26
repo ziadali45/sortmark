@@ -28,16 +28,17 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry, SpecRegistry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 check_facility = require_at_facility
 
 
+@atomic
 def receive_paper_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -116,9 +117,10 @@ def receive_paper_bale(
     }
 
 
+@atomic
 def record_moisture_test(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -144,66 +146,66 @@ def record_moisture_test(
     if bale_id is None and fibre_lot_id is None:
         raise ValidationError("a moisture test needs a bale_id or a fibre_lot_id")
     moisture_bp = moisture_bp_from_sample(sample_wet_g, sample_dry_g)
-    with store.transaction():
-        bale: Record | None = None
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "tested_on": tested_on,
-            "tester": tester,
-            "sample_wet_g": sample_wet_g,
-            "sample_dry_g": sample_dry_g,
-            "moisture_bp": moisture_bp,
-        }
-        if bale_id is not None:
-            bale = get_record(store, registry, "paper-bale", bale_id)
-            check_facility(bale, facility_id, "bale")
-            values["bale_id"] = bale_id
-        lot: Record | None = None
-        if fibre_lot_id is not None:
-            lot = get_record(store, registry, "fibre-lot", fibre_lot_id)
-            check_facility(lot, facility_id, "fibre lot")
-            if str(lot["status"]) == "closed":
-                raise ConflictError(f"fibre lot {lot['code']} is closed")
-            values["fibre_lot_id"] = fibre_lot_id
-        test = create_record(store, registry, "moisture-test", values, actor=actor)
-        bale_status = str(bale["status"]) if bale is not None else ""
-        if bale is not None and bale_id is not None:
-            bale = update_record(
-                store,
-                registry,
-                "paper-bale",
-                bale_id,
-                {
-                    "moisture_bp": moisture_bp,
-                    "dry_g": dry_weight_g(row_int(bale, "net_g"), moisture_bp),
-                },
-                actor=actor,
+    bale: Record | None = None
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "tested_on": tested_on,
+        "tester": tester,
+        "sample_wet_g": sample_wet_g,
+        "sample_dry_g": sample_dry_g,
+        "moisture_bp": moisture_bp,
+    }
+    if bale_id is not None:
+        bale = get_record(store, registry, "paper-bale", bale_id)
+        check_facility(bale, facility_id, "bale")
+        values["bale_id"] = bale_id
+    lot: Record | None = None
+    if fibre_lot_id is not None:
+        lot = get_record(store, registry, "fibre-lot", fibre_lot_id)
+        check_facility(lot, facility_id, "fibre lot")
+        if str(lot["status"]) == "closed":
+            raise ConflictError(f"fibre lot {lot['code']} is closed")
+        values["fibre_lot_id"] = fibre_lot_id
+    test = create_record(store, registry, "moisture-test", values, actor=actor)
+    bale_status = str(bale["status"]) if bale is not None else ""
+    if bale is not None and bale_id is not None:
+        bale = update_record(
+            store,
+            registry,
+            "paper-bale",
+            bale_id,
+            {
+                "moisture_bp": moisture_bp,
+                "dry_g": dry_weight_g(row_int(bale, "net_g"), moisture_bp),
+            },
+            actor=actor,
+        )
+        grade = get_record(store, registry, "paper-grade", row_int(bale, "grade_id"))
+        if bale_status == "accepted" and moisture_bp > row_int(grade, "moisture_limit_bp"):
+            bale = transition_record(
+                store, registry, "paper-bale", bale_id, "rejected", actor=actor
             )
-            grade = get_record(store, registry, "paper-grade", row_int(bale, "grade_id"))
-            if bale_status == "accepted" and moisture_bp > row_int(grade, "moisture_limit_bp"):
-                bale = transition_record(
-                    store, registry, "paper-bale", bale_id, "rejected", actor=actor
-                )
-                bale_status = str(bale["status"])
-        if lot is not None and fibre_lot_id is not None:
-            lot = update_record(
-                store,
-                registry,
-                "fibre-lot",
-                fibre_lot_id,
-                {
-                    "moisture_bp": moisture_bp,
-                    "dry_g": dry_weight_g(row_int(lot, "stock_g"), moisture_bp),
-                },
-                actor=actor,
-            )
+            bale_status = str(bale["status"])
+    if lot is not None and fibre_lot_id is not None:
+        lot = update_record(
+            store,
+            registry,
+            "fibre-lot",
+            fibre_lot_id,
+            {
+                "moisture_bp": moisture_bp,
+                "dry_g": dry_weight_g(row_int(lot, "stock_g"), moisture_bp),
+            },
+            actor=actor,
+        )
     return {"test": test, "moisture_bp": moisture_bp, "bale_status": bale_status}
 
 
+@atomic
 def charge_pulper_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
