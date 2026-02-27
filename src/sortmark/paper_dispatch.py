@@ -17,7 +17,7 @@ from sortmark.paper import (
 )
 from sortmark.paper_ops import check_facility
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry, SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
@@ -142,52 +142,49 @@ def void_paper_shipment(
     depleted lot reopens to available, all in the transaction
     that voids the shipment.
     """
-    with store.transaction():
-        shipment = get_record(store, registry, "paper-shipment", shipment_id)
-        if str(shipment["status"]) != "dispatched":
-            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
-        fibre_lot_id = row_int(shipment, "fibre_lot_id")
-        lot = get_record(store, registry, "fibre-lot", fibre_lot_id)
-        if str(lot["status"]) not in ("available", "depleted"):
-            raise ConflictError(f"fibre lot {lot['code']} is {lot['status']}")
-        headroom = lot_headroom_g(row_int(lot, "capacity_g"), row_int(lot, "stock_g"))
-        net_g = row_int(shipment, "net_g")
-        if net_g > headroom:
-            raise ConflictError(
-                f"fibre lot {lot['code']} has {headroom} g headroom, cannot take back {net_g}"
-            )
-        restored = stock_after_g(row_int(lot, "stock_g"), net_g, 0)
-        lot = update_record(
-            store,
-            registry,
-            "fibre-lot",
-            fibre_lot_id,
-            {"stock_g": restored, "dry_g": dry_weight_g(restored, row_int(lot, "moisture_bp"))},
-            actor=actor,
+    shipment = get_record(store, registry, "paper-shipment", shipment_id)
+    if str(shipment["status"]) != "dispatched":
+        raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+    fibre_lot_id = row_int(shipment, "fibre_lot_id")
+    lot = get_record(store, registry, "fibre-lot", fibre_lot_id)
+    if str(lot["status"]) not in ("available", "depleted"):
+        raise ConflictError(f"fibre lot {lot['code']} is {lot['status']}")
+    headroom = lot_headroom_g(row_int(lot, "capacity_g"), row_int(lot, "stock_g"))
+    net_g = row_int(shipment, "net_g")
+    if net_g > headroom:
+        raise ConflictError(
+            f"fibre lot {lot['code']} has {headroom} g headroom, cannot take back {net_g}"
         )
-        if str(lot["status"]) == "depleted":
-            lot = transition_record(
-                store, registry, "fibre-lot", fibre_lot_id, "available", actor=actor
-            )
-        voided = transition_record(
-            store, registry, "paper-shipment", shipment_id, "void", actor=actor
+    restored = stock_after_g(row_int(lot, "stock_g"), net_g, 0)
+    lot = update_record(
+        store,
+        registry,
+        "fibre-lot",
+        fibre_lot_id,
+        {"stock_g": restored, "dry_g": dry_weight_g(restored, row_int(lot, "moisture_bp"))},
+        actor=actor,
+    )
+    if str(lot["status"]) == "depleted":
+        lot = transition_record(
+            store, registry, "fibre-lot", fibre_lot_id, "available", actor=actor
         )
+    voided = transition_record(store, registry, "paper-shipment", shipment_id, "void", actor=actor)
     return {"shipment": voided, "fibre_lot": lot}
 
 
+@atomic
 def remove_reject_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     reject_load_id: int,
     *,
     actor: str = "cli",
 ) -> Record:
     """Mark a pending reject load removed from the plant."""
-    with store.transaction():
-        load = get_record(store, registry, "reject-load", reject_load_id)
-        if str(load["status"]) != "pending":
-            raise ConflictError(f"reject load {load['code']} is {load['status']}")
-        removed = transition_record(
-            store, registry, "reject-load", reject_load_id, "removed", actor=actor
-        )
+    load = get_record(store, registry, "reject-load", reject_load_id)
+    if str(load["status"]) != "pending":
+        raise ConflictError(f"reject load {load['code']} is {load['status']}")
+    removed = transition_record(
+        store, registry, "reject-load", reject_load_id, "removed", actor=actor
+    )
     return {"reject_load": removed, "disposal_cents": row_int(load, "disposal_cents")}
