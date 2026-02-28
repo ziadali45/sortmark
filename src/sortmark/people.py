@@ -8,8 +8,8 @@ of the lists stored as data on a user's active roles.
 from sortmark.audit import record_audit
 from sortmark.errors import AuthorizationError, ConflictError
 from sortmark.records import get_record, transition_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 ADMIN_PERMISSION = "user.admin"
@@ -65,9 +65,10 @@ def _is_sole_admin(store: Store, user_id: int) -> bool:
     return authorize(store, user_id, ADMIN_PERMISSION)
 
 
+@atomic
 def assign_role(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     user_id: int,
     role_id: int,
     *,
@@ -80,13 +81,12 @@ def assign_role(
     so concurrent assignments cannot both pass.
     """
     assigned_on = require_date("on_date", on_date)
-    with store.transaction():
-        return _assign_role_locked(store, registry, user_id, role_id, assigned_on, actor)
+    return _assign_role_locked(store, registry, user_id, role_id, assigned_on, actor)
 
 
 def _assign_role_locked(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     user_id: int,
     role_id: int,
     assigned_on: str,
@@ -125,9 +125,10 @@ def _assign_role_locked(
     return row
 
 
+@atomic
 def revoke_role(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     user_id: int,
     role_id: int,
     *,
@@ -141,13 +142,12 @@ def revoke_role(
     without an active admin.
     """
     revoked_on = require_date("on_date", on_date)
-    with store.transaction():
-        return _revoke_role_locked(store, registry, user_id, role_id, revoked_on, actor)
+    return _revoke_role_locked(store, registry, user_id, role_id, revoked_on, actor)
 
 
 def _revoke_role_locked(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     user_id: int,
     role_id: int,
     revoked_on: str,
@@ -201,7 +201,7 @@ def require_permission(store: Store, user_id: int, permission: str) -> None:
 
 
 def activate_user(
-    store: Store, registry: SpecRegistry, user_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, user_id: int, *, actor: str = "cli"
 ) -> Record:
     """Activate an invited/suspended user who holds an active role."""
     user = get_record(store, registry, "user", user_id)
@@ -212,7 +212,7 @@ def activate_user(
 
 
 def suspend_user(
-    store: Store, registry: SpecRegistry, user_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, user_id: int, *, actor: str = "cli"
 ) -> Record:
     """Suspend an active user; the last active admin cannot go."""
     if _is_sole_admin(store, user_id):
@@ -221,7 +221,7 @@ def suspend_user(
 
 
 def deactivate_user(
-    store: Store, registry: SpecRegistry, user_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, user_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Deactivate a user and revoke every active role assignment."""
     revoked_on = require_date("on_date", on_date)
