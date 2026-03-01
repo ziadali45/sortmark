@@ -29,15 +29,15 @@ from sortmark.planning_rules import utilisation_bp as utilisation_bp
 from sortmark.planning_rules import variance_bp as variance_bp
 from sortmark.planning_rules import variance_kg as variance_kg
 from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date as _require_date
 
 LIVE_PLAN_LINE_STATUSES = ("planned", "scheduled", "in_progress", "completed")
 LIVE_RESERVATION_STATUSES = ("held", "confirmed")
 
 
-def _plan_lines(store: Store, registry: SpecRegistry, plan_id: int) -> Records:
+def _plan_lines(store: Store, registry: Registry, plan_id: int) -> Records:
     rows = list_all_records(store, registry, "plan-line", filters={"plan_id": plan_id})
     return [row for row in rows if str(row["status"]) in LIVE_PLAN_LINE_STATUSES]
 
@@ -51,7 +51,7 @@ def _overlapping(rows: Records, starts_on: str, ends_on: str) -> Records:
 
 
 def refresh_line_capacity(
-    store: Store, registry: SpecRegistry, capacity_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, capacity_id: int, *, actor: str = "cli"
 ) -> Record:
     """Recompute effective capacity, planned kg and utilisation.
 
@@ -88,7 +88,7 @@ def refresh_line_capacity(
 
 
 def refresh_plan_totals(
-    store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, plan_id: int, *, actor: str = "cli"
 ) -> Record:
     """Store live plan-line planned/actual totals on the plan."""
     lines = _plan_lines(store, registry, plan_id)
@@ -107,7 +107,7 @@ def refresh_plan_totals(
 
 def _capacity_blockers(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     plan: Record,
     lines: Records,
 ) -> list[str]:
@@ -151,7 +151,7 @@ def _capacity_blockers(
 
 def _material_blockers(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     plan: Record,
     lines: Records,
 ) -> list[str]:
@@ -192,7 +192,7 @@ def _material_blockers(
     return blockers
 
 
-def plan_blockers(store: Store, registry: SpecRegistry, plan_id: int) -> tuple[str, ...]:
+def plan_blockers(store: Store, registry: Registry, plan_id: int) -> tuple[str, ...]:
     """Reasons a draft plan may not freeze, in a stable order.
 
     A feasible plan has live lines inside its horizon, fits the
@@ -222,9 +222,10 @@ def plan_blockers(store: Store, registry: SpecRegistry, plan_id: int) -> tuple[s
     return tuple(blockers)
 
 
+@atomic
 def freeze_plan(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     plan_id: int,
     *,
     frozen_on: str,
@@ -238,40 +239,39 @@ def freeze_plan(
     blocker refuses the whole freeze before anything moves.
     """
     _require_date("frozen_on", frozen_on)
-    with store.transaction():
-        blockers = plan_blockers(store, registry, plan_id)
-        if blockers:
-            raise ConflictError("; ".join(blockers))
-        refresh_plan_totals(store, registry, plan_id, actor=actor)
-        for row in _plan_lines(store, registry, plan_id):
-            if str(row["status"]) == "planned":
-                transition_record(
-                    store, registry, "plan-line", row_int(row, "id"), "scheduled", actor=actor
-                )
-            reservations = list_all_records(
-                store,
-                registry,
-                "capacity-reservation",
-                filters={"plan_line_id": row_int(row, "id")},
+    blockers = plan_blockers(store, registry, plan_id)
+    if blockers:
+        raise ConflictError("; ".join(blockers))
+    refresh_plan_totals(store, registry, plan_id, actor=actor)
+    for row in _plan_lines(store, registry, plan_id):
+        if str(row["status"]) == "planned":
+            transition_record(
+                store, registry, "plan-line", row_int(row, "id"), "scheduled", actor=actor
             )
-            for reservation in reservations:
-                if str(reservation["status"]) == "held":
-                    transition_record(
-                        store,
-                        registry,
-                        "capacity-reservation",
-                        row_int(reservation, "id"),
-                        "confirmed",
-                        actor=actor,
-                    )
-        update_record(
-            store, registry, "production-plan", plan_id, {"frozen_on": frozen_on}, actor=actor
+        reservations = list_all_records(
+            store,
+            registry,
+            "capacity-reservation",
+            filters={"plan_line_id": row_int(row, "id")},
         )
-        return transition_record(store, registry, "production-plan", plan_id, "frozen", actor=actor)
+        for reservation in reservations:
+            if str(reservation["status"]) == "held":
+                transition_record(
+                    store,
+                    registry,
+                    "capacity-reservation",
+                    row_int(reservation, "id"),
+                    "confirmed",
+                    actor=actor,
+                )
+    update_record(
+        store, registry, "production-plan", plan_id, {"frozen_on": frozen_on}, actor=actor
+    )
+    return transition_record(store, registry, "production-plan", plan_id, "frozen", actor=actor)
 
 
 def assert_plan_line_editable(
-    store: Store, registry: SpecRegistry, plan_line_id: int, *, on_date: str
+    store: Store, registry: Registry, plan_line_id: int, *, on_date: str
 ) -> Record:
     """Refuse changes to a plan line inside its plan freeze window.
 
