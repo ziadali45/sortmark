@@ -32,14 +32,15 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def record_actual(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     plan_line_id: int,
     *,
     actual_kg: int,
@@ -60,34 +61,31 @@ def record_actual(
     if str(plan["status"]) not in ("frozen", "active"):
         raise ConflictError(f"plan {plan['code']} is {plan['status']}, not frozen or active")
     planned = row_int(line, "planned_kg")
-    with store.transaction():
-        if str(line["status"]) == "scheduled":
-            transition_record(
-                store, registry, "plan-line", plan_line_id, "in_progress", actor=actor
-            )
-        updated = update_record(
-            store,
-            registry,
-            "plan-line",
-            plan_line_id,
-            {
-                "actual_kg": actual_kg,
-                "variance_kg": variance_kg(planned, actual_kg),
-                "variance_bp": variance_bp(planned, actual_kg),
-            },
-            actor=actor,
+    if str(line["status"]) == "scheduled":
+        transition_record(store, registry, "plan-line", plan_line_id, "in_progress", actor=actor)
+    updated = update_record(
+        store,
+        registry,
+        "plan-line",
+        plan_line_id,
+        {
+            "actual_kg": actual_kg,
+            "variance_kg": variance_kg(planned, actual_kg),
+            "variance_bp": variance_bp(planned, actual_kg),
+        },
+        actor=actor,
+    )
+    if complete:
+        updated = transition_record(
+            store, registry, "plan-line", plan_line_id, "completed", actor=actor
         )
-        if complete:
-            updated = transition_record(
-                store, registry, "plan-line", plan_line_id, "completed", actor=actor
-            )
-        refresh_plan_totals(store, registry, row_int(plan, "id"), actor=actor)
+    refresh_plan_totals(store, registry, row_int(plan, "id"), actor=actor)
     return updated
 
 
 def raise_variance_review(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     plan_line_id: int,
     *,
     code: str,
@@ -126,9 +124,10 @@ def raise_variance_review(
     )
 
 
+@atomic
 def score_forecast(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     forecast_id: int,
     *,
     actual_kg: int,
@@ -141,26 +140,26 @@ def score_forecast(
     if str(forecast["status"]) != "published":
         raise ConflictError(f"forecast {forecast['code']} is {forecast['status']}, not published")
     forecast_kg = row_int(forecast, "forecast_kg")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "material-forecast",
-            forecast_id,
-            {
-                "actual_kg": actual_kg,
-                "error_bp": forecast_error_bp(forecast_kg, actual_kg),
-                "bias_bp": forecast_bias_bp(forecast_kg, actual_kg),
-            },
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "material-forecast", forecast_id, "scored", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "material-forecast",
+        forecast_id,
+        {
+            "actual_kg": actual_kg,
+            "error_bp": forecast_error_bp(forecast_kg, actual_kg),
+            "bias_bp": forecast_bias_bp(forecast_kg, actual_kg),
+        },
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "material-forecast", forecast_id, "scored", actor=actor
+    )
 
 
+@atomic
 def confirm_availability(
-    store: Store, registry: SpecRegistry, availability_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, availability_id: int, *, actor: str = "cli"
 ) -> Record:
     """Confirm availability with exact shortage/coverage; a
     named forecast must be published and cover the same stream."""
@@ -179,25 +178,25 @@ def confirm_availability(
             raise ConflictError(f"forecast {forecast['code']} covers another stream")
     available = row_int(row, "available_kg")
     committed = row_int(row, "committed_kg")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "material-availability",
-            availability_id,
-            {
-                "shortage_kg": shortage_kg(available, committed),
-                "coverage_bp": coverage_bp(available, committed),
-            },
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "material-availability", availability_id, "confirmed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "material-availability",
+        availability_id,
+        {
+            "shortage_kg": shortage_kg(available, committed),
+            "coverage_bp": coverage_bp(available, committed),
+        },
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "material-availability", availability_id, "confirmed", actor=actor
+    )
 
 
+@atomic
 def complete_plan(
-    store: Store, registry: SpecRegistry, plan_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, plan_id: int, *, actor: str = "cli"
 ) -> Record:
     """Complete an active plan whose lines are all settled."""
     plan = get_record(store, registry, "production-plan", plan_id)
@@ -210,34 +209,31 @@ def complete_plan(
     if open_lines:
         codes = ", ".join(str(row["code"]) for row in open_lines)
         raise ConflictError(f"plan {plan['code']} has open plan lines: {codes}")
-    with store.transaction():
-        refresh_plan_totals(store, registry, plan_id, actor=actor)
-        return transition_record(
-            store, registry, "production-plan", plan_id, "completed", actor=actor
-        )
+    refresh_plan_totals(store, registry, plan_id, actor=actor)
+    return transition_record(store, registry, "production-plan", plan_id, "completed", actor=actor)
 
 
+@atomic
 def sweep_reservations(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Expire stale held reservations; confirmed ones never sweep."""
     require_date("on_date", on_date)
     expired: Records = []
-    with store.transaction():
-        stale = store.query(
-            "SELECT id FROM capacity_reservations "
-            "WHERE status = 'held' AND ends_on < ? ORDER BY ends_on, id",
-            (on_date,),
-        )
-        for row in stale:
-            expired.append(
-                transition_record(
-                    store,
-                    registry,
-                    "capacity-reservation",
-                    row_int(row, "id"),
-                    "expired",
-                    actor=actor,
-                )
+    stale = store.query(
+        "SELECT id FROM capacity_reservations "
+        "WHERE status = 'held' AND ends_on < ? ORDER BY ends_on, id",
+        (on_date,),
+    )
+    for row in stale:
+        expired.append(
+            transition_record(
+                store,
+                registry,
+                "capacity-reservation",
+                row_int(row, "id"),
+                "expired",
+                actor=actor,
             )
+        )
     return {"expired": expired}
