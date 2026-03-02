@@ -14,13 +14,7 @@ re-exported here; reports live in
 """
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import (
-    BP_WHOLE,
-    div_half_up,
-    ratio_bp,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.plastics_pricing import dry_flake_kg as dry_flake_kg
 from sortmark.plastics_pricing import (
     effective_pellet_price_cents_per_kg as effective_pellet_price_cents_per_kg,
@@ -48,8 +42,8 @@ from sortmark.records import (
     transition_record,
 )
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date, require_percent_bp
 
 BALE_GRADE_SHARES_BP = {
@@ -191,7 +185,7 @@ def throughput_kg_per_hour(input_kg: int, minutes: int) -> int:
 
 
 def _bale_at_facility(
-    store: Store, registry: SpecRegistry, bale_id: int, facility_id: int
+    store: Store, registry: Registry, bale_id: int, facility_id: int
 ) -> Record:
     """Fetch a bale, refusing one received at another facility."""
     bale = get_record(store, registry, "plastic-bale", bale_id)
@@ -199,9 +193,10 @@ def _bale_at_facility(
     return bale
 
 
+@atomic
 def receive_plastic_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -227,37 +222,32 @@ def receive_plastic_bale(
     require_percent_bp("contamination_bp", contamination_bp)
     grade = bale_grade_for_contamination(contamination_bp)
     net_kg = net_kg_after_contamination(gross_kg, contamination_bp)
-    with store.transaction():
-        resin = _record_in_status(
-            store, registry, "resin-type", resin_id, ("active",), "resin type"
-        )
-        price = row_int(resin, "bale_price_cents_per_kg")
-        total = bale_value_cents(net_kg, price, grade)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "resin_id": resin_id,
-            "received_on": received_on,
-            "gross_kg": gross_kg,
-            "contamination_bp": contamination_bp,
-            "net_kg": net_kg,
-            "bale_grade": grade,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if party_id is not None:
-            values["party_id"] = party_id
-        bale = create_record(store, registry, "plastic-bale", values, actor=actor)
-        rejected = over_contamination_limit(
-            contamination_bp, row_int(resin, "contamination_limit_bp")
-        )
+    resin = _record_in_status(store, registry, "resin-type", resin_id, ("active",), "resin type")
+    price = row_int(resin, "bale_price_cents_per_kg")
+    total = bale_value_cents(net_kg, price, grade)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "resin_id": resin_id,
+        "received_on": received_on,
+        "gross_kg": gross_kg,
+        "contamination_bp": contamination_bp,
+        "net_kg": net_kg,
+        "bale_grade": grade,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if party_id is not None:
+        values["party_id"] = party_id
+    bale = create_record(store, registry, "plastic-bale", values, actor=actor)
+    rejected = over_contamination_limit(contamination_bp, row_int(resin, "contamination_limit_bp"))
+    bale = transition_record(
+        store, registry, "plastic-bale", row_int(bale, "id"), "graded", actor=actor
+    )
+    if rejected:
         bale = transition_record(
-            store, registry, "plastic-bale", row_int(bale, "id"), "graded", actor=actor
+            store, registry, "plastic-bale", row_int(bale, "id"), "rejected", actor=actor
         )
-        if rejected:
-            bale = transition_record(
-                store, registry, "plastic-bale", row_int(bale, "id"), "rejected", actor=actor
-            )
     return {
         "bale": bale,
         "bale_grade": grade,
@@ -270,9 +260,10 @@ def receive_plastic_bale(
     }
 
 
+@atomic
 def record_contamination_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -291,29 +282,28 @@ def record_contamination_sample(
     """
     require_date("sampled_on", sampled_on)
     measured_bp = sample_contamination_bp(sample_grams, contaminant_grams)
-    with store.transaction():
-        bale = _bale_at_facility(store, registry, bale_id, facility_id)
-        if str(bale["status"]) not in ("received", "graded"):
-            raise ConflictError(f"plastic bale {bale['code']} is {bale['status']}")
-        resin = get_record(store, registry, "resin-type", row_int(bale, "resin_id"))
-        limit_bp = row_int(resin, "contamination_limit_bp")
-        verdict = sample_verdict(measured_bp, limit_bp)
-        sample = create_record(
-            store,
-            registry,
-            "contamination-sample",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "bale_id": bale_id,
-                "sampled_on": sampled_on,
-                "sample_grams": sample_grams,
-                "contaminant_grams": contaminant_grams,
-                "contamination_bp": measured_bp,
-                "verdict": verdict,
-            },
-            actor=actor,
-        )
+    bale = _bale_at_facility(store, registry, bale_id, facility_id)
+    if str(bale["status"]) not in ("received", "graded"):
+        raise ConflictError(f"plastic bale {bale['code']} is {bale['status']}")
+    resin = get_record(store, registry, "resin-type", row_int(bale, "resin_id"))
+    limit_bp = row_int(resin, "contamination_limit_bp")
+    verdict = sample_verdict(measured_bp, limit_bp)
+    sample = create_record(
+        store,
+        registry,
+        "contamination-sample",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "bale_id": bale_id,
+            "sampled_on": sampled_on,
+            "sample_grams": sample_grams,
+            "contaminant_grams": contaminant_grams,
+            "contamination_bp": measured_bp,
+            "verdict": verdict,
+        },
+        actor=actor,
+    )
     return {
         "sample": sample,
         "contamination_bp": measured_bp,
