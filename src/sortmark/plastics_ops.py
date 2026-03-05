@@ -33,14 +33,14 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry, SpecRegistry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date, require_percent_bp
 
 
 def _bale_in_status(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     bale_id: int,
     facility_id: int,
     statuses: tuple[str, ...],
@@ -53,9 +53,10 @@ def _bale_in_status(
     return bale
 
 
+@atomic
 def record_wash_run(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -79,32 +80,31 @@ def record_wash_run(
     loss_kg = wash_loss_kg(input_kg, washed_kg)
     loss_bp = wash_loss_bp(input_kg, washed_kg)
     throughput = throughput_kg_per_hour(input_kg, minutes)
-    with store.transaction():
-        bale = _bale_in_status(store, registry, bale_id, facility_id, ("graded",))
-        if input_kg > row_int(bale, "net_kg"):
-            raise ConflictError(
-                f"plastic bale {bale['code']} nets {row_int(bale, 'net_kg')} kg, "
-                f"cannot wash {input_kg}"
-            )
-        run = create_record(
-            store,
-            registry,
-            "wash-line-run",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "bale_id": bale_id,
-                "run_on": run_on,
-                "input_kg": input_kg,
-                "washed_kg": washed_kg,
-                "loss_kg": loss_kg,
-                "minutes": minutes,
-                "loss_bp": loss_bp,
-                "throughput_kg_per_hour": throughput,
-            },
-            actor=actor,
+    bale = _bale_in_status(store, registry, bale_id, facility_id, ("graded",))
+    if input_kg > row_int(bale, "net_kg"):
+        raise ConflictError(
+            f"plastic bale {bale['code']} nets {row_int(bale, 'net_kg')} kg, "
+            f"cannot wash {input_kg}"
         )
-        bale = transition_record(store, registry, "plastic-bale", bale_id, "washed", actor=actor)
+    run = create_record(
+        store,
+        registry,
+        "wash-line-run",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "bale_id": bale_id,
+            "run_on": run_on,
+            "input_kg": input_kg,
+            "washed_kg": washed_kg,
+            "loss_kg": loss_kg,
+            "minutes": minutes,
+            "loss_bp": loss_bp,
+            "throughput_kg_per_hour": throughput,
+        },
+        actor=actor,
+    )
+    bale = transition_record(store, registry, "plastic-bale", bale_id, "washed", actor=actor)
     return {
         "run": run,
         "bale": bale,
@@ -116,9 +116,10 @@ def record_wash_run(
     }
 
 
+@atomic
 def void_wash_run(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     run_id: int,
     *,
     actor: str = "cli",
@@ -129,22 +130,22 @@ def void_wash_run(
     bale never stays washed by a run that no longer counts.
     A bale already processed cannot be reopened by voiding.
     """
-    with store.transaction():
-        run = get_record(store, registry, "wash-line-run", run_id)
-        if str(run["status"]) == "void":
-            raise ConflictError(f"wash run {run['code']} is already void")
-        bale_id = row_int(run, "bale_id")
-        bale = get_record(store, registry, "plastic-bale", bale_id)
-        if str(bale["status"]) != "washed":
-            raise ConflictError(f"plastic bale {bale['code']} is {bale['status']}")
-        voided = transition_record(store, registry, "wash-line-run", run_id, "void", actor=actor)
-        bale = transition_record(store, registry, "plastic-bale", bale_id, "graded", actor=actor)
+    run = get_record(store, registry, "wash-line-run", run_id)
+    if str(run["status"]) == "void":
+        raise ConflictError(f"wash run {run['code']} is already void")
+    bale_id = row_int(run, "bale_id")
+    bale = get_record(store, registry, "plastic-bale", bale_id)
+    if str(bale["status"]) != "washed":
+        raise ConflictError(f"plastic bale {bale['code']} is {bale['status']}")
+    voided = transition_record(store, registry, "wash-line-run", run_id, "void", actor=actor)
+    bale = transition_record(store, registry, "plastic-bale", bale_id, "graded", actor=actor)
     return {"run": voided, "bale": bale, "input_kg": row_int(run, "input_kg")}
 
 
+@atomic
 def produce_flake_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
