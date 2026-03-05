@@ -33,7 +33,7 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import Registry, SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date, require_percent_bp
 
@@ -170,40 +170,39 @@ def produce_flake_batch(
     require_percent_bp("moisture_bp", moisture_bp)
     waste_kg = flake_waste_kg(input_kg, flake_kg, fines_kg)
     yield_bp = flake_yield_bp(input_kg, flake_kg)
-    with store.transaction():
-        bale = _bale_in_status(store, registry, bale_id, facility_id, ("washed",))
-        if input_kg > row_int(bale, "net_kg"):
-            raise ConflictError(
-                f"plastic bale {bale['code']} nets {row_int(bale, 'net_kg')} kg, "
-                f"cannot flake {input_kg}"
-            )
-        resin = get_record(store, registry, "resin-type", row_int(bale, "resin_id"))
-        price = row_int(resin, "flake_price_cents_per_kg")
-        total = flake_value_cents(flake_kg, price)
-        batch = create_record(
-            store,
-            registry,
-            "flake-batch",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "bale_id": bale_id,
-                "produced_on": produced_on,
-                "input_kg": input_kg,
-                "flake_kg": flake_kg,
-                "fines_kg": fines_kg,
-                "waste_kg": waste_kg,
-                "yield_bp": yield_bp,
-                "moisture_bp": moisture_bp,
-                "price_cents_per_kg": price,
-                "total_cents": total,
-            },
-            actor=actor,
+    bale = _bale_in_status(store, registry, bale_id, facility_id, ("washed",))
+    if input_kg > row_int(bale, "net_kg"):
+        raise ConflictError(
+            f"plastic bale {bale['code']} nets {row_int(bale, 'net_kg')} kg, "
+            f"cannot flake {input_kg}"
         )
-        batch = transition_record(
-            store, registry, "flake-batch", row_int(batch, "id"), "stored", actor=actor
-        )
-        bale = transition_record(store, registry, "plastic-bale", bale_id, "processed", actor=actor)
+    resin = get_record(store, registry, "resin-type", row_int(bale, "resin_id"))
+    price = row_int(resin, "flake_price_cents_per_kg")
+    total = flake_value_cents(flake_kg, price)
+    batch = create_record(
+        store,
+        registry,
+        "flake-batch",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "bale_id": bale_id,
+            "produced_on": produced_on,
+            "input_kg": input_kg,
+            "flake_kg": flake_kg,
+            "fines_kg": fines_kg,
+            "waste_kg": waste_kg,
+            "yield_bp": yield_bp,
+            "moisture_bp": moisture_bp,
+            "price_cents_per_kg": price,
+            "total_cents": total,
+        },
+        actor=actor,
+    )
+    batch = transition_record(
+        store, registry, "flake-batch", row_int(batch, "id"), "stored", actor=actor
+    )
+    bale = transition_record(store, registry, "plastic-bale", bale_id, "processed", actor=actor)
     return {
         "batch": batch,
         "bale": bale,
@@ -218,9 +217,10 @@ def produce_flake_batch(
     }
 
 
+@atomic
 def record_extrusion_run(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -243,37 +243,36 @@ def record_extrusion_run(
     scrap_kg = extrusion_scrap_kg(input_kg, pellet_kg)
     yield_bp = extrusion_yield_bp(input_kg, pellet_kg)
     throughput = throughput_kg_per_hour(input_kg, minutes)
-    with store.transaction():
-        batch = get_record(store, registry, "flake-batch", flake_batch_id)
-        require_at_facility(batch, facility_id, "flake batch")
-        if str(batch["status"]) != "stored":
-            raise ConflictError(f"flake batch {batch['code']} is {batch['status']}")
-        if input_kg > row_int(batch, "flake_kg"):
-            raise ConflictError(
-                f"flake batch {batch['code']} holds {row_int(batch, 'flake_kg')} kg, "
-                f"cannot extrude {input_kg}"
-            )
-        run = create_record(
-            store,
-            registry,
-            "extrusion-run",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "flake_batch_id": flake_batch_id,
-                "run_on": run_on,
-                "input_kg": input_kg,
-                "pellet_kg": pellet_kg,
-                "scrap_kg": scrap_kg,
-                "minutes": minutes,
-                "yield_bp": yield_bp,
-                "throughput_kg_per_hour": throughput,
-            },
-            actor=actor,
+    batch = get_record(store, registry, "flake-batch", flake_batch_id)
+    require_at_facility(batch, facility_id, "flake batch")
+    if str(batch["status"]) != "stored":
+        raise ConflictError(f"flake batch {batch['code']} is {batch['status']}")
+    if input_kg > row_int(batch, "flake_kg"):
+        raise ConflictError(
+            f"flake batch {batch['code']} holds {row_int(batch, 'flake_kg')} kg, "
+            f"cannot extrude {input_kg}"
         )
-        batch = transition_record(
-            store, registry, "flake-batch", flake_batch_id, "extruded", actor=actor
-        )
+    run = create_record(
+        store,
+        registry,
+        "extrusion-run",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "flake_batch_id": flake_batch_id,
+            "run_on": run_on,
+            "input_kg": input_kg,
+            "pellet_kg": pellet_kg,
+            "scrap_kg": scrap_kg,
+            "minutes": minutes,
+            "yield_bp": yield_bp,
+            "throughput_kg_per_hour": throughput,
+        },
+        actor=actor,
+    )
+    batch = transition_record(
+        store, registry, "flake-batch", flake_batch_id, "extruded", actor=actor
+    )
     return {
         "run": run,
         "batch": batch,
