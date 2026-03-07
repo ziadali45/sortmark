@@ -47,38 +47,39 @@ __all__ = [
 ]
 
 
+@atomic
 def submit_requisition(
-    store: Store, registry: SpecRegistry, requisition_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, requisition_id: int, *, actor: str = "cli"
 ) -> Record:
     """Submit a draft requisition that has at least one priced line.
 
     The stored estimate is replaced by the exact line value, so
     approval is judged on priced lines, not a guessed estimate.
     """
-    with store.transaction():
-        requisition = get_record(store, registry, "purchase-requisition", requisition_id)
-        if str(requisition["status"]) != "draft":
-            raise ConflictError(
-                f"requisition {requisition['code']} is {requisition['status']}, not draft"
-            )
-        value = requisition_value_cents(store, registry, requisition_id)
-        if value <= 0:
-            raise ConflictError(f"requisition {requisition['code']} has no priced lines")
-        update_record(
-            store,
-            registry,
-            "purchase-requisition",
-            requisition_id,
-            {"estimated_cents": value},
-            actor=actor,
+    requisition = get_record(store, registry, "purchase-requisition", requisition_id)
+    if str(requisition["status"]) != "draft":
+        raise ConflictError(
+            f"requisition {requisition['code']} is {requisition['status']}, not draft"
         )
-        return transition_record(
-            store, registry, "purchase-requisition", requisition_id, "submitted", actor=actor
-        )
+    value = requisition_value_cents(store, registry, requisition_id)
+    if value <= 0:
+        raise ConflictError(f"requisition {requisition['code']} has no priced lines")
+    update_record(
+        store,
+        registry,
+        "purchase-requisition",
+        requisition_id,
+        {"estimated_cents": value},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "purchase-requisition", requisition_id, "submitted", actor=actor
+    )
 
 
+@atomic
 def approve_requisition(
-    store: Store, registry: SpecRegistry, requisition_id: int, *, tier: str, actor: str = "cli"
+    store: Store, registry: Registry, requisition_id: int, *, tier: str, actor: str = "cli"
 ) -> Record:
     """Approve a submitted requisition at a sufficient tier.
 
