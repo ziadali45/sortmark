@@ -31,8 +31,8 @@ from sortmark.procurement_pricing import (
     order_totals,
 )
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -88,62 +88,62 @@ def approve_requisition(
     tiers = [name for _, name in APPROVAL_TIERS] + ["board"]
     if tier not in tiers:
         raise ValidationError(f"tier must be one of {', '.join(tiers)}")
-    with store.transaction():
-        requisition = get_record(store, registry, "purchase-requisition", requisition_id)
-        if str(requisition["status"]) != "submitted":
-            raise ConflictError(
-                f"requisition {requisition['code']} is {requisition['status']}, not submitted"
-            )
-        required = approval_tier(row_int(requisition, "estimated_cents"))
-        if tiers.index(tier) < tiers.index(required):
-            raise ConflictError(
-                f"requisition {requisition['code']} needs {required} approval, not {tier}"
-            )
-        return transition_record(
-            store, registry, "purchase-requisition", requisition_id, "approved", actor=actor
+    requisition = get_record(store, registry, "purchase-requisition", requisition_id)
+    if str(requisition["status"]) != "submitted":
+        raise ConflictError(
+            f"requisition {requisition['code']} is {requisition['status']}, not submitted"
         )
+    required = approval_tier(row_int(requisition, "estimated_cents"))
+    if tiers.index(tier) < tiers.index(required):
+        raise ConflictError(
+            f"requisition {requisition['code']} needs {required} approval, not {tier}"
+        )
+    return transition_record(
+        store, registry, "purchase-requisition", requisition_id, "approved", actor=actor
+    )
 
 
+@atomic
 def price_order(
-    store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, order_id: int, *, actor: str = "cli"
 ) -> Record:
     """Reprice a draft order from its lines at its stored tax rate."""
-    with store.transaction():
-        order = get_record(store, registry, "purchase-order", order_id)
-        if str(order["status"]) != "draft":
-            raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
-        lines = order_lines(store, registry, order_id)
-        totals = order_totals(_priced(lines, "quantity_ordered"), row_int(order, "tax_bp"))
-        return update_record(
-            store,
-            registry,
-            "purchase-order",
-            order_id,
-            {
-                "subtotal_cents": totals.subtotal_cents,
-                "tax_cents": totals.tax_cents,
-                "total_cents": totals.total_cents,
-            },
-            actor=actor,
-        )
+    order = get_record(store, registry, "purchase-order", order_id)
+    if str(order["status"]) != "draft":
+        raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
+    lines = order_lines(store, registry, order_id)
+    totals = order_totals(_priced(lines, "quantity_ordered"), row_int(order, "tax_bp"))
+    return update_record(
+        store,
+        registry,
+        "purchase-order",
+        order_id,
+        {
+            "subtotal_cents": totals.subtotal_cents,
+            "tax_cents": totals.tax_cents,
+            "total_cents": totals.total_cents,
+        },
+        actor=actor,
+    )
 
 
+@atomic
 def send_order(
-    store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, order_id: int, *, actor: str = "cli"
 ) -> Record:
     """Send a priced draft order; an unpriced order cannot go out."""
-    with store.transaction():
-        order = get_record(store, registry, "purchase-order", order_id)
-        if str(order["status"]) != "draft":
-            raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
-        if row_int(order, "total_cents") <= 0 or not order_lines(store, registry, order_id):
-            raise ConflictError(f"order {order['code']} has no priced lines to send")
-        return transition_record(store, registry, "purchase-order", order_id, "sent", actor=actor)
+    order = get_record(store, registry, "purchase-order", order_id)
+    if str(order["status"]) != "draft":
+        raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
+    if row_int(order, "total_cents") <= 0 or not order_lines(store, registry, order_id):
+        raise ConflictError(f"order {order['code']} has no priced lines to send")
+    return transition_record(store, registry, "purchase-order", order_id, "sent", actor=actor)
 
 
+@atomic
 def receive_goods(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     order_id: int,
     *,
     code: str,
