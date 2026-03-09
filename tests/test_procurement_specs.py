@@ -17,11 +17,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_procurement import PROCUREMENT_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def procurement_registry() -> SpecRegistry:
+def procurement_registry() -> Registry:
     """App registry plus procurement, exactly once either way."""
     registry = build_registry()
     if "purchase-requisition" not in registry.names():
@@ -39,7 +39,7 @@ def procurement_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return procurement_registry()
 
 
@@ -50,7 +50,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """One facility and one supplier party."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -62,7 +62,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_requisition(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "REQ-101"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "REQ-101"
 ) -> dict[str, object]:
     """Urgent belt requisition estimated at 125000 cents."""
     return create_record(
@@ -109,7 +109,7 @@ def test_spec_names_and_tables() -> None:
     ]
 
 
-def test_registry_registers_procurement_once(registry: SpecRegistry) -> None:
+def test_registry_registers_procurement_once(registry: Registry) -> None:
     names = registry.names()
     for spec in PROCUREMENT_SPECS:
         assert names.count(spec.name) == 1
@@ -123,7 +123,7 @@ def test_tables_created(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_requisition_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_requisition_defaults_and_code_lookup(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     requisition = create_record(
         store,
@@ -148,7 +148,7 @@ def test_requisition_defaults_and_code_lookup(store: Store, registry: SpecRegist
 
 
 def test_requisition_rejects_bad_priority_and_estimate(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     base = {
@@ -167,7 +167,7 @@ def test_requisition_rejects_bad_priority_and_estimate(
     assert list_records(store, registry, "purchase-requisition") == []
 
 
-def test_requisition_lifecycle_and_status_guard(store: Store, registry: SpecRegistry) -> None:
+def test_requisition_lifecycle_and_status_guard(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     requisition = seed_requisition(store, registry, ids)
     requisition_id = row_int(requisition, "id")
@@ -195,7 +195,7 @@ def test_requisition_lifecycle_and_status_guard(store: Store, registry: SpecRegi
 
 
 def seed_order(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "PO-501"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "PO-501"
 ) -> dict[str, object]:
     """Draft order promised 2027-01-25, no totals priced yet."""
     return create_record(
@@ -213,7 +213,7 @@ def seed_order(
     )
 
 
-def test_order_and_line_specs(store: Store, registry: SpecRegistry) -> None:
+def test_order_and_line_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = seed_order(store, registry, ids)
     assert order["status"] == "draft"
@@ -250,7 +250,7 @@ def test_order_and_line_specs(store: Store, registry: SpecRegistry) -> None:
         seed_order(store, registry, ids)
 
 
-def test_receipt_and_line_specs(store: Store, registry: SpecRegistry) -> None:
+def test_receipt_and_line_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = seed_order(store, registry, ids)
     order_line = create_record(
@@ -303,7 +303,7 @@ def test_receipt_and_line_specs(store: Store, registry: SpecRegistry) -> None:
 
 
 def seed_supplier_invoice(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], order_id: int | None = None
+    store: Store, registry: Registry, ids: dict[str, int], order_id: int | None = None
 ) -> dict[str, object]:
     """Invoice BW-778 for 150000 cents including 25000 tax."""
     values: dict[str, object] = {
@@ -320,7 +320,7 @@ def seed_supplier_invoice(
     return create_record(store, registry, "supplier-invoice", values)
 
 
-def test_supplier_invoice_and_match_specs(store: Store, registry: SpecRegistry) -> None:
+def test_supplier_invoice_and_match_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = seed_order(store, registry, ids)
     invoice = seed_supplier_invoice(store, registry, ids, row_int(order, "id"))
