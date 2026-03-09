@@ -14,11 +14,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_plastics import PLASTICS_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def test_plastics_specs_registered_with_migrations(store: Store, registry: SpecRegistry) -> None:
+def test_plastics_specs_registered_with_migrations(store: Store, registry: Registry) -> None:
     assert [spec.name for spec in PLASTICS_SPECS] == [
         "resin-type",
         "plastic-bale",
@@ -38,7 +38,7 @@ def test_plastics_specs_registered_with_migrations(store: Store, registry: SpecR
     assert store.foreign_key_violations() == []
 
 
-def test_resin_and_bale_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_resin_and_bale_defaults(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry, activate=False)
     resin = get_record(store, registry, "resin-type", resin_id)
@@ -60,7 +60,7 @@ def test_resin_and_bale_defaults(store: Store, registry: SpecRegistry) -> None:
     assert bale["status"] == "graded"
 
 
-def test_sample_run_batch_lot_and_shipment_records(store: Store, registry: SpecRegistry) -> None:
+def test_sample_run_batch_lot_and_shipment_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_bale(store, registry, facility_id, resin_id)
@@ -140,7 +140,7 @@ def test_sample_run_batch_lot_and_shipment_records(store: Store, registry: SpecR
     assert [row["code"] for row in listed] == ["SHIP1"]
 
 
-def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+def test_status_moves_only_via_transition(store: Store, registry: Registry) -> None:
     resin_id = seed_resin(store, registry, activate=False)
     with pytest.raises(TransitionError):
         update_record(store, registry, "resin-type", resin_id, {"status": "active"})
@@ -154,7 +154,7 @@ def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) 
         transition_record(store, registry, "resin-type", resin_id, "active")
 
 
-def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry) -> None:
+def test_create_cannot_skip_initial_status(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     with pytest.raises(TransitionError):
@@ -173,7 +173,7 @@ def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry)
     assert list_records(store, registry, "plastic-bale") == []
 
 
-def test_bale_and_shipment_transition_paths(store: Store, registry: SpecRegistry) -> None:
+def test_bale_and_shipment_transition_paths(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_bale(store, registry, facility_id, resin_id)
@@ -206,7 +206,7 @@ def test_bale_and_shipment_transition_paths(store: Store, registry: SpecRegistry
     assert delivered["status"] == "delivered"
 
 
-def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None:
+def test_field_validation_is_exact(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         seed_resin(store, registry, code="BAD1", resin_code="abs")
@@ -244,7 +244,7 @@ def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None
         )
 
 
-def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_conflicts(store: Store, registry: Registry) -> None:
     seed_resin(store, registry)
     with pytest.raises(ConflictError):
         seed_resin(store, registry)
