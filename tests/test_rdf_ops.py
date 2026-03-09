@@ -14,11 +14,11 @@ from sortmark.rdf_ops import (
     manifest_fines_lot,
 )
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> int:
+def seed_facility(store: Store, registry: Registry, code: str = "MRF1") -> int:
     facility = create_record(
         store, registry, "facility", {"code": code, "name": "North Plant", "city": "Leeds"}
     )
@@ -27,7 +27,7 @@ def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> i
 
 def seed_feedstock(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "FS-1",
@@ -54,7 +54,7 @@ def seed_feedstock(
 
 def seed_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     feedstock_id: int | None,
     *,
@@ -74,7 +74,7 @@ def seed_batch(
     return create_record(store, registry, "rdf-batch", values)
 
 
-def test_accept_feedstock_values_and_gates(store: Store, registry: SpecRegistry) -> None:
+def test_accept_feedstock_values_and_gates(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     feedstock = seed_feedstock(store, registry, facility_id)
     result = accept_rdf_feedstock(store, registry, row_int(feedstock, "id"))
@@ -89,7 +89,7 @@ def test_accept_feedstock_values_and_gates(store: Store, registry: SpecRegistry)
         accept_rdf_feedstock(store, registry, row_int(feedstock, "id"))
 
 
-def test_accept_feedstock_quarantine_and_reject(store: Store, registry: SpecRegistry) -> None:
+def test_accept_feedstock_quarantine_and_reject(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     salty = seed_feedstock(store, registry, facility_id, code="FS-2", chlorine_bp=150)
     result = accept_rdf_feedstock(store, registry, row_int(salty, "id"))
@@ -109,7 +109,7 @@ def test_accept_feedstock_quarantine_and_reject(store: Store, registry: SpecRegi
 
 
 def test_complete_batch_yield_and_feedstock_transition(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     feedstock = seed_feedstock(store, registry, facility_id)
@@ -135,7 +135,7 @@ def test_complete_batch_yield_and_feedstock_transition(
         complete_rdf_batch(store, registry, row_int(batch, "id"), rdf_grams=1)
 
 
-def test_complete_batch_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+def test_complete_batch_refusals_roll_back(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     feedstock = seed_feedstock(store, registry, facility_id)
@@ -160,7 +160,7 @@ def test_complete_batch_refusals_roll_back(store: Store, registry: SpecRegistry)
     assert row_int(get_record(store, registry, "rdf-batch", row_int(batch, "id")), "rdf_grams") == 0
 
 
-def test_book_bale_and_aggregate(store: Store, registry: SpecRegistry) -> None:
+def test_book_bale_and_aggregate(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     batch = seed_batch(store, registry, facility_id, None)
@@ -226,7 +226,7 @@ def test_book_bale_and_aggregate(store: Store, registry: SpecRegistry) -> None:
 
 def seed_fines(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "FIN-1",
@@ -248,7 +248,7 @@ def seed_fines(
     )
 
 
-def test_manifest_fines_lot(store: Store, registry: SpecRegistry) -> None:
+def test_manifest_fines_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     lot = seed_fines(store, registry, facility_id)
     result = manifest_fines_lot(store, registry, row_int(lot, "id"))
@@ -262,7 +262,7 @@ def test_manifest_fines_lot(store: Store, registry: SpecRegistry) -> None:
     assert manifest_fines_lot(store, registry, row_int(agreed, "id"))["total_cents"] == 16000
 
 
-def test_issue_calorific_test_reprices_bale(store: Store, registry: SpecRegistry) -> None:
+def test_issue_calorific_test_reprices_bale(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     booked = book_rdf_bale(
@@ -327,7 +327,7 @@ def test_issue_calorific_test_reprices_bale(store: Store, registry: SpecRegistry
 
 def seed_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "SHIP-1",
@@ -352,7 +352,7 @@ def seed_shipment(
     )
 
 
-def test_dispatch_shipment_net_value(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_shipment_net_value(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     shipment = seed_shipment(store, registry, facility_id)
     result = dispatch_rdf_shipment(
@@ -373,7 +373,7 @@ def test_dispatch_shipment_net_value(store: Store, registry: SpecRegistry) -> No
 
 
 def seed_target(
-    store: Store, registry: SpecRegistry, facility_id: int, *, code: str = "TGT-1"
+    store: Store, registry: Registry, facility_id: int, *, code: str = "TGT-1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -391,7 +391,7 @@ def seed_target(
     )
 
 
-def test_assess_target_met_and_missed(store: Store, registry: SpecRegistry) -> None:
+def test_assess_target_met_and_missed(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     target = seed_target(store, registry, facility_id)
     result = assess_rdf_target(store, registry, row_int(target, "id"), achieved_grams=1_100_000)
