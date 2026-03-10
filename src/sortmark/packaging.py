@@ -31,14 +31,15 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def receive_packaging_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     item_id: int,
     *,
     code: str,
@@ -57,39 +58,39 @@ def receive_packaging_batch(
         require_date("expires_on", expires_on)
         if expires_on < received_on:
             raise ValidationError("expires_on must not be before received_on")
-    with store.transaction():
-        item = get_record(store, registry, "packaging-item", item_id)
-        if str(item["status"]) != "active":
-            raise ConflictError(f"packaging item {item['code']} is {item['status']}")
-        values: Record = {
-            "code": code,
-            "item_id": item_id,
-            "received_on": received_on,
-            "quantity": quantity,
-            "quantity_remaining": quantity,
-            "unit_cost_cents": unit_cost_cents,
-            "expires_on": expires_on,
-        }
-        if party_id is not None:
-            values["party_id"] = party_id
-        batch = create_record(store, registry, "packaging-batch", values, actor=actor)
-        blended = weighted_unit_cost_cents(
-            row_int(item, "on_hand"), row_int(item, "unit_cost_cents"), quantity, unit_cost_cents
-        )
-        updated = update_record(
-            store,
-            registry,
-            "packaging-item",
-            item_id,
-            {"on_hand": row_int(item, "on_hand") + quantity, "unit_cost_cents": blended},
-            actor=actor,
-        )
+    item = get_record(store, registry, "packaging-item", item_id)
+    if str(item["status"]) != "active":
+        raise ConflictError(f"packaging item {item['code']} is {item['status']}")
+    values: Record = {
+        "code": code,
+        "item_id": item_id,
+        "received_on": received_on,
+        "quantity": quantity,
+        "quantity_remaining": quantity,
+        "unit_cost_cents": unit_cost_cents,
+        "expires_on": expires_on,
+    }
+    if party_id is not None:
+        values["party_id"] = party_id
+    batch = create_record(store, registry, "packaging-batch", values, actor=actor)
+    blended = weighted_unit_cost_cents(
+        row_int(item, "on_hand"), row_int(item, "unit_cost_cents"), quantity, unit_cost_cents
+    )
+    updated = update_record(
+        store,
+        registry,
+        "packaging-item",
+        item_id,
+        {"on_hand": row_int(item, "on_hand") + quantity, "unit_cost_cents": blended},
+        actor=actor,
+    )
     return {"batch": batch, "item": updated}
 
 
+@atomic
 def issue_packaging(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     item_id: int,
     *,
     code: str,
@@ -109,107 +110,107 @@ def issue_packaging(
     require_date("used_on", used_on)
     require_positive("quantity", quantity)
     waste_bp(waste_quantity, quantity)
-    with store.transaction():
-        item = get_record(store, registry, "packaging-item", item_id)
-        if str(item["status"]) != "active":
-            raise ConflictError(f"packaging item {item['code']} is {item['status']}")
-        if quantity > row_int(item, "on_hand"):
-            raise ConflictError(
-                f"item {item['code']} holds {item['on_hand']}, cannot issue {quantity}"
-            )
-        batches = list_all_records(store, registry, "packaging-batch", filters={"item_id": item_id})
-        available = [batch for batch in batches if str(batch["status"]) == "available"]
-        remaining = quantity
-        allocations: Records = []
-        for batch in available:
-            if remaining == 0:
-                break
-            take = min(remaining, row_int(batch, "quantity_remaining"))
-            if take == 0:
-                continue
-            left = row_int(batch, "quantity_remaining") - take
-            update_record(
+    item = get_record(store, registry, "packaging-item", item_id)
+    if str(item["status"]) != "active":
+        raise ConflictError(f"packaging item {item['code']} is {item['status']}")
+    if quantity > row_int(item, "on_hand"):
+        raise ConflictError(
+            f"item {item['code']} holds {item['on_hand']}, cannot issue {quantity}"
+        )
+    batches = list_all_records(store, registry, "packaging-batch", filters={"item_id": item_id})
+    available = [batch for batch in batches if str(batch["status"]) == "available"]
+    remaining = quantity
+    allocations: Records = []
+    for batch in available:
+        if remaining == 0:
+            break
+        take = min(remaining, row_int(batch, "quantity_remaining"))
+        if take == 0:
+            continue
+        left = row_int(batch, "quantity_remaining") - take
+        update_record(
+            store,
+            registry,
+            "packaging-batch",
+            row_int(batch, "id"),
+            {"quantity_remaining": left},
+            actor=actor,
+        )
+        if left == 0:
+            transition_record(
                 store,
                 registry,
                 "packaging-batch",
                 row_int(batch, "id"),
-                {"quantity_remaining": left},
+                "depleted",
                 actor=actor,
             )
-            if left == 0:
-                transition_record(
-                    store,
-                    registry,
-                    "packaging-batch",
-                    row_int(batch, "id"),
-                    "depleted",
-                    actor=actor,
-                )
-            allocations.append({"batch_code": str(batch["code"]), "quantity": take})
-            remaining -= take
-        if remaining:
-            raise ConflictError(
-                f"item {item['code']} batches cover {quantity - remaining} of {quantity}"
-            )
-        values: Record = {
-            "code": code,
-            "item_id": item_id,
-            "used_on": used_on,
-            "quantity": quantity,
-            "bales_produced": bales_produced,
-            "waste_quantity": waste_quantity,
-        }
-        if material_id is not None:
-            values["material_id"] = material_id
-        usage = create_record(store, registry, "packaging-usage", values, actor=actor)
-        updated = update_record(
-            store,
-            registry,
-            "packaging-item",
-            item_id,
-            {"on_hand": row_int(item, "on_hand") - quantity},
-            actor=actor,
+        allocations.append({"batch_code": str(batch["code"]), "quantity": take})
+        remaining -= take
+    if remaining:
+        raise ConflictError(
+            f"item {item['code']} batches cover {quantity - remaining} of {quantity}"
         )
+    values: Record = {
+        "code": code,
+        "item_id": item_id,
+        "used_on": used_on,
+        "quantity": quantity,
+        "bales_produced": bales_produced,
+        "waste_quantity": waste_quantity,
+    }
+    if material_id is not None:
+        values["material_id"] = material_id
+    usage = create_record(store, registry, "packaging-usage", values, actor=actor)
+    updated = update_record(
+        store,
+        registry,
+        "packaging-item",
+        item_id,
+        {"on_hand": row_int(item, "on_hand") - quantity},
+        actor=actor,
+    )
     return {"usage": usage, "item": updated, "allocations": allocations}
 
 
+@atomic
 def reconcile_packaging_count(
-    store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, count_id: int, *, actor: str = "cli"
 ) -> Record:
     """Reconcile a counting packaging count onto the item balance."""
-    with store.transaction():
-        count = get_record(store, registry, "packaging-count", count_id)
-        if str(count["status"]) != "counting":
-            raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
-        item = get_record(store, registry, "packaging-item", row_int(count, "item_id"))
-        book = row_int(item, "on_hand")
-        counted = row_int(count, "counted_quantity")
-        variance = count_variance(book, counted)
-        update_record(
-            store,
-            registry,
-            "packaging-count",
-            count_id,
-            {"book_quantity": book, "variance": variance},
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "packaging-item",
-            row_int(item, "id"),
-            {"on_hand": counted},
-            actor=actor,
-        )
-        reconciled = transition_record(
-            store, registry, "packaging-count", count_id, "reconciled", actor=actor
-        )
+    count = get_record(store, registry, "packaging-count", count_id)
+    if str(count["status"]) != "counting":
+        raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
+    item = get_record(store, registry, "packaging-item", row_int(count, "item_id"))
+    book = row_int(item, "on_hand")
+    counted = row_int(count, "counted_quantity")
+    variance = count_variance(book, counted)
+    update_record(
+        store,
+        registry,
+        "packaging-count",
+        count_id,
+        {"book_quantity": book, "variance": variance},
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "packaging-item",
+        row_int(item, "id"),
+        {"on_hand": counted},
+        actor=actor,
+    )
+    reconciled = transition_record(
+        store, registry, "packaging-count", count_id, "reconciled", actor=actor
+    )
     return {"count": reconciled, "variance": variance}
 
 
+@atomic
 def use_labels(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     labels_used: int,
@@ -223,35 +224,33 @@ def use_labels(
     """
     require_non_negative("labels_used", labels_used)
     require_non_negative("labels_void", labels_void)
-    with store.transaction():
-        batch = get_record(store, registry, "label-batch", batch_id)
-        if str(batch["status"]) != "open":
-            raise ConflictError(f"label batch {batch['code']} is {batch['status']}")
-        used = row_int(batch, "labels_used") + labels_used
-        void = row_int(batch, "labels_void") + labels_void
-        printed = row_int(batch, "labels_printed")
-        if used + void > printed:
-            raise ConflictError(
-                f"label batch {batch['code']} printed {printed}, cannot account {used + void}"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "label-batch",
-            batch_id,
-            {"labels_used": used, "labels_void": void},
-            actor=actor,
+    batch = get_record(store, registry, "label-batch", batch_id)
+    if str(batch["status"]) != "open":
+        raise ConflictError(f"label batch {batch['code']} is {batch['status']}")
+    used = row_int(batch, "labels_used") + labels_used
+    void = row_int(batch, "labels_void") + labels_void
+    printed = row_int(batch, "labels_printed")
+    if used + void > printed:
+        raise ConflictError(
+            f"label batch {batch['code']} printed {printed}, cannot account {used + void}"
         )
-        if used + void == printed:
-            updated = transition_record(
-                store, registry, "label-batch", batch_id, "closed", actor=actor
-            )
+    updated = update_record(
+        store,
+        registry,
+        "label-batch",
+        batch_id,
+        {"labels_used": used, "labels_void": void},
+        actor=actor,
+    )
+    if used + void == printed:
+        updated = transition_record(store, registry, "label-batch", batch_id, "closed", actor=actor)
     return {"batch": updated, "yield_bp": label_yield_bp(used, printed)}
 
 
+@atomic
 def credit_supplier_return(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     return_id: int,
     *,
     credit_cents: int,
@@ -264,32 +263,29 @@ def credit_supplier_return(
     in stock.
     """
     require_non_negative("credit_cents", credit_cents)
-    with store.transaction():
-        ret = get_record(store, registry, "supplier-return", return_id)
-        if str(ret["status"]) != "collected":
-            raise ConflictError(f"supplier return {ret['code']} is {ret['status']}")
-        item = get_record(store, registry, "packaging-item", row_int(ret, "item_id"))
-        quantity = row_int(ret, "quantity")
-        if quantity > row_int(item, "on_hand"):
-            raise ConflictError(
-                f"item {item['code']} holds {item['on_hand']}, cannot return {quantity}"
-            )
-        update_record(
-            store,
-            registry,
-            "packaging-item",
-            row_int(item, "id"),
-            {"on_hand": row_int(item, "on_hand") - quantity},
-            actor=actor,
+    ret = get_record(store, registry, "supplier-return", return_id)
+    if str(ret["status"]) != "collected":
+        raise ConflictError(f"supplier return {ret['code']} is {ret['status']}")
+    item = get_record(store, registry, "packaging-item", row_int(ret, "item_id"))
+    quantity = row_int(ret, "quantity")
+    if quantity > row_int(item, "on_hand"):
+        raise ConflictError(
+            f"item {item['code']} holds {item['on_hand']}, cannot return {quantity}"
         )
-        update_record(
-            store,
-            registry,
-            "supplier-return",
-            return_id,
-            {"credit_cents": credit_cents},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "supplier-return", return_id, "credited", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "packaging-item",
+        row_int(item, "id"),
+        {"on_hand": row_int(item, "on_hand") - quantity},
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "supplier-return",
+        return_id,
+        {"credit_cents": credit_cents},
+        actor=actor,
+    )
+    return transition_record(store, registry, "supplier-return", return_id, "credited", actor=actor)

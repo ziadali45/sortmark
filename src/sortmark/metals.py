@@ -26,8 +26,8 @@ from sortmark.metals_grading import target_shortfall_kg as target_shortfall_kg
 from sortmark.metals_grading import target_verdict as target_verdict
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_choice, require_date
 from sortmark.validation import require_percent_bp as _require_bp
 
@@ -185,8 +185,9 @@ def ferrous_share_bp(ferrous_kg: int, total_kg: int) -> int:
     return ratio_bp(ferrous_kg, total_kg)
 
 
+@atomic
 def accept_metal_lot(
-    store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, lot_id: int, *, actor: str = "cli"
 ) -> Record:
     """Gate a received lot and price it in one transaction.
 
@@ -195,30 +196,29 @@ def accept_metal_lot(
     at the lot's cents-per-kilogram rate (or the base metal
     price when no rate was agreed) less the deduction.
     """
-    with store.transaction():
-        lot = get_record(store, registry, "metal-lot", lot_id)
-        if str(lot["status"]) not in ("received", "quarantined"):
-            raise ConflictError(f"metal lot {lot['code']} is {lot['status']}")
-        moisture = row_int(lot, "moisture_bp")
-        contamination = row_int(lot, "contamination_bp")
-        verdict = lot_verdict(moisture, contamination)
-        price = row_int(lot, "price_cents_per_kg")
-        if price == 0:
-            price = BASE_PRICE_CENTS_PER_KG[str(lot["metal_type"])]
-        total = lot_value_cents(row_int(lot, "gross_kg"), price, moisture, contamination)
-        update_record(
-            store,
-            registry,
-            "metal-lot",
-            lot_id,
-            {"price_cents_per_kg": price, "total_cents": total},
-            actor=actor,
-        )
-        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
-        if target == str(lot["status"]):
-            updated = get_record(store, registry, "metal-lot", lot_id)
-        else:
-            updated = transition_record(store, registry, "metal-lot", lot_id, target, actor=actor)
+    lot = get_record(store, registry, "metal-lot", lot_id)
+    if str(lot["status"]) not in ("received", "quarantined"):
+        raise ConflictError(f"metal lot {lot['code']} is {lot['status']}")
+    moisture = row_int(lot, "moisture_bp")
+    contamination = row_int(lot, "contamination_bp")
+    verdict = lot_verdict(moisture, contamination)
+    price = row_int(lot, "price_cents_per_kg")
+    if price == 0:
+        price = BASE_PRICE_CENTS_PER_KG[str(lot["metal_type"])]
+    total = lot_value_cents(row_int(lot, "gross_kg"), price, moisture, contamination)
+    update_record(
+        store,
+        registry,
+        "metal-lot",
+        lot_id,
+        {"price_cents_per_kg": price, "total_cents": total},
+        actor=actor,
+    )
+    target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
+    if target == str(lot["status"]):
+        updated = get_record(store, registry, "metal-lot", lot_id)
+    else:
+        updated = transition_record(store, registry, "metal-lot", lot_id, target, actor=actor)
     ferrous, nonferrous = ferrous_split_kg(row_int(lot, "gross_kg"), row_int(lot, "ferrous_bp"))
     return {
         "lot": updated,
@@ -230,9 +230,10 @@ def accept_metal_lot(
     }
 
 
+@atomic
 def record_magnet_run(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     lot_id: int,
     *,
     code: str,
@@ -249,30 +250,29 @@ def record_magnet_run(
     require_date("run_on", run_on)
     require_positive("input_kg", input_kg)
     loss = separation_loss_kg(input_kg, ferrous_kg, nonferrous_kg, reject_kg)
-    with store.transaction():
-        lot = get_record(store, registry, "metal-lot", lot_id)
-        if str(lot["status"]) != "accepted":
-            raise ConflictError(f"metal lot {lot['code']} is {lot['status']}")
-        if input_kg > row_int(lot, "gross_kg"):
-            raise ValidationError("input_kg exceeds the lot gross_kg")
-        run = create_record(
-            store,
-            registry,
-            "magnet-separation-run",
-            {
-                "code": code,
-                "metal_lot_id": lot_id,
-                "run_on": run_on,
-                "operator": operator,
-                "input_kg": input_kg,
-                "ferrous_kg": ferrous_kg,
-                "nonferrous_kg": nonferrous_kg,
-                "reject_kg": reject_kg,
-                "magnet_strength_mt": magnet_strength_mt,
-            },
-            actor=actor,
-        )
-        updated = transition_record(store, registry, "metal-lot", lot_id, "separated", actor=actor)
+    lot = get_record(store, registry, "metal-lot", lot_id)
+    if str(lot["status"]) != "accepted":
+        raise ConflictError(f"metal lot {lot['code']} is {lot['status']}")
+    if input_kg > row_int(lot, "gross_kg"):
+        raise ValidationError("input_kg exceeds the lot gross_kg")
+    run = create_record(
+        store,
+        registry,
+        "magnet-separation-run",
+        {
+            "code": code,
+            "metal_lot_id": lot_id,
+            "run_on": run_on,
+            "operator": operator,
+            "input_kg": input_kg,
+            "ferrous_kg": ferrous_kg,
+            "nonferrous_kg": nonferrous_kg,
+            "reject_kg": reject_kg,
+            "magnet_strength_mt": magnet_strength_mt,
+        },
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "metal-lot", lot_id, "separated", actor=actor)
     expected_ferrous, _ = ferrous_split_kg(input_kg, row_int(lot, "ferrous_bp"))
     recovery = separation_recovery_bp(ferrous_kg, expected_ferrous)
     return {
