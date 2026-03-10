@@ -26,18 +26,18 @@ from sortmark.rdf_reports import (
 )
 from sortmark.rdf_reports import tests_by_method as calorific_tests_by_method
 from sortmark.records import create_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_plant(store: Store, registry: SpecRegistry) -> int:
+def seed_plant(store: Store, registry: Registry) -> int:
     """One accepted feedstock through to bales, lots and a target."""
     facility_id = seed_facility(store, registry)
     feedstock = create_record(
@@ -177,7 +177,7 @@ def seed_plant(store: Store, registry: SpecRegistry) -> int:
     return facility_id
 
 
-def test_feedstock_and_batch_reports(store: Store, registry: SpecRegistry) -> None:
+def test_feedstock_and_batch_reports(store: Store, registry: Registry) -> None:
     seed_plant(store, registry)
     feedstock = feedstock_by_category(store)
     assert len(feedstock) == 1
@@ -199,7 +199,7 @@ def test_feedstock_and_batch_reports(store: Store, registry: SpecRegistry) -> No
     assert summary["reject_bp"] == 500
 
 
-def test_bale_aggregate_and_fines_reports(store: Store, registry: SpecRegistry) -> None:
+def test_bale_aggregate_and_fines_reports(store: Store, registry: Registry) -> None:
     seed_plant(store, registry)
     bales = bales_by_grade(store)
     assert len(bales) == 1
@@ -224,7 +224,7 @@ def test_bale_aggregate_and_fines_reports(store: Store, registry: SpecRegistry) 
     assert fines[0]["total_cents"] == 13440
 
 
-def test_test_shipment_and_target_reports(store: Store, registry: SpecRegistry) -> None:
+def test_test_shipment_and_target_reports(store: Store, registry: Registry) -> None:
     seed_plant(store, registry)
     tests = calorific_tests_by_method(store)
     assert tests[0]["method"] == "bomb"
@@ -245,7 +245,7 @@ def test_test_shipment_and_target_reports(store: Store, registry: SpecRegistry) 
     assert targets[0]["total_cents"] == 600
 
 
-def test_open_feedstock_and_combined_report(store: Store, registry: SpecRegistry) -> None:
+def test_open_feedstock_and_combined_report(store: Store, registry: Registry) -> None:
     facility_id = seed_plant(store, registry)
     create_record(
         store,
@@ -280,7 +280,7 @@ def test_open_feedstock_and_combined_report(store: Store, registry: SpecRegistry
         rdf_report(store, registry, on_date="06-03-2026")
 
 
-def test_empty_reports(store: Store, registry: SpecRegistry) -> None:
+def test_empty_reports(store: Store, registry: Registry) -> None:
     assert feedstock_by_category(store) == []
     assert bales_by_grade(store) == []
     assert aggregates_by_type(store) == []

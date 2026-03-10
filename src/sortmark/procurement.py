@@ -31,8 +31,8 @@ from sortmark.procurement_pricing import (
     order_totals,
 )
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -47,38 +47,39 @@ __all__ = [
 ]
 
 
+@atomic
 def submit_requisition(
-    store: Store, registry: SpecRegistry, requisition_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, requisition_id: int, *, actor: str = "cli"
 ) -> Record:
     """Submit a draft requisition that has at least one priced line.
 
     The stored estimate is replaced by the exact line value, so
     approval is judged on priced lines, not a guessed estimate.
     """
-    with store.transaction():
-        requisition = get_record(store, registry, "purchase-requisition", requisition_id)
-        if str(requisition["status"]) != "draft":
-            raise ConflictError(
-                f"requisition {requisition['code']} is {requisition['status']}, not draft"
-            )
-        value = requisition_value_cents(store, registry, requisition_id)
-        if value <= 0:
-            raise ConflictError(f"requisition {requisition['code']} has no priced lines")
-        update_record(
-            store,
-            registry,
-            "purchase-requisition",
-            requisition_id,
-            {"estimated_cents": value},
-            actor=actor,
+    requisition = get_record(store, registry, "purchase-requisition", requisition_id)
+    if str(requisition["status"]) != "draft":
+        raise ConflictError(
+            f"requisition {requisition['code']} is {requisition['status']}, not draft"
         )
-        return transition_record(
-            store, registry, "purchase-requisition", requisition_id, "submitted", actor=actor
-        )
+    value = requisition_value_cents(store, registry, requisition_id)
+    if value <= 0:
+        raise ConflictError(f"requisition {requisition['code']} has no priced lines")
+    update_record(
+        store,
+        registry,
+        "purchase-requisition",
+        requisition_id,
+        {"estimated_cents": value},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "purchase-requisition", requisition_id, "submitted", actor=actor
+    )
 
 
+@atomic
 def approve_requisition(
-    store: Store, registry: SpecRegistry, requisition_id: int, *, tier: str, actor: str = "cli"
+    store: Store, registry: Registry, requisition_id: int, *, tier: str, actor: str = "cli"
 ) -> Record:
     """Approve a submitted requisition at a sufficient tier.
 
@@ -88,62 +89,62 @@ def approve_requisition(
     tiers = [name for _, name in APPROVAL_TIERS] + ["board"]
     if tier not in tiers:
         raise ValidationError(f"tier must be one of {', '.join(tiers)}")
-    with store.transaction():
-        requisition = get_record(store, registry, "purchase-requisition", requisition_id)
-        if str(requisition["status"]) != "submitted":
-            raise ConflictError(
-                f"requisition {requisition['code']} is {requisition['status']}, not submitted"
-            )
-        required = approval_tier(row_int(requisition, "estimated_cents"))
-        if tiers.index(tier) < tiers.index(required):
-            raise ConflictError(
-                f"requisition {requisition['code']} needs {required} approval, not {tier}"
-            )
-        return transition_record(
-            store, registry, "purchase-requisition", requisition_id, "approved", actor=actor
+    requisition = get_record(store, registry, "purchase-requisition", requisition_id)
+    if str(requisition["status"]) != "submitted":
+        raise ConflictError(
+            f"requisition {requisition['code']} is {requisition['status']}, not submitted"
         )
+    required = approval_tier(row_int(requisition, "estimated_cents"))
+    if tiers.index(tier) < tiers.index(required):
+        raise ConflictError(
+            f"requisition {requisition['code']} needs {required} approval, not {tier}"
+        )
+    return transition_record(
+        store, registry, "purchase-requisition", requisition_id, "approved", actor=actor
+    )
 
 
+@atomic
 def price_order(
-    store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, order_id: int, *, actor: str = "cli"
 ) -> Record:
     """Reprice a draft order from its lines at its stored tax rate."""
-    with store.transaction():
-        order = get_record(store, registry, "purchase-order", order_id)
-        if str(order["status"]) != "draft":
-            raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
-        lines = order_lines(store, registry, order_id)
-        totals = order_totals(_priced(lines, "quantity_ordered"), row_int(order, "tax_bp"))
-        return update_record(
-            store,
-            registry,
-            "purchase-order",
-            order_id,
-            {
-                "subtotal_cents": totals.subtotal_cents,
-                "tax_cents": totals.tax_cents,
-                "total_cents": totals.total_cents,
-            },
-            actor=actor,
-        )
+    order = get_record(store, registry, "purchase-order", order_id)
+    if str(order["status"]) != "draft":
+        raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
+    lines = order_lines(store, registry, order_id)
+    totals = order_totals(_priced(lines, "quantity_ordered"), row_int(order, "tax_bp"))
+    return update_record(
+        store,
+        registry,
+        "purchase-order",
+        order_id,
+        {
+            "subtotal_cents": totals.subtotal_cents,
+            "tax_cents": totals.tax_cents,
+            "total_cents": totals.total_cents,
+        },
+        actor=actor,
+    )
 
 
+@atomic
 def send_order(
-    store: Store, registry: SpecRegistry, order_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, order_id: int, *, actor: str = "cli"
 ) -> Record:
     """Send a priced draft order; an unpriced order cannot go out."""
-    with store.transaction():
-        order = get_record(store, registry, "purchase-order", order_id)
-        if str(order["status"]) != "draft":
-            raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
-        if row_int(order, "total_cents") <= 0 or not order_lines(store, registry, order_id):
-            raise ConflictError(f"order {order['code']} has no priced lines to send")
-        return transition_record(store, registry, "purchase-order", order_id, "sent", actor=actor)
+    order = get_record(store, registry, "purchase-order", order_id)
+    if str(order["status"]) != "draft":
+        raise ConflictError(f"order {order['code']} is {order['status']}, not draft")
+    if row_int(order, "total_cents") <= 0 or not order_lines(store, registry, order_id):
+        raise ConflictError(f"order {order['code']} has no priced lines to send")
+    return transition_record(store, registry, "purchase-order", order_id, "sent", actor=actor)
 
 
+@atomic
 def receive_goods(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     order_id: int,
     *,
     code: str,
@@ -173,85 +174,82 @@ def receive_goods(
         _require_non_negative("quantity_rejected", rejected)
         if received == 0 and rejected == 0:
             raise ValidationError(f"order line {line_id} delivers nothing")
-    with store.transaction():
-        order = get_record(store, registry, "purchase-order", order_id)
-        if str(order["status"]) not in ("sent", "acknowledged", "partially_received"):
-            raise ConflictError(f"order {order['code']} is {order['status']}, not receivable")
-        lines = {row_int(line, "id"): line for line in order_lines(store, registry, order_id)}
-        for line_id, received, _rejected in deliveries:
-            if line_id not in lines:
-                raise ValidationError(f"order line {line_id} is not on order {order['code']}")
-            line = lines[line_id]
-            if row_int(line, "quantity_received") + received > row_int(line, "quantity_ordered"):
-                raise ConflictError(
-                    f"receipt over-delivers line {line['code']}: "
-                    f"{row_int(line, 'quantity_received')} already received of "
-                    f"{row_int(line, 'quantity_ordered')} ordered"
-                )
-        receipt = create_record(
+    order = get_record(store, registry, "purchase-order", order_id)
+    if str(order["status"]) not in ("sent", "acknowledged", "partially_received"):
+        raise ConflictError(f"order {order['code']} is {order['status']}, not receivable")
+    lines = {row_int(line, "id"): line for line in order_lines(store, registry, order_id)}
+    for line_id, received, _rejected in deliveries:
+        if line_id not in lines:
+            raise ValidationError(f"order line {line_id} is not on order {order['code']}")
+        line = lines[line_id]
+        if row_int(line, "quantity_received") + received > row_int(line, "quantity_ordered"):
+            raise ConflictError(
+                f"receipt over-delivers line {line['code']}: "
+                f"{row_int(line, 'quantity_received')} already received of "
+                f"{row_int(line, 'quantity_ordered')} ordered"
+            )
+    receipt = create_record(
+        store,
+        registry,
+        "goods-receipt",
+        {
+            "code": code,
+            "order_id": order_id,
+            "received_on": received_on,
+            "receiver": receiver,
+            "delivery_ref": delivery_ref,
+        },
+        actor=actor,
+    )
+    total_received = 0
+    total_rejected = 0
+    received_value = 0
+    for index, (line_id, received, rejected) in enumerate(deliveries, start=1):
+        line = lines[line_id]
+        create_record(
             store,
             registry,
-            "goods-receipt",
+            "receipt-line",
             {
-                "code": code,
-                "order_id": order_id,
-                "received_on": received_on,
-                "receiver": receiver,
-                "delivery_ref": delivery_ref,
+                "code": f"{code}-{index}",
+                "receipt_id": row_int(receipt, "id"),
+                "order_line_id": line_id,
+                "quantity_received": received,
+                "quantity_rejected": rejected,
+                "unit_cost_cents": row_int(line, "unit_cost_cents"),
             },
             actor=actor,
         )
-        total_received = 0
-        total_rejected = 0
-        received_value = 0
-        for index, (line_id, received, rejected) in enumerate(deliveries, start=1):
-            line = lines[line_id]
-            create_record(
-                store,
-                registry,
-                "receipt-line",
-                {
-                    "code": f"{code}-{index}",
-                    "receipt_id": row_int(receipt, "id"),
-                    "order_line_id": line_id,
-                    "quantity_received": received,
-                    "quantity_rejected": rejected,
-                    "unit_cost_cents": row_int(line, "unit_cost_cents"),
-                },
-                actor=actor,
-            )
-            update_record(
-                store,
-                registry,
-                "purchase-order-line",
-                line_id,
-                {"quantity_received": row_int(line, "quantity_received") + received},
-                actor=actor,
-            )
-            total_received += received
-            total_rejected += rejected
-            received_value += received * row_int(line, "unit_cost_cents")
         update_record(
             store,
             registry,
-            "goods-receipt",
-            row_int(receipt, "id"),
-            {
-                "quantity_received": total_received,
-                "quantity_rejected": total_rejected,
-                "received_value_cents": received_value,
-            },
+            "purchase-order-line",
+            line_id,
+            {"quantity_received": row_int(line, "quantity_received") + received},
             actor=actor,
         )
-        posted = transition_record(
-            store, registry, "goods-receipt", row_int(receipt, "id"), "posted", actor=actor
-        )
-        refreshed = order_lines(store, registry, order_id)
-        ordered_total = sum(row_int(line, "quantity_ordered") for line in refreshed)
-        received_total = sum(row_int(line, "quantity_received") for line in refreshed)
-        target = "received" if received_total == ordered_total else "partially_received"
-        if target != str(order["status"]):
-            order = transition_record(
-                store, registry, "purchase-order", order_id, target, actor=actor
-            )
+        total_received += received
+        total_rejected += rejected
+        received_value += received * row_int(line, "unit_cost_cents")
+    update_record(
+        store,
+        registry,
+        "goods-receipt",
+        row_int(receipt, "id"),
+        {
+            "quantity_received": total_received,
+            "quantity_rejected": total_rejected,
+            "received_value_cents": received_value,
+        },
+        actor=actor,
+    )
+    posted = transition_record(
+        store, registry, "goods-receipt", row_int(receipt, "id"), "posted", actor=actor
+    )
+    refreshed = order_lines(store, registry, order_id)
+    ordered_total = sum(row_int(line, "quantity_ordered") for line in refreshed)
+    received_total = sum(row_int(line, "quantity_received") for line in refreshed)
+    target = "received" if received_total == ordered_total else "partially_received"
+    if target != str(order["status"]):
+        order = transition_record(store, registry, "purchase-order", order_id, target, actor=actor)
     return {"receipt": posted, "order": order, "fill_bp": fill_bp(received_total, ordered_total)}

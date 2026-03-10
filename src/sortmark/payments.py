@@ -8,8 +8,8 @@ notes reduce an invoice balance up to what it owes.
 from sortmark.allocations import OpenInvoice, allocate_oldest_first
 from sortmark.errors import ConflictError, NotFoundError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 
 _OPEN_SQL = (
     "SELECT i.id AS invoice_id, i.issued_on AS issued_on, "
@@ -44,9 +44,10 @@ def invoice_outstanding(store: Store, invoice_id: int) -> int:
     return row_int(row, "outstanding")
 
 
+@atomic
 def allocate_payment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code_prefix: str,
     party_id: int,
@@ -66,39 +67,38 @@ def allocate_payment(
         raise ValidationError("code_prefix must be at most 24 characters")
     records: Records = []
     unallocated: Record | None = None
-    with store.transaction():
-        # Open balances are read under the write lock so two
-        # allocations cannot both spend the same outstanding cents.
-        result = allocate_oldest_first(amount_cents, open_invoices(store, party_id))
-        for item in result.allocations:
-            values: Record = {
-                "code": f"{code_prefix}-{item.invoice_id}",
-                "party_id": party_id,
-                "invoice_id": item.invoice_id,
-                "amount_cents": item.allocated_cents,
-                "allocated_cents": item.allocated_cents,
-                "method": method,
-                "received_on": received_on,
-                "reference": reference,
-            }
-            payment = create_record(store, registry, "payment", values, actor=actor)
-            records.append(
-                transition_record(
-                    store, registry, "payment", row_int(payment, "id"), "allocated", actor=actor
-                )
+    # Open balances are read under the write lock so two
+    # allocations cannot both spend the same outstanding cents.
+    result = allocate_oldest_first(amount_cents, open_invoices(store, party_id))
+    for item in result.allocations:
+        values: Record = {
+            "code": f"{code_prefix}-{item.invoice_id}",
+            "party_id": party_id,
+            "invoice_id": item.invoice_id,
+            "amount_cents": item.allocated_cents,
+            "allocated_cents": item.allocated_cents,
+            "method": method,
+            "received_on": received_on,
+            "reference": reference,
+        }
+        payment = create_record(store, registry, "payment", values, actor=actor)
+        records.append(
+            transition_record(
+                store, registry, "payment", row_int(payment, "id"), "allocated", actor=actor
             )
-            if item.remaining_cents == 0:
-                transition_record(store, registry, "invoice", item.invoice_id, "paid", actor=actor)
-        if result.unallocated_cents > 0:
-            values = {
-                "code": f"{code_prefix}-UNALLOC",
-                "party_id": party_id,
-                "amount_cents": result.unallocated_cents,
-                "method": method,
-                "received_on": received_on,
-                "reference": reference,
-            }
-            unallocated = create_record(store, registry, "payment", values, actor=actor)
+        )
+        if item.remaining_cents == 0:
+            transition_record(store, registry, "invoice", item.invoice_id, "paid", actor=actor)
+    if result.unallocated_cents > 0:
+        values = {
+            "code": f"{code_prefix}-UNALLOC",
+            "party_id": party_id,
+            "amount_cents": result.unallocated_cents,
+            "method": method,
+            "received_on": received_on,
+            "reference": reference,
+        }
+        unallocated = create_record(store, registry, "payment", values, actor=actor)
     return {
         "allocations": records,
         "allocated_cents": result.allocated_cents,
@@ -107,9 +107,10 @@ def allocate_payment(
     }
 
 
+@atomic
 def apply_credit_note(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     credit_note_id: int,
     invoice_id: int,
     amount_cents: int | None = None,
@@ -121,15 +122,15 @@ def apply_credit_note(
     No amount means the smaller of credit remaining and invoice
     outstanding; a fully covered invoice moves to paid.
     """
-    with store.transaction():
-        return _apply_credit_note_locked(
-            store, registry, credit_note_id, invoice_id, amount_cents, actor=actor
-        )
+    return _apply_credit_note_locked(
+        store, registry, credit_note_id, invoice_id, amount_cents, actor=actor
+    )
 
 
+@atomic
 def _apply_credit_note_locked(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     credit_note_id: int,
     invoice_id: int,
     amount_cents: int | None,
@@ -156,19 +157,18 @@ def _apply_credit_note_locked(
         raise ConflictError(f"amount {amount} exceeds invoice outstanding {owed}")
     applied = row_int(note, "applied_cents") + amount
     target = "applied" if applied == row_int(note, "amount_cents") else "partially_applied"
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "credit-note",
-            credit_note_id,
-            {"applied_cents": applied, "invoice_id": invoice_id},
-            actor=actor,
-        )
-        if target != note["status"]:
-            transition_record(store, registry, "credit-note", credit_note_id, target, actor=actor)
-        if amount == owed:
-            transition_record(store, registry, "invoice", invoice_id, "paid", actor=actor)
+    update_record(
+        store,
+        registry,
+        "credit-note",
+        credit_note_id,
+        {"applied_cents": applied, "invoice_id": invoice_id},
+        actor=actor,
+    )
+    if target != note["status"]:
+        transition_record(store, registry, "credit-note", credit_note_id, target, actor=actor)
+    if amount == owed:
+        transition_record(store, registry, "invoice", invoice_id, "paid", actor=actor)
     result = get_record(store, registry, "credit-note", credit_note_id)
     result["applied_now_cents"] = amount
     result["invoice_outstanding_cents"] = owed - amount

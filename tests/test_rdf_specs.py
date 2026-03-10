@@ -14,18 +14,18 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_rdf import RDF_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_feedstock(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_feedstock(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -66,7 +66,7 @@ def test_rdf_specs_registered_with_migrations(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_feedstock_and_batch_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_feedstock_and_batch_defaults_and_transitions(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     feedstock = seed_feedstock(store, registry, facility_id)
     assert feedstock["status"] == "received"
@@ -103,7 +103,7 @@ def test_feedstock_and_batch_defaults_and_transitions(store: Store, registry: Sp
     assert len(list_records(store, registry, "rdf-batch")) == 1
 
 
-def test_bale_lot_and_test_specs(store: Store, registry: SpecRegistry) -> None:
+def test_bale_lot_and_test_specs(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     bale = create_record(
         store,
@@ -158,7 +158,7 @@ def test_bale_lot_and_test_specs(store: Store, registry: SpecRegistry) -> None:
     assert test["status"] == "draft"
 
 
-def test_shipment_target_specs_and_validation(store: Store, registry: SpecRegistry) -> None:
+def test_shipment_target_specs_and_validation(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     shipment = create_record(
         store,

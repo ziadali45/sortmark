@@ -10,14 +10,14 @@ from sortmark.residual import (
     reject_disposal_load,
     void_disposal_load,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_residual_specs import seed_base
 
 
 def dispatch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     base: tuple[int, int, int, int],
     code: str = "LOAD-1",
     net_kg: int = 12500,
@@ -38,7 +38,7 @@ def dispatch(
     )
 
 
-def test_dispatch_prices_load_exactly(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_prices_load_exactly(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     result = dispatch(store, registry, base)
     assert result["price"] == {
@@ -57,7 +57,7 @@ def test_dispatch_prices_load_exactly(store: Store, registry: SpecRegistry) -> N
     assert cell["status"] == "open"
 
 
-def test_accept_fills_cell_and_moves_to_filling(store: Store, registry: SpecRegistry) -> None:
+def test_accept_fills_cell_and_moves_to_filling(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     load = dispatch(store, registry, base)["load"]
     assert isinstance(load, dict)
@@ -73,7 +73,7 @@ def test_accept_fills_cell_and_moves_to_filling(store: Store, registry: SpecRegi
         accept_disposal_load(store, registry, row_int(load, "id"))
 
 
-def test_reject_never_fills_cell(store: Store, registry: SpecRegistry) -> None:
+def test_reject_never_fills_cell(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     load = dispatch(store, registry, base)["load"]
     assert isinstance(load, dict)
@@ -87,7 +87,7 @@ def test_reject_never_fills_cell(store: Store, registry: SpecRegistry) -> None:
         reject_disposal_load(store, registry, row_int(load, "id"))
 
 
-def test_void_accepted_load_returns_cell_weight(store: Store, registry: SpecRegistry) -> None:
+def test_void_accepted_load_returns_cell_weight(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     load = dispatch(store, registry, base)["load"]
     assert isinstance(load, dict)
@@ -105,7 +105,7 @@ def test_void_accepted_load_returns_cell_weight(store: Store, registry: SpecRegi
 
 
 def test_dispatch_refused_for_paused_stream_and_suspended_contractor(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     base = seed_base(store, registry)
     transition_record(store, registry, "residual-stream", base[1], "paused")
@@ -118,7 +118,7 @@ def test_dispatch_refused_for_paused_stream_and_suspended_contractor(
     assert list_records(store, registry, "disposal-load") == []
 
 
-def test_dispatch_over_cell_capacity_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_over_cell_capacity_rolls_back(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     with pytest.raises(ConflictError):
         dispatch(store, registry, base, net_kg=100001)
@@ -129,7 +129,7 @@ def test_dispatch_over_cell_capacity_rolls_back(store: Store, registry: SpecRegi
 
 
 def test_accept_over_capacity_rolls_back_whole_operation(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     base = seed_base(store, registry)
     first = dispatch(store, registry, base, code="LOAD-1", net_kg=60000)["load"]
@@ -146,7 +146,7 @@ def test_accept_over_capacity_rolls_back_whole_operation(
     assert cell["status"] == "filling"
 
 
-def test_dispatch_to_capping_cell_refused(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_to_capping_cell_refused(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     transition_record(store, registry, "landfill-cell", base[3], "capping")
     with pytest.raises(ConflictError):

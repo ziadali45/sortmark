@@ -7,21 +7,15 @@ transaction through the declared status transitions.
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import LIVE_RESERVATION_STATUSES, dates_overlap
-from sortmark.records import (
-    create_record,
-    get_record,
-    list_all_records,
-    row_int,
-    transition_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.records import create_record, get_record, list_all_records, row_int, transition_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
 def reservation_conflicts(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     line_id: int,
     starts_on: str,
@@ -69,9 +63,10 @@ def reservation_conflicts(
     return tuple(conflicts)
 
 
+@atomic
 def reserve_capacity(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     plan_line_id: int,
@@ -111,8 +106,7 @@ def reserve_capacity(
     }
     if capacity_id is not None:
         values["capacity_id"] = capacity_id
-    with store.transaction():
-        reservation = create_record(store, registry, "capacity-reservation", values, actor=actor)
-        if str(line["status"]) == "planned":
-            transition_record(store, registry, "plan-line", plan_line_id, "scheduled", actor=actor)
+    reservation = create_record(store, registry, "capacity-reservation", values, actor=actor)
+    if str(line["status"]) == "planned":
+        transition_record(store, registry, "plan-line", plan_line_id, "scheduled", actor=actor)
     return reservation

@@ -3,12 +3,13 @@
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import effective_capacity_kg, refresh_line_capacity
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 
+@atomic
 def approve_downtime_window(
-    store: Store, registry: SpecRegistry, window_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, window_id: int, *, actor: str = "cli"
 ) -> Record:
     """Approve a downtime window: minutes join the capacity
     row, exact kg impact stored, utilisation refreshed, all
@@ -36,26 +37,25 @@ def approve_downtime_window(
         )
         after = effective_capacity_kg(row_int(capacity, "capacity_kg"), available, new_downtime)
         impact_kg = before - after
-    with store.transaction():
+    update_record(
+        store,
+        registry,
+        "downtime-window-plan",
+        window_id,
+        {"capacity_impact_kg": impact_kg},
+        actor=actor,
+    )
+    approved = transition_record(
+        store, registry, "downtime-window-plan", window_id, "approved", actor=actor
+    )
+    if capacity is not None:
         update_record(
             store,
             registry,
-            "downtime-window-plan",
-            window_id,
-            {"capacity_impact_kg": impact_kg},
+            "line-capacity",
+            row_int(capacity, "id"),
+            {"downtime_minutes": row_int(capacity, "downtime_minutes") + planned_minutes},
             actor=actor,
         )
-        approved = transition_record(
-            store, registry, "downtime-window-plan", window_id, "approved", actor=actor
-        )
-        if capacity is not None:
-            update_record(
-                store,
-                registry,
-                "line-capacity",
-                row_int(capacity, "id"),
-                {"downtime_minutes": row_int(capacity, "downtime_minutes") + planned_minutes},
-                actor=actor,
-            )
-            refresh_line_capacity(store, registry, row_int(capacity, "id"), actor=actor)
+        refresh_line_capacity(store, registry, row_int(capacity, "id"), actor=actor)
     return approved

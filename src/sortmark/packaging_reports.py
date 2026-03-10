@@ -17,12 +17,12 @@ from sortmark.packaging import (
     waste_bp,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 
 
-def stock_levels(store: Store, registry: SpecRegistry, *, since: str, on_date: str) -> Records:
+def stock_levels(store: Store, registry: Registry, *, since: str, on_date: str) -> Records:
     """Every active item with value, reorder flag and days of stock."""
     require_date("since", since)
     require_date("on_date", on_date)
@@ -58,7 +58,7 @@ def stock_levels(store: Store, registry: SpecRegistry, *, since: str, on_date: s
     return rows
 
 
-def batch_expiry(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def batch_expiry(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Available batches with an expiry date, soonest first."""
     require_date("on_date", on_date)
     rows: Records = []
@@ -85,7 +85,7 @@ def batch_expiry(store: Store, registry: SpecRegistry, *, on_date: str) -> Recor
     return rows
 
 
-def usage_summary(store: Store, registry: SpecRegistry) -> Records:
+def usage_summary(store: Store, registry: Registry) -> Records:
     """Usage grouped by item: quantity, bales, waste and rate."""
     grouped: dict[int, Record] = {}
     usages = rows_by_status(store, registry, "packaging-usage", ("recorded", "verified"))
@@ -120,7 +120,7 @@ def usage_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def label_yield_summary(store: Store, registry: SpecRegistry) -> Records:
+def label_yield_summary(store: Store, registry: Registry) -> Records:
     """Label yield grouped by material."""
     grouped: dict[int, Record] = {}
     for batch in list_all_records(store, registry, "label-batch"):
@@ -140,7 +140,7 @@ def label_yield_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def pallet_pool_summary(store: Store, registry: SpecRegistry) -> Records:
+def pallet_pool_summary(store: Store, registry: Registry) -> Records:
     """Active pallet pools with sound stock and deposit value."""
     rows: Records = []
     for pool in rows_by_status(store, registry, "pallet-pool", ("active",)):
@@ -163,7 +163,7 @@ def pallet_pool_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def wrap_check_summary(store: Store, registry: SpecRegistry) -> Records:
+def wrap_check_summary(store: Store, registry: Registry) -> Records:
     """Wrap check pass rate grouped by facility."""
     grouped: dict[int, Record] = {}
     checks = rows_by_status(store, registry, "wrap-check", ("recorded", "verified"))
@@ -182,7 +182,7 @@ def wrap_check_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def supplier_return_summary(store: Store, registry: SpecRegistry) -> Records:
+def supplier_return_summary(store: Store, registry: Registry) -> Records:
     """Supplier returns grouped by party with credited totals."""
     grouped: dict[int, Record] = {}
     for ret in list_all_records(store, registry, "supplier-return"):
@@ -204,7 +204,7 @@ def supplier_return_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def packaging_report(store: Store, registry: SpecRegistry, *, since: str, on_date: str) -> Record:
+def packaging_report(store: Store, registry: Registry, *, since: str, on_date: str) -> Record:
     """Combined packaging report for a usage period."""
     stock = stock_levels(store, registry, since=since, on_date=on_date)
     return {
