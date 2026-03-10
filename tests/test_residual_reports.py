@@ -21,12 +21,12 @@ from sortmark.residual_reports import (
     residual_report,
     target_standings,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_residual_specs import seed_base
 
 
-def seed_loads(store: Store, registry: SpecRegistry, base: tuple[int, int, int, int]) -> None:
+def seed_loads(store: Store, registry: Registry, base: tuple[int, int, int, int]) -> None:
     """Two accepted loads and one rejected, across two months."""
     facility_id, stream_id, contractor_id, cell_id = base
     first = dispatch_disposal_load(
@@ -72,7 +72,7 @@ def seed_loads(store: Store, registry: SpecRegistry, base: tuple[int, int, int, 
     reject_disposal_load(store, registry, row_int(third, "id"))
 
 
-def test_cell_standings_exact(store: Store, registry: SpecRegistry) -> None:
+def test_cell_standings_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_loads(store, registry, base)
     rows = cell_standings(store, registry)
@@ -85,7 +85,7 @@ def test_cell_standings_exact(store: Store, registry: SpecRegistry) -> None:
     assert rows[0]["status"] == "filling"
 
 
-def test_disposal_by_contractor_exact(store: Store, registry: SpecRegistry) -> None:
+def test_disposal_by_contractor_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_loads(store, registry, base)
     rows = disposal_by_contractor(store, registry)
@@ -104,7 +104,7 @@ def test_disposal_by_contractor_exact(store: Store, registry: SpecRegistry) -> N
     assert filtered[0]["total_cents"] == 0
 
 
-def test_disposal_by_stream_exact(store: Store, registry: SpecRegistry) -> None:
+def test_disposal_by_stream_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_loads(store, registry, base)
     rows = disposal_by_stream(store, registry)
@@ -120,7 +120,7 @@ def test_disposal_by_stream_exact(store: Store, registry: SpecRegistry) -> None:
     assert rows[0]["over_limit_loads"] == 1
 
 
-def test_monthly_disposal_exact(store: Store, registry: SpecRegistry) -> None:
+def test_monthly_disposal_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_loads(store, registry, base)
     rows = monthly_disposal(store, registry)
@@ -136,7 +136,7 @@ def test_monthly_disposal_exact(store: Store, registry: SpecRegistry) -> None:
     assert monthly_disposal(store, registry, facility_id=9999) == []
 
 
-def test_load_status_counts_exact(store: Store, registry: SpecRegistry) -> None:
+def test_load_status_counts_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_loads(store, registry, base)
     rows = load_status_counts(store, registry)
@@ -148,7 +148,7 @@ def test_load_status_counts_exact(store: Store, registry: SpecRegistry) -> None:
     assert rows[1]["total_cents"] == 62400
 
 
-def seed_credits(store: Store, registry: SpecRegistry, base: tuple[int, int, int, int]) -> None:
+def seed_credits(store: Store, registry: Registry, base: tuple[int, int, int, int]) -> None:
     first = issue_diversion_credit(
         store,
         registry,
@@ -178,7 +178,7 @@ def seed_credits(store: Store, registry: SpecRegistry, base: tuple[int, int, int
     redeem_diversion_credit(store, registry, row_int(first, "id"), redeemed_on="2026-03-01")
 
 
-def test_credit_summary_and_outstanding_exact(store: Store, registry: SpecRegistry) -> None:
+def test_credit_summary_and_outstanding_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_credits(store, registry, base)
     rows = credit_summary(store, registry)
@@ -197,7 +197,7 @@ def test_credit_summary_and_outstanding_exact(store: Store, registry: SpecRegist
     assert live[0]["standing"] == "live"
 
 
-def seed_samples(store: Store, registry: SpecRegistry, base: tuple[int, int, int, int]) -> None:
+def seed_samples(store: Store, registry: Registry, base: tuple[int, int, int, int]) -> None:
     """One pass, one marginal and one fail of each verdict kind."""
     leachate = ((72, 100, 500), (72, 450, 500), (72, 501, 500))
     for index, (ph_x10, ammonia, cod) in enumerate(leachate, start=1):
@@ -236,7 +236,7 @@ def seed_samples(store: Store, registry: SpecRegistry, base: tuple[int, int, int
         )
 
 
-def test_leachate_and_flare_summaries_exact(store: Store, registry: SpecRegistry) -> None:
+def test_leachate_and_flare_summaries_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_samples(store, registry, base)
     assert leachate_summary(store, registry) == {
@@ -255,7 +255,7 @@ def test_leachate_and_flare_summaries_exact(store: Store, registry: SpecRegistry
     }
 
 
-def test_target_standings_exact(store: Store, registry: SpecRegistry) -> None:
+def test_target_standings_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     create_record(
         store,
@@ -278,7 +278,7 @@ def test_target_standings_exact(store: Store, registry: SpecRegistry) -> None:
     assert rows[0]["status"] == "active"
 
 
-def test_combined_residual_report_exact(store: Store, registry: SpecRegistry) -> None:
+def test_combined_residual_report_exact(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     seed_loads(store, registry, base)
     seed_credits(store, registry, base)
