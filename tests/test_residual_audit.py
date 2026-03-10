@@ -7,7 +7,7 @@ from sortmark.domain_people import PERMISSIONS
 from sortmark.errors import ConflictError
 from sortmark.records import row_int
 from sortmark.residual import accept_disposal_load, dispatch_disposal_load
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_residual_specs import seed_base
 
@@ -17,7 +17,7 @@ def test_residual_write_permission_is_registered() -> None:
     assert PERMISSIONS.count("residual.write") == 1
 
 
-def test_dispatch_and_accept_write_audit_rows(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_and_accept_write_audit_rows(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     load = dispatch_disposal_load(
         store,
@@ -56,7 +56,7 @@ def test_dispatch_and_accept_write_audit_rows(store: Store, registry: SpecRegist
     assert counts[("landfill-cell", "transition")] == 1
 
 
-def test_failed_dispatch_writes_no_audit_row(store: Store, registry: SpecRegistry) -> None:
+def test_failed_dispatch_writes_no_audit_row(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     with pytest.raises(ConflictError):
         dispatch_disposal_load(

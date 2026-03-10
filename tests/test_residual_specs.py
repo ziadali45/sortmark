@@ -14,18 +14,18 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_residual import RESIDUAL_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_stream(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_stream(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -42,7 +42,7 @@ def seed_stream(store: Store, registry: SpecRegistry, facility_id: int) -> dict[
     )
 
 
-def seed_contractor(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_contractor(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -61,7 +61,7 @@ def seed_contractor(store: Store, registry: SpecRegistry, facility_id: int) -> d
 
 def seed_cell(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     contractor_id: int,
     *,
@@ -84,7 +84,7 @@ def seed_cell(
     )
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> tuple[int, int, int, int]:
+def seed_base(store: Store, registry: Registry) -> tuple[int, int, int, int]:
     """Facility, stream, contractor and cell ids for logic tests."""
     facility_id = seed_facility(store, registry)
     stream = seed_stream(store, registry, facility_id)
@@ -118,7 +118,7 @@ def test_residual_specs_registered_with_migrations() -> None:
     assert versions[-1] == 104
 
 
-def test_stream_contractor_cell_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_stream_contractor_cell_defaults(store: Store, registry: Registry) -> None:
     facility_id, stream_id, contractor_id, cell_id = seed_base(store, registry)
     assert facility_id == 1
     stream = get_by_code(store, registry, "residual-stream", "STR-1")
@@ -134,7 +134,7 @@ def test_stream_contractor_cell_defaults(store: Store, registry: SpecRegistry) -
     assert row_int(cell, "id") == cell_id
 
 
-def test_stream_kind_choice_and_status_bypass_refused(store: Store, registry: SpecRegistry) -> None:
+def test_stream_kind_choice_and_status_bypass_refused(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         create_record(
@@ -169,7 +169,7 @@ def test_stream_kind_choice_and_status_bypass_refused(store: Store, registry: Sp
         )
 
 
-def test_cell_transitions_and_update_guard(store: Store, registry: SpecRegistry) -> None:
+def test_cell_transitions_and_update_guard(store: Store, registry: Registry) -> None:
     _, _, _, cell_id = seed_base(store, registry)
     with pytest.raises(TransitionError):
         transition_record(store, registry, "landfill-cell", cell_id, "open")
@@ -185,7 +185,7 @@ def test_cell_transitions_and_update_guard(store: Store, registry: SpecRegistry)
     assert [row["code"] for row in listed] == ["CELL-1"]
 
 
-def test_contractor_duplicate_and_missing_ref_refused(store: Store, registry: SpecRegistry) -> None:
+def test_contractor_duplicate_and_missing_ref_refused(store: Store, registry: Registry) -> None:
     facility_id, _, contractor_id, _ = seed_base(store, registry)
     assert contractor_id == 1
     with pytest.raises(ConflictError):
@@ -215,7 +215,7 @@ def test_contractor_duplicate_and_missing_ref_refused(store: Store, registry: Sp
         )
 
 
-def test_credit_and_target_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_credit_and_target_defaults(store: Store, registry: Registry) -> None:
     facility_id, stream_id, _, _ = seed_base(store, registry)
     credit = create_record(
         store,

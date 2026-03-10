@@ -9,14 +9,14 @@ from sortmark.residual import (
     issue_diversion_credit,
     redeem_diversion_credit,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_residual_specs import seed_base
 
 
 def issue(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     base: tuple[int, int, int, int],
     code: str = "CR-1",
     expires_on: str = "2026-12-31",
@@ -36,7 +36,7 @@ def issue(
     )
 
 
-def test_issue_credit_prices_and_stores_value(store: Store, registry: SpecRegistry) -> None:
+def test_issue_credit_prices_and_stores_value(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     result = issue(store, registry, base)
     assert result["value_cents"] == 84000
@@ -49,7 +49,7 @@ def test_issue_credit_prices_and_stores_value(store: Store, registry: SpecRegist
 
 
 def test_issue_credit_rejects_bad_dates_and_retired_stream(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     base = seed_base(store, registry)
     with pytest.raises(ValidationError):
@@ -60,7 +60,7 @@ def test_issue_credit_rejects_bad_dates_and_retired_stream(
     assert list_records(store, registry, "diversion-credit") == []
 
 
-def test_redeem_credit_is_final(store: Store, registry: SpecRegistry) -> None:
+def test_redeem_credit_is_final(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     credit = issue(store, registry, base)["credit"]
     assert isinstance(credit, dict)
@@ -76,7 +76,7 @@ def test_redeem_credit_is_final(store: Store, registry: SpecRegistry) -> None:
         expire_diversion_credit(store, registry, credit_id, on_date="2027-01-02")
 
 
-def test_redeem_after_expiry_refused_then_expire(store: Store, registry: SpecRegistry) -> None:
+def test_redeem_after_expiry_refused_then_expire(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     credit = issue(store, registry, base)["credit"]
     assert isinstance(credit, dict)
@@ -93,7 +93,7 @@ def test_redeem_after_expiry_refused_then_expire(store: Store, registry: SpecReg
     assert expired["status"] == "expired"
 
 
-def test_expire_credit_without_expiry_refused(store: Store, registry: SpecRegistry) -> None:
+def test_expire_credit_without_expiry_refused(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     credit = issue(store, registry, base, expires_on="")["credit"]
     assert isinstance(credit, dict)

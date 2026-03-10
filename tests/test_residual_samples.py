@@ -10,14 +10,14 @@ from sortmark.residual import (
     record_gas_flare_reading,
     record_leachate_sample,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_residual_specs import seed_base
 
 
 def sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     base: tuple[int, int, int, int],
     code: str,
     ph_x10: int,
@@ -38,7 +38,7 @@ def sample(
     )
 
 
-def test_passing_leachate_leaves_cell_open(store: Store, registry: SpecRegistry) -> None:
+def test_passing_leachate_leaves_cell_open(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     result = sample(store, registry, base, "LEA-1", 72, 100, 500)
     assert result["verdict"] == "pass"
@@ -50,7 +50,7 @@ def test_passing_leachate_leaves_cell_open(store: Store, registry: SpecRegistry)
 
 
 def test_failing_leachate_caps_cell_in_same_transaction(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     base = seed_base(store, registry)
     transition_record(store, registry, "landfill-cell", base[3], "filling")
@@ -64,7 +64,7 @@ def test_failing_leachate_caps_cell_in_same_transaction(
     assert marginal["cell_status"] == "capping"
 
 
-def test_flare_reading_records_verdict(store: Store, registry: SpecRegistry) -> None:
+def test_flare_reading_records_verdict(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     result = record_gas_flare_reading(
         store,
@@ -100,7 +100,7 @@ def test_flare_reading_records_verdict(store: Store, registry: SpecRegistry) -> 
         )
 
 
-def test_flare_reading_on_closed_cell_refused(store: Store, registry: SpecRegistry) -> None:
+def test_flare_reading_on_closed_cell_refused(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     transition_record(store, registry, "landfill-cell", base[3], "closed")
     with pytest.raises(ConflictError):
@@ -119,7 +119,7 @@ def test_flare_reading_on_closed_cell_refused(store: Store, registry: SpecRegist
         )
 
 
-def seed_target(store: Store, registry: SpecRegistry, facility_id: int, code: str) -> int:
+def seed_target(store: Store, registry: Registry, facility_id: int, code: str) -> int:
     target = create_record(
         store,
         registry,
@@ -135,7 +135,7 @@ def seed_target(store: Store, registry: SpecRegistry, facility_id: int, code: st
     return row_int(target, "id")
 
 
-def test_close_target_met_at_exact_rate(store: Store, registry: SpecRegistry) -> None:
+def test_close_target_met_at_exact_rate(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     target_id = seed_target(store, registry, base[0], "TGT-1")
     result = close_diversion_target(
@@ -152,7 +152,7 @@ def test_close_target_met_at_exact_rate(store: Store, registry: SpecRegistry) ->
         close_diversion_target(store, registry, target_id, inbound_kg=100000, diverted_kg=70000)
 
 
-def test_close_target_missed_reports_shortfall(store: Store, registry: SpecRegistry) -> None:
+def test_close_target_missed_reports_shortfall(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     target_id = seed_target(store, registry, base[0], "TGT-2")
     result = close_diversion_target(
@@ -166,7 +166,7 @@ def test_close_target_missed_reports_shortfall(store: Store, registry: SpecRegis
     assert target["diverted_kg"] == 65000
 
 
-def test_cap_cell_reports_final_fill(store: Store, registry: SpecRegistry) -> None:
+def test_cap_cell_reports_final_fill(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     update_record(store, registry, "landfill-cell", base[3], {"filled_kg": 92500})
     result = cap_landfill_cell(store, registry, base[3])
