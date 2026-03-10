@@ -22,35 +22,35 @@ from sortmark.organics_rules import (
     methane_m3,
 )
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def fill_digestate(
-    store: Store, registry: SpecRegistry, tank_id: int, *, litres: int, actor: str = "cli"
+    store: Store, registry: Registry, tank_id: int, *, litres: int, actor: str = "cli"
 ) -> Record:
     """Add digestate to an in-service tank, refusing past capacity."""
     require_positive("litres", litres)
-    with store.transaction():
-        tank = get_record(store, registry, "digestate-tank", tank_id)
-        if str(tank["status"]) != "in_service":
-            raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
-        capacity = row_int(tank, "capacity_litres")
-        current = row_int(tank, "current_litres")
-        if current + litres > capacity:
-            raise ConflictError(
-                f"digestate tank {tank['code']} holds {current} of {capacity} litres, "
-                f"cannot add {litres}"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "digestate-tank",
-            tank_id,
-            {"current_litres": current + litres},
-            actor=actor,
+    tank = get_record(store, registry, "digestate-tank", tank_id)
+    if str(tank["status"]) != "in_service":
+        raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
+    capacity = row_int(tank, "capacity_litres")
+    current = row_int(tank, "current_litres")
+    if current + litres > capacity:
+        raise ConflictError(
+            f"digestate tank {tank['code']} holds {current} of {capacity} litres, "
+            f"cannot add {litres}"
         )
+    updated = update_record(
+        store,
+        registry,
+        "digestate-tank",
+        tank_id,
+        {"current_litres": current + litres},
+        actor=actor,
+    )
     return {
         "tank": updated,
         "fill_bp": digestate_fill_bp(capacity, current + litres),
@@ -58,9 +58,10 @@ def fill_digestate(
     }
 
 
+@atomic
 def empty_digestate(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     tank_id: int,
     *,
     emptied_on: str,
@@ -74,27 +75,26 @@ def empty_digestate(
     just tanker volume.
     """
     require_date("emptied_on", emptied_on)
-    with store.transaction():
-        tank = get_record(store, registry, "digestate-tank", tank_id)
-        if str(tank["status"]) not in ("in_service", "cleaning"):
-            raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
-        if emptied_on < str(tank["emptied_on"]):
-            raise ValidationError("emptied_on must not be before the last emptying")
-        current = row_int(tank, "current_litres")
-        drawn = current if litres is None else litres
-        require_non_negative("litres", drawn)
-        if drawn > current:
-            raise ConflictError(
-                f"digestate tank {tank['code']} holds {current} litres, cannot draw {drawn}"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "digestate-tank",
-            tank_id,
-            {"current_litres": current - drawn, "emptied_on": emptied_on},
-            actor=actor,
+    tank = get_record(store, registry, "digestate-tank", tank_id)
+    if str(tank["status"]) not in ("in_service", "cleaning"):
+        raise ConflictError(f"digestate tank {tank['code']} is {tank['status']}")
+    if emptied_on < str(tank["emptied_on"]):
+        raise ValidationError("emptied_on must not be before the last emptying")
+    current = row_int(tank, "current_litres")
+    drawn = current if litres is None else litres
+    require_non_negative("litres", drawn)
+    if drawn > current:
+        raise ConflictError(
+            f"digestate tank {tank['code']} holds {current} litres, cannot draw {drawn}"
         )
+    updated = update_record(
+        store,
+        registry,
+        "digestate-tank",
+        tank_id,
+        {"current_litres": current - drawn, "emptied_on": emptied_on},
+        actor=actor,
+    )
     return {
         "tank": updated,
         "drawn_litres": drawn,
@@ -102,9 +102,10 @@ def empty_digestate(
     }
 
 
+@atomic
 def record_biogas_reading(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -120,23 +121,22 @@ def record_biogas_reading(
     """Record a biogas reading with its energy and flare standing."""
     require_date("read_on", read_on)
     verdict = biogas_verdict(methane_bp, co2_bp)
-    with store.transaction():
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "read_on": read_on,
-            "reader": reader,
-            "methane_bp": methane_bp,
-            "co2_bp": co2_bp,
-            "flow_m3": flow_m3,
-            "pressure_mbar": pressure_mbar,
-        }
-        if digestate_tank_id is not None:
-            tank = get_record(store, registry, "digestate-tank", digestate_tank_id)
-            if row_int(tank, "facility_id") != facility_id:
-                raise ConflictError(f"digestate tank {tank['code']} is at another facility")
-            values["digestate_tank_id"] = digestate_tank_id
-        reading = create_record(store, registry, "biogas-reading", values, actor=actor)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "read_on": read_on,
+        "reader": reader,
+        "methane_bp": methane_bp,
+        "co2_bp": co2_bp,
+        "flow_m3": flow_m3,
+        "pressure_mbar": pressure_mbar,
+    }
+    if digestate_tank_id is not None:
+        tank = get_record(store, registry, "digestate-tank", digestate_tank_id)
+        if row_int(tank, "facility_id") != facility_id:
+            raise ConflictError(f"digestate tank {tank['code']} is at another facility")
+        values["digestate_tank_id"] = digestate_tank_id
+    reading = create_record(store, registry, "biogas-reading", values, actor=actor)
     return {
         "reading": reading,
         "verdict": verdict,
@@ -146,9 +146,10 @@ def record_biogas_reading(
     }
 
 
+@atomic
 def book_dispatch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -170,45 +171,45 @@ def book_dispatch(
     require_date("dispatched_on", dispatched_on)
     require_positive("kg", kg)
     total = dispatch_total_cents(kg, price_cents_per_tonne, grade)
-    with store.transaction():
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "party_id": party_id,
-            "dispatched_on": dispatched_on,
-            "kg": kg,
-            "grade": grade,
-            "price_cents_per_tonne": price_cents_per_tonne,
-            "total_cents": total,
-        }
-        windrow: Record | None = None
-        if windrow_id is not None:
-            windrow = get_record(store, registry, "windrow", windrow_id)
-            if str(windrow["status"]) != "screened":
-                raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
-            if row_int(windrow, "facility_id") != facility_id:
-                raise ConflictError(f"windrow {windrow['code']} is at another facility")
-            current_kg = row_int(windrow, "current_kg")
-            if kg > current_kg:
-                raise ConflictError(
-                    f"windrow {windrow['code']} holds {current_kg} kg, cannot dispatch {kg}"
-                )
-            windrow = update_record(
-                store,
-                registry,
-                "windrow",
-                windrow_id,
-                {"current_kg": current_kg - kg},
-                actor=actor,
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "party_id": party_id,
+        "dispatched_on": dispatched_on,
+        "kg": kg,
+        "grade": grade,
+        "price_cents_per_tonne": price_cents_per_tonne,
+        "total_cents": total,
+    }
+    windrow: Record | None = None
+    if windrow_id is not None:
+        windrow = get_record(store, registry, "windrow", windrow_id)
+        if str(windrow["status"]) != "screened":
+            raise ConflictError(f"windrow {windrow['code']} is {windrow['status']}")
+        if row_int(windrow, "facility_id") != facility_id:
+            raise ConflictError(f"windrow {windrow['code']} is at another facility")
+        current_kg = row_int(windrow, "current_kg")
+        if kg > current_kg:
+            raise ConflictError(
+                f"windrow {windrow['code']} holds {current_kg} kg, cannot dispatch {kg}"
             )
-            values["windrow_id"] = windrow_id
-        dispatch = create_record(store, registry, "compost-dispatch", values, actor=actor)
+        windrow = update_record(
+            store,
+            registry,
+            "windrow",
+            windrow_id,
+            {"current_kg": current_kg - kg},
+            actor=actor,
+        )
+        values["windrow_id"] = windrow_id
+    dispatch = create_record(store, registry, "compost-dispatch", values, actor=actor)
     return {"dispatch": dispatch, "windrow": windrow, "total_cents": total}
 
 
+@atomic
 def advance_dispatch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     dispatch_id: int,
     *,
     to_status: str,
@@ -221,15 +222,15 @@ def advance_dispatch(
     """
     if to_status not in ("loaded", "dispatched", "delivered"):
         raise ValidationError(f"cannot advance a dispatch to {to_status}")
-    with store.transaction():
-        updated = transition_record(
-            store, registry, "compost-dispatch", dispatch_id, to_status, actor=actor
-        )
+    updated = transition_record(
+        store, registry, "compost-dispatch", dispatch_id, to_status, actor=actor
+    )
     return {"dispatch": updated, "total_cents": row_int(updated, "total_cents")}
 
 
+@atomic
 def cancel_dispatch(
-    store: Store, registry: SpecRegistry, dispatch_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, dispatch_id: int, *, actor: str = "cli"
 ) -> Record:
     """Cancel a planned or loaded dispatch, restoring its windrow.
 
@@ -237,23 +238,22 @@ def cancel_dispatch(
     transaction, so cancelled compost is sellable again at
     once and never double-counted.
     """
-    with store.transaction():
-        dispatch = get_record(store, registry, "compost-dispatch", dispatch_id)
-        if str(dispatch["status"]) not in ("planned", "loaded"):
-            raise ConflictError(f"dispatch {dispatch['code']} is {dispatch['status']}")
-        windrow: Record | None = None
-        windrow_id = dispatch.get("windrow_id")
-        if isinstance(windrow_id, int):
-            row = get_record(store, registry, "windrow", windrow_id)
-            windrow = update_record(
-                store,
-                registry,
-                "windrow",
-                windrow_id,
-                {"current_kg": row_int(row, "current_kg") + row_int(dispatch, "kg")},
-                actor=actor,
-            )
-        cancelled = transition_record(
-            store, registry, "compost-dispatch", dispatch_id, "cancelled", actor=actor
+    dispatch = get_record(store, registry, "compost-dispatch", dispatch_id)
+    if str(dispatch["status"]) not in ("planned", "loaded"):
+        raise ConflictError(f"dispatch {dispatch['code']} is {dispatch['status']}")
+    windrow: Record | None = None
+    windrow_id = dispatch.get("windrow_id")
+    if isinstance(windrow_id, int):
+        row = get_record(store, registry, "windrow", windrow_id)
+        windrow = update_record(
+            store,
+            registry,
+            "windrow",
+            windrow_id,
+            {"current_kg": row_int(row, "current_kg") + row_int(dispatch, "kg")},
+            actor=actor,
         )
+    cancelled = transition_record(
+        store, registry, "compost-dispatch", dispatch_id, "cancelled", actor=actor
+    )
     return {"dispatch": cancelled, "windrow": windrow}

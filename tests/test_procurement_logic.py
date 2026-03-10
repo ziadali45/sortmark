@@ -40,7 +40,7 @@ from sortmark.procurement_reports import (
     supplier_spend,
 )
 from sortmark.records import create_record, get_record, list_records, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_procurement_specs import (
     procurement_registry,
@@ -52,7 +52,7 @@ from test_procurement_specs import (
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return procurement_registry()
 
 
@@ -125,7 +125,7 @@ def test_match_decision_tolerance_exact() -> None:
 
 
 def seed_priced_requisition(
-    store: Store, registry: SpecRegistry, ids: dict[str, int]
+    store: Store, registry: Registry, ids: dict[str, int]
 ) -> dict[str, object]:
     """Requisition with belt and fastener lines worth 137500 cents."""
     requisition = seed_requisition(store, registry, ids)
@@ -156,7 +156,7 @@ def seed_priced_requisition(
     return requisition
 
 
-def test_submit_requisition_prices_from_lines(store: Store, registry: SpecRegistry) -> None:
+def test_submit_requisition_prices_from_lines(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     requisition = seed_priced_requisition(store, registry, ids)
     assert requisition_value_cents(store, registry, row_int(requisition, "id")) == 137500
@@ -168,7 +168,7 @@ def test_submit_requisition_prices_from_lines(store: Store, registry: SpecRegist
         submit_requisition(store, registry, row_int(requisition, "id"))
 
 
-def test_submit_empty_requisition_refused(store: Store, registry: SpecRegistry) -> None:
+def test_submit_empty_requisition_refused(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     requisition = seed_requisition(store, registry, ids)
     with pytest.raises(ConflictError, match="no priced lines"):
@@ -178,7 +178,7 @@ def test_submit_empty_requisition_refused(store: Store, registry: SpecRegistry) 
     assert unchanged["estimated_cents"] == 125000
 
 
-def test_approve_requisition_tier_gate(store: Store, registry: SpecRegistry) -> None:
+def test_approve_requisition_tier_gate(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     requisition = seed_priced_requisition(store, registry, ids)
     requisition_id = row_int(requisition, "id")
@@ -195,14 +195,14 @@ def test_approve_requisition_tier_gate(store: Store, registry: SpecRegistry) -> 
 
 
 def approved_requisition(
-    store: Store, registry: SpecRegistry, ids: dict[str, int]
+    store: Store, registry: Registry, ids: dict[str, int]
 ) -> dict[str, object]:
     requisition = seed_priced_requisition(store, registry, ids)
     submit_requisition(store, registry, row_int(requisition, "id"))
     return approve_requisition(store, registry, row_int(requisition, "id"), tier="manager")
 
 
-def test_convert_requisition_copies_lines_and_prices(store: Store, registry: SpecRegistry) -> None:
+def test_convert_requisition_copies_lines_and_prices(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     requisition = approved_requisition(store, registry, ids)
     result = convert_requisition(
@@ -243,7 +243,7 @@ def test_convert_requisition_copies_lines_and_prices(store: Store, registry: Spe
     assert len(list_records(store, registry, "purchase-order")) == 1
 
 
-def sent_order(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def sent_order(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     """Converted, sent PO-501: 4 belts and 10 fastener kits."""
     requisition = approved_requisition(store, registry, ids)
     result = convert_requisition(
@@ -261,7 +261,7 @@ def sent_order(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dic
     return send_order(store, registry, row_int(order, "id"))
 
 
-def test_receive_goods_partial_then_full(store: Store, registry: SpecRegistry) -> None:
+def test_receive_goods_partial_then_full(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = sent_order(store, registry, ids)
     lines = order_lines(store, registry, row_int(order, "id"))
@@ -303,7 +303,7 @@ def test_receive_goods_partial_then_full(store: Store, registry: SpecRegistry) -
     assert received_value_cents(store, registry, row_int(order, "id")) == 137500
 
 
-def test_receive_goods_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+def test_receive_goods_refusals_roll_back(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = sent_order(store, registry, ids)
     lines = order_lines(store, registry, row_int(order, "id"))
@@ -344,7 +344,7 @@ def test_receive_goods_refusals_roll_back(store: Store, registry: SpecRegistry) 
     assert order_lines(store, registry, row_int(order, "id"))[0]["quantity_received"] == 0
 
 
-def test_price_and_send_order_gates(store: Store, registry: SpecRegistry) -> None:
+def test_price_and_send_order_gates(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = create_record(
         store,
@@ -384,7 +384,7 @@ def test_price_and_send_order_gates(store: Store, registry: SpecRegistry) -> Non
 
 
 def fully_received_order(
-    store: Store, registry: SpecRegistry, ids: dict[str, int]
+    store: Store, registry: Registry, ids: dict[str, int]
 ) -> dict[str, object]:
     order = sent_order(store, registry, ids)
     lines = order_lines(store, registry, row_int(order, "id"))
@@ -400,7 +400,7 @@ def fully_received_order(
     return get_record(store, registry, "purchase-order", row_int(order, "id"))
 
 
-def test_match_supplier_invoice_within_tolerance(store: Store, registry: SpecRegistry) -> None:
+def test_match_supplier_invoice_within_tolerance(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = fully_received_order(store, registry, ids)
     # Invoice gross 165000 incl 27500 tax: net 137500 = received.
@@ -440,7 +440,7 @@ def test_match_supplier_invoice_within_tolerance(store: Store, registry: SpecReg
         )
 
 
-def test_match_supplier_invoice_exception_disputes(store: Store, registry: SpecRegistry) -> None:
+def test_match_supplier_invoice_exception_disputes(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = fully_received_order(store, registry, ids)
     # Seeded invoice net is 125000 against 137500 received: the
@@ -482,7 +482,7 @@ def test_procurement_command_permissions() -> None:
         parse_deliveries("3:many:0")
 
 
-def test_procurement_reports_exact(store: Store, registry: SpecRegistry) -> None:
+def test_procurement_reports_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     order = sent_order(store, registry, ids)
     lines = order_lines(store, registry, row_int(order, "id"))
@@ -549,7 +549,7 @@ def test_procurement_reports_exact(store: Store, registry: SpecRegistry) -> None
     assert row_int(invoice, "id") > 0
 
 
-def test_procurement_cli_handlers(store: Store, registry: SpecRegistry) -> None:
+def test_procurement_cli_handlers(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     requisition = seed_priced_requisition(store, registry, ids)
     parser = argparse.ArgumentParser()

@@ -14,7 +14,7 @@ from sortmark.money import ratio_bp
 from sortmark.plastics import throughput_kg_per_hour
 from sortmark.records import row_int
 from sortmark.reports import status_totals
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store, filter_params
 
 LIVE_RUN = "status IN ('recorded', 'verified')"
@@ -41,7 +41,7 @@ def pellet_status_totals(store: Store) -> Records:
 
 
 def bales_by_resin(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Received bales grouped by resin type, heaviest net first."""
     clause = " WHERE b.facility_id = ?" if facility_id is not None else ""
@@ -76,7 +76,7 @@ def bales_by_resin(
     ]
 
 
-def bales_by_grade(store: Store, registry: SpecRegistry) -> Records:
+def bales_by_grade(store: Store, registry: Registry) -> Records:
     """Bales grouped by contamination grade, most valuable first."""
     rows = store.query(
         "SELECT bale_grade, COUNT(*) AS bales, "
@@ -98,7 +98,7 @@ def bales_by_grade(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def samples_by_verdict(store: Store, registry: SpecRegistry) -> Records:
+def samples_by_verdict(store: Store, registry: Registry) -> Records:
     """Live contamination samples grouped by verdict."""
     rows = store.query(
         "SELECT verdict, COUNT(*) AS samples, "
@@ -121,7 +121,7 @@ def samples_by_verdict(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def wash_totals(store: Store, registry: SpecRegistry, *, facility_id: int | None = None) -> Record:
+def wash_totals(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Live wash runs summed in SQL, with loss and throughput."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     row = store.query_one(
@@ -150,7 +150,7 @@ def wash_totals(store: Store, registry: SpecRegistry, *, facility_id: int | None
     }
 
 
-def flake_summary(store: Store, registry: SpecRegistry) -> Record:
+def flake_summary(store: Store, registry: Registry) -> Record:
     """Flake batches by status, with live yield and value."""
     rows = store.query(
         "SELECT status, COUNT(*) AS batches, "
@@ -187,7 +187,7 @@ def flake_summary(store: Store, registry: SpecRegistry) -> Record:
 
 
 def extrusion_totals(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Record:
     """Live extrusion runs summed in SQL, with yield and throughput."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
@@ -217,7 +217,7 @@ def extrusion_totals(
     }
 
 
-def pellets_by_resin(store: Store, registry: SpecRegistry) -> Records:
+def pellets_by_resin(store: Store, registry: Registry) -> Records:
     """Live pellet lots grouped by resin type, most valuable first."""
     rows = store.query(
         "SELECT r.code AS code, r.resin_code AS resin_code, COUNT(p.id) AS lots, "
@@ -239,7 +239,7 @@ def pellets_by_resin(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def shipment_summary(store: Store, registry: SpecRegistry) -> Record:
+def shipment_summary(store: Store, registry: Registry) -> Record:
     """Plastic shipments by status, with dispatched weight and value."""
     rows = store.query(
         "SELECT status, COUNT(*) AS shipments, "
@@ -271,7 +271,7 @@ def shipment_summary(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def resin_catalogue(store: Store, registry: SpecRegistry) -> Records:
+def resin_catalogue(store: Store, registry: Registry) -> Records:
     """Resin types counted by resin code and standing, in SQL."""
     rows = store.query(
         "SELECT resin_code, status, COUNT(*) AS resins, "
@@ -292,7 +292,7 @@ def resin_catalogue(store: Store, registry: SpecRegistry) -> Records:
 
 
 def plastics_report(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Record:
     """Combined plastics report: bales, wash, flake, pellets, shipments."""
     wash = wash_totals(store, registry, facility_id=facility_id)
