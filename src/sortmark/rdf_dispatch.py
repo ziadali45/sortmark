@@ -17,14 +17,15 @@ from sortmark.rdf import (
     target_verdict,
 )
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def dispatch_rdf_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     shipment_id: int,
     *,
     shipped_on: str | None = None,
@@ -38,26 +39,25 @@ def dispatch_rdf_shipment(
     """
     if shipped_on is not None:
         require_date("shipped_on", shipped_on)
-    with store.transaction():
-        shipment = get_record(store, registry, "rdf-shipment", shipment_id)
-        if str(shipment["status"]) != "planned":
-            raise ConflictError(f"rdf shipment {shipment['code']} is {shipment['status']}")
-        grams = row_int(shipment, "grams")
-        require_positive("grams", grams)
-        value = row_int(shipment, "value_cents")
-        require_positive("value_cents", value)
-        net = shipment_net_cents(
-            value, row_int(shipment, "freight_cents"), row_int(shipment, "handling_bp")
-        )
-        if net <= 0:
-            raise ValidationError("shipment freight and handling exceed its value")
-        values: Record = {"total_cents": net}
-        if shipped_on is not None:
-            values["shipped_on"] = shipped_on
-        update_record(store, registry, "rdf-shipment", shipment_id, values, actor=actor)
-        updated = transition_record(
-            store, registry, "rdf-shipment", shipment_id, "dispatched", actor=actor
-        )
+    shipment = get_record(store, registry, "rdf-shipment", shipment_id)
+    if str(shipment["status"]) != "planned":
+        raise ConflictError(f"rdf shipment {shipment['code']} is {shipment['status']}")
+    grams = row_int(shipment, "grams")
+    require_positive("grams", grams)
+    value = row_int(shipment, "value_cents")
+    require_positive("value_cents", value)
+    net = shipment_net_cents(
+        value, row_int(shipment, "freight_cents"), row_int(shipment, "handling_bp")
+    )
+    if net <= 0:
+        raise ValidationError("shipment freight and handling exceed its value")
+    values: Record = {"total_cents": net}
+    if shipped_on is not None:
+        values["shipped_on"] = shipped_on
+    update_record(store, registry, "rdf-shipment", shipment_id, values, actor=actor)
+    updated = transition_record(
+        store, registry, "rdf-shipment", shipment_id, "dispatched", actor=actor
+    )
     bales = row_int(shipment, "bales")
     return {
         "shipment": updated,
@@ -67,9 +67,10 @@ def dispatch_rdf_shipment(
     }
 
 
+@atomic
 def assess_rdf_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     achieved_grams: int,
@@ -82,41 +83,40 @@ def assess_rdf_target(
     The target moves to met or missed in the same write.
     """
     require_non_negative("achieved_grams", achieved_grams)
-    with store.transaction():
-        target = get_record(store, registry, "rdf-target", target_id)
-        if str(target["status"]) not in ("draft", "active"):
-            raise ConflictError(f"rdf target {target['code']} is {target['status']}")
-        target_grams = row_int(target, "target_grams")
-        require_positive("target_grams", target_grams)
-        if str(target["ends_on"]) < str(target["starts_on"]):
-            raise ValidationError("ends_on is before starts_on")
-        attainment = target_attainment_bp(achieved_grams, target_grams)
-        bonus = target_bonus_cents(
-            achieved_grams, target_grams, row_int(target, "bonus_cents_per_kg")
-        )
-        if str(target["status"]) == "draft":
-            transition_record(store, registry, "rdf-target", target_id, "active", actor=actor)
-        update_record(
-            store,
-            registry,
-            "rdf-target",
-            target_id,
-            {
-                "achieved_grams": achieved_grams,
-                "attainment_bp": attainment,
-                "total_cents": bonus,
-            },
-            actor=actor,
-        )
-        verdict = target_verdict(attainment)
-        updated = transition_record(
-            store,
-            registry,
-            "rdf-target",
-            target_id,
-            "met" if verdict == "met" else "missed",
-            actor=actor,
-        )
+    target = get_record(store, registry, "rdf-target", target_id)
+    if str(target["status"]) not in ("draft", "active"):
+        raise ConflictError(f"rdf target {target['code']} is {target['status']}")
+    target_grams = row_int(target, "target_grams")
+    require_positive("target_grams", target_grams)
+    if str(target["ends_on"]) < str(target["starts_on"]):
+        raise ValidationError("ends_on is before starts_on")
+    attainment = target_attainment_bp(achieved_grams, target_grams)
+    bonus = target_bonus_cents(
+        achieved_grams, target_grams, row_int(target, "bonus_cents_per_kg")
+    )
+    if str(target["status"]) == "draft":
+        transition_record(store, registry, "rdf-target", target_id, "active", actor=actor)
+    update_record(
+        store,
+        registry,
+        "rdf-target",
+        target_id,
+        {
+            "achieved_grams": achieved_grams,
+            "attainment_bp": attainment,
+            "total_cents": bonus,
+        },
+        actor=actor,
+    )
+    verdict = target_verdict(attainment)
+    updated = transition_record(
+        store,
+        registry,
+        "rdf-target",
+        target_id,
+        "met" if verdict == "met" else "missed",
+        actor=actor,
+    )
     return {
         "target": updated,
         "attainment_bp": attainment,
