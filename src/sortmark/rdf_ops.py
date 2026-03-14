@@ -84,6 +84,7 @@ def accept_rdf_feedstock(
     }
 
 
+@atomic
 def complete_rdf_batch(
     store: Store,
     registry: Registry,
@@ -104,43 +105,40 @@ def complete_rdf_batch(
     require_non_negative("aggregate_grams", aggregate_grams)
     require_non_negative("fines_grams", fines_grams)
     require_non_negative("reject_grams", reject_grams)
-    with store.transaction():
-        batch = get_record(store, registry, "rdf-batch", batch_id)
-        if str(batch["status"]) not in ("planned", "in_progress"):
-            raise ConflictError(f"rdf batch {batch['code']} is {batch['status']}")
-        input_grams = row_int(batch, "input_grams")
-        require_positive("input_grams", input_grams)
-        loss = batch_loss_grams(input_grams, rdf_grams, aggregate_grams, fines_grams, reject_grams)
-        category = "mixed"
-        feedstock_id = batch["rdf_feedstock_id"]
-        if feedstock_id is not None:
-            feedstock = get_record(store, registry, "rdf-feedstock", int(str(feedstock_id)))
-            require_at_facility(feedstock, row_int(batch, "facility_id"), "rdf feedstock")
-            if str(feedstock["status"]) not in ("accepted", "processed"):
-                raise ConflictError(f"rdf feedstock {feedstock['code']} is {feedstock['status']}")
-            if input_grams > row_int(feedstock, "gross_grams"):
-                raise ValidationError("input_grams exceeds the feedstock gross_grams")
-            category = str(feedstock["category"])
-        update_record(
-            store,
-            registry,
-            "rdf-batch",
-            batch_id,
-            {
-                "rdf_grams": rdf_grams,
-                "aggregate_grams": aggregate_grams,
-                "fines_grams": fines_grams,
-                "reject_grams": reject_grams,
-            },
-            actor=actor,
+    batch = get_record(store, registry, "rdf-batch", batch_id)
+    if str(batch["status"]) not in ("planned", "in_progress"):
+        raise ConflictError(f"rdf batch {batch['code']} is {batch['status']}")
+    input_grams = row_int(batch, "input_grams")
+    require_positive("input_grams", input_grams)
+    loss = batch_loss_grams(input_grams, rdf_grams, aggregate_grams, fines_grams, reject_grams)
+    category = "mixed"
+    feedstock_id = batch["rdf_feedstock_id"]
+    if feedstock_id is not None:
+        feedstock = get_record(store, registry, "rdf-feedstock", int(str(feedstock_id)))
+        require_at_facility(feedstock, row_int(batch, "facility_id"), "rdf feedstock")
+        if str(feedstock["status"]) not in ("accepted", "processed"):
+            raise ConflictError(f"rdf feedstock {feedstock['code']} is {feedstock['status']}")
+        if input_grams > row_int(feedstock, "gross_grams"):
+            raise ValidationError("input_grams exceeds the feedstock gross_grams")
+        category = str(feedstock["category"])
+    update_record(
+        store,
+        registry,
+        "rdf-batch",
+        batch_id,
+        {
+            "rdf_grams": rdf_grams,
+            "aggregate_grams": aggregate_grams,
+            "fines_grams": fines_grams,
+            "reject_grams": reject_grams,
+        },
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "rdf-batch", batch_id, "completed", actor=actor)
+    if feedstock_id is not None and str(feedstock["status"]) == "accepted":
+        transition_record(
+            store, registry, "rdf-feedstock", int(str(feedstock_id)), "processed", actor=actor
         )
-        updated = transition_record(
-            store, registry, "rdf-batch", batch_id, "completed", actor=actor
-        )
-        if feedstock_id is not None and str(feedstock["status"]) == "accepted":
-            transition_record(
-                store, registry, "rdf-feedstock", int(str(feedstock_id)), "processed", actor=actor
-            )
     yield_bp = rdf_yield_bp(rdf_grams, input_grams)
     return {
         "batch": updated,
