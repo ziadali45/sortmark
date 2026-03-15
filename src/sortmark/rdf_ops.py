@@ -184,6 +184,7 @@ def manifest_fines_lot(
     return {"lot": updated, "disposal_cents_per_kg": rate, "total_cents": total}
 
 
+@atomic
 def issue_calorific_test(
     store: Store, registry: Registry, test_id: int, *, actor: str = "cli"
 ) -> Record:
@@ -194,54 +195,51 @@ def issue_calorific_test(
     its total is repriced at its stored base price, all in
     the transaction that issues the certificate.
     """
-    with store.transaction():
-        test = get_record(store, registry, "calorific-test", test_id)
-        if str(test["status"]) != "draft":
-            raise ConflictError(f"calorific test {test['code']} is {test['status']}")
-        bale = get_record(store, registry, "rdf-bale", row_int(test, "rdf_bale_id"))
-        require_at_facility(bale, row_int(test, "facility_id"), "rdf bale")
-        if str(bale["status"]) not in ("stored", "reserved"):
-            raise ConflictError(f"rdf bale {bale['code']} is {bale['status']}")
-        calorific = row_int(test, "calorific_kj_per_kg")
-        require_positive("calorific_kj_per_kg", calorific)
-        moisture = row_int(test, "moisture_bp")
-        chlorine = row_int(test, "chlorine_bp")
-        ash = row_int(test, "ash_bp")
-        fee = row_int(test, "fee_cents")
-        if fee == 0:
-            fee = test_fee_cents(str(test["method"]))
-        bale_total = bale_value_cents(
-            row_int(bale, "grams"),
-            row_int(bale, "price_cents_per_kg"),
-            calorific,
-            chlorine,
-            moisture,
-            row_int(bale, "volume_litres"),
-        )
-        update_record(
-            store,
-            registry,
-            "rdf-bale",
-            row_int(bale, "id"),
-            {
-                "calorific_kj_per_kg": calorific,
-                "moisture_bp": moisture,
-                "chlorine_bp": chlorine,
-                "total_cents": bale_total,
-            },
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "calorific-test",
-            test_id,
-            {"fee_cents": fee, "total_cents": fee},
-            actor=actor,
-        )
-        updated = transition_record(
-            store, registry, "calorific-test", test_id, "issued", actor=actor
-        )
+    test = get_record(store, registry, "calorific-test", test_id)
+    if str(test["status"]) != "draft":
+        raise ConflictError(f"calorific test {test['code']} is {test['status']}")
+    bale = get_record(store, registry, "rdf-bale", row_int(test, "rdf_bale_id"))
+    require_at_facility(bale, row_int(test, "facility_id"), "rdf bale")
+    if str(bale["status"]) not in ("stored", "reserved"):
+        raise ConflictError(f"rdf bale {bale['code']} is {bale['status']}")
+    calorific = row_int(test, "calorific_kj_per_kg")
+    require_positive("calorific_kj_per_kg", calorific)
+    moisture = row_int(test, "moisture_bp")
+    chlorine = row_int(test, "chlorine_bp")
+    ash = row_int(test, "ash_bp")
+    fee = row_int(test, "fee_cents")
+    if fee == 0:
+        fee = test_fee_cents(str(test["method"]))
+    bale_total = bale_value_cents(
+        row_int(bale, "grams"),
+        row_int(bale, "price_cents_per_kg"),
+        calorific,
+        chlorine,
+        moisture,
+        row_int(bale, "volume_litres"),
+    )
+    update_record(
+        store,
+        registry,
+        "rdf-bale",
+        row_int(bale, "id"),
+        {
+            "calorific_kj_per_kg": calorific,
+            "moisture_bp": moisture,
+            "chlorine_bp": chlorine,
+            "total_cents": bale_total,
+        },
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "calorific-test",
+        test_id,
+        {"fee_cents": fee, "total_cents": fee},
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "calorific-test", test_id, "issued", actor=actor)
     return {
         "test": updated,
         "verdict": test_verdict(calorific, chlorine, moisture, ash),
