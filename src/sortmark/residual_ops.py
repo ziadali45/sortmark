@@ -30,8 +30,8 @@ from sortmark.residual_rules import (
     diversion_shortfall_kg,
     price_disposal_load,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -51,9 +51,10 @@ __all__ = [
 _check_facility = require_at_facility
 
 
+@atomic
 def dispatch_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -76,52 +77,51 @@ def dispatch_disposal_load(
     require_date("dispatched_on", dispatched_on)
     require_positive("net_kg", net_kg)
     _require_bp("contamination_bp", contamination_bp)
-    with store.transaction():
-        stream = get_record(store, registry, "residual-stream", stream_id)
-        _check_facility(stream, facility_id, "stream")
-        if str(stream["status"]) != "active":
-            raise ConflictError(f"stream {stream['code']} is {stream['status']}")
-        contractor = get_record(store, registry, "disposal-contractor", contractor_id)
-        _check_facility(contractor, facility_id, "contractor")
-        if str(contractor["status"]) != "active":
-            raise ConflictError(f"contractor {contractor['code']} is {contractor['status']}")
-        if cell_id is not None:
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            _check_facility(cell, facility_id, "cell")
-            if str(cell["status"]) not in ("open", "filling"):
-                raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-            remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
-            if net_kg > remaining:
-                raise ConflictError(
-                    f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
-                )
-        price = price_disposal_load(
-            net_kg,
-            contamination_bp,
-            row_int(stream, "contamination_limit_bp"),
-            row_int(contractor, "gate_fee_cents_per_tonne"),
-            row_int(contractor, "haul_cents_per_tonne"),
-            row_int(contractor, "tax_cents_per_tonne"),
-        )
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "stream_id": stream_id,
-            "contractor_id": contractor_id,
-            "dispatched_on": dispatched_on,
-            "net_kg": net_kg,
-            "contamination_bp": contamination_bp,
-            **price,
-        }
-        if cell_id is not None:
-            values["cell_id"] = cell_id
-        load = create_record(store, registry, "disposal-load", values, actor=actor)
+    stream = get_record(store, registry, "residual-stream", stream_id)
+    _check_facility(stream, facility_id, "stream")
+    if str(stream["status"]) != "active":
+        raise ConflictError(f"stream {stream['code']} is {stream['status']}")
+    contractor = get_record(store, registry, "disposal-contractor", contractor_id)
+    _check_facility(contractor, facility_id, "contractor")
+    if str(contractor["status"]) != "active":
+        raise ConflictError(f"contractor {contractor['code']} is {contractor['status']}")
+    if cell_id is not None:
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        _check_facility(cell, facility_id, "cell")
+        if str(cell["status"]) not in ("open", "filling"):
+            raise ConflictError(f"cell {cell['code']} is {cell['status']}")
+        remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
+        if net_kg > remaining:
+            raise ConflictError(
+                f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
+            )
+    price = price_disposal_load(
+        net_kg,
+        contamination_bp,
+        row_int(stream, "contamination_limit_bp"),
+        row_int(contractor, "gate_fee_cents_per_tonne"),
+        row_int(contractor, "haul_cents_per_tonne"),
+        row_int(contractor, "tax_cents_per_tonne"),
+    )
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "stream_id": stream_id,
+        "contractor_id": contractor_id,
+        "dispatched_on": dispatched_on,
+        "net_kg": net_kg,
+        "contamination_bp": contamination_bp,
+        **price,
+    }
+    if cell_id is not None:
+        values["cell_id"] = cell_id
+    load = create_record(store, registry, "disposal-load", values, actor=actor)
     return {"load": load, "price": price}
 
 
 def accept_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",
@@ -167,27 +167,25 @@ def accept_disposal_load(
     return {"load": accepted, "cell": cell}
 
 
+@atomic
 def reject_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",
 ) -> Record:
     """Reject a dispatched load at the gate; the cell never fills."""
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        rejected = transition_record(
-            store, registry, "disposal-load", load_id, "rejected", actor=actor
-        )
+    load = get_record(store, registry, "disposal-load", load_id)
+    if str(load["status"]) != "dispatched":
+        raise ConflictError(f"load {load['code']} is {load['status']}")
+    rejected = transition_record(store, registry, "disposal-load", load_id, "rejected", actor=actor)
     return {"load": rejected}
 
 
 def void_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",
@@ -219,7 +217,7 @@ def void_disposal_load(
 
 def close_diversion_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     inbound_kg: int,
