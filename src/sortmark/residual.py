@@ -55,8 +55,8 @@ from sortmark.residual_rules import (
     residual_rate_bp,
     tonne_charge_cents,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 __all__ = [
     "CONTAMINATION_SURCHARGE_CAP_BP",
@@ -100,9 +100,10 @@ __all__ = [
 ]
 
 
+@atomic
 def cap_landfill_cell(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     cell_id: int,
     *,
     actor: str = "cli",
@@ -113,13 +114,10 @@ def cap_landfill_cell(
     so the closure record carries its own evidence; a closed
     cell cannot be capped again.
     """
-    with store.transaction():
-        cell = get_record(store, registry, "landfill-cell", cell_id)
-        if str(cell["status"]) not in ("open", "filling"):
-            raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-        capped = transition_record(
-            store, registry, "landfill-cell", cell_id, "capping", actor=actor
-        )
+    cell = get_record(store, registry, "landfill-cell", cell_id)
+    if str(cell["status"]) not in ("open", "filling"):
+        raise ConflictError(f"cell {cell['code']} is {cell['status']}")
+    capped = transition_record(store, registry, "landfill-cell", cell_id, "capping", actor=actor)
     capacity = row_int(cell, "capacity_kg")
     filled = row_int(cell, "filled_kg")
     return {
