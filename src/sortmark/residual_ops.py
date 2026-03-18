@@ -119,6 +119,7 @@ def dispatch_disposal_load(
     return {"load": load, "price": price}
 
 
+@atomic
 def accept_disposal_load(
     store: Store,
     registry: Registry,
@@ -133,37 +134,34 @@ def accept_disposal_load(
     cell moving to filling and the load acceptance land together
     or not at all.
     """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        cell: Record | None = None
-        cell_id = load.get("cell_id")
-        if isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            if str(cell["status"]) not in ("open", "filling"):
-                raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-            remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
-            net_kg = row_int(load, "net_kg")
-            if net_kg > remaining:
-                raise ConflictError(
-                    f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
-                )
-            cell = update_record(
-                store,
-                registry,
-                "landfill-cell",
-                cell_id,
-                {"filled_kg": row_int(cell, "filled_kg") + net_kg},
-                actor=actor,
+    load = get_record(store, registry, "disposal-load", load_id)
+    if str(load["status"]) != "dispatched":
+        raise ConflictError(f"load {load['code']} is {load['status']}")
+    cell: Record | None = None
+    cell_id = load.get("cell_id")
+    if isinstance(cell_id, int):
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        if str(cell["status"]) not in ("open", "filling"):
+            raise ConflictError(f"cell {cell['code']} is {cell['status']}")
+        remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
+        net_kg = row_int(load, "net_kg")
+        if net_kg > remaining:
+            raise ConflictError(
+                f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
             )
-            if str(cell["status"]) == "open":
-                cell = transition_record(
-                    store, registry, "landfill-cell", cell_id, "filling", actor=actor
-                )
-        accepted = transition_record(
-            store, registry, "disposal-load", load_id, "accepted", actor=actor
+        cell = update_record(
+            store,
+            registry,
+            "landfill-cell",
+            cell_id,
+            {"filled_kg": row_int(cell, "filled_kg") + net_kg},
+            actor=actor,
         )
+        if str(cell["status"]) == "open":
+            cell = transition_record(
+                store, registry, "landfill-cell", cell_id, "filling", actor=actor
+            )
+    accepted = transition_record(store, registry, "disposal-load", load_id, "accepted", actor=actor)
     return {"load": accepted, "cell": cell}
 
 
@@ -183,6 +181,7 @@ def reject_disposal_load(
     return {"load": rejected}
 
 
+@atomic
 def void_disposal_load(
     store: Store,
     registry: Registry,
@@ -197,24 +196,24 @@ def void_disposal_load(
     same transaction, so filled weight always equals the sum of
     live accepted loads.
     """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) == "void":
-            raise ConflictError(f"load {load['code']} is already void")
-        cell: Record | None = None
-        cell_id = load.get("cell_id")
-        if str(load["status"]) == "accepted" and isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            filled = row_int(cell, "filled_kg") - row_int(load, "net_kg")
-            if filled < 0:
-                raise ConflictError(f"cell {cell['code']} filled weight would go negative")
-            cell = update_record(
-                store, registry, "landfill-cell", cell_id, {"filled_kg": filled}, actor=actor
-            )
-        voided = transition_record(store, registry, "disposal-load", load_id, "void", actor=actor)
+    load = get_record(store, registry, "disposal-load", load_id)
+    if str(load["status"]) == "void":
+        raise ConflictError(f"load {load['code']} is already void")
+    cell: Record | None = None
+    cell_id = load.get("cell_id")
+    if str(load["status"]) == "accepted" and isinstance(cell_id, int):
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        filled = row_int(cell, "filled_kg") - row_int(load, "net_kg")
+        if filled < 0:
+            raise ConflictError(f"cell {cell['code']} filled weight would go negative")
+        cell = update_record(
+            store, registry, "landfill-cell", cell_id, {"filled_kg": filled}, actor=actor
+        )
+    voided = transition_record(store, registry, "disposal-load", load_id, "void", actor=actor)
     return {"load": voided, "cell": cell}
 
 
+@atomic
 def close_diversion_target(
     store: Store,
     registry: Registry,
@@ -233,22 +232,19 @@ def close_diversion_target(
     require_non_negative("inbound_kg", inbound_kg)
     require_non_negative("diverted_kg", diverted_kg)
     rate = diversion_rate_bp(diverted_kg, inbound_kg)
-    with store.transaction():
-        target = get_record(store, registry, "diversion-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"diversion target {target['code']} is {target['status']}")
-        update_record(
-            store,
-            registry,
-            "diversion-target",
-            target_id,
-            {"inbound_kg": inbound_kg, "diverted_kg": diverted_kg},
-            actor=actor,
-        )
-        outcome = "met" if rate >= row_int(target, "target_bp") else "missed"
-        closed = transition_record(
-            store, registry, "diversion-target", target_id, outcome, actor=actor
-        )
+    target = get_record(store, registry, "diversion-target", target_id)
+    if str(target["status"]) != "active":
+        raise ConflictError(f"diversion target {target['code']} is {target['status']}")
+    update_record(
+        store,
+        registry,
+        "diversion-target",
+        target_id,
+        {"inbound_kg": inbound_kg, "diverted_kg": diverted_kg},
+        actor=actor,
+    )
+    outcome = "met" if rate >= row_int(target, "target_bp") else "missed"
+    closed = transition_record(store, registry, "diversion-target", target_id, outcome, actor=actor)
     return {
         "target": closed,
         "outcome": outcome,
