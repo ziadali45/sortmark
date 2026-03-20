@@ -17,8 +17,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
@@ -31,9 +31,10 @@ def active_lockout(store: Store, equipment_id: int) -> Record | None:
     )
 
 
+@atomic
 def apply_lockout(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -55,18 +56,16 @@ def apply_lockout(
         )
     prepared = drop_none(values)
     prepared["applied_on"] = require_date("applied_on", values["applied_on"])
-    with store.transaction():
-        lockout = create_record(store, registry, "lockout-tagout", prepared, actor=actor)
-        if equipment["status"] == "operational":
-            transition_record(
-                store, registry, "equipment", equipment_id, "maintenance", actor=actor
-            )
-        return lockout
+    lockout = create_record(store, registry, "lockout-tagout", prepared, actor=actor)
+    if equipment["status"] == "operational":
+        transition_record(store, registry, "equipment", equipment_id, "maintenance", actor=actor)
+    return lockout
 
 
+@atomic
 def release_lockout(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     lockout_id: int,
     *,
     released_on: str,
@@ -84,21 +83,18 @@ def release_lockout(
     if released_on < str(lockout["applied_on"]):
         raise ValidationError("released_on must not be before applied_on")
     equipment_id = row_int(lockout, "equipment_id")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "lockout-tagout",
-            lockout_id,
-            {"released_on": released_on, "released_by": released_by},
-            actor=actor,
-        )
-        released = transition_record(
-            store, registry, "lockout-tagout", lockout_id, "released", actor=actor
-        )
-        equipment = get_record(store, registry, "equipment", equipment_id)
-        if equipment["status"] == "maintenance" and active_lockout(store, equipment_id) is None:
-            transition_record(
-                store, registry, "equipment", equipment_id, "operational", actor=actor
-            )
-        return released
+    update_record(
+        store,
+        registry,
+        "lockout-tagout",
+        lockout_id,
+        {"released_on": released_on, "released_by": released_by},
+        actor=actor,
+    )
+    released = transition_record(
+        store, registry, "lockout-tagout", lockout_id, "released", actor=actor
+    )
+    equipment = get_record(store, registry, "equipment", equipment_id)
+    if equipment["status"] == "maintenance" and active_lockout(store, equipment_id) is None:
+        transition_record(store, registry, "equipment", equipment_id, "operational", actor=actor)
+    return released
