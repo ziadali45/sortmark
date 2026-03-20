@@ -33,8 +33,8 @@ from sortmark.safety_queries import ppe_cost_by_item as ppe_cost_by_item
 from sortmark.safety_queries import risk_band_totals as risk_band_totals
 from sortmark.safety_queries import safety_summary as safety_summary
 from sortmark.safety_queries import trainings_expiring as trainings_expiring
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 INSPECTION_PASS_BP = 8000
@@ -51,9 +51,10 @@ def inspection_score_bp(items_passed: int, items_total: int) -> int:
     return ratio_bp(items_passed, items_total)
 
 
+@atomic
 def complete_inspection(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     inspection_id: int,
     *,
     completed_on: str,
@@ -73,47 +74,47 @@ def complete_inspection(
     inspection = get_record(store, registry, "safety-inspection", inspection_id)
     if completed_on < str(inspection["scheduled_on"]):
         raise ValidationError("completed_on must not be before scheduled_on")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "safety-inspection",
-            inspection_id,
-            {
-                "completed_on": completed_on,
-                "items_total": items_total,
-                "items_passed": items_passed,
-                "score_bp": score_bp,
-            },
-            actor=actor,
-        )
-        completed = transition_record(
-            store, registry, "safety-inspection", inspection_id, "completed", actor=actor
-        )
-        hazard: Record | None = None
-        if score_bp < INSPECTION_PASS_BP:
-            hazard_values: Record = {
-                "code": f"{inspection['code']}-HZ",
-                "facility_id": row_int(inspection, "facility_id"),
-                "title": f"Inspection {inspection['code']} scored {score_bp} bp",
-                "category": "other",
-                "severity": "major" if score_bp < INSPECTION_CRITICAL_BP else "minor",
-                "identified_on": completed_on,
-            }
-            if inspection["equipment_id"] is not None:
-                hazard_values["equipment_id"] = row_int(inspection, "equipment_id")
-            hazard = create_record(store, registry, "hazard", hazard_values, actor=actor)
-        return {
-            "inspection": completed,
+    update_record(
+        store,
+        registry,
+        "safety-inspection",
+        inspection_id,
+        {
+            "completed_on": completed_on,
+            "items_total": items_total,
+            "items_passed": items_passed,
             "score_bp": score_bp,
-            "passed": score_bp >= INSPECTION_PASS_BP,
-            "hazard": hazard,
+        },
+        actor=actor,
+    )
+    completed = transition_record(
+        store, registry, "safety-inspection", inspection_id, "completed", actor=actor
+    )
+    hazard: Record | None = None
+    if score_bp < INSPECTION_PASS_BP:
+        hazard_values: Record = {
+            "code": f"{inspection['code']}-HZ",
+            "facility_id": row_int(inspection, "facility_id"),
+            "title": f"Inspection {inspection['code']} scored {score_bp} bp",
+            "category": "other",
+            "severity": "major" if score_bp < INSPECTION_CRITICAL_BP else "minor",
+            "identified_on": completed_on,
         }
+        if inspection["equipment_id"] is not None:
+            hazard_values["equipment_id"] = row_int(inspection, "equipment_id")
+        hazard = create_record(store, registry, "hazard", hazard_values, actor=actor)
+    return {
+        "inspection": completed,
+        "score_bp": score_bp,
+        "passed": score_bp >= INSPECTION_PASS_BP,
+        "hazard": hazard,
+    }
 
 
+@atomic
 def conduct_drill(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     drill_id: int,
     *,
     conducted_on: str,
@@ -125,26 +126,23 @@ def conduct_drill(
     require_non_negative("participants", participants)
     drill = get_record(store, registry, "safety-drill", drill_id)
     compliance_bp = drill_compliance_bp(participants, row_int(drill, "expected_participants"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "safety-drill",
-            drill_id,
-            {
-                "conducted_on": conducted_on,
-                "participants": participants,
-                "compliance_bp": compliance_bp,
-            },
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "safety-drill", drill_id, "conducted", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "safety-drill",
+        drill_id,
+        {
+            "conducted_on": conducted_on,
+            "participants": participants,
+            "compliance_bp": compliance_bp,
+        },
+        actor=actor,
+    )
+    return transition_record(store, registry, "safety-drill", drill_id, "conducted", actor=actor)
 
 
 def overdue_drills_sweep(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Records:
     """Mark scheduled drills whose date has passed as overdue."""
     require_date("on_date", on_date)
@@ -166,7 +164,7 @@ def overdue_drills_sweep(
 
 def issue_ppe(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -205,7 +203,7 @@ def issue_ppe(
 
 def return_ppe(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     ppe_issue_id: int,
     *,
     returned_on: str,
@@ -232,7 +230,7 @@ def return_ppe(
 
 def complete_training(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     training_id: int,
     *,
     completed_on: str,
@@ -269,7 +267,7 @@ def complete_training(
 
 
 def expire_trainings(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Records:
     """Expire completed training whose validity has passed."""
     require_date("on_date", on_date)
