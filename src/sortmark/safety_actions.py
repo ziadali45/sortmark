@@ -2,13 +2,14 @@
 
 from sortmark.errors import ConflictError
 from sortmark.records import get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def overdue_actions_sweep(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Records:
     """Move open/in-progress actions past their due date to overdue."""
     require_date("on_date", on_date)
@@ -18,18 +19,17 @@ def overdue_actions_sweep(
         (on_date,),
     )
     swept: Records = []
-    with store.transaction():
-        for row in rows:
-            swept.append(
-                transition_record(
-                    store,
-                    registry,
-                    "incident-action",
-                    row_int(row, "id"),
-                    "overdue",
-                    actor=actor,
-                )
+    for row in rows:
+        swept.append(
+            transition_record(
+                store,
+                registry,
+                "incident-action",
+                row_int(row, "id"),
+                "overdue",
+                actor=actor,
             )
+        )
     return swept
 
 
@@ -48,7 +48,7 @@ def open_action_count(store: Store, incident_id: int) -> int:
 
 def resolve_incident(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     incident_id: int,
     *,
     actor: str = "cli",
