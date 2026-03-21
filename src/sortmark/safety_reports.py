@@ -141,6 +141,7 @@ def conduct_drill(
     return transition_record(store, registry, "safety-drill", drill_id, "conducted", actor=actor)
 
 
+@atomic
 def overdue_drills_sweep(
     store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Records:
@@ -152,13 +153,12 @@ def overdue_drills_sweep(
         (on_date,),
     )
     swept: Records = []
-    with store.transaction():
-        for row in rows:
-            swept.append(
-                transition_record(
-                    store, registry, "safety-drill", row_int(row, "id"), "overdue", actor=actor
-                )
+    for row in rows:
+        swept.append(
+            transition_record(
+                store, registry, "safety-drill", row_int(row, "id"), "overdue", actor=actor
             )
+        )
     return swept
 
 
@@ -201,6 +201,7 @@ def issue_ppe(
     return create_record(store, registry, "ppe-issue", prepared, actor=actor)
 
 
+@atomic
 def return_ppe(
     store: Store,
     registry: Registry,
@@ -214,20 +215,18 @@ def return_ppe(
     issue = get_record(store, registry, "ppe-issue", ppe_issue_id)
     if returned_on < str(issue["issued_on"]):
         raise ValidationError("returned_on must not be before issued_on")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "ppe-issue",
-            ppe_issue_id,
-            {"returned_on": returned_on},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "ppe-issue", ppe_issue_id, "returned", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "ppe-issue",
+        ppe_issue_id,
+        {"returned_on": returned_on},
+        actor=actor,
+    )
+    return transition_record(store, registry, "ppe-issue", ppe_issue_id, "returned", actor=actor)
 
 
+@atomic
 def complete_training(
     store: Store,
     registry: Registry,
@@ -252,20 +251,18 @@ def complete_training(
         raise ValidationError("score_bp must be between 0 and 10000")
     get_record(store, registry, "safety-training", training_id)
     target = "completed" if score_bp >= pass_bp else "failed"
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "safety-training",
-            training_id,
-            {"completed_on": completed_on, "expires_on": expires_on, "score_bp": score_bp},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "safety-training", training_id, target, actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "safety-training",
+        training_id,
+        {"completed_on": completed_on, "expires_on": expires_on, "score_bp": score_bp},
+        actor=actor,
+    )
+    return transition_record(store, registry, "safety-training", training_id, target, actor=actor)
 
 
+@atomic
 def expire_trainings(
     store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Records:
@@ -277,16 +274,15 @@ def expire_trainings(
         (on_date,),
     )
     expired: Records = []
-    with store.transaction():
-        for row in rows:
-            expired.append(
-                transition_record(
-                    store,
-                    registry,
-                    "safety-training",
-                    row_int(row, "id"),
-                    "expired",
-                    actor=actor,
-                )
+    for row in rows:
+        expired.append(
+            transition_record(
+                store,
+                registry,
+                "safety-training",
+                row_int(row, "id"),
+                "expired",
+                actor=actor,
             )
+        )
     return expired
