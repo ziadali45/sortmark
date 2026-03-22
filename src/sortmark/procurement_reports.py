@@ -8,14 +8,14 @@ basis points so a report never overstates what has arrived.
 from sortmark.money import ratio_bp
 from sortmark.procurement import fill_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import parse_date, require_date
 
 OPEN_ORDER_STATUSES = ("sent", "acknowledged", "partially_received")
 
 
-def open_orders(store: Store, registry: SpecRegistry) -> Records:
+def open_orders(store: Store, registry: Registry) -> Records:
     """Sent orders not yet fully received, soonest promised first.
 
     Order lines are read once and grouped by order, so the report
@@ -46,7 +46,7 @@ def open_orders(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def overdue_deliveries(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def overdue_deliveries(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Open orders promised before a date, most overdue first."""
     require_date("on_date", on_date)
     rows = []
@@ -57,7 +57,7 @@ def overdue_deliveries(store: Store, registry: SpecRegistry, *, on_date: str) ->
     return rows
 
 
-def requisition_pipeline(store: Store, registry: SpecRegistry) -> Records:
+def requisition_pipeline(store: Store, registry: Registry) -> Records:
     """Requisition counts and priced value grouped by status."""
     grouped: dict[str, Record] = {}
     for requisition in list_all_records(store, registry, "purchase-requisition"):
@@ -72,7 +72,7 @@ def requisition_pipeline(store: Store, registry: SpecRegistry) -> Records:
     return [grouped[status] for status in sorted(grouped)]
 
 
-def supplier_spend(store: Store, registry: SpecRegistry) -> Records:
+def supplier_spend(store: Store, registry: Registry) -> Records:
     """Ordered and invoiced cents grouped by supplier, largest first.
 
     Cancelled and draft orders commit nothing and stay out; void
@@ -110,7 +110,7 @@ def supplier_spend(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def invoice_exceptions(store: Store, registry: SpecRegistry) -> Records:
+def invoice_exceptions(store: Store, registry: Registry) -> Records:
     """Matches in exception, largest absolute variance first."""
     rows: Records = []
     matches = list_all_records(store, registry, "invoice-match", filters={"status": "exception"})
@@ -131,7 +131,7 @@ def invoice_exceptions(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def invoice_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> Records:
+def invoice_ageing(store: Store, registry: Registry, *, as_of: str) -> Records:
     """Unpaid supplier invoices bucketed by days past due.
 
     Buckets are current (not yet due), 1-30, 31-60, 61-90 and
@@ -161,7 +161,7 @@ def invoice_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> Recor
     return [grouped[name] for name in buckets]
 
 
-def receipt_summary(store: Store, registry: SpecRegistry) -> Records:
+def receipt_summary(store: Store, registry: Registry) -> Records:
     """Posted receipts grouped by order: quantities, rejects, value."""
     grouped: dict[int, Record] = {}
     receipts = list_all_records(store, registry, "goods-receipt", filters={"status": "posted"})

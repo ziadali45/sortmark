@@ -2,7 +2,7 @@
 
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store, filter_params
 
 STATUS_TABLES = frozenset(
@@ -94,7 +94,7 @@ def recovery_rate_bp(inbound_kg: int, baled_kg: int) -> int:
     return ratio_bp(baled_kg, inbound_kg)
 
 
-def status_counts(store: Store, table: str, registry: SpecRegistry | None = None) -> Records:
+def status_counts(store: Store, table: str, registry: Registry | None = None) -> Records:
     # With a registry, every entity table carrying a status column
     # is allowed; identifiers still come only from specs in code,
     # never from caller input. Without one, the static core set.
