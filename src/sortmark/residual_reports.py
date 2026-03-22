@@ -19,12 +19,12 @@ from sortmark.residual import (
     LEACHATE_PH_MAX_X10,
     LEACHATE_PH_MIN_X10,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def cell_standings(store: Store, registry: SpecRegistry) -> Records:
+def cell_standings(store: Store, registry: Registry) -> Records:
     """Live landfill cells by fill share, fullest first."""
     return store.query(
         "SELECT id AS cell_id, code, label, facility_id, contractor_id, status, "
@@ -41,7 +41,7 @@ def cell_standings(store: Store, registry: SpecRegistry) -> Records:
 
 
 def disposal_by_contractor(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Accepted disposal weight and cost grouped by contractor."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
@@ -66,7 +66,7 @@ def disposal_by_contractor(
 
 
 def disposal_by_stream(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Accepted disposal weight and cost grouped by residual stream."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
@@ -93,7 +93,7 @@ def disposal_by_stream(
 
 
 def monthly_disposal(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Accepted disposal by month: weight, tax and total cost."""
     clause, params = _facility_clause(facility_id, "facility_id")
@@ -112,7 +112,7 @@ def monthly_disposal(
     )
 
 
-def load_status_counts(store: Store, registry: SpecRegistry) -> Records:
+def load_status_counts(store: Store, registry: Registry) -> Records:
     """Disposal loads by status with weight and priced total."""
     return store.query(
         "SELECT status, COUNT(*) AS loads, "
@@ -122,7 +122,7 @@ def load_status_counts(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def credit_summary(store: Store, registry: SpecRegistry) -> Records:
+def credit_summary(store: Store, registry: Registry) -> Records:
     """Diversion credits by scheme and status with stored value."""
     return store.query(
         "SELECT scheme, status, COUNT(*) AS credits, "
@@ -133,7 +133,7 @@ def credit_summary(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def outstanding_credits(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def outstanding_credits(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Issued credits still redeemable, soonest expiry first."""
     require_date("on_date", on_date)
     return store.query(
@@ -148,7 +148,7 @@ def outstanding_credits(store: Store, registry: SpecRegistry, *, on_date: str) -
     )
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> Records:
+def target_standings(store: Store, registry: Registry) -> Records:
     """Diversion targets with achieved rate against each goal."""
     return store.query(
         "SELECT id AS target_id, code, facility_id, period_start, "
@@ -162,7 +162,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def leachate_summary(store: Store, registry: SpecRegistry) -> Record:
+def leachate_summary(store: Store, registry: Registry) -> Record:
     """Leachate verdict counts across live samples, in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS samples, "
@@ -202,7 +202,7 @@ def leachate_summary(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def flare_summary(store: Store, registry: SpecRegistry) -> Record:
+def flare_summary(store: Store, registry: Registry) -> Record:
     """Gas flare verdict counts and mean methane, in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS readings, "
@@ -238,7 +238,7 @@ def flare_summary(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def residual_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def residual_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined residual report: cells, cost, credits, verdicts."""
     require_date("on_date", on_date)
     totals = store.query_one(
