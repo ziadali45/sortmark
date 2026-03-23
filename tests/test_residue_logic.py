@@ -18,18 +18,18 @@ from sortmark.residue import (
     weight_charge_cents,
 )
 from sortmark.schema_env import ENV_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def env_registry(store: Store) -> SpecRegistry:
+def env_registry(store: Store) -> Registry:
     registry = build_registry()
     store.migrate(ENV_MIGRATIONS)
     return registry
 
 
-def seed(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -60,7 +60,7 @@ def seed(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 def plan(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     ids: dict[str, int],
     code: str,
     gross_kg: int,
@@ -150,7 +150,7 @@ def test_residue_net_kg() -> None:
         residue_net_kg(13000, 14000)
 
 
-def test_plan_prices_from_site_rates(store: Store, env_registry: SpecRegistry) -> None:
+def test_plan_prices_from_site_rates(store: Store, env_registry: Registry) -> None:
     ids = seed(store, env_registry)
     load = plan(store, env_registry, ids, "RES1", 24000)
     assert load["net_kg"] == 10000
@@ -160,7 +160,7 @@ def test_plan_prices_from_site_rates(store: Store, env_registry: SpecRegistry) -
         plan(store, env_registry, ids, "RES2", 14000)
 
 
-def test_dispatch_accept_flow(store: Store, env_registry: SpecRegistry) -> None:
+def test_dispatch_accept_flow(store: Store, env_registry: Registry) -> None:
     ids = seed(store, env_registry)
     load = plan(store, env_registry, ids, "RES1", 24000)
     load_id = int(str(load["id"]))
@@ -177,7 +177,7 @@ def test_dispatch_accept_flow(store: Store, env_registry: SpecRegistry) -> None:
         dispatch_residue_load(store, env_registry, load_id)
 
 
-def test_dispatch_capacity_enforced(store: Store, env_registry: SpecRegistry) -> None:
+def test_dispatch_capacity_enforced(store: Store, env_registry: Registry) -> None:
     ids = seed(store, env_registry)
     first = plan(store, env_registry, ids, "RES1", 34000)  # net 20000
     dispatch_residue_load(store, env_registry, int(str(first["id"])))
@@ -192,7 +192,7 @@ def test_dispatch_capacity_enforced(store: Store, env_registry: SpecRegistry) ->
     assert site_day_kg(store, ids["site_id"], "2026-12-26") == 6000
 
 
-def test_dispatch_blocked_when_site_suspended(store: Store, env_registry: SpecRegistry) -> None:
+def test_dispatch_blocked_when_site_suspended(store: Store, env_registry: Registry) -> None:
     ids = seed(store, env_registry)
     load = plan(store, env_registry, ids, "RES1", 24000)
     transition_record(store, env_registry, "disposal-site", ids["site_id"], "suspended")
@@ -200,7 +200,7 @@ def test_dispatch_blocked_when_site_suspended(store: Store, env_registry: SpecRe
         dispatch_residue_load(store, env_registry, int(str(load["id"])))
 
 
-def test_reject_then_replan(store: Store, env_registry: SpecRegistry) -> None:
+def test_reject_then_replan(store: Store, env_registry: Registry) -> None:
     ids = seed(store, env_registry)
     load = plan(store, env_registry, ids, "RES1", 24000)
     load_id = int(str(load["id"]))

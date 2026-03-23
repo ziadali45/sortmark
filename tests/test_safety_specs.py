@@ -14,12 +14,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_safety import SAFETY_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -31,7 +31,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """Two facilities, two users, a party, two machines, an incident."""
     facility = create_record(
         store,
@@ -124,7 +124,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
     }
 
 
-def test_safety_specs_register_nine_entities(registry: SpecRegistry) -> None:
+def test_safety_specs_register_nine_entities(registry: Registry) -> None:
     names = tuple(spec.name for spec in SAFETY_SPECS)
     assert names == (
         "safety-permit",
@@ -178,7 +178,7 @@ def test_safety_migrations_own_versions_24_to_26(store: Store) -> None:
     assert store.migrate(SAFETY_MIGRATIONS) == []
 
 
-def test_permit_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_permit_defaults_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     permit = create_record(
         store,
@@ -215,7 +215,7 @@ def test_permit_defaults_and_transitions(store: Store, registry: SpecRegistry) -
     assert get_by_code(store, registry, "safety-permit", "ptw1")["id"] == permit_id
 
 
-def test_permit_validation_rejects_bad_values(store: Store, registry: SpecRegistry) -> None:
+def test_permit_validation_rejects_bad_values(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base: dict[str, object] = {
         "code": "PTW2",
@@ -241,7 +241,7 @@ def test_permit_validation_rejects_bad_values(store: Store, registry: SpecRegist
         )
 
 
-def test_action_and_risk_spec_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_action_and_risk_spec_defaults(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     action = create_record(
         store,
@@ -287,7 +287,7 @@ def test_action_and_risk_spec_defaults(store: Store, registry: SpecRegistry) -> 
     assert assessment["status"] == "draft"
 
 
-def test_risk_matrix_axes_are_bounded(store: Store, registry: SpecRegistry) -> None:
+def test_risk_matrix_axes_are_bounded(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base: dict[str, object] = {
         "code": "RA2",
@@ -315,7 +315,7 @@ def test_risk_matrix_axes_are_bounded(store: Store, registry: SpecRegistry) -> N
     assert ok["consequence"] == 5
 
 
-def test_hazard_ppe_lockout_spec_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_hazard_ppe_lockout_spec_defaults(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     hazard = create_record(
         store,
@@ -400,7 +400,7 @@ def test_hazard_ppe_lockout_spec_defaults(store: Store, registry: SpecRegistry) 
         )
 
 
-def test_inspection_drill_training_spec_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_inspection_drill_training_spec_defaults(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     inspection = create_record(
         store,
