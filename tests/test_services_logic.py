@@ -21,7 +21,7 @@ from sortmark.services import (
     visit_score_bp,
 )
 from sortmark.services_reports import inspection_summary, uniform_balance
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_services_reports import seed_patrol
 from test_services_specs import (
@@ -34,7 +34,7 @@ from test_services_specs import (
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return services_registry()
 
 
@@ -277,7 +277,7 @@ def test_days_overdue_and_uniform_balance() -> None:
         uniform_balance(-1, 3)
 
 
-def test_generate_due_visits_exact(store: Store, registry: SpecRegistry) -> None:
+def test_generate_due_visits_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     result = generate_due_visits(
@@ -319,7 +319,7 @@ def test_generate_due_visits_exact(store: Store, registry: SpecRegistry) -> None
     assert len(list_records(store, registry, "service-visit")) == 4
 
 
-def test_generate_visits_ends_schedule(store: Store, registry: SpecRegistry) -> None:
+def test_generate_visits_ends_schedule(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = create_record(
         store,
@@ -354,7 +354,7 @@ def test_generate_visits_ends_schedule(store: Store, registry: SpecRegistry) -> 
         )
 
 
-def test_generate_visits_paused_refused(store: Store, registry: SpecRegistry) -> None:
+def test_generate_visits_paused_refused(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     transition_record(store, registry, "service-schedule", row_int(schedule, "id"), "paused")
@@ -369,7 +369,7 @@ def test_generate_visits_paused_refused(store: Store, registry: SpecRegistry) ->
     assert list_records(store, registry, "service-visit") == []
 
 
-def test_generate_visits_code_clash_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_generate_visits_code_clash_rolls_back(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     other = seed_schedule(store, registry, ids, code="CLN-OTHER")
@@ -390,7 +390,7 @@ def test_generate_visits_code_clash_rolls_back(store: Store, registry: SpecRegis
     assert unchanged["next_due_on"] == "2027-01-04"
 
 
-def test_complete_visit_scores_and_stores(store: Store, registry: SpecRegistry) -> None:
+def test_complete_visit_scores_and_stores(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     visit = seed_visit(store, registry, row_int(schedule, "id"))
@@ -414,7 +414,7 @@ def test_complete_visit_scores_and_stores(store: Store, registry: SpecRegistry) 
 
 
 def test_complete_visit_refusals_leave_visit_scheduled(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
@@ -433,7 +433,7 @@ def test_complete_visit_refusals_leave_visit_scheduled(
     assert unchanged["visited_on"] == ""
 
 
-def test_complete_waste_round_records_kg(store: Store, registry: SpecRegistry) -> None:
+def test_complete_waste_round_records_kg(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = create_record(
         store,
@@ -467,7 +467,7 @@ def test_complete_waste_round_records_kg(store: Store, registry: SpecRegistry) -
     assert done["score_bp"] == 10000
 
 
-def test_mark_visit_missed_credit_exact(store: Store, registry: SpecRegistry) -> None:
+def test_mark_visit_missed_credit_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     visit = seed_visit(store, registry, row_int(schedule, "id"))
@@ -483,7 +483,7 @@ def test_mark_visit_missed_credit_exact(store: Store, registry: SpecRegistry) ->
         mark_visit_missed(store, registry, row_int(visit, "id"), on_date="2027-01-08")
 
 
-def test_complete_patrol_coverage_exact(store: Store, registry: SpecRegistry) -> None:
+def test_complete_patrol_coverage_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     patrol = seed_patrol(store, registry, ids)
     # 11 of 14 checkpoints floors to 7857 bp.
@@ -495,7 +495,7 @@ def test_complete_patrol_coverage_exact(store: Store, registry: SpecRegistry) ->
         complete_patrol(store, registry, row_int(patrol, "id"), checkpoints_hit=14)
 
 
-def test_complete_patrol_refusals(store: Store, registry: SpecRegistry) -> None:
+def test_complete_patrol_refusals(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     patrol = seed_patrol(store, registry, ids)
     with pytest.raises(ValidationError):
@@ -508,7 +508,7 @@ def test_complete_patrol_refusals(store: Store, registry: SpecRegistry) -> None:
         complete_patrol(store, registry, row_int(patrol, "id"), checkpoints_hit=14)
 
 
-def test_complete_inspection_exact(store: Store, registry: SpecRegistry) -> None:
+def test_complete_inspection_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     inspection = create_record(
         store,
