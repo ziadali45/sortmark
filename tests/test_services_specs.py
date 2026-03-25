@@ -15,11 +15,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_services import SERVICE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def services_registry() -> SpecRegistry:
+def services_registry() -> Registry:
     """App registry plus services, exactly once either way.
 
     Before the slice is wired into the app the specs are absent and
@@ -42,7 +42,7 @@ def services_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return services_registry()
 
 
@@ -53,7 +53,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """One facility and one contractor party."""
     facility = create_record(
         store,
@@ -74,7 +74,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_schedule(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "CLN-WEEKLY"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "CLN-WEEKLY"
 ) -> dict[str, object]:
     """Weekly cleaning, 12 tasks, fee 45000 cents, grace 1 day."""
     return create_record(
@@ -127,7 +127,7 @@ def test_spec_names_and_tables() -> None:
     ]
 
 
-def test_registry_registers_services_once(registry: SpecRegistry) -> None:
+def test_registry_registers_services_once(registry: Registry) -> None:
     names = registry.names()
     for spec in SERVICE_SPECS:
         assert names.count(spec.name) == 1
@@ -141,7 +141,7 @@ def test_tables_created(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_schedule_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_schedule_defaults_and_code_lookup(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = create_record(
         store,
@@ -165,7 +165,7 @@ def test_schedule_defaults_and_code_lookup(store: Store, registry: SpecRegistry)
     assert found["id"] == schedule["id"]
 
 
-def test_schedule_rejects_bad_kind_and_frequency(store: Store, registry: SpecRegistry) -> None:
+def test_schedule_rejects_bad_kind_and_frequency(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {
         "code": "BAD1",
@@ -186,7 +186,7 @@ def test_schedule_rejects_bad_kind_and_frequency(store: Store, registry: SpecReg
 
 
 def seed_visit(
-    store: Store, registry: SpecRegistry, schedule_id: int, code: str = "CLN-20270104"
+    store: Store, registry: Registry, schedule_id: int, code: str = "CLN-20270104"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -201,7 +201,7 @@ def seed_visit(
     )
 
 
-def test_visit_defaults_and_transitions(store: Store, registry: SpecRegistry) -> None:
+def test_visit_defaults_and_transitions(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     visit = seed_visit(store, registry, row_int(schedule, "id"))
@@ -218,7 +218,7 @@ def test_visit_defaults_and_transitions(store: Store, registry: SpecRegistry) ->
         transition_record(store, registry, "service-visit", row_int(visit, "id"), "completed")
 
 
-def test_status_changes_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+def test_status_changes_only_via_transition(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     with pytest.raises(TransitionError):
@@ -239,7 +239,7 @@ def test_status_changes_only_via_transition(store: Store, registry: SpecRegistry
         transition_record(store, registry, "service-schedule", row_int(schedule, "id"), "active")
 
 
-def test_patrol_key_and_loan_specs(store: Store, registry: SpecRegistry) -> None:
+def test_patrol_key_and_loan_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     patrol = create_record(
         store,
@@ -299,7 +299,7 @@ def test_patrol_key_and_loan_specs(store: Store, registry: SpecRegistry) -> None
 
 
 def seed_uniform_item(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "UNI-HIVIS-M"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "UNI-HIVIS-M"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -317,7 +317,7 @@ def seed_uniform_item(
     )
 
 
-def test_uniform_and_inspection_specs(store: Store, registry: SpecRegistry) -> None:
+def test_uniform_and_inspection_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_uniform_item(store, registry, ids)
     assert item["status"] == "active"
@@ -375,7 +375,7 @@ def test_uniform_and_inspection_specs(store: Store, registry: SpecRegistry) -> N
         )
 
 
-def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_conflicts(store: Store, registry: Registry) -> None:
     from sortmark.errors import ConflictError
 
     ids = seed_base(store, registry)

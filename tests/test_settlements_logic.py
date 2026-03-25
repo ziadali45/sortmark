@@ -33,7 +33,7 @@ from sortmark.settlement_rules import (
     validate_tiers,
 )
 from sortmark.settlements import build_settlement, delivered_kg
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
@@ -207,13 +207,13 @@ def test_settlement_totals_exact() -> None:
 
 
 @pytest.fixture()
-def cregistry(store: Store) -> SpecRegistry:
+def cregistry(store: Store) -> Registry:
     registry = build_registry()
     store.migrate(COMMERCIAL_MIGRATIONS)
     return registry
 
 
-def seed_shipments(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_shipments(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -256,7 +256,7 @@ def seed_shipments(store: Store, registry: SpecRegistry) -> dict[str, int]:
     return ids
 
 
-def test_build_settlement_from_delivered_only(store: Store, cregistry: SpecRegistry) -> None:
+def test_build_settlement_from_delivered_only(store: Store, cregistry: Registry) -> None:
     ids = seed_shipments(store, cregistry)
     kg, count = delivered_kg(
         store,
@@ -320,7 +320,7 @@ def test_build_settlement_from_delivered_only(store: Store, cregistry: SpecRegis
         )
 
 
-def test_settlement_reports_aggregate_in_sql(store: Store, cregistry: SpecRegistry) -> None:
+def test_settlement_reports_aggregate_in_sql(store: Store, cregistry: Registry) -> None:
     ids = seed_shipments(store, cregistry)
     base = {"party_id": ids["party_id"], "material_id": ids["material_id"]}
     create_record(
@@ -391,7 +391,7 @@ def test_settlement_reports_aggregate_in_sql(store: Store, cregistry: SpecRegist
     assert totals["cancelled"]["settlements"] == 1
 
 
-def test_rebate_and_deduction_reports(store: Store, cregistry: SpecRegistry) -> None:
+def test_rebate_and_deduction_reports(store: Store, cregistry: Registry) -> None:
     ids = seed_shipments(store, cregistry)
     base = {
         "party_id": ids["party_id"],
