@@ -6,13 +6,13 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.timber_ops import run_chip, start_chip_batch, void_chip_batch
 from timber_seed import seed_base, seed_lot, seed_stock_lots
 
 
-def test_start_and_run_chip_exact_yields(store: Store, registry: SpecRegistry) -> None:
+def test_start_and_run_chip_exact_yields(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     chip_lot, mulch_lot = seed_stock_lots(store, registry, facility_id, source_id)
     assert chip_lot["status"] == "available"
@@ -30,7 +30,7 @@ def test_start_and_run_chip_exact_yields(store: Store, registry: SpecRegistry) -
     assert lot["status"] == "chipped"
 
 
-def test_run_chip_reports_yields(store: Store, registry: SpecRegistry) -> None:
+def test_run_chip_reports_yields(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     lot = seed_lot(store, registry, facility_id, source_id)
     started = start_chip_batch(
@@ -81,7 +81,7 @@ def test_run_chip_reports_yields(store: Store, registry: SpecRegistry) -> None:
         )
 
 
-def test_void_chip_batch_returns_lot(store: Store, registry: SpecRegistry) -> None:
+def test_void_chip_batch_returns_lot(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     lot = seed_lot(store, registry, facility_id, source_id)
     started = start_chip_batch(
@@ -111,7 +111,7 @@ def test_void_chip_batch_returns_lot(store: Store, registry: SpecRegistry) -> No
     assert cast(dict[str, object], restarted["batch"])["status"] == "chipping"
 
 
-def test_chip_guards(store: Store, registry: SpecRegistry) -> None:
+def test_chip_guards(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     rejected = seed_lot(store, registry, facility_id, source_id, code="LOT-R", moisture_bp=3600)
     assert rejected["status"] == "rejected"
@@ -167,7 +167,7 @@ def test_chip_guards(store: Store, registry: SpecRegistry) -> None:
     assert still["status"] == "chipping"
 
 
-def test_painted_lot_cannot_become_mulch(store: Store, registry: SpecRegistry) -> None:
+def test_painted_lot_cannot_become_mulch(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     lot = seed_lot(store, registry, facility_id, source_id, paint_bp=500)
     assert lot["grade_band"] == "painted"
