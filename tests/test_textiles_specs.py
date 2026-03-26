@@ -13,12 +13,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_textiles import TEXTILES_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from textiles_seed import seed_facility, seed_grade, seed_lot, seed_source
 
 
-def test_textiles_specs_registered_with_migrations(store: Store, registry: SpecRegistry) -> None:
+def test_textiles_specs_registered_with_migrations(store: Store, registry: Registry) -> None:
     assert [spec.name for spec in TEXTILES_SPECS] == [
         "textile-source",
         "textile-lot",
@@ -38,7 +38,7 @@ def test_textiles_specs_registered_with_migrations(store: Store, registry: SpecR
     assert store.foreign_key_violations() == []
 
 
-def test_source_lot_and_grade_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_source_lot_and_grade_defaults(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     source = get_record(store, registry, "textile-source", source_id)
@@ -62,7 +62,7 @@ def test_source_lot_and_grade_defaults(store: Store, registry: SpecRegistry) -> 
     assert grade["status"] == "draft"
 
 
-def test_run_batch_order_bale_and_target_records(store: Store, registry: SpecRegistry) -> None:
+def test_run_batch_order_bale_and_target_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -148,7 +148,7 @@ def test_run_batch_order_bale_and_target_records(store: Store, registry: SpecReg
     assert [row["code"] for row in listed] == ["TGT2026"]
 
 
-def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+def test_status_moves_only_via_transition(store: Store, registry: Registry) -> None:
     grade_id = seed_grade(store, registry, activate=False)
     with pytest.raises(TransitionError):
         update_record(store, registry, "fibre-grade", grade_id, {"status": "active"})
@@ -162,7 +162,7 @@ def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) 
         transition_record(store, registry, "fibre-grade", grade_id, "active")
 
 
-def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry) -> None:
+def test_create_cannot_skip_initial_status(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     with pytest.raises(TransitionError):
@@ -181,7 +181,7 @@ def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry)
     assert list_records(store, registry, "textile-lot") == []
 
 
-def test_lot_and_bale_transition_paths(store: Store, registry: SpecRegistry) -> None:
+def test_lot_and_bale_transition_paths(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -214,7 +214,7 @@ def test_lot_and_bale_transition_paths(store: Store, registry: SpecRegistry) -> 
     assert sold["status"] == "sold"
 
 
-def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None:
+def test_field_validation_is_exact(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         seed_source(store, registry, facility_id, code="BAD1", kind="skip")
@@ -252,7 +252,7 @@ def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None
         )
 
 
-def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_conflicts(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     seed_source(store, registry, facility_id)
     with pytest.raises(ConflictError):
