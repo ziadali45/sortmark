@@ -4,7 +4,7 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.textiles_ops import (
     close_textile_target,
@@ -14,16 +14,10 @@ from sortmark.textiles_ops import (
     press_fibre_bale,
     set_textile_target,
 )
-from textiles_seed import (
-    seed_facility,
-    seed_grade,
-    seed_lot,
-    seed_sorted_lot,
-    seed_source,
-)
+from textiles_seed import seed_facility, seed_grade, seed_lot, seed_sorted_lot, seed_source
 
 
-def test_grade_batch_prices_by_wear_band(store: Store, registry: SpecRegistry) -> None:
+def test_grade_batch_prices_by_wear_band(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_sorted_lot(store, registry, facility_id, source_id)
@@ -62,7 +56,7 @@ def test_grade_batch_prices_by_wear_band(store: Store, registry: SpecRegistry) -
     assert downgrade["total_cents"] == 600
 
 
-def test_grade_batch_refuses_unsorted_lot(store: Store, registry: SpecRegistry) -> None:
+def test_grade_batch_refuses_unsorted_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -81,7 +75,7 @@ def test_grade_batch_refuses_unsorted_lot(store: Store, registry: SpecRegistry) 
     assert list_records(store, registry, "garment-reuse-batch") == []
 
 
-def test_rag_order_plans_and_completes(store: Store, registry: SpecRegistry) -> None:
+def test_rag_order_plans_and_completes(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_sorted_lot(store, registry, facility_id, source_id)
@@ -112,7 +106,7 @@ def test_rag_order_plans_and_completes(store: Store, registry: SpecRegistry) -> 
         complete_rag_cutting(store, registry, order_id, output_kg=430)
 
 
-def test_rag_completion_refuses_output_past_input(store: Store, registry: SpecRegistry) -> None:
+def test_rag_completion_refuses_output_past_input(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_sorted_lot(store, registry, facility_id, source_id)
@@ -137,7 +131,7 @@ def test_rag_completion_refuses_output_past_input(store: Store, registry: SpecRe
     assert stored["output_kg"] == 0
 
 
-def test_press_bale_snapshots_grade_price(store: Store, registry: SpecRegistry) -> None:
+def test_press_bale_snapshots_grade_price(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_sorted_lot(store, registry, facility_id, source_id)
@@ -175,7 +169,7 @@ def test_press_bale_snapshots_grade_price(store: Store, registry: SpecRegistry) 
 
 
 def test_press_bale_refuses_low_purity_and_draft_grade(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     grade_id = seed_grade(store, registry, min_purity_bp=8000)
@@ -205,7 +199,7 @@ def test_press_bale_refuses_low_purity_and_draft_grade(
     assert list_records(store, registry, "fibre-bale") == []
 
 
-def test_target_sets_weekly_rate_and_closes_met(store: Store, registry: SpecRegistry) -> None:
+def test_target_sets_weekly_rate_and_closes_met(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     result = set_textile_target(
         store,
@@ -232,7 +226,7 @@ def test_target_sets_weekly_rate_and_closes_met(store: Store, registry: SpecRegi
         close_textile_target(store, registry, target_id, current_kg=512500)
 
 
-def test_target_closes_missed_with_shortfall(store: Store, registry: SpecRegistry) -> None:
+def test_target_closes_missed_with_shortfall(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     result = set_textile_target(
         store,

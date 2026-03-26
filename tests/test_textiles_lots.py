@@ -4,7 +4,7 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.textiles import receive_textile_lot, record_sorting_run, void_sorting_run
 from textiles_seed import seed_facility, seed_lot, seed_sorted_lot, seed_source
@@ -12,7 +12,7 @@ from textiles_seed import seed_facility, seed_lot, seed_sorted_lot, seed_source
 
 def receive(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     source_id: int,
     **overrides: object,
@@ -33,7 +33,7 @@ def receive(
     return receive_textile_lot(store, registry, **values)  # type: ignore[arg-type]
 
 
-def test_receive_lot_derives_net_and_fibre(store: Store, registry: SpecRegistry) -> None:
+def test_receive_lot_derives_net_and_fibre(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     result = receive(store, registry, facility_id, source_id)
@@ -48,7 +48,7 @@ def test_receive_lot_derives_net_and_fibre(store: Store, registry: SpecRegistry)
     assert lot["net_kg"] == 1800
 
 
-def test_receive_over_limit_lot_is_rejected(store: Store, registry: SpecRegistry) -> None:
+def test_receive_over_limit_lot_is_rejected(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id, contamination_limit_bp=1500)
     result = receive(store, registry, facility_id, source_id, contamination_bp=2000)
@@ -63,7 +63,7 @@ def test_receive_over_limit_lot_is_rejected(store: Store, registry: SpecRegistry
 
 
 def test_receive_refuses_bad_composition_and_paused_source(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
@@ -76,7 +76,7 @@ def test_receive_refuses_bad_composition_and_paused_source(
     assert list_records(store, registry, "textile-lot") == []
 
 
-def test_receive_refuses_source_at_another_facility(store: Store, registry: SpecRegistry) -> None:
+def test_receive_refuses_source_at_another_facility(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     source_id = seed_source(store, registry, other_id)
@@ -84,7 +84,7 @@ def test_receive_refuses_source_at_another_facility(store: Store, registry: Spec
         receive(store, registry, facility_id, source_id)
 
 
-def test_sorting_run_derives_yield_and_sorts_lot(store: Store, registry: SpecRegistry) -> None:
+def test_sorting_run_derives_yield_and_sorts_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -124,7 +124,7 @@ def test_sorting_run_derives_yield_and_sorts_lot(store: Store, registry: SpecReg
         )
 
 
-def test_sorting_run_refuses_input_past_net(store: Store, registry: SpecRegistry) -> None:
+def test_sorting_run_refuses_input_past_net(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -147,7 +147,7 @@ def test_sorting_run_refuses_input_past_net(store: Store, registry: SpecRegistry
     assert lot["status"] == "received"
 
 
-def test_void_sorting_run_reopens_lot(store: Store, registry: SpecRegistry) -> None:
+def test_void_sorting_run_reopens_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, facility_id)
     lot_id = seed_sorted_lot(store, registry, facility_id, source_id)
