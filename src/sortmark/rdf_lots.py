@@ -20,13 +20,13 @@ from sortmark.rdf import (
     calorific_band,
 )
 from sortmark.records import create_record, get_record, require_at_facility
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_choice
 
 
 def _batch_at_facility(
-    store: Store, registry: SpecRegistry, batch_id: int | None, facility_id: int
+    store: Store, registry: Registry, batch_id: int | None, facility_id: int
 ) -> None:
     """Refuse a lot booked against another facility's batch."""
     if batch_id is None:
@@ -35,9 +35,10 @@ def _batch_at_facility(
     require_at_facility(batch, facility_id, "rdf batch")
 
 
+@atomic
 def book_rdf_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -66,24 +67,23 @@ def book_rdf_bale(
         grams, price, calorific_kj_per_kg, chlorine_bp, moisture_bp, volume_litres
     )
     density = bale_density_kg_per_m3(grams, volume_litres) if volume_litres else 450
-    with store.transaction():
-        _batch_at_facility(store, registry, rdf_batch_id, facility_id)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "grade": grade,
-            "grams": grams,
-            "volume_litres": volume_litres,
-            "calorific_kj_per_kg": calorific_kj_per_kg,
-            "moisture_bp": moisture_bp,
-            "chlorine_bp": chlorine_bp,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if rdf_batch_id is not None:
-            values["rdf_batch_id"] = rdf_batch_id
-        bale = create_record(store, registry, "rdf-bale", values, actor=actor)
+    _batch_at_facility(store, registry, rdf_batch_id, facility_id)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "label": label,
+        "grade": grade,
+        "grams": grams,
+        "volume_litres": volume_litres,
+        "calorific_kj_per_kg": calorific_kj_per_kg,
+        "moisture_bp": moisture_bp,
+        "chlorine_bp": chlorine_bp,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if rdf_batch_id is not None:
+        values["rdf_batch_id"] = rdf_batch_id
+    bale = create_record(store, registry, "rdf-bale", values, actor=actor)
     return {
         "bale": bale,
         "price_cents_per_kg": price,
@@ -94,9 +94,10 @@ def book_rdf_bale(
     }
 
 
+@atomic
 def book_aggregate_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -121,23 +122,22 @@ def book_aggregate_lot(
     require_non_negative("price_cents_per_kg", price_cents_per_kg)
     price = price_cents_per_kg or aggregate_price_cents_per_kg(aggregate_type)
     total = aggregate_value_cents(grams, price, grading, fines_bp, contamination_bp)
-    with store.transaction():
-        _batch_at_facility(store, registry, rdf_batch_id, facility_id)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "label": label,
-            "aggregate_type": aggregate_type,
-            "grading": grading,
-            "grams": grams,
-            "fines_bp": fines_bp,
-            "contamination_bp": contamination_bp,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if rdf_batch_id is not None:
-            values["rdf_batch_id"] = rdf_batch_id
-        lot = create_record(store, registry, "aggregate-lot", values, actor=actor)
+    _batch_at_facility(store, registry, rdf_batch_id, facility_id)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "label": label,
+        "aggregate_type": aggregate_type,
+        "grading": grading,
+        "grams": grams,
+        "fines_bp": fines_bp,
+        "contamination_bp": contamination_bp,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if rdf_batch_id is not None:
+        values["rdf_batch_id"] = rdf_batch_id
+    lot = create_record(store, registry, "aggregate-lot", values, actor=actor)
     return {
         "lot": lot,
         "price_cents_per_kg": price,

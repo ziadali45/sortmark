@@ -10,16 +10,16 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date, require_percent_bp
 
 
-def order_lines(store: Store, registry: SpecRegistry, order_id: int) -> Records:
+def order_lines(store: Store, registry: Registry, order_id: int) -> Records:
     return list_all_records(store, registry, "purchase-order-line", filters={"order_id": order_id})
 
 
-def received_value_cents(store: Store, registry: SpecRegistry, order_id: int) -> int:
+def received_value_cents(store: Store, registry: Registry, order_id: int) -> int:
     """Value of everything received on an order at ordered prices."""
     return sum(
         row_int(line, "quantity_received") * row_int(line, "unit_cost_cents")
@@ -27,9 +27,10 @@ def received_value_cents(store: Store, registry: SpecRegistry, order_id: int) ->
     )
 
 
+@atomic
 def match_supplier_invoice(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     invoice_id: int,
     *,
     code: str,
@@ -47,75 +48,74 @@ def match_supplier_invoice(
     """
     require_date("matched_on", matched_on)
     require_percent_bp("tolerance_bp", tolerance_bp)
-    with store.transaction():
-        invoice = get_record(store, registry, "supplier-invoice", invoice_id)
-        if str(invoice["status"]) not in ("received", "disputed"):
-            raise ConflictError(
-                f"supplier invoice {invoice['code']} is {invoice['status']}, not matchable"
-            )
-        if invoice["order_id"] is None:
-            raise ConflictError(f"supplier invoice {invoice['code']} has no purchase order")
-        order_id = row_int(invoice, "order_id")
-        order = get_record(store, registry, "purchase-order", order_id)
-        if row_int(order, "party_id") != row_int(invoice, "party_id"):
-            raise ConflictError("supplier invoice and order belong to different parties")
-        invoiced = row_int(invoice, "amount_cents") - row_int(invoice, "tax_cents")
-        if invoiced < 0:
-            raise ValidationError("tax_cents cannot exceed amount_cents")
-        decision = match_decision(
-            invoiced_cents=invoiced,
-            received_value_cents=received_value_cents(store, registry, order_id),
-            tolerance_bp=tolerance_bp,
+    invoice = get_record(store, registry, "supplier-invoice", invoice_id)
+    if str(invoice["status"]) not in ("received", "disputed"):
+        raise ConflictError(
+            f"supplier invoice {invoice['code']} is {invoice['status']}, not matchable"
         )
-        match = create_record(
+    if invoice["order_id"] is None:
+        raise ConflictError(f"supplier invoice {invoice['code']} has no purchase order")
+    order_id = row_int(invoice, "order_id")
+    order = get_record(store, registry, "purchase-order", order_id)
+    if row_int(order, "party_id") != row_int(invoice, "party_id"):
+        raise ConflictError("supplier invoice and order belong to different parties")
+    invoiced = row_int(invoice, "amount_cents") - row_int(invoice, "tax_cents")
+    if invoiced < 0:
+        raise ValidationError("tax_cents cannot exceed amount_cents")
+    decision = match_decision(
+        invoiced_cents=invoiced,
+        received_value_cents=received_value_cents(store, registry, order_id),
+        tolerance_bp=tolerance_bp,
+    )
+    match = create_record(
+        store,
+        registry,
+        "invoice-match",
+        {
+            "code": code,
+            "invoice_id": invoice_id,
+            "order_id": order_id,
+            "invoiced_cents": decision.invoiced_cents,
+            "received_value_cents": decision.received_value_cents,
+            "variance_cents": decision.variance_cents,
+            "tolerance_bp": tolerance_bp,
+            "matched_on": matched_on,
+        },
+        actor=actor,
+    )
+    match_target = "matched" if decision.within_tolerance else "exception"
+    match = transition_record(
+        store, registry, "invoice-match", row_int(match, "id"), match_target, actor=actor
+    )
+    if decision.within_tolerance:
+        update_record(
             store,
             registry,
-            "invoice-match",
-            {
-                "code": code,
-                "invoice_id": invoice_id,
-                "order_id": order_id,
-                "invoiced_cents": decision.invoiced_cents,
-                "received_value_cents": decision.received_value_cents,
-                "variance_cents": decision.variance_cents,
-                "tolerance_bp": tolerance_bp,
-                "matched_on": matched_on,
-            },
+            "supplier-invoice",
+            invoice_id,
+            {"matched_cents": decision.invoiced_cents},
             actor=actor,
         )
-        match_target = "matched" if decision.within_tolerance else "exception"
-        match = transition_record(
-            store, registry, "invoice-match", row_int(match, "id"), match_target, actor=actor
+        invoice = transition_record(
+            store, registry, "supplier-invoice", invoice_id, "matched", actor=actor
         )
-        if decision.within_tolerance:
-            update_record(
-                store,
-                registry,
-                "supplier-invoice",
-                invoice_id,
-                {"matched_cents": decision.invoiced_cents},
-                actor=actor,
-            )
-            invoice = transition_record(
-                store, registry, "supplier-invoice", invoice_id, "matched", actor=actor
-            )
-        elif str(invoice["status"]) != "disputed":
-            invoice = transition_record(
-                store, registry, "supplier-invoice", invoice_id, "disputed", actor=actor
-            )
+    elif str(invoice["status"]) != "disputed":
+        invoice = transition_record(
+            store, registry, "supplier-invoice", invoice_id, "disputed", actor=actor
+        )
     return {"match": match, "invoice": invoice, "decision": decision}
 
 
+@atomic
 def approve_supplier_invoice(
-    store: Store, registry: SpecRegistry, invoice_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, invoice_id: int, *, actor: str = "cli"
 ) -> Record:
     """Approve a matched supplier invoice for payment."""
-    with store.transaction():
-        invoice = get_record(store, registry, "supplier-invoice", invoice_id)
-        if str(invoice["status"]) != "matched":
-            raise ConflictError(
-                f"supplier invoice {invoice['code']} is {invoice['status']}, not matched"
-            )
-        return transition_record(
-            store, registry, "supplier-invoice", invoice_id, "approved", actor=actor
+    invoice = get_record(store, registry, "supplier-invoice", invoice_id)
+    if str(invoice["status"]) != "matched":
+        raise ConflictError(
+            f"supplier invoice {invoice['code']} is {invoice['status']}, not matched"
         )
+    return transition_record(
+        store, registry, "supplier-invoice", invoice_id, "approved", actor=actor
+    )

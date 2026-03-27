@@ -24,8 +24,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 
 @dataclass(frozen=True)
@@ -131,7 +131,7 @@ def site_day_kg(store: Store, disposal_site_id: int, on_date: str) -> int:
 
 def plan_residue_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -158,7 +158,7 @@ def plan_residue_load(
 
 def dispatch_residue_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",
@@ -186,9 +186,10 @@ def dispatch_residue_load(
     return transition_record(store, registry, "residue-load", load_id, "dispatched", actor=actor)
 
 
+@atomic
 def accept_residue_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     accepted_on: str,
@@ -200,16 +201,15 @@ def accept_residue_load(
         raise ValidationError(
             f"accepted_on ({accepted_on}) is before dispatched_on ({load['dispatched_on']})"
         )
-    with store.transaction():
-        transition_record(store, registry, "residue-load", load_id, "accepted", actor=actor)
-        return update_record(
-            store, registry, "residue-load", load_id, {"accepted_on": accepted_on}, actor=actor
-        )
+    transition_record(store, registry, "residue-load", load_id, "accepted", actor=actor)
+    return update_record(
+        store, registry, "residue-load", load_id, {"accepted_on": accepted_on}, actor=actor
+    )
 
 
 def reject_residue_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",

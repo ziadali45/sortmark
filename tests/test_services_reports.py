@@ -35,7 +35,7 @@ from sortmark.services_reports import (
     sweep_services,
     uniform_balances,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_services_specs import (
     seed_base,
@@ -47,7 +47,7 @@ from test_services_specs import (
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return services_registry()
 
 
@@ -59,7 +59,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
 
 
 def seed_key(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], copies: int = 3
+    store: Store, registry: Registry, ids: dict[str, int], copies: int = 3
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -74,7 +74,7 @@ def seed_key(
     )
 
 
-def test_loan_and_return_key_counts(store: Store, registry: SpecRegistry) -> None:
+def test_loan_and_return_key_counts(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     key = seed_key(store, registry, ids)
     loan = loan_key(
@@ -101,7 +101,7 @@ def test_loan_and_return_key_counts(store: Store, registry: SpecRegistry) -> Non
         return_key(store, registry, row_int(loan, "id"), returned_on="2027-01-06")
 
 
-def test_loan_key_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+def test_loan_key_refusals_roll_back(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     key = seed_key(store, registry, ids, copies=1)
     loan_key(
@@ -160,7 +160,7 @@ def test_loan_key_refusals_roll_back(store: Store, registry: SpecRegistry) -> No
         )
 
 
-def test_report_key_lost_and_overdue_loans(store: Store, registry: SpecRegistry) -> None:
+def test_report_key_lost_and_overdue_loans(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     key = seed_key(store, registry, ids)
     first = loan_key(
@@ -202,7 +202,7 @@ def test_report_key_lost_and_overdue_loans(store: Store, registry: SpecRegistry)
     assert get_record(store, registry, "site-key", row_int(key, "id"))["copies_out"] == 0
 
 
-def test_issue_and_return_uniform_balance(store: Store, registry: SpecRegistry) -> None:
+def test_issue_and_return_uniform_balance(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_uniform_item(store, registry, ids)
     issue = issue_uniform(
@@ -238,7 +238,7 @@ def test_issue_and_return_uniform_balance(store: Store, registry: SpecRegistry) 
         return_uniform(store, registry, row_int(issue, "id"), quantity=1, returned_on="2027-01-23")
 
 
-def test_uniform_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+def test_uniform_refusals_roll_back(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     item = seed_uniform_item(store, registry, ids)
     # Over-issue: stock 20, asking 21 leaves stock and issues untouched.
@@ -294,7 +294,7 @@ def test_uniform_refusals_roll_back(store: Store, registry: SpecRegistry) -> Non
         )
 
 
-def test_sweep_services_marks_missed_with_credits(store: Store, registry: SpecRegistry) -> None:
+def test_sweep_services_marks_missed_with_credits(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     generate_due_visits(
@@ -323,7 +323,7 @@ def test_sweep_services_marks_missed_with_credits(store: Store, registry: SpecRe
     assert [(row["code"], row["days_overdue"]) for row in overdue] == [("CLN-20270118", 2)]
 
 
-def test_schedule_performance_and_credit_totals(store: Store, registry: SpecRegistry) -> None:
+def test_schedule_performance_and_credit_totals(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     generate_due_visits(
@@ -356,7 +356,7 @@ def test_schedule_performance_and_credit_totals(store: Store, registry: SpecRegi
 
 
 def seed_patrol(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "PAT1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "PAT1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -373,7 +373,7 @@ def seed_patrol(
     )
 
 
-def test_patrol_and_uniform_reports(store: Store, registry: SpecRegistry) -> None:
+def test_patrol_and_uniform_reports(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     first = seed_patrol(store, registry, ids)
     complete_patrol(store, registry, row_int(first, "id"), checkpoints_hit=11)
@@ -435,7 +435,7 @@ def test_services_command_permissions() -> None:
     }
 
 
-def test_services_cli_handlers(store: Store, registry: SpecRegistry) -> None:
+def test_services_cli_handlers(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     parser = argparse.ArgumentParser()
