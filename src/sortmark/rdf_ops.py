@@ -36,45 +36,45 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 
+@atomic
 def accept_rdf_feedstock(
-    store: Store, registry: SpecRegistry, feedstock_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, feedstock_id: int, *, actor: str = "cli"
 ) -> Record:
     """Gate a received feedstock load and value its expected RDF.
 
     The verdict comes from its chlorine, moisture and inert
     shares; expectation, total and status land together.
     """
-    with store.transaction():
-        feedstock = get_record(store, registry, "rdf-feedstock", feedstock_id)
-        if str(feedstock["status"]) not in ("received", "quarantined"):
-            raise ConflictError(f"rdf feedstock {feedstock['code']} is {feedstock['status']}")
-        chlorine = row_int(feedstock, "chlorine_bp")
-        moisture = row_int(feedstock, "moisture_bp")
-        inert = row_int(feedstock, "inert_bp")
-        verdict = feedstock_verdict(chlorine, moisture, inert)
-        category = str(feedstock["category"])
-        gross = row_int(feedstock, "gross_grams")
-        expected = expected_rdf_grams(gross, category)
-        total = feedstock_value_cents(gross, category)
-        update_record(
-            store,
-            registry,
-            "rdf-feedstock",
-            feedstock_id,
-            {"expected_rdf_grams": expected, "total_cents": total},
-            actor=actor,
+    feedstock = get_record(store, registry, "rdf-feedstock", feedstock_id)
+    if str(feedstock["status"]) not in ("received", "quarantined"):
+        raise ConflictError(f"rdf feedstock {feedstock['code']} is {feedstock['status']}")
+    chlorine = row_int(feedstock, "chlorine_bp")
+    moisture = row_int(feedstock, "moisture_bp")
+    inert = row_int(feedstock, "inert_bp")
+    verdict = feedstock_verdict(chlorine, moisture, inert)
+    category = str(feedstock["category"])
+    gross = row_int(feedstock, "gross_grams")
+    expected = expected_rdf_grams(gross, category)
+    total = feedstock_value_cents(gross, category)
+    update_record(
+        store,
+        registry,
+        "rdf-feedstock",
+        feedstock_id,
+        {"expected_rdf_grams": expected, "total_cents": total},
+        actor=actor,
+    )
+    target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
+    if target == str(feedstock["status"]):
+        updated = get_record(store, registry, "rdf-feedstock", feedstock_id)
+    else:
+        updated = transition_record(
+            store, registry, "rdf-feedstock", feedstock_id, target, actor=actor
         )
-        target = {"accept": "accepted", "quarantine": "quarantined", "reject": "rejected"}[verdict]
-        if target == str(feedstock["status"]):
-            updated = get_record(store, registry, "rdf-feedstock", feedstock_id)
-        else:
-            updated = transition_record(
-                store, registry, "rdf-feedstock", feedstock_id, target, actor=actor
-            )
     return {
         "feedstock": updated,
         "verdict": verdict,
@@ -84,9 +84,10 @@ def accept_rdf_feedstock(
     }
 
 
+@atomic
 def complete_rdf_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     rdf_grams: int,
@@ -104,43 +105,40 @@ def complete_rdf_batch(
     require_non_negative("aggregate_grams", aggregate_grams)
     require_non_negative("fines_grams", fines_grams)
     require_non_negative("reject_grams", reject_grams)
-    with store.transaction():
-        batch = get_record(store, registry, "rdf-batch", batch_id)
-        if str(batch["status"]) not in ("planned", "in_progress"):
-            raise ConflictError(f"rdf batch {batch['code']} is {batch['status']}")
-        input_grams = row_int(batch, "input_grams")
-        require_positive("input_grams", input_grams)
-        loss = batch_loss_grams(input_grams, rdf_grams, aggregate_grams, fines_grams, reject_grams)
-        category = "mixed"
-        feedstock_id = batch["rdf_feedstock_id"]
-        if feedstock_id is not None:
-            feedstock = get_record(store, registry, "rdf-feedstock", int(str(feedstock_id)))
-            require_at_facility(feedstock, row_int(batch, "facility_id"), "rdf feedstock")
-            if str(feedstock["status"]) not in ("accepted", "processed"):
-                raise ConflictError(f"rdf feedstock {feedstock['code']} is {feedstock['status']}")
-            if input_grams > row_int(feedstock, "gross_grams"):
-                raise ValidationError("input_grams exceeds the feedstock gross_grams")
-            category = str(feedstock["category"])
-        update_record(
-            store,
-            registry,
-            "rdf-batch",
-            batch_id,
-            {
-                "rdf_grams": rdf_grams,
-                "aggregate_grams": aggregate_grams,
-                "fines_grams": fines_grams,
-                "reject_grams": reject_grams,
-            },
-            actor=actor,
+    batch = get_record(store, registry, "rdf-batch", batch_id)
+    if str(batch["status"]) not in ("planned", "in_progress"):
+        raise ConflictError(f"rdf batch {batch['code']} is {batch['status']}")
+    input_grams = row_int(batch, "input_grams")
+    require_positive("input_grams", input_grams)
+    loss = batch_loss_grams(input_grams, rdf_grams, aggregate_grams, fines_grams, reject_grams)
+    category = "mixed"
+    feedstock_id = batch["rdf_feedstock_id"]
+    if feedstock_id is not None:
+        feedstock = get_record(store, registry, "rdf-feedstock", int(str(feedstock_id)))
+        require_at_facility(feedstock, row_int(batch, "facility_id"), "rdf feedstock")
+        if str(feedstock["status"]) not in ("accepted", "processed"):
+            raise ConflictError(f"rdf feedstock {feedstock['code']} is {feedstock['status']}")
+        if input_grams > row_int(feedstock, "gross_grams"):
+            raise ValidationError("input_grams exceeds the feedstock gross_grams")
+        category = str(feedstock["category"])
+    update_record(
+        store,
+        registry,
+        "rdf-batch",
+        batch_id,
+        {
+            "rdf_grams": rdf_grams,
+            "aggregate_grams": aggregate_grams,
+            "fines_grams": fines_grams,
+            "reject_grams": reject_grams,
+        },
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "rdf-batch", batch_id, "completed", actor=actor)
+    if feedstock_id is not None and str(feedstock["status"]) == "accepted":
+        transition_record(
+            store, registry, "rdf-feedstock", int(str(feedstock_id)), "processed", actor=actor
         )
-        updated = transition_record(
-            store, registry, "rdf-batch", batch_id, "completed", actor=actor
-        )
-        if feedstock_id is not None and str(feedstock["status"]) == "accepted":
-            transition_record(
-                store, registry, "rdf-feedstock", int(str(feedstock_id)), "processed", actor=actor
-            )
     yield_bp = rdf_yield_bp(rdf_grams, input_grams)
     return {
         "batch": updated,
@@ -151,8 +149,9 @@ def complete_rdf_batch(
     }
 
 
+@atomic
 def manifest_fines_lot(
-    store: Store, registry: SpecRegistry, lot_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, lot_id: int, *, actor: str = "cli"
 ) -> Record:
     """Manifest a fines lot at its organic-band disposal rate.
 
@@ -160,34 +159,34 @@ def manifest_fines_lot(
     fines paying the leachate surcharge; the stored total
     and manifested status land together.
     """
-    with store.transaction():
-        lot = get_record(store, registry, "fines-lot", lot_id)
-        if str(lot["status"]) not in ("stored", "quarantined"):
-            raise ConflictError(f"fines lot {lot['code']} is {lot['status']}")
-        grams = row_int(lot, "grams")
-        require_positive("grams", grams)
-        organic = row_int(lot, "organic_bp")
-        moisture = row_int(lot, "moisture_bp")
-        rate = row_int(lot, "disposal_cents_per_kg")
-        if rate == 0:
-            rate = fines_disposal_rate_cents_per_kg(organic)
-            total = fines_disposal_cents(grams, organic, moisture)
-        else:
-            total = fines_disposal_at_rate_cents(grams, rate)
-        update_record(
-            store,
-            registry,
-            "fines-lot",
-            lot_id,
-            {"disposal_cents_per_kg": rate, "total_cents": total},
-            actor=actor,
-        )
-        updated = transition_record(store, registry, "fines-lot", lot_id, "manifested", actor=actor)
+    lot = get_record(store, registry, "fines-lot", lot_id)
+    if str(lot["status"]) not in ("stored", "quarantined"):
+        raise ConflictError(f"fines lot {lot['code']} is {lot['status']}")
+    grams = row_int(lot, "grams")
+    require_positive("grams", grams)
+    organic = row_int(lot, "organic_bp")
+    moisture = row_int(lot, "moisture_bp")
+    rate = row_int(lot, "disposal_cents_per_kg")
+    if rate == 0:
+        rate = fines_disposal_rate_cents_per_kg(organic)
+        total = fines_disposal_cents(grams, organic, moisture)
+    else:
+        total = fines_disposal_at_rate_cents(grams, rate)
+    update_record(
+        store,
+        registry,
+        "fines-lot",
+        lot_id,
+        {"disposal_cents_per_kg": rate, "total_cents": total},
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "fines-lot", lot_id, "manifested", actor=actor)
     return {"lot": updated, "disposal_cents_per_kg": rate, "total_cents": total}
 
 
+@atomic
 def issue_calorific_test(
-    store: Store, registry: SpecRegistry, test_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, test_id: int, *, actor: str = "cli"
 ) -> Record:
     """Issue a draft calorific test and reprice its bale.
 
@@ -196,54 +195,51 @@ def issue_calorific_test(
     its total is repriced at its stored base price, all in
     the transaction that issues the certificate.
     """
-    with store.transaction():
-        test = get_record(store, registry, "calorific-test", test_id)
-        if str(test["status"]) != "draft":
-            raise ConflictError(f"calorific test {test['code']} is {test['status']}")
-        bale = get_record(store, registry, "rdf-bale", row_int(test, "rdf_bale_id"))
-        require_at_facility(bale, row_int(test, "facility_id"), "rdf bale")
-        if str(bale["status"]) not in ("stored", "reserved"):
-            raise ConflictError(f"rdf bale {bale['code']} is {bale['status']}")
-        calorific = row_int(test, "calorific_kj_per_kg")
-        require_positive("calorific_kj_per_kg", calorific)
-        moisture = row_int(test, "moisture_bp")
-        chlorine = row_int(test, "chlorine_bp")
-        ash = row_int(test, "ash_bp")
-        fee = row_int(test, "fee_cents")
-        if fee == 0:
-            fee = test_fee_cents(str(test["method"]))
-        bale_total = bale_value_cents(
-            row_int(bale, "grams"),
-            row_int(bale, "price_cents_per_kg"),
-            calorific,
-            chlorine,
-            moisture,
-            row_int(bale, "volume_litres"),
-        )
-        update_record(
-            store,
-            registry,
-            "rdf-bale",
-            row_int(bale, "id"),
-            {
-                "calorific_kj_per_kg": calorific,
-                "moisture_bp": moisture,
-                "chlorine_bp": chlorine,
-                "total_cents": bale_total,
-            },
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "calorific-test",
-            test_id,
-            {"fee_cents": fee, "total_cents": fee},
-            actor=actor,
-        )
-        updated = transition_record(
-            store, registry, "calorific-test", test_id, "issued", actor=actor
-        )
+    test = get_record(store, registry, "calorific-test", test_id)
+    if str(test["status"]) != "draft":
+        raise ConflictError(f"calorific test {test['code']} is {test['status']}")
+    bale = get_record(store, registry, "rdf-bale", row_int(test, "rdf_bale_id"))
+    require_at_facility(bale, row_int(test, "facility_id"), "rdf bale")
+    if str(bale["status"]) not in ("stored", "reserved"):
+        raise ConflictError(f"rdf bale {bale['code']} is {bale['status']}")
+    calorific = row_int(test, "calorific_kj_per_kg")
+    require_positive("calorific_kj_per_kg", calorific)
+    moisture = row_int(test, "moisture_bp")
+    chlorine = row_int(test, "chlorine_bp")
+    ash = row_int(test, "ash_bp")
+    fee = row_int(test, "fee_cents")
+    if fee == 0:
+        fee = test_fee_cents(str(test["method"]))
+    bale_total = bale_value_cents(
+        row_int(bale, "grams"),
+        row_int(bale, "price_cents_per_kg"),
+        calorific,
+        chlorine,
+        moisture,
+        row_int(bale, "volume_litres"),
+    )
+    update_record(
+        store,
+        registry,
+        "rdf-bale",
+        row_int(bale, "id"),
+        {
+            "calorific_kj_per_kg": calorific,
+            "moisture_bp": moisture,
+            "chlorine_bp": chlorine,
+            "total_cents": bale_total,
+        },
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "calorific-test",
+        test_id,
+        {"fee_cents": fee, "total_cents": fee},
+        actor=actor,
+    )
+    updated = transition_record(store, registry, "calorific-test", test_id, "issued", actor=actor)
     return {
         "test": updated,
         "verdict": test_verdict(calorific, chlorine, moisture, ash),

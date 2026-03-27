@@ -2,17 +2,12 @@ import pytest
 
 from sortmark.errors import ValidationError
 from sortmark.records import create_record, transition_record
-from sortmark.specs import SpecRegistry
-from sortmark.stock import (
-    contract_active_on,
-    run_summary,
-    run_yield_bp,
-    stock_balance_kg,
-)
+from sortmark.specs import Registry
+from sortmark.stock import contract_active_on, run_summary, run_yield_bp, stock_balance_kg
 from sortmark.store import Store
 
 
-def seed(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "N", "city": "Leeds"}
     )
@@ -40,7 +35,7 @@ def seed(store: Store, registry: SpecRegistry) -> dict[str, int]:
     }
 
 
-def test_stock_balance_signed_sum(store: Store, registry: SpecRegistry) -> None:
+def test_stock_balance_signed_sum(store: Store, registry: Registry) -> None:
     ids = seed(store, registry)
     for code, kind, kg in (
         ("MOV1", "inbound", 12000),
@@ -70,7 +65,7 @@ def test_run_yield_exact() -> None:
         run_yield_bp(100, 101)
 
 
-def test_run_summary(store: Store, registry: SpecRegistry) -> None:
+def test_run_summary(store: Store, registry: Registry) -> None:
     ids = seed(store, registry)
     run = create_record(
         store,
@@ -92,7 +87,7 @@ def test_run_summary(store: Store, registry: SpecRegistry) -> None:
     assert summary["downtime_minutes"] == 35
 
 
-def test_contract_active_window(store: Store, registry: SpecRegistry) -> None:
+def test_contract_active_window(store: Store, registry: Registry) -> None:
     ids = seed(store, registry)
     party = create_record(
         store, registry, "party", {"code": "BUYER1", "name": "Repro", "kind": "buyer"}

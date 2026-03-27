@@ -52,13 +52,13 @@ from sortmark.safety_reports import (
     safety_summary,
     trainings_expiring,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_safety_specs import seed_base
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -138,7 +138,7 @@ def _permit_values(ids: dict[str, int], code: str) -> dict[str, object]:
     }
 
 
-def test_issue_permit_activates_and_stamps(store: Store, registry: SpecRegistry) -> None:
+def test_issue_permit_activates_and_stamps(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     permit = issue_permit(store, registry, _permit_values(ids, "PTW1"))
     assert permit["status"] == "active"
@@ -157,7 +157,7 @@ def test_issue_permit_activates_and_stamps(store: Store, registry: SpecRegistry)
     assert blockers == ("permit PTW1 is closed, not active",)
 
 
-def test_issue_permit_refuses_overlap_and_bad_window(store: Store, registry: SpecRegistry) -> None:
+def test_issue_permit_refuses_overlap_and_bad_window(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     issue_permit(store, registry, _permit_values(ids, "PTW1"))
     with pytest.raises(ConflictError):
@@ -190,7 +190,7 @@ def test_issue_permit_refuses_overlap_and_bad_window(store: Store, registry: Spe
     assert codes == ["PTW1", "PTW3", "PTW4"]
 
 
-def test_expire_permits_sweep(store: Store, registry: SpecRegistry) -> None:
+def test_expire_permits_sweep(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     issue_permit(store, registry, _permit_values(ids, "PTW1"))
     long_values = {
@@ -208,7 +208,7 @@ def test_expire_permits_sweep(store: Store, registry: SpecRegistry) -> None:
     assert still["status"] == "expired"
 
 
-def test_assess_risk_computes_score_and_band(store: Store, registry: SpecRegistry) -> None:
+def test_assess_risk_computes_score_and_band(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     assessment = assess_risk(
         store,
@@ -270,7 +270,7 @@ def test_assess_risk_computes_score_and_band(store: Store, registry: SpecRegistr
         )
 
 
-def test_report_hazard_checks_linked_assessment(store: Store, registry: SpecRegistry) -> None:
+def test_report_hazard_checks_linked_assessment(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     assessment = assess_risk(
         store,
@@ -329,7 +329,7 @@ def test_report_hazard_checks_linked_assessment(store: Store, registry: SpecRegi
     assert codes == ["HZ1"]
 
 
-def test_incident_action_lifecycle_and_sweep(store: Store, registry: SpecRegistry) -> None:
+def test_incident_action_lifecycle_and_sweep(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     first = create_incident_action(
         store,
@@ -385,7 +385,7 @@ def test_incident_action_lifecycle_and_sweep(store: Store, registry: SpecRegistr
         )
 
 
-def test_incident_action_refuses_closed_incident(store: Store, registry: SpecRegistry) -> None:
+def test_incident_action_refuses_closed_incident(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     transition_record(store, registry, "incident", ids["incident_id"], "resolved")
     transition_record(store, registry, "incident", ids["incident_id"], "closed")
@@ -405,7 +405,7 @@ def test_incident_action_refuses_closed_incident(store: Store, registry: SpecReg
 
 
 def test_lockout_moves_equipment_and_refuses_second_lock(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     lockout = apply_lockout(
@@ -494,7 +494,7 @@ def test_inspection_and_drill_bp_exact_values() -> None:
         drill_compliance_bp(-1, 40)
 
 
-def _inspection(store: Store, registry: SpecRegistry, ids: dict[str, int], code: str) -> int:
+def _inspection(store: Store, registry: Registry, ids: dict[str, int], code: str) -> int:
     row = create_record(
         store,
         registry,
@@ -513,7 +513,7 @@ def _inspection(store: Store, registry: SpecRegistry, ids: dict[str, int], code:
     return inspection_id
 
 
-def test_complete_inspection_pass_and_fail(store: Store, registry: SpecRegistry) -> None:
+def test_complete_inspection_pass_and_fail(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     good_id = _inspection(store, registry, ids, "INSP1")
     result = complete_inspection(
@@ -567,7 +567,7 @@ def test_complete_inspection_pass_and_fail(store: Store, registry: SpecRegistry)
 
 
 def test_complete_inspection_rolls_back_on_hazard_conflict(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     inspection_id = _inspection(store, registry, ids, "INSP1")
@@ -602,7 +602,7 @@ def test_complete_inspection_rolls_back_on_hazard_conflict(
     assert [row["code"] for row in hazards] == ["INSP1-HZ"]
 
 
-def test_drill_conduct_and_overdue_sweep(store: Store, registry: SpecRegistry) -> None:
+def test_drill_conduct_and_overdue_sweep(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     drill = create_record(
         store,
@@ -640,7 +640,7 @@ def test_drill_conduct_and_overdue_sweep(store: Store, registry: SpecRegistry) -
         )
 
 
-def test_issue_and_return_ppe_exact_total(store: Store, registry: SpecRegistry) -> None:
+def test_issue_and_return_ppe_exact_total(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     issue = issue_ppe(
         store,
@@ -709,7 +709,7 @@ def test_issue_and_return_ppe_exact_total(store: Store, registry: SpecRegistry) 
         )
 
 
-def test_complete_training_pass_fail_and_expiry(store: Store, registry: SpecRegistry) -> None:
+def test_complete_training_pass_fail_and_expiry(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     training = create_record(
         store,
@@ -757,7 +757,7 @@ def test_complete_training_pass_fail_and_expiry(store: Store, registry: SpecRegi
         )
 
 
-def test_safety_reports_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_safety_reports_exact_aggregates(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     issue_permit(store, registry, _permit_values(ids, "PTW1"))
     assessment = assess_risk(
@@ -837,7 +837,7 @@ def test_safety_reports_exact_aggregates(store: Store, registry: SpecRegistry) -
     }
 
 
-def test_facility_score_reports(store: Store, registry: SpecRegistry) -> None:
+def test_facility_score_reports(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     for code, passed in (("INSP1", 37), ("INSP2", 31)):
         inspection_id = _inspection(store, registry, ids, code)
@@ -894,7 +894,7 @@ def test_facility_score_reports(store: Store, registry: SpecRegistry) -> None:
     assert [(row["code"], row["days_left"]) for row in expiring] == [("TRN1", 30)]
 
 
-def test_safety_cli_parse_and_handlers(store: Store, registry: SpecRegistry) -> None:
+def test_safety_cli_parse_and_handlers(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     parser = argparse.ArgumentParser(prog="sortmark")
     parser.add_argument("--actor", default="cli")

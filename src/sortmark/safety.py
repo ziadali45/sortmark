@@ -33,14 +33,15 @@ from sortmark.safety_scoring import permit_blockers as permit_blockers
 from sortmark.safety_scoring import risk_band as risk_band
 from sortmark.safety_scoring import risk_score as risk_score
 from sortmark.safety_scoring import severity_band as severity_band
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def issue_permit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -56,13 +57,13 @@ def issue_permit(
     slip in between the overlap query and the insert; creation
     and the move to ``active`` commit or roll back together.
     """
-    with store.transaction():
-        return _issue_permit_checked(store, registry, values, actor=actor)
+    return _issue_permit_checked(store, registry, values, actor=actor)
 
 
+@atomic
 def _issue_permit_checked(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str,
@@ -99,16 +100,16 @@ def _issue_permit_checked(
                 f"permit {overlap['code']} already covers this equipment "
                 f"for {values.get('permit_type') or 'general'} work in that window"
             )
-    with store.transaction():
-        permit = create_record(store, registry, "safety-permit", prepared, actor=actor)
-        return transition_record(
-            store, registry, "safety-permit", row_int(permit, "id"), "active", actor=actor
-        )
+    permit = create_record(store, registry, "safety-permit", prepared, actor=actor)
+    return transition_record(
+        store, registry, "safety-permit", row_int(permit, "id"), "active", actor=actor
+    )
 
 
+@atomic
 def close_permit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     permit_id: int,
     *,
     closed_on: str,
@@ -119,20 +120,20 @@ def close_permit(
     permit = get_record(store, registry, "safety-permit", permit_id)
     if closed_on < str(permit["valid_from"]):
         raise ValidationError("closed_on must not be before valid_from")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "safety-permit",
-            permit_id,
-            {"closed_on": closed_on},
-            actor=actor,
-        )
-        return transition_record(store, registry, "safety-permit", permit_id, "closed", actor=actor)
+    update_record(
+        store,
+        registry,
+        "safety-permit",
+        permit_id,
+        {"closed_on": closed_on},
+        actor=actor,
+    )
+    return transition_record(store, registry, "safety-permit", permit_id, "closed", actor=actor)
 
 
+@atomic
 def expire_permits(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Records:
     """Expire active/suspended permits whose window has passed."""
     require_date("on_date", on_date)
@@ -142,24 +143,23 @@ def expire_permits(
         (on_date,),
     )
     expired: Records = []
-    with store.transaction():
-        for row in rows:
-            expired.append(
-                transition_record(
-                    store,
-                    registry,
-                    "safety-permit",
-                    row_int(row, "id"),
-                    "expired",
-                    actor=actor,
-                )
+    for row in rows:
+        expired.append(
+            transition_record(
+                store,
+                registry,
+                "safety-permit",
+                row_int(row, "id"),
+                "expired",
+                actor=actor,
             )
+        )
     return expired
 
 
 def assess_risk(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -201,7 +201,7 @@ def assess_risk(
 
 def approve_risk_assessment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     assessment_id: int,
     *,
     on_date: str,
@@ -219,8 +219,9 @@ def approve_risk_assessment(
     )
 
 
+@atomic
 def expire_risk_assessments(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Records:
     """Expire approved assessments past their review date."""
     require_date("on_date", on_date)
@@ -230,24 +231,23 @@ def expire_risk_assessments(
         (on_date,),
     )
     expired: Records = []
-    with store.transaction():
-        for row in rows:
-            expired.append(
-                transition_record(
-                    store,
-                    registry,
-                    "risk-assessment",
-                    row_int(row, "id"),
-                    "expired",
-                    actor=actor,
-                )
+    for row in rows:
+        expired.append(
+            transition_record(
+                store,
+                registry,
+                "risk-assessment",
+                row_int(row, "id"),
+                "expired",
+                actor=actor,
             )
+        )
     return expired
 
 
 def report_hazard(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -276,7 +276,7 @@ def report_hazard(
 
 def create_incident_action(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -298,9 +298,10 @@ def create_incident_action(
     return create_record(store, registry, "incident-action", prepared, actor=actor)
 
 
+@atomic
 def complete_incident_action(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     action_id: int,
     *,
     completed_on: str,
@@ -312,13 +313,12 @@ def complete_incident_action(
     incident = get_record(store, registry, "incident", row_int(action, "incident_id"))
     if completed_on < str(incident["reported_on"]):
         raise ValidationError("completed_on must not be before the incident was reported")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "incident-action",
-            action_id,
-            {"completed_on": completed_on},
-            actor=actor,
-        )
-        return transition_record(store, registry, "incident-action", action_id, "done", actor=actor)
+    update_record(
+        store,
+        registry,
+        "incident-action",
+        action_id,
+        {"completed_on": completed_on},
+        actor=actor,
+    )
+    return transition_record(store, registry, "incident-action", action_id, "done", actor=actor)
