@@ -15,16 +15,17 @@ from sortmark.records import (
     transition_record,
 )
 from sortmark.residual_rules import credit_value_cents
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 _check_facility = require_at_facility
 
 
+@atomic
 def issue_diversion_credit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -51,30 +52,30 @@ def issue_diversion_credit(
         if expires_on < credited_on:
             raise ValidationError("expires_on must not be before credited_on")
     value = credit_value_cents(diverted_kg, rate_cents_per_tonne, bonus_bp)
-    with store.transaction():
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "scheme": scheme,
-            "credited_on": credited_on,
-            "diverted_kg": diverted_kg,
-            "rate_cents_per_tonne": rate_cents_per_tonne,
-            "value_cents": value,
-            "expires_on": expires_on,
-        }
-        if stream_id is not None:
-            stream = get_record(store, registry, "residual-stream", stream_id)
-            _check_facility(stream, facility_id, "stream")
-            if str(stream["status"]) == "retired":
-                raise ConflictError(f"stream {stream['code']} is retired")
-            values["stream_id"] = stream_id
-        credit = create_record(store, registry, "diversion-credit", values, actor=actor)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "scheme": scheme,
+        "credited_on": credited_on,
+        "diverted_kg": diverted_kg,
+        "rate_cents_per_tonne": rate_cents_per_tonne,
+        "value_cents": value,
+        "expires_on": expires_on,
+    }
+    if stream_id is not None:
+        stream = get_record(store, registry, "residual-stream", stream_id)
+        _check_facility(stream, facility_id, "stream")
+        if str(stream["status"]) == "retired":
+            raise ConflictError(f"stream {stream['code']} is retired")
+        values["stream_id"] = stream_id
+    credit = create_record(store, registry, "diversion-credit", values, actor=actor)
     return {"credit": credit, "value_cents": value}
 
 
+@atomic
 def redeem_diversion_credit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     credit_id: int,
     *,
     redeemed_on: str,
@@ -87,24 +88,24 @@ def redeem_diversion_credit(
     late. The stored value is reported unchanged.
     """
     require_date("redeemed_on", redeemed_on)
-    with store.transaction():
-        credit = get_record(store, registry, "diversion-credit", credit_id)
-        if str(credit["status"]) != "issued":
-            raise ConflictError(f"credit {credit['code']} is {credit['status']}")
-        if redeemed_on < str(credit["credited_on"]):
-            raise ValidationError("redeemed_on must not be before credited_on")
-        expires_on = str(credit["expires_on"])
-        if expires_on and redeemed_on > expires_on:
-            raise ConflictError(f"credit {credit['code']} expired on {expires_on}")
-        redeemed = transition_record(
-            store, registry, "diversion-credit", credit_id, "redeemed", actor=actor
-        )
+    credit = get_record(store, registry, "diversion-credit", credit_id)
+    if str(credit["status"]) != "issued":
+        raise ConflictError(f"credit {credit['code']} is {credit['status']}")
+    if redeemed_on < str(credit["credited_on"]):
+        raise ValidationError("redeemed_on must not be before credited_on")
+    expires_on = str(credit["expires_on"])
+    if expires_on and redeemed_on > expires_on:
+        raise ConflictError(f"credit {credit['code']} expired on {expires_on}")
+    redeemed = transition_record(
+        store, registry, "diversion-credit", credit_id, "redeemed", actor=actor
+    )
     return {"credit": redeemed, "value_cents": row_int(credit, "value_cents")}
 
 
+@atomic
 def expire_diversion_credit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     credit_id: int,
     *,
     on_date: str,
@@ -112,16 +113,15 @@ def expire_diversion_credit(
 ) -> Record:
     """Expire an issued credit whose expiry date has passed."""
     require_date("on_date", on_date)
-    with store.transaction():
-        credit = get_record(store, registry, "diversion-credit", credit_id)
-        if str(credit["status"]) != "issued":
-            raise ConflictError(f"credit {credit['code']} is {credit['status']}")
-        expires_on = str(credit["expires_on"])
-        if not expires_on:
-            raise ConflictError(f"credit {credit['code']} has no expiry date")
-        if on_date <= expires_on:
-            raise ConflictError(f"credit {credit['code']} runs until {expires_on}")
-        expired = transition_record(
-            store, registry, "diversion-credit", credit_id, "expired", actor=actor
-        )
+    credit = get_record(store, registry, "diversion-credit", credit_id)
+    if str(credit["status"]) != "issued":
+        raise ConflictError(f"credit {credit['code']} is {credit['status']}")
+    expires_on = str(credit["expires_on"])
+    if not expires_on:
+        raise ConflictError(f"credit {credit['code']} has no expiry date")
+    if on_date <= expires_on:
+        raise ConflictError(f"credit {credit['code']} runs until {expires_on}")
+    expired = transition_record(
+        store, registry, "diversion-credit", credit_id, "expired", actor=actor
+    )
     return {"credit": expired}

@@ -4,14 +4,15 @@ from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative
 from sortmark.records import create_record, get_record, require_at_facility, transition_record
 from sortmark.residual_rules import flare_verdict, leachate_verdict
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def record_leachate_sample(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -32,37 +33,35 @@ def record_leachate_sample(
     """
     require_date("sampled_on", sampled_on)
     verdict = leachate_verdict(ph_x10, ammonia_mg_l_x10, cod_mg_l)
-    with store.transaction():
-        cell = get_record(store, registry, "landfill-cell", cell_id)
-        require_at_facility(cell, facility_id, "cell")
-        sample = create_record(
-            store,
-            registry,
-            "leachate-sample",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "cell_id": cell_id,
-                "sampled_on": sampled_on,
-                "sampler": sampler,
-                "ph_x10": ph_x10,
-                "ammonia_mg_l_x10": ammonia_mg_l_x10,
-                "cod_mg_l": cod_mg_l,
-            },
-            actor=actor,
-        )
+    cell = get_record(store, registry, "landfill-cell", cell_id)
+    require_at_facility(cell, facility_id, "cell")
+    sample = create_record(
+        store,
+        registry,
+        "leachate-sample",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "cell_id": cell_id,
+            "sampled_on": sampled_on,
+            "sampler": sampler,
+            "ph_x10": ph_x10,
+            "ammonia_mg_l_x10": ammonia_mg_l_x10,
+            "cod_mg_l": cod_mg_l,
+        },
+        actor=actor,
+    )
+    cell_status = str(cell["status"])
+    if verdict == "fail" and cell_status in ("open", "filling"):
+        cell = transition_record(store, registry, "landfill-cell", cell_id, "capping", actor=actor)
         cell_status = str(cell["status"])
-        if verdict == "fail" and cell_status in ("open", "filling"):
-            cell = transition_record(
-                store, registry, "landfill-cell", cell_id, "capping", actor=actor
-            )
-            cell_status = str(cell["status"])
     return {"sample": sample, "verdict": verdict, "cell_status": cell_status}
 
 
+@atomic
 def record_gas_flare_reading(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -85,26 +84,25 @@ def record_gas_flare_reading(
     require_date("read_on", read_on)
     require_non_negative("flow_m3_per_hour", flow_m3_per_hour)
     verdict = flare_verdict(methane_bp, flare_temp_c, uptime_minutes)
-    with store.transaction():
-        cell = get_record(store, registry, "landfill-cell", cell_id)
-        require_at_facility(cell, facility_id, "cell")
-        if str(cell["status"]) == "closed":
-            raise ConflictError(f"cell {cell['code']} is closed")
-        reading = create_record(
-            store,
-            registry,
-            "gas-flare-reading",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "cell_id": cell_id,
-                "read_on": read_on,
-                "operator": operator,
-                "methane_bp": methane_bp,
-                "flow_m3_per_hour": flow_m3_per_hour,
-                "flare_temp_c": flare_temp_c,
-                "uptime_minutes": uptime_minutes,
-            },
-            actor=actor,
-        )
+    cell = get_record(store, registry, "landfill-cell", cell_id)
+    require_at_facility(cell, facility_id, "cell")
+    if str(cell["status"]) == "closed":
+        raise ConflictError(f"cell {cell['code']} is closed")
+    reading = create_record(
+        store,
+        registry,
+        "gas-flare-reading",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "cell_id": cell_id,
+            "read_on": read_on,
+            "operator": operator,
+            "methane_bp": methane_bp,
+            "flow_m3_per_hour": flow_m3_per_hour,
+            "flare_temp_c": flare_temp_c,
+            "uptime_minutes": uptime_minutes,
+        },
+        actor=actor,
+    )
     return {"reading": reading, "verdict": verdict}

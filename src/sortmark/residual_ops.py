@@ -30,8 +30,8 @@ from sortmark.residual_rules import (
     diversion_shortfall_kg,
     price_disposal_load,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -51,9 +51,10 @@ __all__ = [
 _check_facility = require_at_facility
 
 
+@atomic
 def dispatch_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -76,52 +77,52 @@ def dispatch_disposal_load(
     require_date("dispatched_on", dispatched_on)
     require_positive("net_kg", net_kg)
     _require_bp("contamination_bp", contamination_bp)
-    with store.transaction():
-        stream = get_record(store, registry, "residual-stream", stream_id)
-        _check_facility(stream, facility_id, "stream")
-        if str(stream["status"]) != "active":
-            raise ConflictError(f"stream {stream['code']} is {stream['status']}")
-        contractor = get_record(store, registry, "disposal-contractor", contractor_id)
-        _check_facility(contractor, facility_id, "contractor")
-        if str(contractor["status"]) != "active":
-            raise ConflictError(f"contractor {contractor['code']} is {contractor['status']}")
-        if cell_id is not None:
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            _check_facility(cell, facility_id, "cell")
-            if str(cell["status"]) not in ("open", "filling"):
-                raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-            remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
-            if net_kg > remaining:
-                raise ConflictError(
-                    f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
-                )
-        price = price_disposal_load(
-            net_kg,
-            contamination_bp,
-            row_int(stream, "contamination_limit_bp"),
-            row_int(contractor, "gate_fee_cents_per_tonne"),
-            row_int(contractor, "haul_cents_per_tonne"),
-            row_int(contractor, "tax_cents_per_tonne"),
-        )
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "stream_id": stream_id,
-            "contractor_id": contractor_id,
-            "dispatched_on": dispatched_on,
-            "net_kg": net_kg,
-            "contamination_bp": contamination_bp,
-            **price,
-        }
-        if cell_id is not None:
-            values["cell_id"] = cell_id
-        load = create_record(store, registry, "disposal-load", values, actor=actor)
+    stream = get_record(store, registry, "residual-stream", stream_id)
+    _check_facility(stream, facility_id, "stream")
+    if str(stream["status"]) != "active":
+        raise ConflictError(f"stream {stream['code']} is {stream['status']}")
+    contractor = get_record(store, registry, "disposal-contractor", contractor_id)
+    _check_facility(contractor, facility_id, "contractor")
+    if str(contractor["status"]) != "active":
+        raise ConflictError(f"contractor {contractor['code']} is {contractor['status']}")
+    if cell_id is not None:
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        _check_facility(cell, facility_id, "cell")
+        if str(cell["status"]) not in ("open", "filling"):
+            raise ConflictError(f"cell {cell['code']} is {cell['status']}")
+        remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
+        if net_kg > remaining:
+            raise ConflictError(
+                f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
+            )
+    price = price_disposal_load(
+        net_kg,
+        contamination_bp,
+        row_int(stream, "contamination_limit_bp"),
+        row_int(contractor, "gate_fee_cents_per_tonne"),
+        row_int(contractor, "haul_cents_per_tonne"),
+        row_int(contractor, "tax_cents_per_tonne"),
+    )
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "stream_id": stream_id,
+        "contractor_id": contractor_id,
+        "dispatched_on": dispatched_on,
+        "net_kg": net_kg,
+        "contamination_bp": contamination_bp,
+        **price,
+    }
+    if cell_id is not None:
+        values["cell_id"] = cell_id
+    load = create_record(store, registry, "disposal-load", values, actor=actor)
     return {"load": load, "price": price}
 
 
+@atomic
 def accept_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",
@@ -133,61 +134,57 @@ def accept_disposal_load(
     cell moving to filling and the load acceptance land together
     or not at all.
     """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        cell: Record | None = None
-        cell_id = load.get("cell_id")
-        if isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            if str(cell["status"]) not in ("open", "filling"):
-                raise ConflictError(f"cell {cell['code']} is {cell['status']}")
-            remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
-            net_kg = row_int(load, "net_kg")
-            if net_kg > remaining:
-                raise ConflictError(
-                    f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
-                )
-            cell = update_record(
-                store,
-                registry,
-                "landfill-cell",
-                cell_id,
-                {"filled_kg": row_int(cell, "filled_kg") + net_kg},
-                actor=actor,
+    load = get_record(store, registry, "disposal-load", load_id)
+    if str(load["status"]) != "dispatched":
+        raise ConflictError(f"load {load['code']} is {load['status']}")
+    cell: Record | None = None
+    cell_id = load.get("cell_id")
+    if isinstance(cell_id, int):
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        if str(cell["status"]) not in ("open", "filling"):
+            raise ConflictError(f"cell {cell['code']} is {cell['status']}")
+        remaining = cell_remaining_kg(row_int(cell, "capacity_kg"), row_int(cell, "filled_kg"))
+        net_kg = row_int(load, "net_kg")
+        if net_kg > remaining:
+            raise ConflictError(
+                f"cell {cell['code']} has {remaining} kg left, cannot take {net_kg}"
             )
-            if str(cell["status"]) == "open":
-                cell = transition_record(
-                    store, registry, "landfill-cell", cell_id, "filling", actor=actor
-                )
-        accepted = transition_record(
-            store, registry, "disposal-load", load_id, "accepted", actor=actor
+        cell = update_record(
+            store,
+            registry,
+            "landfill-cell",
+            cell_id,
+            {"filled_kg": row_int(cell, "filled_kg") + net_kg},
+            actor=actor,
         )
+        if str(cell["status"]) == "open":
+            cell = transition_record(
+                store, registry, "landfill-cell", cell_id, "filling", actor=actor
+            )
+    accepted = transition_record(store, registry, "disposal-load", load_id, "accepted", actor=actor)
     return {"load": accepted, "cell": cell}
 
 
+@atomic
 def reject_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",
 ) -> Record:
     """Reject a dispatched load at the gate; the cell never fills."""
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) != "dispatched":
-            raise ConflictError(f"load {load['code']} is {load['status']}")
-        rejected = transition_record(
-            store, registry, "disposal-load", load_id, "rejected", actor=actor
-        )
+    load = get_record(store, registry, "disposal-load", load_id)
+    if str(load["status"]) != "dispatched":
+        raise ConflictError(f"load {load['code']} is {load['status']}")
+    rejected = transition_record(store, registry, "disposal-load", load_id, "rejected", actor=actor)
     return {"load": rejected}
 
 
+@atomic
 def void_disposal_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     load_id: int,
     *,
     actor: str = "cli",
@@ -199,27 +196,27 @@ def void_disposal_load(
     same transaction, so filled weight always equals the sum of
     live accepted loads.
     """
-    with store.transaction():
-        load = get_record(store, registry, "disposal-load", load_id)
-        if str(load["status"]) == "void":
-            raise ConflictError(f"load {load['code']} is already void")
-        cell: Record | None = None
-        cell_id = load.get("cell_id")
-        if str(load["status"]) == "accepted" and isinstance(cell_id, int):
-            cell = get_record(store, registry, "landfill-cell", cell_id)
-            filled = row_int(cell, "filled_kg") - row_int(load, "net_kg")
-            if filled < 0:
-                raise ConflictError(f"cell {cell['code']} filled weight would go negative")
-            cell = update_record(
-                store, registry, "landfill-cell", cell_id, {"filled_kg": filled}, actor=actor
-            )
-        voided = transition_record(store, registry, "disposal-load", load_id, "void", actor=actor)
+    load = get_record(store, registry, "disposal-load", load_id)
+    if str(load["status"]) == "void":
+        raise ConflictError(f"load {load['code']} is already void")
+    cell: Record | None = None
+    cell_id = load.get("cell_id")
+    if str(load["status"]) == "accepted" and isinstance(cell_id, int):
+        cell = get_record(store, registry, "landfill-cell", cell_id)
+        filled = row_int(cell, "filled_kg") - row_int(load, "net_kg")
+        if filled < 0:
+            raise ConflictError(f"cell {cell['code']} filled weight would go negative")
+        cell = update_record(
+            store, registry, "landfill-cell", cell_id, {"filled_kg": filled}, actor=actor
+        )
+    voided = transition_record(store, registry, "disposal-load", load_id, "void", actor=actor)
     return {"load": voided, "cell": cell}
 
 
+@atomic
 def close_diversion_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     inbound_kg: int,
@@ -235,22 +232,19 @@ def close_diversion_target(
     require_non_negative("inbound_kg", inbound_kg)
     require_non_negative("diverted_kg", diverted_kg)
     rate = diversion_rate_bp(diverted_kg, inbound_kg)
-    with store.transaction():
-        target = get_record(store, registry, "diversion-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"diversion target {target['code']} is {target['status']}")
-        update_record(
-            store,
-            registry,
-            "diversion-target",
-            target_id,
-            {"inbound_kg": inbound_kg, "diverted_kg": diverted_kg},
-            actor=actor,
-        )
-        outcome = "met" if rate >= row_int(target, "target_bp") else "missed"
-        closed = transition_record(
-            store, registry, "diversion-target", target_id, outcome, actor=actor
-        )
+    target = get_record(store, registry, "diversion-target", target_id)
+    if str(target["status"]) != "active":
+        raise ConflictError(f"diversion target {target['code']} is {target['status']}")
+    update_record(
+        store,
+        registry,
+        "diversion-target",
+        target_id,
+        {"inbound_kg": inbound_kg, "diverted_kg": diverted_kg},
+        actor=actor,
+    )
+    outcome = "met" if rate >= row_int(target, "target_bp") else "missed"
+    closed = transition_record(store, registry, "diversion-target", target_id, outcome, actor=actor)
     return {
         "target": closed,
         "outcome": outcome,
