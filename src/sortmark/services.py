@@ -168,6 +168,7 @@ def generate_due_visits(
     return {"schedule": updated, "visits": created, "created": len(created)}
 
 
+@atomic
 def complete_visit(
     store: Store,
     registry: Registry,
@@ -204,25 +205,23 @@ def complete_visit(
         grace_days=row_int(schedule, "grace_days"),
         late_penalty_bp_per_day=row_int(schedule, "late_penalty_bp_per_day"),
     )
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "service-visit",
-            visit_id,
-            {
-                "visited_on": visited_on,
-                "tasks_done": tasks_done,
-                "collected_kg": collected_kg,
-                "score_bp": score,
-            },
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "service-visit", visit_id, "completed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "service-visit",
+        visit_id,
+        {
+            "visited_on": visited_on,
+            "tasks_done": tasks_done,
+            "collected_kg": collected_kg,
+            "score_bp": score,
+        },
+        actor=actor,
+    )
+    return transition_record(store, registry, "service-visit", visit_id, "completed", actor=actor)
 
 
+@atomic
 def mark_visit_missed(
     store: Store,
     registry: Registry,
@@ -252,18 +251,18 @@ def mark_visit_missed(
     )
     if credit.chargeable_days == 0:
         raise ConflictError(f"visit {visit['code']} is not past due plus grace on {on_date}")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "service-visit",
-            visit_id,
-            {"credit_cents": credit.amount_cents},
-            actor=actor,
-        )
-        return transition_record(store, registry, "service-visit", visit_id, "missed", actor=actor)
+    update_record(
+        store,
+        registry,
+        "service-visit",
+        visit_id,
+        {"credit_cents": credit.amount_cents},
+        actor=actor,
+    )
+    return transition_record(store, registry, "service-visit", visit_id, "missed", actor=actor)
 
 
+@atomic
 def complete_patrol(
     store: Store,
     registry: Registry,
@@ -284,20 +283,20 @@ def complete_patrol(
             f"security patrol {patrol['code']} is {patrol['status']}, not completable"
         )
     coverage = patrol_coverage_bp(checkpoints_hit, row_int(patrol, "checkpoints_total"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "security-patrol",
-            patrol_id,
-            {"checkpoints_hit": checkpoints_hit, "coverage_bp": coverage},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "security-patrol", patrol_id, "completed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "security-patrol",
+        patrol_id,
+        {"checkpoints_hit": checkpoints_hit, "coverage_bp": coverage},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "security-patrol", patrol_id, "completed", actor=actor
+    )
 
 
+@atomic
 def complete_inspection(
     store: Store,
     registry: Registry,
@@ -318,15 +317,14 @@ def complete_inspection(
             f"facility inspection {inspection['code']} is {inspection['status']}, not planned"
         )
     score = inspection_score_bp(checks_passed, row_int(inspection, "checks_total"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "facility-inspection",
-            inspection_id,
-            {"checks_passed": checks_passed, "score_bp": score},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "facility-inspection", inspection_id, "completed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "facility-inspection",
+        inspection_id,
+        {"checks_passed": checks_passed, "score_bp": score},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "facility-inspection", inspection_id, "completed", actor=actor
+    )
