@@ -16,7 +16,7 @@ from sortmark.settlement_rules import (
     deduction_cents,
     settlement_totals,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 from sortmark.validation import require_date
 
@@ -42,7 +42,7 @@ def delivered_kg(
 
 def build_settlement(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     party_id: int,
