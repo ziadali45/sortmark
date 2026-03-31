@@ -112,6 +112,7 @@ def _issue_uniform_locked(
     return issue
 
 
+@atomic
 def return_uniform(
     store: Store,
     registry: Registry,
@@ -144,26 +145,25 @@ def return_uniform(
         )
     item = get_record(store, registry, "uniform-item", row_int(issue, "item_id"))
     target = "returned" if returned == row_int(issue, "quantity") else "partially_returned"
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "uniform-issue",
-            issue_id,
-            {"returned_quantity": returned, "returned_on": returned_on},
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "uniform-item",
-            row_int(item, "id"),
-            {"stock_on_hand": row_int(item, "stock_on_hand") + quantity},
-            actor=actor,
-        )
-        if str(issue["status"]) == target:
-            return get_record(store, registry, "uniform-issue", issue_id)
-        return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
+    update_record(
+        store,
+        registry,
+        "uniform-issue",
+        issue_id,
+        {"returned_quantity": returned, "returned_on": returned_on},
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "uniform-item",
+        row_int(item, "id"),
+        {"stock_on_hand": row_int(item, "stock_on_hand") + quantity},
+        actor=actor,
+    )
+    if str(issue["status"]) == target:
+        return get_record(store, registry, "uniform-issue", issue_id)
+    return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
 
 
 def _all(store: Store, registry: Registry, entity: str, status: str | None = None) -> Records:
@@ -173,6 +173,7 @@ def _all(store: Store, registry: Registry, entity: str, status: str | None = Non
     return list_all_records(store, registry, entity, filters=filters)
 
 
+@atomic
 def sweep_services(
     store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
@@ -186,17 +187,14 @@ def sweep_services(
     require_date("on_date", on_date)
     schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
     marked: Records = []
-    with store.transaction():
-        for visit in _all(store, registry, "service-visit", "scheduled"):
-            schedule = schedules[row_int(visit, "schedule_id")]
-            overdue = days_overdue(str(visit["due_on"]), on_date)
-            if overdue <= row_int(schedule, "grace_days"):
-                continue
-            marked.append(
-                mark_visit_missed(
-                    store, registry, row_int(visit, "id"), on_date=on_date, actor=actor
-                )
-            )
+    for visit in _all(store, registry, "service-visit", "scheduled"):
+        schedule = schedules[row_int(visit, "schedule_id")]
+        overdue = days_overdue(str(visit["due_on"]), on_date)
+        if overdue <= row_int(schedule, "grace_days"):
+            continue
+        marked.append(
+            mark_visit_missed(store, registry, row_int(visit, "id"), on_date=on_date, actor=actor)
+        )
     return {
         "on_date": on_date,
         "missed": len(marked),
