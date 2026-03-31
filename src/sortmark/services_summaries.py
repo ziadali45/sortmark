@@ -10,7 +10,7 @@ from sortmark.money import ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import row_int
 from sortmark.services import inspection_grade
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Records, Store
 
 
@@ -21,7 +21,7 @@ def uniform_balance(stock_on_hand: int, outstanding: int) -> int:
     return stock_on_hand + outstanding
 
 
-def service_credit_totals(store: Store, registry: SpecRegistry) -> Records:
+def service_credit_totals(store: Store, registry: Registry) -> Records:
     """Missed-visit credits grouped by contractor party, largest first.
 
     Schedules run by site staff group under a NULL party, so internal
@@ -36,7 +36,7 @@ def service_credit_totals(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> Records:
+def patrol_coverage_summary(store: Store, registry: Registry) -> Records:
     """Completed patrol coverage per facility, checkpoint-weighted.
 
     Coverage is total checkpoints hit over total checkpoints on
@@ -61,7 +61,7 @@ def patrol_coverage_summary(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def uniform_balances(store: Store, registry: SpecRegistry) -> Records:
+def uniform_balances(store: Store, registry: Registry) -> Records:
     """Stock balance per uniform item: on hand, outstanding, accounted.
 
     Outstanding is issued minus returned over open issues; written
@@ -96,7 +96,7 @@ def uniform_balances(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def inspection_summary(store: Store, registry: SpecRegistry) -> Records:
+def inspection_summary(store: Store, registry: Registry) -> Records:
     """Completed inspections with their letter grades, worst first."""
     rows = store.query(
         "SELECT id AS inspection_id, code, facility_id, area, score_bp "
