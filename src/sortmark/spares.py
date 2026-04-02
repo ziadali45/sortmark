@@ -22,8 +22,8 @@ from sortmark.spare_rules import require_positive_qty as _require_positive_qty
 from sortmark.spares_ledger import record_movement as _record_movement
 from sortmark.spares_ledger import work_order_parts_cents as work_order_parts_cents
 from sortmark.spares_returns import return_spare as return_spare
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 __all__ = [
@@ -35,9 +35,10 @@ __all__ = [
 ]
 
 
+@atomic
 def receive_spare(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     spare_part_id: int,
@@ -62,35 +63,35 @@ def receive_spare(
     blended = weighted_average_cost_cents(
         _row_int(part, "stock_qty"), _row_int(part, "unit_cost_cents"), qty, unit_cost_cents
     )
-    with store.transaction():
-        updated = update_record(
-            store,
-            registry,
-            "spare-part",
-            spare_part_id,
-            {"stock_qty": stock_after, "unit_cost_cents": blended},
-            actor=actor,
-        )
-        movement = _record_movement(
-            store,
-            registry,
-            code=code,
-            spare_part_id=spare_part_id,
-            work_order_id=None,
-            kind="receipt",
-            qty_delta=qty,
-            balance_after=stock_after,
-            unit_cost_cents=unit_cost_cents,
-            occurred_on=occurred_on,
-            reference=reference,
-            actor=actor,
-        )
+    updated = update_record(
+        store,
+        registry,
+        "spare-part",
+        spare_part_id,
+        {"stock_qty": stock_after, "unit_cost_cents": blended},
+        actor=actor,
+    )
+    movement = _record_movement(
+        store,
+        registry,
+        code=code,
+        spare_part_id=spare_part_id,
+        work_order_id=None,
+        kind="receipt",
+        qty_delta=qty,
+        balance_after=stock_after,
+        unit_cost_cents=unit_cost_cents,
+        occurred_on=occurred_on,
+        reference=reference,
+        actor=actor,
+    )
     return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
 
 
+@atomic
 def adjust_spare_stock(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     spare_part_id: int,
@@ -112,30 +113,29 @@ def adjust_spare_stock(
     stock_after = _row_int(part, "stock_qty") + qty_delta
     if stock_after < 0:
         raise ConflictError(f"spare part {part['code']} stock would go negative")
-    with store.transaction():
-        updated = update_record(
-            store, registry, "spare-part", spare_part_id, {"stock_qty": stock_after}, actor=actor
-        )
-        movement = _record_movement(
-            store,
-            registry,
-            code=code,
-            spare_part_id=spare_part_id,
-            work_order_id=None,
-            kind=kind,
-            qty_delta=qty_delta,
-            balance_after=stock_after,
-            unit_cost_cents=_row_int(part, "unit_cost_cents"),
-            occurred_on=occurred_on,
-            reference=reference,
-            actor=actor,
-        )
+    updated = update_record(
+        store, registry, "spare-part", spare_part_id, {"stock_qty": stock_after}, actor=actor
+    )
+    movement = _record_movement(
+        store,
+        registry,
+        code=code,
+        spare_part_id=spare_part_id,
+        work_order_id=None,
+        kind=kind,
+        qty_delta=qty_delta,
+        balance_after=stock_after,
+        unit_cost_cents=_row_int(part, "unit_cost_cents"),
+        occurred_on=occurred_on,
+        reference=reference,
+        actor=actor,
+    )
     return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
 
 
 def issue_spare(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     work_order_id: int,
