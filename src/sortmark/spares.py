@@ -133,6 +133,7 @@ def adjust_spare_stock(
     return {"spare_part": updated, "movement": movement, "stock_qty": stock_after}
 
 
+@atomic
 def issue_spare(
     store: Store,
     registry: Registry,
@@ -165,50 +166,49 @@ def issue_spare(
     unit_cost = _row_int(part, "unit_cost_cents")
     line_cost = parts_line_cost_cents(qty, unit_cost)
     stock_after = stock - qty
-    with store.transaction():
-        line = create_record(
-            store,
-            registry,
-            "work-order-part",
-            {
-                "code": code,
-                "work_order_id": work_order_id,
-                "spare_part_id": spare_part_id,
-                "qty": qty,
-                "unit_cost_cents": unit_cost,
-                "line_cost_cents": line_cost,
-                "issued_on": issued_on,
-            },
-            actor=actor,
-        )
-        update_record(
-            store, registry, "spare-part", spare_part_id, {"stock_qty": stock_after}, actor=actor
-        )
-        _record_movement(
-            store,
-            registry,
-            code=f"{code}-MOV",
-            spare_part_id=spare_part_id,
-            work_order_id=work_order_id,
-            kind="issue",
-            qty_delta=-qty,
-            balance_after=stock_after,
-            unit_cost_cents=unit_cost,
-            occurred_on=issued_on,
-            actor=actor,
-        )
-        parts_cents = work_order_parts_cents(store, work_order_id)
-        updated_order = update_record(
-            store,
-            registry,
-            "work-order",
-            work_order_id,
-            {
-                "parts_cost_cents": parts_cents,
-                "total_cost_cents": _row_int(order, "labour_cost_cents") + parts_cents,
-            },
-            actor=actor,
-        )
+    line = create_record(
+        store,
+        registry,
+        "work-order-part",
+        {
+            "code": code,
+            "work_order_id": work_order_id,
+            "spare_part_id": spare_part_id,
+            "qty": qty,
+            "unit_cost_cents": unit_cost,
+            "line_cost_cents": line_cost,
+            "issued_on": issued_on,
+        },
+        actor=actor,
+    )
+    update_record(
+        store, registry, "spare-part", spare_part_id, {"stock_qty": stock_after}, actor=actor
+    )
+    _record_movement(
+        store,
+        registry,
+        code=f"{code}-MOV",
+        spare_part_id=spare_part_id,
+        work_order_id=work_order_id,
+        kind="issue",
+        qty_delta=-qty,
+        balance_after=stock_after,
+        unit_cost_cents=unit_cost,
+        occurred_on=issued_on,
+        actor=actor,
+    )
+    parts_cents = work_order_parts_cents(store, work_order_id)
+    updated_order = update_record(
+        store,
+        registry,
+        "work-order",
+        work_order_id,
+        {
+            "parts_cost_cents": parts_cents,
+            "total_cost_cents": _row_int(order, "labour_cost_cents") + parts_cents,
+        },
+        actor=actor,
+    )
     return {
         "line": line,
         "stock_qty": stock_after,
