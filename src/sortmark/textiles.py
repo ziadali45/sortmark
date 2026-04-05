@@ -176,6 +176,7 @@ def receive_textile_lot(
     }
 
 
+@atomic
 def record_sorting_run(
     store: Store,
     registry: Registry,
@@ -204,36 +205,35 @@ def record_sorting_run(
     residue_kg = sorting_residue_kg(input_kg, reuse_kg, rag_kg, fibre_kg)
     yield_bp = sorting_yield_bp(input_kg, reuse_kg, rag_kg, fibre_kg)
     throughput = throughput_kg_per_hour(input_kg, minutes)
-    with store.transaction():
-        lot = _lot_at_facility(store, registry, lot_id, facility_id)
-        if str(lot["status"]) != "received":
-            raise ConflictError(f"textile lot {lot['code']} is {lot['status']}")
-        if input_kg > row_int(lot, "net_kg"):
-            raise ConflictError(
-                f"textile lot {lot['code']} nets {row_int(lot, 'net_kg')} kg, "
-                f"cannot sort {input_kg}"
-            )
-        run = create_record(
-            store,
-            registry,
-            "sorting-line-run",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "lot_id": lot_id,
-                "run_on": run_on,
-                "input_kg": input_kg,
-                "reuse_kg": reuse_kg,
-                "rag_kg": rag_kg,
-                "fibre_kg": fibre_kg,
-                "residue_kg": residue_kg,
-                "minutes": minutes,
-                "yield_bp": yield_bp,
-                "throughput_kg_per_hour": throughput,
-            },
-            actor=actor,
+    lot = _lot_at_facility(store, registry, lot_id, facility_id)
+    if str(lot["status"]) != "received":
+        raise ConflictError(f"textile lot {lot['code']} is {lot['status']}")
+    if input_kg > row_int(lot, "net_kg"):
+        raise ConflictError(
+            f"textile lot {lot['code']} nets {row_int(lot, 'net_kg')} kg, "
+            f"cannot sort {input_kg}"
         )
-        lot = transition_record(store, registry, "textile-lot", lot_id, "sorted", actor=actor)
+    run = create_record(
+        store,
+        registry,
+        "sorting-line-run",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "lot_id": lot_id,
+            "run_on": run_on,
+            "input_kg": input_kg,
+            "reuse_kg": reuse_kg,
+            "rag_kg": rag_kg,
+            "fibre_kg": fibre_kg,
+            "residue_kg": residue_kg,
+            "minutes": minutes,
+            "yield_bp": yield_bp,
+            "throughput_kg_per_hour": throughput,
+        },
+        actor=actor,
+    )
+    lot = transition_record(store, registry, "textile-lot", lot_id, "sorted", actor=actor)
     return {
         "run": run,
         "lot": lot,
@@ -245,6 +245,7 @@ def record_sorting_run(
     }
 
 
+@atomic
 def void_sorting_run(
     store: Store,
     registry: Registry,
@@ -258,12 +259,11 @@ def void_sorting_run(
     never stays sorted by a run that no longer counts. A lot
     already processed cannot be reopened by voiding.
     """
-    with store.transaction():
-        run = get_record(store, registry, "sorting-line-run", run_id)
-        if str(run["status"]) == "void":
-            raise ConflictError(f"sorting run {run['code']} is already void")
-        lot_id = row_int(run, "lot_id")
-        lot = _record_in_status(store, registry, "textile-lot", lot_id, ("sorted",), "textile lot")
-        voided = transition_record(store, registry, "sorting-line-run", run_id, "void", actor=actor)
-        lot = transition_record(store, registry, "textile-lot", lot_id, "received", actor=actor)
+    run = get_record(store, registry, "sorting-line-run", run_id)
+    if str(run["status"]) == "void":
+        raise ConflictError(f"sorting run {run['code']} is already void")
+    lot_id = row_int(run, "lot_id")
+    lot = _record_in_status(store, registry, "textile-lot", lot_id, ("sorted",), "textile lot")
+    voided = transition_record(store, registry, "sorting-line-run", run_id, "void", actor=actor)
+    lot = transition_record(store, registry, "textile-lot", lot_id, "received", actor=actor)
     return {"run": voided, "lot": lot, "input_kg": row_int(run, "input_kg")}
