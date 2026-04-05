@@ -18,8 +18,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.textiles import (
     average_item_grams,
     bale_purity_band_bp,
@@ -40,7 +40,7 @@ from sortmark.textiles import (
 from sortmark.validation import require_date, require_percent_bp
 
 
-def _sorted_lot(store: Store, registry: SpecRegistry, lot_id: int, facility_id: int) -> Record:
+def _sorted_lot(store: Store, registry: Registry, lot_id: int, facility_id: int) -> Record:
     """Fetch a sorted lot at the facility, refusing any other."""
     lot = get_record(store, registry, "textile-lot", lot_id)
     require_at_facility(lot, facility_id, "textile lot")
@@ -49,9 +49,10 @@ def _sorted_lot(store: Store, registry: SpecRegistry, lot_id: int, facility_id: 
     return lot
 
 
+@atomic
 def grade_garment_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -75,26 +76,25 @@ def grade_garment_batch(
     grade = reuse_grade_for_wear(wear_score_bp)
     price = reuse_price_cents_per_kg(grade)
     total = garment_batch_value_cents(weight_kg, grade)
-    with store.transaction():
-        _sorted_lot(store, registry, lot_id, facility_id)
-        batch = create_record(
-            store,
-            registry,
-            "garment-reuse-batch",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "lot_id": lot_id,
-                "graded_on": graded_on,
-                "reuse_grade": grade,
-                "wear_score_bp": wear_score_bp,
-                "item_count": item_count,
-                "weight_kg": weight_kg,
-                "price_cents_per_kg": price,
-                "total_cents": total,
-            },
-            actor=actor,
-        )
+    _sorted_lot(store, registry, lot_id, facility_id)
+    batch = create_record(
+        store,
+        registry,
+        "garment-reuse-batch",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "lot_id": lot_id,
+            "graded_on": graded_on,
+            "reuse_grade": grade,
+            "wear_score_bp": wear_score_bp,
+            "item_count": item_count,
+            "weight_kg": weight_kg,
+            "price_cents_per_kg": price,
+            "total_cents": total,
+        },
+        actor=actor,
+    )
     return {
         "batch": batch,
         "reuse_grade": grade,
@@ -105,9 +105,10 @@ def grade_garment_batch(
     }
 
 
+@atomic
 def plan_rag_cutting(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -126,28 +127,27 @@ def plan_rag_cutting(
     require_date("ordered_on", ordered_on)
     require_positive("input_kg", input_kg)
     require_non_negative("price_cents_per_kg", price_cents_per_kg)
-    with store.transaction():
-        _sorted_lot(store, registry, lot_id, facility_id)
-        order = create_record(
-            store,
-            registry,
-            "rag-cutting-order",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "lot_id": lot_id,
-                "ordered_on": ordered_on,
-                "input_kg": input_kg,
-                "price_cents_per_kg": price_cents_per_kg,
-            },
-            actor=actor,
-        )
+    _sorted_lot(store, registry, lot_id, facility_id)
+    order = create_record(
+        store,
+        registry,
+        "rag-cutting-order",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "lot_id": lot_id,
+            "ordered_on": ordered_on,
+            "input_kg": input_kg,
+            "price_cents_per_kg": price_cents_per_kg,
+        },
+        actor=actor,
+    )
     return {"order": order, "input_kg": input_kg, "price_cents_per_kg": price_cents_per_kg}
 
 
 def complete_rag_cutting(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     order_id: int,
     *,
     output_kg: int,
@@ -200,7 +200,7 @@ def complete_rag_cutting(
 
 def press_fibre_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -259,7 +259,7 @@ def press_fibre_bale(
 
 def set_textile_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -302,7 +302,7 @@ def set_textile_target(
 
 def close_textile_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     current_kg: int,
