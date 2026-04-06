@@ -145,6 +145,7 @@ def plan_rag_cutting(
     return {"order": order, "input_kg": input_kg, "price_cents_per_kg": price_cents_per_kg}
 
 
+@atomic
 def complete_rag_cutting(
     store: Store,
     registry: Registry,
@@ -161,34 +162,31 @@ def complete_rag_cutting(
     completed it. Output past the input is refused whole.
     """
     require_non_negative("output_kg", output_kg)
-    with store.transaction():
-        order = get_record(store, registry, "rag-cutting-order", order_id)
-        if str(order["status"]) not in ("planned", "cutting"):
-            raise ConflictError(f"rag order {order['code']} is {order['status']}")
-        input_kg = row_int(order, "input_kg")
-        waste_kg = rag_waste_kg(input_kg, output_kg)
-        yield_bp = rag_yield_bp(input_kg, output_kg)
-        total = rag_value_cents(output_kg, row_int(order, "price_cents_per_kg"))
-        if str(order["status"]) == "planned":
-            transition_record(
-                store, registry, "rag-cutting-order", order_id, "cutting", actor=actor
-            )
-        update_record(
-            store,
-            registry,
-            "rag-cutting-order",
-            order_id,
-            {
-                "output_kg": output_kg,
-                "waste_kg": waste_kg,
-                "yield_bp": yield_bp,
-                "total_cents": total,
-            },
-            actor=actor,
-        )
-        order = transition_record(
-            store, registry, "rag-cutting-order", order_id, "completed", actor=actor
-        )
+    order = get_record(store, registry, "rag-cutting-order", order_id)
+    if str(order["status"]) not in ("planned", "cutting"):
+        raise ConflictError(f"rag order {order['code']} is {order['status']}")
+    input_kg = row_int(order, "input_kg")
+    waste_kg = rag_waste_kg(input_kg, output_kg)
+    yield_bp = rag_yield_bp(input_kg, output_kg)
+    total = rag_value_cents(output_kg, row_int(order, "price_cents_per_kg"))
+    if str(order["status"]) == "planned":
+        transition_record(store, registry, "rag-cutting-order", order_id, "cutting", actor=actor)
+    update_record(
+        store,
+        registry,
+        "rag-cutting-order",
+        order_id,
+        {
+            "output_kg": output_kg,
+            "waste_kg": waste_kg,
+            "yield_bp": yield_bp,
+            "total_cents": total,
+        },
+        actor=actor,
+    )
+    order = transition_record(
+        store, registry, "rag-cutting-order", order_id, "completed", actor=actor
+    )
     return {
         "order": order,
         "output_kg": output_kg,
@@ -198,6 +196,7 @@ def complete_rag_cutting(
     }
 
 
+@atomic
 def press_fibre_bale(
     store: Store,
     registry: Registry,
@@ -222,32 +221,31 @@ def press_fibre_bale(
     require_date("produced_on", produced_on)
     require_positive("weight_kg", weight_kg)
     require_percent_bp("purity_bp", purity_bp)
-    with store.transaction():
-        grade = get_record(store, registry, "fibre-grade", grade_id)
-        if str(grade["status"]) != "active":
-            raise ConflictError(f"fibre grade {grade['code']} is {grade['status']}")
-        if purity_bp < row_int(grade, "min_purity_bp"):
-            raise ConflictError(
-                f"fibre grade {grade['code']} needs {row_int(grade, 'min_purity_bp')} bp "
-                f"purity, got {purity_bp}"
-            )
-        if lot_id is not None:
-            _sorted_lot(store, registry, lot_id, facility_id)
-        price = row_int(grade, "price_cents_per_kg")
-        total = bale_value_cents(weight_kg, price, purity_bp)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "grade_id": grade_id,
-            "produced_on": produced_on,
-            "weight_kg": weight_kg,
-            "purity_bp": purity_bp,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if lot_id is not None:
-            values["lot_id"] = lot_id
-        bale = create_record(store, registry, "fibre-bale", values, actor=actor)
+    grade = get_record(store, registry, "fibre-grade", grade_id)
+    if str(grade["status"]) != "active":
+        raise ConflictError(f"fibre grade {grade['code']} is {grade['status']}")
+    if purity_bp < row_int(grade, "min_purity_bp"):
+        raise ConflictError(
+            f"fibre grade {grade['code']} needs {row_int(grade, 'min_purity_bp')} bp "
+            f"purity, got {purity_bp}"
+        )
+    if lot_id is not None:
+        _sorted_lot(store, registry, lot_id, facility_id)
+    price = row_int(grade, "price_cents_per_kg")
+    total = bale_value_cents(weight_kg, price, purity_bp)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "grade_id": grade_id,
+        "produced_on": produced_on,
+        "weight_kg": weight_kg,
+        "purity_bp": purity_bp,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if lot_id is not None:
+        values["lot_id"] = lot_id
+    bale = create_record(store, registry, "fibre-bale", values, actor=actor)
     return {
         "bale": bale,
         "price_cents_per_kg": price,
