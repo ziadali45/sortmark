@@ -298,6 +298,7 @@ def set_textile_target(
     }
 
 
+@atomic
 def close_textile_target(
     store: Store,
     registry: Registry,
@@ -308,17 +309,14 @@ def close_textile_target(
 ) -> Record:
     """Close a target met or missed on recovered kilograms."""
     require_non_negative("current_kg", current_kg)
-    with store.transaction():
-        target = get_record(store, registry, "textile-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"textile target {target['code']} is {target['status']}")
-        update_record(
-            store, registry, "textile-target", target_id, {"current_kg": current_kg}, actor=actor
-        )
-        outcome = "met" if current_kg >= row_int(target, "target_kg") else "missed"
-        closed = transition_record(
-            store, registry, "textile-target", target_id, outcome, actor=actor
-        )
+    target = get_record(store, registry, "textile-target", target_id)
+    if str(target["status"]) != "active":
+        raise ConflictError(f"textile target {target['code']} is {target['status']}")
+    update_record(
+        store, registry, "textile-target", target_id, {"current_kg": current_kg}, actor=actor
+    )
+    outcome = "met" if current_kg >= row_int(target, "target_kg") else "missed"
+    closed = transition_record(store, registry, "textile-target", target_id, outcome, actor=actor)
     target_kg = row_int(target, "target_kg")
     return {
         "target": closed,
