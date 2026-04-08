@@ -16,8 +16,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.timber import (
     biomass_energy_mj,
     dry_weight_g,
@@ -37,9 +37,10 @@ _LOT_ENTITY = {"chip": "chip-lot", "mulch": "mulch-lot"}
 _LOT_FIELD = {"chip": "chip_lot_id", "mulch": "mulch_lot_id"}
 
 
+@atomic
 def dispatch_biomass_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -76,64 +77,63 @@ def dispatch_biomass_shipment(
     if price_cents_per_tonne is not None:
         require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
     entity = _LOT_ENTITY[product]
-    with store.transaction():
-        lot = get_record(store, registry, entity, stock_lot_id)
-        check_facility(lot, facility_id, f"{product} lot")
-        if str(lot["status"]) != "available":
-            raise ConflictError(f"{product} lot {lot['code']} is {lot['status']}")
-        stock = row_int(lot, "stock_g")
-        if net_g > stock:
-            raise ConflictError(f"{product} lot {lot['code']} holds {stock} g, cannot ship {net_g}")
-        source = get_record(store, registry, "timber-source", row_int(lot, "source_id"))
-        default_price = row_int(
-            source,
-            "base_price_cents_per_tonne" if product == "chip" else "mulch_price_cents_per_tonne",
-        )
-        price_per_tonne = default_price if price_cents_per_tonne is None else price_cents_per_tonne
-        price_fn = price_timber_shipment if product == "chip" else price_mulch_sale
-        price = price_fn(
-            net_g,
-            moisture_bp,
-            row_int(source, "target_moisture_bp"),
-            price_per_tonne,
-            contamination_bp,
-            row_int(source, "contamination_limit_bp"),
-            haul_cents,
-        )
-        ash_bp = row_int(lot, "ash_bp") if product == "chip" else 0
-        energy_mj = biomass_energy_mj(price["dry_g"], ash_bp) if product == "chip" else 0
-        shipment = create_record(
-            store,
-            registry,
-            "biomass-shipment",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                _LOT_FIELD[product]: stock_lot_id,
-                "product": product,
-                "buyer": buyer,
-                "shipped_on": shipped_on,
-                "net_g": net_g,
-                "moisture_bp": moisture_bp,
-                "contamination_bp": contamination_bp,
-                "ash_bp": ash_bp,
-                "energy_mj": energy_mj,
-                "price_cents_per_tonne": price_per_tonne,
-                **price,
-            },
-            actor=actor,
-        )
-        remaining = stock_after_g(stock, 0, net_g)
-        lot = update_record(
-            store,
-            registry,
-            entity,
-            stock_lot_id,
-            {"stock_g": remaining, "dry_g": dry_weight_g(remaining, row_int(lot, "moisture_bp"))},
-            actor=actor,
-        )
-        if remaining == 0:
-            lot = transition_record(store, registry, entity, stock_lot_id, "depleted", actor=actor)
+    lot = get_record(store, registry, entity, stock_lot_id)
+    check_facility(lot, facility_id, f"{product} lot")
+    if str(lot["status"]) != "available":
+        raise ConflictError(f"{product} lot {lot['code']} is {lot['status']}")
+    stock = row_int(lot, "stock_g")
+    if net_g > stock:
+        raise ConflictError(f"{product} lot {lot['code']} holds {stock} g, cannot ship {net_g}")
+    source = get_record(store, registry, "timber-source", row_int(lot, "source_id"))
+    default_price = row_int(
+        source,
+        "base_price_cents_per_tonne" if product == "chip" else "mulch_price_cents_per_tonne",
+    )
+    price_per_tonne = default_price if price_cents_per_tonne is None else price_cents_per_tonne
+    price_fn = price_timber_shipment if product == "chip" else price_mulch_sale
+    price = price_fn(
+        net_g,
+        moisture_bp,
+        row_int(source, "target_moisture_bp"),
+        price_per_tonne,
+        contamination_bp,
+        row_int(source, "contamination_limit_bp"),
+        haul_cents,
+    )
+    ash_bp = row_int(lot, "ash_bp") if product == "chip" else 0
+    energy_mj = biomass_energy_mj(price["dry_g"], ash_bp) if product == "chip" else 0
+    shipment = create_record(
+        store,
+        registry,
+        "biomass-shipment",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            _LOT_FIELD[product]: stock_lot_id,
+            "product": product,
+            "buyer": buyer,
+            "shipped_on": shipped_on,
+            "net_g": net_g,
+            "moisture_bp": moisture_bp,
+            "contamination_bp": contamination_bp,
+            "ash_bp": ash_bp,
+            "energy_mj": energy_mj,
+            "price_cents_per_tonne": price_per_tonne,
+            **price,
+        },
+        actor=actor,
+    )
+    remaining = stock_after_g(stock, 0, net_g)
+    lot = update_record(
+        store,
+        registry,
+        entity,
+        stock_lot_id,
+        {"stock_g": remaining, "dry_g": dry_weight_g(remaining, row_int(lot, "moisture_bp"))},
+        actor=actor,
+    )
+    if remaining == 0:
+        lot = transition_record(store, registry, entity, stock_lot_id, "depleted", actor=actor)
     return {
         "shipment": shipment,
         "stock_lot": lot,
@@ -145,7 +145,7 @@ def dispatch_biomass_shipment(
 
 def deliver_biomass_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     shipment_id: int,
     *,
     actor: str = "cli",
@@ -163,7 +163,7 @@ def deliver_biomass_shipment(
 
 def void_biomass_shipment(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     shipment_id: int,
     *,
     actor: str = "cli",
@@ -209,7 +209,7 @@ def void_biomass_shipment(
 
 def assess_timber_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     actor: str = "cli",
@@ -252,7 +252,7 @@ def assess_timber_target(
 
 def close_timber_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     actor: str = "cli",
