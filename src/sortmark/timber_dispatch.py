@@ -143,6 +143,7 @@ def dispatch_biomass_shipment(
     }
 
 
+@atomic
 def deliver_biomass_shipment(
     store: Store,
     registry: Registry,
@@ -151,16 +152,16 @@ def deliver_biomass_shipment(
     actor: str = "cli",
 ) -> Record:
     """Mark a dispatched shipment delivered; delivery is final."""
-    with store.transaction():
-        shipment = get_record(store, registry, "biomass-shipment", shipment_id)
-        if str(shipment["status"]) != "dispatched":
-            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
-        delivered = transition_record(
-            store, registry, "biomass-shipment", shipment_id, "delivered", actor=actor
-        )
+    shipment = get_record(store, registry, "biomass-shipment", shipment_id)
+    if str(shipment["status"]) != "dispatched":
+        raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+    delivered = transition_record(
+        store, registry, "biomass-shipment", shipment_id, "delivered", actor=actor
+    )
     return {"shipment": delivered, "net_cents": row_int(shipment, "net_cents")}
 
 
+@atomic
 def void_biomass_shipment(
     store: Store,
     registry: Registry,
@@ -174,36 +175,35 @@ def void_biomass_shipment(
     depleted lot reopens to available, all in the transaction
     that voids the shipment.
     """
-    with store.transaction():
-        shipment = get_record(store, registry, "biomass-shipment", shipment_id)
-        if str(shipment["status"]) != "dispatched":
-            raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
-        product = str(shipment["product"])
-        entity = _LOT_ENTITY[product]
-        stock_lot_id = row_int(shipment, _LOT_FIELD[product])
-        lot = get_record(store, registry, entity, stock_lot_id)
-        if str(lot["status"]) not in ("available", "depleted"):
-            raise ConflictError(f"{product} lot {lot['code']} is {lot['status']}")
-        headroom = lot_headroom_g(row_int(lot, "capacity_g"), row_int(lot, "stock_g"))
-        net_g = row_int(shipment, "net_g")
-        if net_g > headroom:
-            raise ConflictError(
-                f"{product} lot {lot['code']} has {headroom} g headroom, cannot take back {net_g}"
-            )
-        restored = stock_after_g(row_int(lot, "stock_g"), net_g, 0)
-        lot = update_record(
-            store,
-            registry,
-            entity,
-            stock_lot_id,
-            {"stock_g": restored, "dry_g": dry_weight_g(restored, row_int(lot, "moisture_bp"))},
-            actor=actor,
+    shipment = get_record(store, registry, "biomass-shipment", shipment_id)
+    if str(shipment["status"]) != "dispatched":
+        raise ConflictError(f"shipment {shipment['code']} is {shipment['status']}")
+    product = str(shipment["product"])
+    entity = _LOT_ENTITY[product]
+    stock_lot_id = row_int(shipment, _LOT_FIELD[product])
+    lot = get_record(store, registry, entity, stock_lot_id)
+    if str(lot["status"]) not in ("available", "depleted"):
+        raise ConflictError(f"{product} lot {lot['code']} is {lot['status']}")
+    headroom = lot_headroom_g(row_int(lot, "capacity_g"), row_int(lot, "stock_g"))
+    net_g = row_int(shipment, "net_g")
+    if net_g > headroom:
+        raise ConflictError(
+            f"{product} lot {lot['code']} has {headroom} g headroom, cannot take back {net_g}"
         )
-        if str(lot["status"]) == "depleted":
-            lot = transition_record(store, registry, entity, stock_lot_id, "available", actor=actor)
-        voided = transition_record(
-            store, registry, "biomass-shipment", shipment_id, "void", actor=actor
-        )
+    restored = stock_after_g(row_int(lot, "stock_g"), net_g, 0)
+    lot = update_record(
+        store,
+        registry,
+        entity,
+        stock_lot_id,
+        {"stock_g": restored, "dry_g": dry_weight_g(restored, row_int(lot, "moisture_bp"))},
+        actor=actor,
+    )
+    if str(lot["status"]) == "depleted":
+        lot = transition_record(store, registry, entity, stock_lot_id, "available", actor=actor)
+    voided = transition_record(
+        store, registry, "biomass-shipment", shipment_id, "void", actor=actor
+    )
     return {"shipment": voided, "stock_lot": lot}
 
 
