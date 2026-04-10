@@ -207,6 +207,7 @@ def void_biomass_shipment(
     return {"shipment": voided, "stock_lot": lot}
 
 
+@atomic
 def assess_timber_target(
     store: Store,
     registry: Registry,
@@ -222,26 +223,25 @@ def assess_timber_target(
     target, and both are stored on the target in the same
     transaction that read them.
     """
-    with store.transaction():
-        target = get_record(store, registry, "timber-target", target_id)
-        if str(target["status"]) != "open":
-            raise ConflictError(f"target {target['code']} is {target['status']}")
-        row = store.query_one(
-            "SELECT COALESCE(SUM(net_g), 0) AS achieved_g FROM timber_lots "
-            "WHERE facility_id = ? AND status IN ('accepted', 'chipped') "
-            "AND received_on BETWEEN ? AND ?",
-            (row_int(target, "facility_id"), str(target["starts_on"]), str(target["ends_on"])),
-        )
-        achieved_g = summary_int(row, "achieved_g")
-        attainment_bp = target_attainment_bp(achieved_g, row_int(target, "target_g"))
-        target = update_record(
-            store,
-            registry,
-            "timber-target",
-            target_id,
-            {"achieved_g": achieved_g, "attainment_bp": attainment_bp},
-            actor=actor,
-        )
+    target = get_record(store, registry, "timber-target", target_id)
+    if str(target["status"]) != "open":
+        raise ConflictError(f"target {target['code']} is {target['status']}")
+    row = store.query_one(
+        "SELECT COALESCE(SUM(net_g), 0) AS achieved_g FROM timber_lots "
+        "WHERE facility_id = ? AND status IN ('accepted', 'chipped') "
+        "AND received_on BETWEEN ? AND ?",
+        (row_int(target, "facility_id"), str(target["starts_on"]), str(target["ends_on"])),
+    )
+    achieved_g = summary_int(row, "achieved_g")
+    attainment_bp = target_attainment_bp(achieved_g, row_int(target, "target_g"))
+    target = update_record(
+        store,
+        registry,
+        "timber-target",
+        target_id,
+        {"achieved_g": achieved_g, "attainment_bp": attainment_bp},
+        actor=actor,
+    )
     return {
         "target": target,
         "achieved_g": achieved_g,
@@ -250,6 +250,7 @@ def assess_timber_target(
     }
 
 
+@atomic
 def close_timber_target(
     store: Store,
     registry: Registry,
@@ -258,11 +259,8 @@ def close_timber_target(
     actor: str = "cli",
 ) -> Record:
     """Close an open target after its final assessment."""
-    with store.transaction():
-        target = get_record(store, registry, "timber-target", target_id)
-        if str(target["status"]) != "open":
-            raise ConflictError(f"target {target['code']} is {target['status']}")
-        closed = transition_record(
-            store, registry, "timber-target", target_id, "closed", actor=actor
-        )
+    target = get_record(store, registry, "timber-target", target_id)
+    if str(target["status"]) != "open":
+        raise ConflictError(f"target {target['code']} is {target['status']}")
+    closed = transition_record(store, registry, "timber-target", target_id, "closed", actor=actor)
     return {"target": closed, "attainment_bp": row_int(target, "attainment_bp")}
