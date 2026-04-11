@@ -17,8 +17,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.timber import (
     contamination_bp_from_sample,
     dry_weight_g,
@@ -36,9 +36,10 @@ from sortmark.validation import require_date
 check_facility = require_at_facility
 
 
+@atomic
 def receive_timber_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -69,45 +70,42 @@ def receive_timber_lot(
     require_bp("moisture_bp", moisture_bp)
     require_bp("contamination_bp", contamination_bp)
     grade_band = timber_grade_band(paint_bp, treatment_bp)
-    with store.transaction():
-        source = get_record(store, registry, "timber-source", source_id)
-        check_facility(source, facility_id, "source")
-        if str(source["status"]) != "active":
-            raise ConflictError(f"source {source['code']} is {source['status']}")
-        verdict = lot_verdict(
-            moisture_bp,
-            contamination_bp,
-            row_int(source, "moisture_limit_bp"),
-            row_int(source, "contamination_limit_bp"),
-        )
-        if not grade_band_allowed(grade_band, str(source["max_grade_band"])):
-            verdict = "rejected"
-        lot = create_record(
-            store,
-            registry,
-            "timber-lot",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "source_id": source_id,
-                "supplier": supplier,
-                "received_on": received_on,
-                "gross_g": gross_g,
-                "tare_g": tare_g,
-                "net_g": net_g,
-                "dry_g": dry_weight_g(net_g, moisture_bp),
-                "moisture_bp": moisture_bp,
-                "contamination_bp": contamination_bp,
-                "paint_bp": paint_bp,
-                "treatment_bp": treatment_bp,
-                "grade_band": grade_band,
-            },
-            actor=actor,
-        )
-        outcome = "rejected" if verdict == "rejected" else "accepted"
-        lot = transition_record(
-            store, registry, "timber-lot", row_int(lot, "id"), outcome, actor=actor
-        )
+    source = get_record(store, registry, "timber-source", source_id)
+    check_facility(source, facility_id, "source")
+    if str(source["status"]) != "active":
+        raise ConflictError(f"source {source['code']} is {source['status']}")
+    verdict = lot_verdict(
+        moisture_bp,
+        contamination_bp,
+        row_int(source, "moisture_limit_bp"),
+        row_int(source, "contamination_limit_bp"),
+    )
+    if not grade_band_allowed(grade_band, str(source["max_grade_band"])):
+        verdict = "rejected"
+    lot = create_record(
+        store,
+        registry,
+        "timber-lot",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "supplier": supplier,
+            "received_on": received_on,
+            "gross_g": gross_g,
+            "tare_g": tare_g,
+            "net_g": net_g,
+            "dry_g": dry_weight_g(net_g, moisture_bp),
+            "moisture_bp": moisture_bp,
+            "contamination_bp": contamination_bp,
+            "paint_bp": paint_bp,
+            "treatment_bp": treatment_bp,
+            "grade_band": grade_band,
+        },
+        actor=actor,
+    )
+    outcome = "rejected" if verdict == "rejected" else "accepted"
+    lot = transition_record(store, registry, "timber-lot", row_int(lot, "id"), outcome, actor=actor)
     return {
         "lot": lot,
         "verdict": verdict,
@@ -123,7 +121,7 @@ def receive_timber_lot(
 
 def record_contamination_check(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -222,7 +220,7 @@ def record_contamination_check(
 
 def start_chip_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -269,7 +267,7 @@ def start_chip_batch(
 
 def void_chip_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     actor: str = "cli",
