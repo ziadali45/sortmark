@@ -9,12 +9,12 @@ and the Python rules cannot drift apart silently.
 from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def chip_lot_standings(store: Store, registry: SpecRegistry) -> Records:
+def chip_lot_standings(store: Store, registry: Registry) -> Records:
     """Live chip lots by fill share, fullest first."""
     return store.query(
         "SELECT id AS chip_lot_id, code, facility_id, source_id, status, "
@@ -32,7 +32,7 @@ def chip_lot_standings(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def mulch_lot_standings(store: Store, registry: SpecRegistry) -> Records:
+def mulch_lot_standings(store: Store, registry: Registry) -> Records:
     """Live mulch lots by fill share, fullest first."""
     return store.query(
         "SELECT id AS mulch_lot_id, code, facility_id, source_id, status, "
@@ -50,7 +50,7 @@ def mulch_lot_standings(store: Store, registry: SpecRegistry) -> Records:
 
 
 def lots_by_source(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Inbound lot weight and acceptance grouped by timber source."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
@@ -80,7 +80,7 @@ def lots_by_source(
     )
 
 
-def contamination_summary(store: Store, registry: SpecRegistry) -> Record:
+def contamination_summary(store: Store, registry: Registry) -> Record:
     """Check counts and average measured shares, in SQL."""
     row = store.query_one(
         "SELECT COUNT(*) AS checks, "
@@ -120,7 +120,7 @@ def shipment_status_totals(store: Store) -> Records:
 
 
 def monthly_shipments(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Live shipments by month and product: weight, energy, value."""
     clause, params = _facility_clause(facility_id, "facility_id")
@@ -141,7 +141,7 @@ def monthly_shipments(
 
 
 def target_standings(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Targets with live attainment from accepted lots in period."""
     clause, params = _facility_clause(facility_id, "t.facility_id")
@@ -179,7 +179,7 @@ def target_standings(
     )
 
 
-def timber_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def timber_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined timber report: lots, stock, shipments, targets."""
     require_date("on_date", on_date)
     totals = store.query_one(
