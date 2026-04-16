@@ -10,15 +10,16 @@ from datetime import datetime, timedelta
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_datetime, require_int
 
 DEFAULT_VISITOR_DWELL_MINUTES = 480
 
 
+@atomic
 def sign_in_visitor(
-    store: Store, registry: SpecRegistry, visitor_id: int, *, at: str, actor: str = "cli"
+    store: Store, registry: Registry, visitor_id: int, *, at: str, actor: str = "cli"
 ) -> Record:
     """Sign an expected visitor in against an active host user."""
     signed_in_at = require_datetime("at", at)
@@ -28,15 +29,15 @@ def sign_in_visitor(
     host = get_record(store, registry, "user", int(str(visitor["host_user_id"])))
     if host["status"] != "active":
         raise ConflictError(f"host {host['code']} is not active")
-    with store.transaction():
-        update_record(
-            store, registry, "visitor", visitor_id, {"signed_in_at": signed_in_at}, actor=actor
-        )
-        return transition_record(store, registry, "visitor", visitor_id, "signed_in", actor=actor)
+    update_record(
+        store, registry, "visitor", visitor_id, {"signed_in_at": signed_in_at}, actor=actor
+    )
+    return transition_record(store, registry, "visitor", visitor_id, "signed_in", actor=actor)
 
 
+@atomic
 def sign_out_visitor(
-    store: Store, registry: SpecRegistry, visitor_id: int, *, at: str, actor: str = "cli"
+    store: Store, registry: Registry, visitor_id: int, *, at: str, actor: str = "cli"
 ) -> Record:
     signed_out_at = require_datetime("at", at)
     visitor = get_record(store, registry, "visitor", visitor_id)
@@ -44,11 +45,10 @@ def sign_out_visitor(
         raise ConflictError(f"visitor {visitor['code']} is not signed in")
     if signed_out_at < str(visitor["signed_in_at"]):
         raise ValidationError("sign-out time precedes sign-in time")
-    with store.transaction():
-        update_record(
-            store, registry, "visitor", visitor_id, {"signed_out_at": signed_out_at}, actor=actor
-        )
-        return transition_record(store, registry, "visitor", visitor_id, "signed_out", actor=actor)
+    update_record(
+        store, registry, "visitor", visitor_id, {"signed_out_at": signed_out_at}, actor=actor
+    )
+    return transition_record(store, registry, "visitor", visitor_id, "signed_out", actor=actor)
 
 
 def visitor_dwell_minutes(visitor: Record, now: str) -> int:

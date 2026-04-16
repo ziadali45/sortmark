@@ -8,14 +8,15 @@ record engine, and unit status only ever changes by transition.
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def record_unit_movement(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     values: Record,
     *,
     actor: str = "cli",
@@ -31,22 +32,22 @@ def record_unit_movement(
         raise ConflictError(f"transport unit {unit['code']} is {unit['status']}")
     if str(values["from_location"]) == str(values["to_location"]):
         raise ValidationError("from_location and to_location must differ")
-    with store.transaction():
-        movement = create_record(store, registry, "unit-movement", values, actor=actor)
-        transition_record(
-            store, registry, "transport-unit", row_int(unit, "id"), "loading", actor=actor
-        )
-        transition_record(
-            store, registry, "transport-unit", row_int(unit, "id"), "in_transit", actor=actor
-        )
-        return transition_record(
-            store, registry, "unit-movement", row_int(movement, "id"), "in_transit", actor=actor
-        )
+    movement = create_record(store, registry, "unit-movement", values, actor=actor)
+    transition_record(
+        store, registry, "transport-unit", row_int(unit, "id"), "loading", actor=actor
+    )
+    transition_record(
+        store, registry, "transport-unit", row_int(unit, "id"), "in_transit", actor=actor
+    )
+    return transition_record(
+        store, registry, "unit-movement", row_int(movement, "id"), "in_transit", actor=actor
+    )
 
 
+@atomic
 def arrive_unit_movement(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     movement_id: int,
     *,
     arrived_on: str,
@@ -59,19 +60,18 @@ def arrive_unit_movement(
         raise ConflictError(f"movement {movement['code']} is {movement['status']}")
     if arrived_on < str(movement["moved_on"]):
         raise ValidationError("arrived_on is before moved_on")
-    with store.transaction():
-        transition_record(store, registry, "unit-movement", movement_id, "arrived", actor=actor)
-        arrived = update_record(
-            store,
-            registry,
-            "unit-movement",
-            movement_id,
-            {"arrived_on": arrived_on},
-            actor=actor,
+    transition_record(store, registry, "unit-movement", movement_id, "arrived", actor=actor)
+    arrived = update_record(
+        store,
+        registry,
+        "unit-movement",
+        movement_id,
+        {"arrived_on": arrived_on},
+        actor=actor,
+    )
+    unit = get_record(store, registry, "transport-unit", row_int(movement, "unit_id"))
+    if unit["status"] == "in_transit":
+        transition_record(
+            store, registry, "transport-unit", row_int(unit, "id"), "available", actor=actor
         )
-        unit = get_record(store, registry, "transport-unit", row_int(movement, "unit_id"))
-        if unit["status"] == "in_transit":
-            transition_record(
-                store, registry, "transport-unit", row_int(unit, "id"), "available", actor=actor
-            )
     return arrived
