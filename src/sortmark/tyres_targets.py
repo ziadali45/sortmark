@@ -3,8 +3,8 @@
 from sortmark.errors import ConflictError
 from sortmark.money import require_positive
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.tyres import (
     daily_rate_grams,
     target_attainment_bp,
@@ -15,9 +15,10 @@ from sortmark.tyres import (
 from sortmark.validation import require_date, require_text
 
 
+@atomic
 def set_tyre_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -37,23 +38,22 @@ def set_tyre_target(
     require_text("label", label)
     require_positive("period_days", period_days)
     require_positive("target_grams", target_grams)
-    with store.transaction():
-        target = create_record(
-            store,
-            registry,
-            "tyre-target",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "label": label,
-                "period_start": period_start,
-                "period_days": period_days,
-                "target_grams": target_grams,
-                "achieved_grams": 0,
-                "attainment_bp": 0,
-            },
-            actor=actor,
-        )
+    target = create_record(
+        store,
+        registry,
+        "tyre-target",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "label": label,
+            "period_start": period_start,
+            "period_days": period_days,
+            "target_grams": target_grams,
+            "achieved_grams": 0,
+            "attainment_bp": 0,
+        },
+        actor=actor,
+    )
     return {
         "target": target,
         "target_grams": target_grams,
@@ -61,9 +61,10 @@ def set_tyre_target(
     }
 
 
+@atomic
 def assess_tyre_target(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     target_id: int,
     *,
     actor: str = "cli",
@@ -75,37 +76,36 @@ def assess_tyre_target(
     inside the same transaction as the update and the move
     to met or missed, so the verdict and its grams agree.
     """
-    with store.transaction():
-        target = get_record(store, registry, "tyre-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"tyre target {target['code']} is {target['status']}")
-        row = store.query_one(
-            "SELECT COALESCE(SUM(usable_grams), 0) AS achieved_grams, "
-            "COUNT(*) AS lots FROM tyre_lots "
-            "WHERE facility_id = ? AND status != 'rejected' "
-            "AND received_on >= ? "
-            "AND received_on < date(?, '+' || ? || ' days')",
-            (
-                row_int(target, "facility_id"),
-                str(target["period_start"]),
-                str(target["period_start"]),
-                row_int(target, "period_days"),
-            ),
-        )
-        achieved = row_int(row, "achieved_grams") if row else 0
-        lots = row_int(row, "lots") if row else 0
-        target_grams = row_int(target, "target_grams")
-        attainment = target_attainment_bp(achieved, target_grams)
-        update_record(
-            store,
-            registry,
-            "tyre-target",
-            target_id,
-            {"achieved_grams": achieved, "attainment_bp": attainment},
-            actor=actor,
-        )
-        outcome = "met" if achieved >= target_grams else "missed"
-        closed = transition_record(store, registry, "tyre-target", target_id, outcome, actor=actor)
+    target = get_record(store, registry, "tyre-target", target_id)
+    if str(target["status"]) != "active":
+        raise ConflictError(f"tyre target {target['code']} is {target['status']}")
+    row = store.query_one(
+        "SELECT COALESCE(SUM(usable_grams), 0) AS achieved_grams, "
+        "COUNT(*) AS lots FROM tyre_lots "
+        "WHERE facility_id = ? AND status != 'rejected' "
+        "AND received_on >= ? "
+        "AND received_on < date(?, '+' || ? || ' days')",
+        (
+            row_int(target, "facility_id"),
+            str(target["period_start"]),
+            str(target["period_start"]),
+            row_int(target, "period_days"),
+        ),
+    )
+    achieved = row_int(row, "achieved_grams") if row else 0
+    lots = row_int(row, "lots") if row else 0
+    target_grams = row_int(target, "target_grams")
+    attainment = target_attainment_bp(achieved, target_grams)
+    update_record(
+        store,
+        registry,
+        "tyre-target",
+        target_id,
+        {"achieved_grams": achieved, "attainment_bp": attainment},
+        actor=actor,
+    )
+    outcome = "met" if achieved >= target_grams else "missed"
+    closed = transition_record(store, registry, "tyre-target", target_id, outcome, actor=actor)
     return {
         "target": closed,
         "outcome": outcome,

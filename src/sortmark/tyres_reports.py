@@ -13,7 +13,7 @@ grams they failed to contribute.
 from sortmark.money import ratio_bp
 from sortmark.records import row_int
 from sortmark.reports import status_totals
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store, filter_params
 from sortmark.tyres import target_attainment_bp, throughput_grams_per_hour
 
@@ -45,7 +45,7 @@ def crumb_status_totals(store: Store) -> Records:
 
 
 def lots_by_source(
-    store: Store, registry: SpecRegistry, *, facility_id: int | None = None
+    store: Store, registry: Registry, *, facility_id: int | None = None
 ) -> Records:
     """Received lots grouped by tyre source, heaviest usable first."""
     clause = " WHERE l.facility_id = ?" if facility_id is not None else ""
@@ -82,7 +82,7 @@ def lots_by_source(
     ]
 
 
-def lots_by_grade(store: Store, registry: SpecRegistry) -> Records:
+def lots_by_grade(store: Store, registry: Registry) -> Records:
     """Tyre lots grouped by wear grade, most valuable first."""
     rows = store.query(
         "SELECT wear_grade, COUNT(*) AS lots, "
@@ -106,7 +106,7 @@ def lots_by_grade(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def shred_totals(store: Store, registry: SpecRegistry, *, facility_id: int | None = None) -> Record:
+def shred_totals(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Live shred batches summed in SQL, with split and throughput."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     row = store.query_one(
@@ -172,22 +172,22 @@ def _product_summary(store: Store, table: str) -> Record:
     }
 
 
-def crumb_summary(store: Store, registry: SpecRegistry) -> Record:
+def crumb_summary(store: Store, registry: Registry) -> Record:
     """Crumb lots by status, with live grams and value."""
     return _product_summary(store, "crumb_lots")
 
 
-def steel_summary(store: Store, registry: SpecRegistry) -> Record:
+def steel_summary(store: Store, registry: Registry) -> Record:
     """Steel wire lots by status, with live grams and value."""
     return _product_summary(store, "steel_wire_lots")
 
 
-def fluff_summary(store: Store, registry: SpecRegistry) -> Record:
+def fluff_summary(store: Store, registry: Registry) -> Record:
     """Textile fluff lots by status, with live grams and value."""
     return _product_summary(store, "textile_fluff_lots")
 
 
-def crumb_by_mesh(store: Store, registry: SpecRegistry) -> Records:
+def crumb_by_mesh(store: Store, registry: Registry) -> Records:
     """Live crumb lots grouped by mesh size, most valuable first."""
     rows = store.query(
         "SELECT mesh_size, COUNT(*) AS lots, "
@@ -207,7 +207,7 @@ def crumb_by_mesh(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def shipment_summary(store: Store, registry: SpecRegistry) -> Record:
+def shipment_summary(store: Store, registry: Registry) -> Record:
     """Rubber shipments by status, with shipped grams and value."""
     rows = store.query(
         "SELECT status, COUNT(*) AS shipments, "
@@ -232,7 +232,7 @@ def shipment_summary(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def target_summary(store: Store, registry: SpecRegistry) -> Record:
+def target_summary(store: Store, registry: Registry) -> Record:
     """Tyre targets by status, with summed attainment inputs."""
     rows = store.query(
         "SELECT status, COUNT(*) AS targets, "
@@ -268,7 +268,7 @@ def target_summary(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def source_catalogue(store: Store, registry: SpecRegistry) -> Records:
+def source_catalogue(store: Store, registry: Registry) -> Records:
     """Tyre sources counted by kind and standing, in SQL."""
     rows = store.query(
         "SELECT source_kind, status, COUNT(*) AS sources, "
@@ -288,7 +288,7 @@ def source_catalogue(store: Store, registry: SpecRegistry) -> Records:
     ]
 
 
-def tyres_report(store: Store, registry: SpecRegistry, *, facility_id: int | None = None) -> Record:
+def tyres_report(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Combined tyres report: lots, shredding, products, targets."""
     shred = shred_totals(store, registry, facility_id=facility_id)
     shipments = shipment_summary(store, registry)
