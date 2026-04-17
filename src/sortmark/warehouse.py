@@ -23,8 +23,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 from sortmark.warehouse_slots import book_loading_slot as book_loading_slot
 from sortmark.warehouse_slots import slot_end_minute as slot_end_minute
@@ -96,7 +96,7 @@ def _bay_balance_after(bay: Record, delta_kg: int) -> int:
 
 
 def _apply_bay_delta(
-    store: Store, registry: SpecRegistry, bay: Record, delta_kg: int, actor: str
+    store: Store, registry: Registry, bay: Record, delta_kg: int, actor: str
 ) -> Record:
     balance = _bay_balance_after(bay, delta_kg)
     updated = update_record(
@@ -114,9 +114,10 @@ def _apply_bay_delta(
     return updated
 
 
+@atomic
 def move_stock(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     material_id: int,
@@ -140,41 +141,40 @@ def move_stock(
         raise ValidationError("a movement needs a from-bay, a to-bay, or both")
     if from_bay_id is not None and from_bay_id == to_bay_id:
         raise ValidationError("from-bay and to-bay must differ")
-    with store.transaction():
-        from_bay = None
-        to_bay = None
-        if from_bay_id is not None:
-            from_bay = get_record(store, registry, "storage-bay", from_bay_id)
-            if str(from_bay["status"]) not in ("active", "full"):
-                raise ConflictError(f"bay {from_bay['code']} is {from_bay['status']}")
-            _bay_balance_after(from_bay, -quantity_kg)
-        if to_bay_id is not None:
-            to_bay = get_record(store, registry, "storage-bay", to_bay_id)
-            if str(to_bay["status"]) not in ("active", "full"):
-                raise ConflictError(f"bay {to_bay['code']} is {to_bay['status']}")
-            _bay_balance_after(to_bay, quantity_kg)
-        values: Record = {
-            "code": code,
-            "material_id": material_id,
-            "moved_on": moved_on,
-            "quantity_kg": quantity_kg,
-            "moved_by": moved_by,
-        }
-        if from_bay_id is not None:
-            values["from_bay_id"] = from_bay_id
-        if to_bay_id is not None:
-            values["to_bay_id"] = to_bay_id
-        movement = create_record(store, registry, "bay-movement", values, actor=actor)
-        if from_bay is not None:
-            _apply_bay_delta(store, registry, from_bay, -quantity_kg, actor)
-        if to_bay is not None:
-            _apply_bay_delta(store, registry, to_bay, quantity_kg, actor)
+    from_bay = None
+    to_bay = None
+    if from_bay_id is not None:
+        from_bay = get_record(store, registry, "storage-bay", from_bay_id)
+        if str(from_bay["status"]) not in ("active", "full"):
+            raise ConflictError(f"bay {from_bay['code']} is {from_bay['status']}")
+        _bay_balance_after(from_bay, -quantity_kg)
+    if to_bay_id is not None:
+        to_bay = get_record(store, registry, "storage-bay", to_bay_id)
+        if str(to_bay["status"]) not in ("active", "full"):
+            raise ConflictError(f"bay {to_bay['code']} is {to_bay['status']}")
+        _bay_balance_after(to_bay, quantity_kg)
+    values: Record = {
+        "code": code,
+        "material_id": material_id,
+        "moved_on": moved_on,
+        "quantity_kg": quantity_kg,
+        "moved_by": moved_by,
+    }
+    if from_bay_id is not None:
+        values["from_bay_id"] = from_bay_id
+    if to_bay_id is not None:
+        values["to_bay_id"] = to_bay_id
+    movement = create_record(store, registry, "bay-movement", values, actor=actor)
+    if from_bay is not None:
+        _apply_bay_delta(store, registry, from_bay, -quantity_kg, actor)
+    if to_bay is not None:
+        _apply_bay_delta(store, registry, to_bay, quantity_kg, actor)
     return movement
 
 
 def survey_stockpile(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     stockpile_id: int,
     *,
     code: str,
@@ -224,7 +224,7 @@ def survey_stockpile(
 
 
 def reconcile_count(
-    store: Store, registry: SpecRegistry, count_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, count_id: int, *, actor: str = "cli"
 ) -> Record:
     """Reconcile a counting inventory count against its lines.
 
@@ -290,7 +290,7 @@ def reconcile_count(
 
 def release_quarantine_hold(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     hold_id: int,
     *,
     released_on: str,
