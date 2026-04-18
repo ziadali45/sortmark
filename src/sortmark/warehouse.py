@@ -172,6 +172,7 @@ def move_stock(
     return movement
 
 
+@atomic
 def survey_stockpile(
     store: Store,
     registry: Registry,
@@ -187,39 +188,38 @@ def survey_stockpile(
     """Survey a stockpile, storing variance against the last estimate."""
     require_date("surveyed_on", surveyed_on)
     estimated = pile_kg(volume_m3_x10, density_kg_per_m3)
-    with store.transaction():
-        pile = get_record(store, registry, "stockpile", stockpile_id)
-        if str(pile["status"]) == "closed":
-            raise ConflictError(f"stockpile {pile['code']} is closed")
-        variance = estimated - row_int(pile, "estimated_kg")
-        survey = create_record(
-            store,
-            registry,
-            "stockpile-survey",
-            {
-                "code": code,
-                "stockpile_id": stockpile_id,
-                "surveyed_on": surveyed_on,
-                "surveyor": surveyor,
-                "volume_m3_x10": volume_m3_x10,
-                "density_kg_per_m3": density_kg_per_m3,
-                "estimated_kg": estimated,
-                "variance_kg": variance,
-            },
-            actor=actor,
-        )
-        updated = update_record(
-            store,
-            registry,
-            "stockpile",
-            stockpile_id,
-            {
-                "volume_m3_x10": volume_m3_x10,
-                "density_kg_per_m3": density_kg_per_m3,
-                "estimated_kg": estimated,
-            },
-            actor=actor,
-        )
+    pile = get_record(store, registry, "stockpile", stockpile_id)
+    if str(pile["status"]) == "closed":
+        raise ConflictError(f"stockpile {pile['code']} is closed")
+    variance = estimated - row_int(pile, "estimated_kg")
+    survey = create_record(
+        store,
+        registry,
+        "stockpile-survey",
+        {
+            "code": code,
+            "stockpile_id": stockpile_id,
+            "surveyed_on": surveyed_on,
+            "surveyor": surveyor,
+            "volume_m3_x10": volume_m3_x10,
+            "density_kg_per_m3": density_kg_per_m3,
+            "estimated_kg": estimated,
+            "variance_kg": variance,
+        },
+        actor=actor,
+    )
+    updated = update_record(
+        store,
+        registry,
+        "stockpile",
+        stockpile_id,
+        {
+            "volume_m3_x10": volume_m3_x10,
+            "density_kg_per_m3": density_kg_per_m3,
+            "estimated_kg": estimated,
+        },
+        actor=actor,
+    )
     return {"survey": survey, "stockpile": updated, "variance_kg": variance}
 
 
@@ -288,6 +288,7 @@ def reconcile_count(
         )
 
 
+@atomic
 def release_quarantine_hold(
     store: Store,
     registry: Registry,
@@ -303,17 +304,16 @@ def release_quarantine_hold(
     named; release leaves the balance untouched.
     """
     require_date("released_on", released_on)
-    with store.transaction():
-        hold = get_record(store, registry, "quarantine-hold", hold_id)
-        if str(hold["status"]) != "held":
-            raise ConflictError(f"quarantine hold {hold['code']} is {hold['status']}, not held")
-        if released_on < str(hold["held_on"]):
-            raise ValidationError("released_on must not be before held_on")
-        if dispose and hold["bay_id"] is not None:
-            bay = get_record(store, registry, "storage-bay", row_int(hold, "bay_id"))
-            _apply_bay_delta(store, registry, bay, -row_int(hold, "quantity_kg"), actor)
-        update_record(
-            store, registry, "quarantine-hold", hold_id, {"released_on": released_on}, actor=actor
-        )
-        target = "disposed" if dispose else "released"
-        return transition_record(store, registry, "quarantine-hold", hold_id, target, actor=actor)
+    hold = get_record(store, registry, "quarantine-hold", hold_id)
+    if str(hold["status"]) != "held":
+        raise ConflictError(f"quarantine hold {hold['code']} is {hold['status']}, not held")
+    if released_on < str(hold["held_on"]):
+        raise ValidationError("released_on must not be before held_on")
+    if dispose and hold["bay_id"] is not None:
+        bay = get_record(store, registry, "storage-bay", row_int(hold, "bay_id"))
+        _apply_bay_delta(store, registry, bay, -row_int(hold, "quantity_kg"), actor)
+    update_record(
+        store, registry, "quarantine-hold", hold_id, {"released_on": released_on}, actor=actor
+    )
+    target = "disposed" if dispose else "released"
+    return transition_record(store, registry, "quarantine-hold", hold_id, target, actor=actor)
