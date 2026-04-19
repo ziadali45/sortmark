@@ -9,7 +9,7 @@ from datetime import date
 
 from sortmark.errors import ValidationError
 from sortmark.records import row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.validation import require_date
 
@@ -25,7 +25,7 @@ class BayOutlook:
 
 
 def bay_outlook(
-    store: Store, registry: SpecRegistry, *, since: str, until: str
+    store: Store, registry: Registry, *, since: str, until: str
 ) -> list[BayOutlook]:
     """Days until each bay fills at its recent net inbound rate.
 
