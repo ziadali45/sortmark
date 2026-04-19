@@ -223,6 +223,7 @@ def survey_stockpile(
     return {"survey": survey, "stockpile": updated, "variance_kg": variance}
 
 
+@atomic
 def reconcile_count(
     store: Store, registry: Registry, count_id: int, *, actor: str = "cli"
 ) -> Record:
@@ -234,58 +235,57 @@ def reconcile_count(
     transaction. A bay counted above capacity refuses the whole
     reconciliation rather than clamping the truth.
     """
-    with store.transaction():
-        count = get_record(store, registry, "inventory-count", count_id)
-        if str(count["status"]) != "counting":
-            raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
-        lines = list_all_records(store, registry, "count-line", filters={"count_id": count_id})
-        if not lines:
-            raise ConflictError(f"count {count['code']} has no lines to reconcile")
-        book_total = 0
-        counted_total = 0
-        variance_cents_total = 0
-        for line in lines:
-            variance = count_variance(
-                book_kg=row_int(line, "book_kg"),
-                counted_kg=row_int(line, "counted_kg"),
-                unit_value_cents_per_tonne=row_int(line, "unit_value_cents_per_tonne"),
+    count = get_record(store, registry, "inventory-count", count_id)
+    if str(count["status"]) != "counting":
+        raise ConflictError(f"count {count['code']} is {count['status']}, not counting")
+    lines = list_all_records(store, registry, "count-line", filters={"count_id": count_id})
+    if not lines:
+        raise ConflictError(f"count {count['code']} has no lines to reconcile")
+    book_total = 0
+    counted_total = 0
+    variance_cents_total = 0
+    for line in lines:
+        variance = count_variance(
+            book_kg=row_int(line, "book_kg"),
+            counted_kg=row_int(line, "counted_kg"),
+            unit_value_cents_per_tonne=row_int(line, "unit_value_cents_per_tonne"),
+        )
+        bay = get_record(store, registry, "storage-bay", row_int(line, "bay_id"))
+        if variance.counted_kg > row_int(bay, "capacity_kg"):
+            raise ConflictError(
+                f"counted {variance.counted_kg} kg exceeds bay {bay['code']} "
+                f"capacity {bay['capacity_kg']} kg"
             )
-            bay = get_record(store, registry, "storage-bay", row_int(line, "bay_id"))
-            if variance.counted_kg > row_int(bay, "capacity_kg"):
-                raise ConflictError(
-                    f"counted {variance.counted_kg} kg exceeds bay {bay['code']} "
-                    f"capacity {bay['capacity_kg']} kg"
-                )
-            update_record(
-                store,
-                registry,
-                "count-line",
-                row_int(line, "id"),
-                {"variance_kg": variance.variance_kg, "variance_cents": variance.variance_cents},
-                actor=actor,
-            )
-            _apply_bay_delta(
-                store, registry, bay, variance.counted_kg - row_int(bay, "current_kg"), actor
-            )
-            book_total += variance.book_kg
-            counted_total += variance.counted_kg
-            variance_cents_total += variance.variance_cents
         update_record(
             store,
             registry,
-            "inventory-count",
-            count_id,
-            {
-                "book_kg": book_total,
-                "counted_kg": counted_total,
-                "variance_kg": counted_total - book_total,
-                "variance_cents": variance_cents_total,
-            },
+            "count-line",
+            row_int(line, "id"),
+            {"variance_kg": variance.variance_kg, "variance_cents": variance.variance_cents},
             actor=actor,
         )
-        return transition_record(
-            store, registry, "inventory-count", count_id, "reconciled", actor=actor
+        _apply_bay_delta(
+            store, registry, bay, variance.counted_kg - row_int(bay, "current_kg"), actor
         )
+        book_total += variance.book_kg
+        counted_total += variance.counted_kg
+        variance_cents_total += variance.variance_cents
+    update_record(
+        store,
+        registry,
+        "inventory-count",
+        count_id,
+        {
+            "book_kg": book_total,
+            "counted_kg": counted_total,
+            "variance_kg": counted_total - book_total,
+            "variance_cents": variance_cents_total,
+        },
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "inventory-count", count_id, "reconciled", actor=actor
+    )
 
 
 @atomic
