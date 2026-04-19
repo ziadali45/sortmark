@@ -3,8 +3,8 @@
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_positive as _require_positive
 from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 
 
 def slot_end_minute(start_minute: int, duration_minutes: int) -> int:
@@ -24,8 +24,9 @@ def slots_overlap(
     return first_start < second_end and second_start < first_end
 
 
+@atomic
 def book_loading_slot(
-    store: Store, registry: SpecRegistry, slot_id: int, *, quantity_kg: int, actor: str = "cli"
+    store: Store, registry: Registry, slot_id: int, *, quantity_kg: int, actor: str = "cli"
 ) -> Record:
     """Book kilograms against an open loading slot.
 
@@ -34,36 +35,33 @@ def book_loading_slot(
     same bay and day refuse a new booking at booking time.
     """
     _require_positive("quantity_kg", quantity_kg)
-    with store.transaction():
-        slot = get_record(store, registry, "loading-slot", slot_id)
-        if str(slot["status"]) not in ("open", "booked"):
-            raise ConflictError(f"loading slot {slot['code']} is {slot['status']}, not bookable")
-        booked = row_int(slot, "booked_kg") + quantity_kg
-        if booked > row_int(slot, "capacity_kg"):
-            raise ConflictError(
-                f"slot {slot['code']} capacity {slot['capacity_kg']} kg cannot take "
-                f"{quantity_kg} kg more"
-            )
-        same_day = list_all_records(
-            store, registry, "loading-slot", filters={"bay_id": row_int(slot, "bay_id")}
+    slot = get_record(store, registry, "loading-slot", slot_id)
+    if str(slot["status"]) not in ("open", "booked"):
+        raise ConflictError(f"loading slot {slot['code']} is {slot['status']}, not bookable")
+    booked = row_int(slot, "booked_kg") + quantity_kg
+    if booked > row_int(slot, "capacity_kg"):
+        raise ConflictError(
+            f"slot {slot['code']} capacity {slot['capacity_kg']} kg cannot take "
+            f"{quantity_kg} kg more"
         )
-        for other in same_day:
-            if row_int(other, "id") == slot_id or str(other["status"]) not in ("booked", "loading"):
-                continue
-            if str(other["slot_on"]) != str(slot["slot_on"]):
-                continue
-            if slots_overlap(
-                row_int(slot, "start_minute"),
-                row_int(slot, "duration_minutes"),
-                row_int(other, "start_minute"),
-                row_int(other, "duration_minutes"),
-            ):
-                raise ConflictError(f"slot {slot['code']} overlaps booked slot {other['code']}")
-        updated = update_record(
-            store, registry, "loading-slot", slot_id, {"booked_kg": booked}, actor=actor
-        )
-        if str(updated["status"]) == "open":
-            updated = transition_record(
-                store, registry, "loading-slot", slot_id, "booked", actor=actor
-            )
+    same_day = list_all_records(
+        store, registry, "loading-slot", filters={"bay_id": row_int(slot, "bay_id")}
+    )
+    for other in same_day:
+        if row_int(other, "id") == slot_id or str(other["status"]) not in ("booked", "loading"):
+            continue
+        if str(other["slot_on"]) != str(slot["slot_on"]):
+            continue
+        if slots_overlap(
+            row_int(slot, "start_minute"),
+            row_int(slot, "duration_minutes"),
+            row_int(other, "start_minute"),
+            row_int(other, "duration_minutes"),
+        ):
+            raise ConflictError(f"slot {slot['code']} overlaps booked slot {other['code']}")
+    updated = update_record(
+        store, registry, "loading-slot", slot_id, {"booked_kg": booked}, actor=actor
+    )
+    if str(updated["status"]) == "open":
+        updated = transition_record(store, registry, "loading-slot", slot_id, "booked", actor=actor)
     return updated
