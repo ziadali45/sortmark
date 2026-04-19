@@ -14,7 +14,7 @@ from datetime import date
 
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int, summary_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.validation import require_date
 from sortmark.warehouse_outlook import BayOutlook as BayOutlook
@@ -31,7 +31,7 @@ class BayValuation:
     value_cents: int
 
 
-def bay_valuations(store: Store, registry: SpecRegistry) -> list[BayValuation]:
+def bay_valuations(store: Store, registry: Registry) -> list[BayValuation]:
     """Value each bay's balance at its material catalogue price.
 
     Bays without an assigned material carry no catalogue price,
@@ -60,7 +60,7 @@ def bay_valuations(store: Store, registry: SpecRegistry) -> list[BayValuation]:
     return valuations
 
 
-def yard_valuation(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def yard_valuation(store: Store, registry: Registry) -> dict[str, int]:
     """Total valued and unvalued kilograms across every bay.
 
     Aggregated in SQL; the per-bay half-up rounding matches
@@ -94,7 +94,7 @@ class PileAge:
     status: str
 
 
-def stockpile_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> list[PileAge]:
+def stockpile_ageing(store: Store, registry: Registry, *, as_of: str) -> list[PileAge]:
     """Live stockpiles by age, oldest first, for rotation checks."""
     require_date("as_of", as_of)
     rows = store.query(
@@ -130,7 +130,7 @@ class SurveyDrift:
     drift_bp: int
 
 
-def survey_drift(store: Store, registry: SpecRegistry) -> list[SurveyDrift]:
+def survey_drift(store: Store, registry: Registry) -> list[SurveyDrift]:
     """Per-pile survey drift: how far estimates move between surveys.
 
     Drift is total signed variance against the latest estimate,
@@ -176,7 +176,7 @@ class HoldReasonTotal:
     oldest_held_on: str
 
 
-def quarantine_by_reason(store: Store, registry: SpecRegistry) -> list[HoldReasonTotal]:
+def quarantine_by_reason(store: Store, registry: Registry) -> list[HoldReasonTotal]:
     """Held quarantine kilograms grouped by reason, largest first.
 
     Aggregated in SQL; ``registry`` stays in the signature for the
@@ -209,7 +209,7 @@ class SlotUse:
     booked_bp: int
 
 
-def slot_utilisation(store: Store, registry: SpecRegistry) -> list[SlotUse]:
+def slot_utilisation(store: Store, registry: Registry) -> list[SlotUse]:
     """Booked share of loading capacity by day, cancelled excluded.
 
     Aggregated in SQL; only the basis-point division happens here.
@@ -245,7 +245,7 @@ class WarehouseAlert:
 
 
 def warehouse_alerts(
-    store: Store, registry: SpecRegistry, *, as_of: str, hold_days: int = 14
+    store: Store, registry: Registry, *, as_of: str, hold_days: int = 14
 ) -> list[WarehouseAlert]:
     """Bays and holds needing action: full, near-full, stale holds.
 
