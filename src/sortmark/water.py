@@ -254,6 +254,7 @@ def record_quality_test(
     return {"test": test, "verdict": verdict, "source_status": source_status}
 
 
+@atomic
 def refill_tank(
     store: Store,
     registry: Registry,
@@ -269,32 +270,32 @@ def refill_tank(
     suppression, not about holding water.
     """
     require_positive("litres", litres)
-    with store.transaction():
-        tank = get_record(store, registry, "water-tank", tank_id)
-        if str(tank["status"]) not in ("in_service", "cleaning"):
-            raise ConflictError(f"tank {tank['code']} is {tank['status']}")
-        source_id = tank.get("source_id")
-        if isinstance(source_id, int):
-            source = get_record(store, registry, "water-source", source_id)
-            if str(source["status"]) in ("offline", "retired"):
-                raise ConflictError(f"source {source['code']} is {source['status']}")
-        capacity = row_int(tank, "capacity_litres")
-        current = row_int(tank, "current_litres")
-        if current + litres > capacity:
-            raise ConflictError(
-                f"tank {tank['code']} holds {current} of {capacity} litres, cannot add {litres}"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "water-tank",
-            tank_id,
-            {"current_litres": current + litres},
-            actor=actor,
+    tank = get_record(store, registry, "water-tank", tank_id)
+    if str(tank["status"]) not in ("in_service", "cleaning"):
+        raise ConflictError(f"tank {tank['code']} is {tank['status']}")
+    source_id = tank.get("source_id")
+    if isinstance(source_id, int):
+        source = get_record(store, registry, "water-source", source_id)
+        if str(source["status"]) in ("offline", "retired"):
+            raise ConflictError(f"source {source['code']} is {source['status']}")
+    capacity = row_int(tank, "capacity_litres")
+    current = row_int(tank, "current_litres")
+    if current + litres > capacity:
+        raise ConflictError(
+            f"tank {tank['code']} holds {current} of {capacity} litres, cannot add {litres}"
         )
+    updated = update_record(
+        store,
+        registry,
+        "water-tank",
+        tank_id,
+        {"current_litres": current + litres},
+        actor=actor,
+    )
     return {"tank": updated, "fill_bp": tank_fill_bp(capacity, current + litres)}
 
 
+@atomic
 def close_water_target(
     store: Store,
     registry: Registry,
@@ -309,20 +310,19 @@ def close_water_target(
     at or under target is met, past it is missed.
     """
     require_non_negative("actual_litres", actual_litres)
-    with store.transaction():
-        target = get_record(store, registry, "water-target", target_id)
-        if str(target["status"]) != "active":
-            raise ConflictError(f"water target {target['code']} is {target['status']}")
-        update_record(
-            store,
-            registry,
-            "water-target",
-            target_id,
-            {"actual_litres": actual_litres},
-            actor=actor,
-        )
-        outcome = "met" if actual_litres <= row_int(target, "target_litres") else "missed"
-        closed = transition_record(store, registry, "water-target", target_id, outcome, actor=actor)
+    target = get_record(store, registry, "water-target", target_id)
+    if str(target["status"]) != "active":
+        raise ConflictError(f"water target {target['code']} is {target['status']}")
+    update_record(
+        store,
+        registry,
+        "water-target",
+        target_id,
+        {"actual_litres": actual_litres},
+        actor=actor,
+    )
+    outcome = "met" if actual_litres <= row_int(target, "target_litres") else "missed"
+    closed = transition_record(store, registry, "water-target", target_id, outcome, actor=actor)
     return {
         "target": closed,
         "outcome": outcome,
