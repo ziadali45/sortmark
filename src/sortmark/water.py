@@ -163,6 +163,7 @@ def record_dust_run(
     return {"run": run, "tank": tank, "rate_litres_per_minute": rate}
 
 
+@atomic
 def record_washdown(
     store: Store,
     registry: Registry,
@@ -181,24 +182,24 @@ def record_washdown(
     require_date("washed_on", washed_on)
     require_non_negative("litres_used", litres_used)
     require_non_negative("detergent_ml", detergent_ml)
-    with store.transaction():
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "area": area,
-            "washed_on": washed_on,
-            "operator": operator,
-            "litres_used": litres_used,
-            "detergent_ml": detergent_ml,
-        }
-        tank: Record | None = None
-        if tank_id is not None:
-            tank = _draw_from_tank(store, registry, tank_id, litres_used, actor=actor)
-            values["tank_id"] = tank_id
-        event = create_record(store, registry, "washdown-event", values, actor=actor)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "area": area,
+        "washed_on": washed_on,
+        "operator": operator,
+        "litres_used": litres_used,
+        "detergent_ml": detergent_ml,
+    }
+    tank: Record | None = None
+    if tank_id is not None:
+        tank = _draw_from_tank(store, registry, tank_id, litres_used, actor=actor)
+        values["tank_id"] = tank_id
+    event = create_record(store, registry, "washdown-event", values, actor=actor)
     return {"event": event, "tank": tank}
 
 
+@atomic
 def record_quality_test(
     store: Store,
     registry: Registry,
@@ -222,35 +223,34 @@ def record_quality_test(
     """
     require_date("tested_on", tested_on)
     verdict = quality_verdict(ph_x10, turbidity_ntu_x10, conductivity_us_cm)
-    with store.transaction():
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "tested_on": tested_on,
-            "tester": tester,
-            "ph_x10": ph_x10,
-            "turbidity_ntu_x10": turbidity_ntu_x10,
-            "conductivity_us_cm": conductivity_us_cm,
-        }
-        if source_id is not None:
-            source = get_record(store, registry, "water-source", source_id)
-            require_at_facility(source, facility_id, "source")
-            values["source_id"] = source_id
-        if tank_id is not None:
-            values["tank_id"] = tank_id
-        test = create_record(store, registry, "water-quality-test", values, actor=actor)
-        source_status = ""
-        if source_id is not None:
-            source = get_record(store, registry, "water-source", source_id)
-            if verdict == "fail" and str(source["status"]) == "active":
-                source = transition_record(
-                    store, registry, "water-source", source_id, "restricted", actor=actor
-                )
-            elif verdict == "pass" and str(source["status"]) == "restricted":
-                source = transition_record(
-                    store, registry, "water-source", source_id, "active", actor=actor
-                )
-            source_status = str(source["status"])
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "tested_on": tested_on,
+        "tester": tester,
+        "ph_x10": ph_x10,
+        "turbidity_ntu_x10": turbidity_ntu_x10,
+        "conductivity_us_cm": conductivity_us_cm,
+    }
+    if source_id is not None:
+        source = get_record(store, registry, "water-source", source_id)
+        require_at_facility(source, facility_id, "source")
+        values["source_id"] = source_id
+    if tank_id is not None:
+        values["tank_id"] = tank_id
+    test = create_record(store, registry, "water-quality-test", values, actor=actor)
+    source_status = ""
+    if source_id is not None:
+        source = get_record(store, registry, "water-source", source_id)
+        if verdict == "fail" and str(source["status"]) == "active":
+            source = transition_record(
+                store, registry, "water-source", source_id, "restricted", actor=actor
+            )
+        elif verdict == "pass" and str(source["status"]) == "restricted":
+            source = transition_record(
+                store, registry, "water-source", source_id, "active", actor=actor
+            )
+        source_status = str(source["status"])
     return {"test": test, "verdict": verdict, "source_status": source_status}
 
 
