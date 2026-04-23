@@ -6,13 +6,13 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.timber_ops import receive_timber_lot, record_contamination_check
 from timber_seed import seed_base, seed_lot
 
 
-def test_receive_accepted_lot_exact_weights(store: Store, registry: SpecRegistry) -> None:
+def test_receive_accepted_lot_exact_weights(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     result = receive_timber_lot(
         store,
@@ -36,7 +36,7 @@ def test_receive_accepted_lot_exact_weights(store: Store, registry: SpecRegistry
     assert lot["dry_g"] == 16000000
 
 
-def test_receive_marginal_and_painted_lots(store: Store, registry: SpecRegistry) -> None:
+def test_receive_marginal_and_painted_lots(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     marginal = receive_timber_lot(
         store,
@@ -69,7 +69,7 @@ def test_receive_marginal_and_painted_lots(store: Store, registry: SpecRegistry)
     assert painted["verdict"] == "accepted"
 
 
-def test_receive_rejected_lots_recorded(store: Store, registry: SpecRegistry) -> None:
+def test_receive_rejected_lots_recorded(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     wet = receive_timber_lot(
         store,
@@ -114,7 +114,7 @@ def test_receive_rejected_lots_recorded(store: Store, registry: SpecRegistry) ->
 
 
 def test_receive_paused_source_and_wrong_facility_refused(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id, source_id = seed_base(store, registry)
     other = create_record(
@@ -156,7 +156,7 @@ def test_receive_paused_source_and_wrong_facility_refused(
         )
 
 
-def test_contamination_check_restates_lot(store: Store, registry: SpecRegistry) -> None:
+def test_contamination_check_restates_lot(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     lot = seed_lot(store, registry, facility_id, source_id)
     result = record_contamination_check(
@@ -180,7 +180,7 @@ def test_contamination_check_restates_lot(store: Store, registry: SpecRegistry) 
     assert updated["dry_g"] == 15000000
 
 
-def test_contamination_check_rejects_over_limit_lot(store: Store, registry: SpecRegistry) -> None:
+def test_contamination_check_rejects_over_limit_lot(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     lot = seed_lot(store, registry, facility_id, source_id)
     result = record_contamination_check(
@@ -213,7 +213,7 @@ def test_contamination_check_rejects_over_limit_lot(store: Store, registry: Spec
     assert wet["lot_status"] == "rejected"
 
 
-def test_contamination_check_guards(store: Store, registry: SpecRegistry) -> None:
+def test_contamination_check_guards(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     lot = seed_lot(store, registry, facility_id, source_id)
     with pytest.raises(ValidationError):

@@ -6,7 +6,7 @@ import pytest
 
 from sortmark.errors import ConflictError
 from sortmark.records import create_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.timber_dispatch import (
     assess_timber_target,
@@ -26,7 +26,7 @@ from sortmark.timber_reports import (
 from timber_seed import seed_base, seed_lot, seed_stock_lots
 
 
-def seed_shipped(store: Store, registry: SpecRegistry) -> tuple[int, int]:
+def seed_shipped(store: Store, registry: Registry) -> tuple[int, int]:
     facility_id, source_id = seed_base(store, registry)
     chip_lot, mulch_lot = seed_stock_lots(store, registry, facility_id, source_id)
     dispatch_biomass_shipment(
@@ -57,7 +57,7 @@ def seed_shipped(store: Store, registry: SpecRegistry) -> tuple[int, int]:
     return facility_id, source_id
 
 
-def test_stock_lot_standings(store: Store, registry: SpecRegistry) -> None:
+def test_stock_lot_standings(store: Store, registry: Registry) -> None:
     seed_shipped(store, registry)
     chip_rows = chip_lot_standings(store, registry)
     assert len(chip_rows) == 1
@@ -73,7 +73,7 @@ def test_stock_lot_standings(store: Store, registry: SpecRegistry) -> None:
     assert mulch_rows[0]["fill_bp"] == 40
 
 
-def test_lots_by_source_and_contamination(store: Store, registry: SpecRegistry) -> None:
+def test_lots_by_source_and_contamination(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_shipped(store, registry)
     seed_lot(store, registry, facility_id, source_id, code="LOT-W", moisture_bp=3600)
     record_contamination_check(
@@ -105,7 +105,7 @@ def test_lots_by_source_and_contamination(store: Store, registry: SpecRegistry) 
     assert summary["lot_checks"] == 0
 
 
-def test_monthly_shipments_and_combined_report(store: Store, registry: SpecRegistry) -> None:
+def test_monthly_shipments_and_combined_report(store: Store, registry: Registry) -> None:
     seed_shipped(store, registry)
     monthly = monthly_shipments(store, registry)
     assert [row["product"] for row in monthly] == ["chip", "mulch"]
@@ -129,7 +129,7 @@ def test_monthly_shipments_and_combined_report(store: Store, registry: SpecRegis
     assert len(cast(list[object], report["monthly_shipments"])) == 2
 
 
-def test_target_assessment_and_standings(store: Store, registry: SpecRegistry) -> None:
+def test_target_assessment_and_standings(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     seed_lot(store, registry, facility_id, source_id)
     seed_lot(store, registry, facility_id, source_id, code="LOT-W", moisture_bp=3600)
