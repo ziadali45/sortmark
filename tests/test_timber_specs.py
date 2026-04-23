@@ -14,7 +14,7 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_timber import TIMBER_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from timber_seed import seed_base, seed_facility
 
@@ -39,7 +39,7 @@ def test_timber_specs_registered_with_migrations() -> None:
     assert versions[-1] == 104
 
 
-def test_source_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_source_defaults(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     assert facility_id == 1
     source = get_by_code(store, registry, "timber-source", "DEMO")
@@ -53,7 +53,7 @@ def test_source_defaults(store: Store, registry: SpecRegistry) -> None:
     assert row_int(source, "id") == source_id
 
 
-def test_source_choice_and_status_bypass_refused(store: Store, registry: SpecRegistry) -> None:
+def test_source_choice_and_status_bypass_refused(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         create_record(
@@ -83,7 +83,7 @@ def test_source_choice_and_status_bypass_refused(store: Store, registry: SpecReg
         )
 
 
-def test_source_transitions_and_update_guard(store: Store, registry: SpecRegistry) -> None:
+def test_source_transitions_and_update_guard(store: Store, registry: Registry) -> None:
     _, source_id = seed_base(store, registry)
     with pytest.raises(TransitionError):
         transition_record(store, registry, "timber-source", source_id, "active")
@@ -101,7 +101,7 @@ def test_source_transitions_and_update_guard(store: Store, registry: SpecRegistr
     assert [row["code"] for row in listed] == ["DEMO"]
 
 
-def test_duplicate_code_and_missing_ref_refused(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_and_missing_ref_refused(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     assert source_id == 1
     with pytest.raises(ConflictError):
@@ -127,7 +127,7 @@ def test_duplicate_code_and_missing_ref_refused(store: Store, registry: SpecRegi
         )
 
 
-def test_lot_stock_shipment_and_target_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_lot_stock_shipment_and_target_defaults(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     lot = create_record(
         store,
