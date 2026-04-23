@@ -5,22 +5,16 @@ import pytest
 from sortmark.app import open_store
 from sortmark.errors import ValidationError
 from sortmark.records import create_record, list_records
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
-from sortmark.transfer import (
-    backup_database,
-    export_data,
-    import_data,
-    read_import,
-    write_export,
-)
+from sortmark.transfer import backup_database, export_data, import_data, read_import, write_export
 
 
-def seed(store: Store, registry: SpecRegistry) -> None:
+def seed(store: Store, registry: Registry) -> None:
     create_record(store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"})
 
 
-def test_export_import_round_trip(store: Store, registry: SpecRegistry, tmp_path: Path) -> None:
+def test_export_import_round_trip(store: Store, registry: Registry, tmp_path: Path) -> None:
     seed(store, registry)
     path = tmp_path / "export.json"
     size = write_export(store, registry, path)
@@ -33,7 +27,7 @@ def test_export_import_round_trip(store: Store, registry: SpecRegistry, tmp_path
     other.close()
 
 
-def test_import_rejects_bad_payload(store: Store, registry: SpecRegistry) -> None:
+def test_import_rejects_bad_payload(store: Store, registry: Registry) -> None:
     with pytest.raises(ValidationError):
         import_data(store, registry, {"format": "nope", "tables": {}})
     with pytest.raises(ValidationError, match="unknown table"):
@@ -44,7 +38,7 @@ def test_import_rejects_bad_payload(store: Store, registry: SpecRegistry) -> Non
         )
 
 
-def test_export_shape(store: Store, registry: SpecRegistry) -> None:
+def test_export_shape(store: Store, registry: Registry) -> None:
     seed(store, registry)
     payload = export_data(store, registry)
     assert payload["format"] == "sortmark-export-1"
@@ -53,7 +47,7 @@ def test_export_shape(store: Store, registry: SpecRegistry) -> None:
     assert tables["facilities"][0]["city"] == "Leeds"
 
 
-def test_backup_creates_file(store: Store, registry: SpecRegistry, tmp_path: Path) -> None:
+def test_backup_creates_file(store: Store, registry: Registry, tmp_path: Path) -> None:
     seed(store, registry)
     target = tmp_path / "backup.db"
     size = backup_database(store, target)

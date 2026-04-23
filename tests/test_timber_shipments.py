@@ -6,7 +6,7 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.timber_dispatch import (
     deliver_biomass_shipment,
@@ -17,7 +17,7 @@ from timber_seed import seed_base, seed_stock_lots
 
 
 def test_dispatch_chip_shipment_exact_price_and_energy(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id, source_id = seed_base(store, registry)
     chip_lot, _ = seed_stock_lots(store, registry, facility_id, source_id)
@@ -52,7 +52,7 @@ def test_dispatch_chip_shipment_exact_price_and_energy(
     assert lot["status"] == "available"
 
 
-def test_dispatch_mulch_shipment_priced_at_mulch_rate(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_mulch_shipment_priced_at_mulch_rate(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     _, mulch_lot = seed_stock_lots(store, registry, facility_id, source_id)
     result = dispatch_biomass_shipment(
@@ -80,7 +80,7 @@ def test_dispatch_mulch_shipment_priced_at_mulch_rate(store: Store, registry: Sp
     assert lot["status"] == "depleted"
 
 
-def test_dispatch_guards(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_guards(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     chip_lot, _ = seed_stock_lots(store, registry, facility_id, source_id)
     with pytest.raises(ConflictError):
@@ -113,7 +113,7 @@ def test_dispatch_guards(store: Store, registry: SpecRegistry) -> None:
     assert lot["stock_g"] == 14000000
 
 
-def test_void_shipment_returns_stock_and_reopens_lot(store: Store, registry: SpecRegistry) -> None:
+def test_void_shipment_returns_stock_and_reopens_lot(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     _, mulch_lot = seed_stock_lots(store, registry, facility_id, source_id)
     result = dispatch_biomass_shipment(
@@ -141,7 +141,7 @@ def test_void_shipment_returns_stock_and_reopens_lot(store: Store, registry: Spe
         deliver_biomass_shipment(store, registry, row_int(shipment, "id"))
 
 
-def test_deliver_shipment_is_final(store: Store, registry: SpecRegistry) -> None:
+def test_deliver_shipment_is_final(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     chip_lot, _ = seed_stock_lots(store, registry, facility_id, source_id)
     result = dispatch_biomass_shipment(
@@ -167,7 +167,7 @@ def test_deliver_shipment_is_final(store: Store, registry: SpecRegistry) -> None
         void_biomass_shipment(store, registry, row_int(shipment, "id"))
 
 
-def test_agreed_price_override(store: Store, registry: SpecRegistry) -> None:
+def test_agreed_price_override(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     chip_lot, _ = seed_stock_lots(store, registry, facility_id, source_id)
     result = dispatch_biomass_shipment(
