@@ -17,11 +17,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def warehouse_registry() -> SpecRegistry:
+def warehouse_registry() -> Registry:
     """App registry plus warehouse, exactly once either way."""
     registry = build_registry()
     if "storage-bay" not in registry.names():
@@ -39,7 +39,7 @@ def warehouse_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return warehouse_registry()
 
 
@@ -50,7 +50,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """One facility, one material and one buyer party."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -72,7 +72,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_bay(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "BAY-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "BAY-1"
 ) -> dict[str, object]:
     """PET bay, 100-tonne capacity holding 40 tonnes."""
     return create_record(
@@ -117,7 +117,7 @@ def test_spec_names_and_tables() -> None:
     ]
 
 
-def test_registry_registers_warehouse_once(registry: SpecRegistry) -> None:
+def test_registry_registers_warehouse_once(registry: Registry) -> None:
     names = registry.names()
     for spec in WAREHOUSE_SPECS:
         assert names.count(spec.name) == 1
@@ -131,7 +131,7 @@ def test_tables_created(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_bay_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_bay_defaults_and_code_lookup(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = create_record(
         store,
@@ -151,7 +151,7 @@ def test_bay_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> N
     assert get_by_code(store, registry, "storage-bay", "BAY-9")["id"] == bay["id"]
 
 
-def test_bay_rejects_negative_weights(store: Store, registry: SpecRegistry) -> None:
+def test_bay_rejects_negative_weights(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {"code": "BAY-X", "facility_id": ids["facility_id"], "label": "Bad bay"}
     with pytest.raises(ValidationError):
@@ -164,7 +164,7 @@ def test_bay_rejects_negative_weights(store: Store, registry: SpecRegistry) -> N
 
 
 def seed_stockpile(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], bay_id: int
+    store: Store, registry: Registry, ids: dict[str, int], bay_id: int
 ) -> dict[str, object]:
     """PET pile surveyed at 80.0 m3 and 500 kg/m3: 40000 kg."""
     return create_record(
@@ -183,7 +183,7 @@ def seed_stockpile(
     )
 
 
-def test_stockpile_and_survey_specs(store: Store, registry: SpecRegistry) -> None:
+def test_stockpile_and_survey_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
@@ -211,7 +211,7 @@ def test_stockpile_and_survey_specs(store: Store, registry: SpecRegistry) -> Non
         update_record(store, registry, "stockpile", row_int(pile, "id"), {"status": "depleted"})
 
 
-def test_count_hold_movement_slot_specs(store: Store, registry: SpecRegistry) -> None:
+def test_count_hold_movement_slot_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     count = create_record(
