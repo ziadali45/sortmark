@@ -13,12 +13,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_tyres import TYRES_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from tyres_seed import seed_facility, seed_lot, seed_source
 
 
-def test_tyres_specs_registered_with_migrations(store: Store, registry: SpecRegistry) -> None:
+def test_tyres_specs_registered_with_migrations(store: Store, registry: Registry) -> None:
     assert [spec.name for spec in TYRES_SPECS] == [
         "tyre-source",
         "tyre-lot",
@@ -38,7 +38,7 @@ def test_tyres_specs_registered_with_migrations(store: Store, registry: SpecRegi
     assert store.foreign_key_violations() == []
 
 
-def test_source_and_lot_defaults(store: Store, registry: SpecRegistry) -> None:
+def test_source_and_lot_defaults(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, activate=False)
     source = get_record(store, registry, "tyre-source", source_id)
@@ -63,7 +63,7 @@ def test_source_and_lot_defaults(store: Store, registry: SpecRegistry) -> None:
     assert lot["status"] == "graded"
 
 
-def test_batch_product_shipment_and_target_records(store: Store, registry: SpecRegistry) -> None:
+def test_batch_product_shipment_and_target_records(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -156,7 +156,7 @@ def test_batch_product_shipment_and_target_records(store: Store, registry: SpecR
     assert [row["code"] for row in listed] == ["SHIP1"]
 
 
-def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) -> None:
+def test_status_moves_only_via_transition(store: Store, registry: Registry) -> None:
     source_id = seed_source(store, registry, activate=False)
     with pytest.raises(TransitionError):
         update_record(store, registry, "tyre-source", source_id, {"status": "active"})
@@ -170,7 +170,7 @@ def test_status_moves_only_via_transition(store: Store, registry: SpecRegistry) 
         transition_record(store, registry, "tyre-source", source_id, "active")
 
 
-def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry) -> None:
+def test_create_cannot_skip_initial_status(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     with pytest.raises(TransitionError):
@@ -189,7 +189,7 @@ def test_create_cannot_skip_initial_status(store: Store, registry: SpecRegistry)
     assert list_records(store, registry, "tyre-lot") == []
 
 
-def test_lot_shipment_and_target_transition_paths(store: Store, registry: SpecRegistry) -> None:
+def test_lot_shipment_and_target_transition_paths(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -240,7 +240,7 @@ def test_lot_shipment_and_target_transition_paths(store: Store, registry: SpecRe
     assert closed["status"] == "closed"
 
 
-def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None:
+def test_field_validation_is_exact(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         seed_source(store, registry, code="BAD1", source_kind="dealer")
@@ -278,7 +278,7 @@ def test_field_validation_is_exact(store: Store, registry: SpecRegistry) -> None
         )
 
 
-def test_duplicate_code_conflicts(store: Store, registry: SpecRegistry) -> None:
+def test_duplicate_code_conflicts(store: Store, registry: Registry) -> None:
     seed_source(store, registry)
     with pytest.raises(ConflictError):
         seed_source(store, registry)
