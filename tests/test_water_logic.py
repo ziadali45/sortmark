@@ -8,7 +8,7 @@ import pytest
 from sortmark.app import build_registry, open_store
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.water import (
     clean_tank,
@@ -98,7 +98,7 @@ def test_leak_priority_target_and_cleaning() -> None:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -109,7 +109,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_plant(store: Store, registry: Registry) -> dict[str, int]:
     """Facility, borehole source and a 20k tank holding 12k."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -150,7 +150,7 @@ def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
     }
 
 
-def test_tank_reading_restates_level(store: Store, registry: SpecRegistry) -> None:
+def test_tank_reading_restates_level(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     result = record_tank_reading(
         store,
@@ -179,7 +179,7 @@ def test_tank_reading_restates_level(store: Store, registry: SpecRegistry) -> No
     assert tank["current_litres"] == 15000
 
 
-def test_dust_run_and_washdown_draw_tank(store: Store, registry: SpecRegistry) -> None:
+def test_dust_run_and_washdown_draw_tank(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     run = record_dust_run(
         store,
@@ -228,7 +228,7 @@ def test_dust_run_and_washdown_draw_tank(store: Store, registry: SpecRegistry) -
     assert tank["current_litres"] == 7500
 
 
-def test_quality_failure_restricts_source(store: Store, registry: SpecRegistry) -> None:
+def test_quality_failure_restricts_source(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     failed = record_quality_test(
         store,
@@ -260,7 +260,7 @@ def test_quality_failure_restricts_source(store: Store, registry: SpecRegistry) 
     assert passed["source_status"] == "active"
 
 
-def test_refill_and_clean_tank(store: Store, registry: SpecRegistry) -> None:
+def test_refill_and_clean_tank(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     refilled = refill_tank(store, registry, ids["tank_id"], litres=5000)
     assert refilled["fill_bp"] == 8500
@@ -274,7 +274,7 @@ def test_refill_and_clean_tank(store: Store, registry: SpecRegistry) -> None:
         clean_tank(store, registry, ids["tank_id"], cleaned_on="2026-02-09")
 
 
-def test_repair_leak_and_close_target(store: Store, registry: SpecRegistry) -> None:
+def test_repair_leak_and_close_target(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     leak = create_record(
         store,
@@ -325,7 +325,7 @@ def test_repair_leak_and_close_target(store: Store, registry: SpecRegistry) -> N
     assert missed["progress_bp"] == 10000
 
 
-def test_water_report_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_water_report_aggregates(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     record_dust_run(
         store,
