@@ -7,12 +7,12 @@ reach.
 """
 
 from sortmark.records import create_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.textiles import receive_textile_lot, record_sorting_run
 
 
-def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> int:
+def seed_facility(store: Store, registry: Registry, code: str = "MRF1") -> int:
     facility = create_record(
         store, registry, "facility", {"code": code, "name": "North Plant", "city": "Leeds"}
     )
@@ -21,7 +21,7 @@ def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> i
 
 def seed_source(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     *,
     code: str = "BANK1",
@@ -51,7 +51,7 @@ def seed_source(
 
 def seed_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     source_id: int,
     *,
@@ -81,7 +81,7 @@ def seed_lot(
 
 def seed_sorted_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     source_id: int,
     *,
@@ -112,7 +112,7 @@ def seed_sorted_lot(
 
 def seed_grade(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str = "COTTON-A",
     fibre: str = "cotton",

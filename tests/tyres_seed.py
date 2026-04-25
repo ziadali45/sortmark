@@ -4,7 +4,7 @@ Helpers write through the record engine or a domain operation
 and move status through transitions, as the CLI would."""
 
 from sortmark.records import create_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import plan_rubber_shipment, set_tyre_target, shred_tyre_lot
@@ -17,7 +17,7 @@ def _record_id(result: dict[str, object], key: str) -> int:
     return row_int(record, "id")
 
 
-def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> int:
+def seed_facility(store: Store, registry: Registry, code: str = "MRF1") -> int:
     facility = create_record(
         store, registry, "facility", {"code": code, "name": "North Plant", "city": "Leeds"}
     )
@@ -26,7 +26,7 @@ def seed_facility(store: Store, registry: SpecRegistry, code: str = "MRF1") -> i
 
 def seed_source(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str = "GARAGE-A",
     source_kind: str = "garage",
@@ -58,7 +58,7 @@ def seed_source(
 
 def seed_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     source_id: int,
     *,
@@ -83,7 +83,7 @@ def seed_lot(
 
 
 def seed_shredded(
-    store: Store, registry: SpecRegistry, facility_id: int, source_id: int
+    store: Store, registry: Registry, facility_id: int, source_id: int
 ) -> dict[str, object]:
     """Seeded lot shredded: 600k in, 360k crumb, 90k steel, 60k fluff."""
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -109,12 +109,12 @@ def seed_shredded(
     )
 
 
-def seed_crumb_lot(store: Store, registry: SpecRegistry, facility_id: int, source_id: int) -> int:
+def seed_crumb_lot(store: Store, registry: Registry, facility_id: int, source_id: int) -> int:
     result = seed_shredded(store, registry, facility_id, source_id)
     return _record_id(result, "crumb_lot")
 
 
-def seed_shipment(store: Store, registry: SpecRegistry, facility_id: int, source_id: int) -> int:
+def seed_shipment(store: Store, registry: Registry, facility_id: int, source_id: int) -> int:
     """Planned shipment of the seeded crumb at 55 cents per kg."""
     crumb_id = seed_crumb_lot(store, registry, facility_id, source_id)
     result = plan_rubber_shipment(
@@ -130,7 +130,7 @@ def seed_shipment(store: Store, registry: SpecRegistry, facility_id: int, source
     return _record_id(result, "shipment")
 
 
-def seed_target(store: Store, registry: SpecRegistry, facility_id: int) -> int:
+def seed_target(store: Store, registry: Registry, facility_id: int) -> int:
     """March target: 500,000 usable grams over 31 days."""
     result = set_tyre_target(
         store,
