@@ -19,8 +19,8 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.tyres import (
     crumb_value_cents,
     fluff_value_cents,
@@ -44,7 +44,7 @@ from sortmark.validation import require_date, require_percent_bp
 
 def _lot_in_status(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     lot_id: int,
     facility_id: int,
     statuses: tuple[str, ...],
@@ -59,7 +59,7 @@ def _lot_in_status(
 
 def _create_shred_products(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     facility_id: int,
     source: Record,
@@ -142,9 +142,10 @@ def _create_shred_products(
     return crumb_lot, steel_lot, fluff_lot, crumb_total, steel_total, fluff_total
 
 
+@atomic
 def shred_tyre_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     crumb_code: str,
@@ -183,63 +184,62 @@ def shred_tyre_lot(
     require_percent_bp("fluff_moisture_bp", fluff_moisture_bp)
     waste = shred_waste_grams(input_grams, crumb_grams, steel_grams, fluff_grams)
     throughput = throughput_grams_per_hour(input_grams, minutes)
-    with store.transaction():
-        lot = _lot_in_status(store, registry, tyre_lot_id, facility_id, ("graded",))
-        if input_grams > row_int(lot, "usable_grams"):
-            raise ConflictError(
-                f"tyre lot {lot['code']} has {row_int(lot, 'usable_grams')} usable "
-                f"grams, cannot shred {input_grams}"
-            )
-        source = get_record(store, registry, "tyre-source", row_int(lot, "source_id"))
-        if crumb_purity_bp < row_int(source, "min_crumb_purity_bp"):
-            raise ConflictError(
-                f"tyre source {source['code']} needs "
-                f"{row_int(source, 'min_crumb_purity_bp')} bp crumb purity, "
-                f"got {crumb_purity_bp}"
-            )
-        batch = create_record(
-            store,
-            registry,
-            "shred-batch",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "tyre_lot_id": tyre_lot_id,
-                "shredded_on": shredded_on,
-                "input_grams": input_grams,
-                "crumb_grams": crumb_grams,
-                "steel_grams": steel_grams,
-                "fluff_grams": fluff_grams,
-                "waste_grams": waste,
-                "crumb_share_bp": shred_share_bp(input_grams, crumb_grams),
-                "steel_share_bp": shred_share_bp(input_grams, steel_grams),
-                "fluff_share_bp": shred_share_bp(input_grams, fluff_grams),
-                "minutes": minutes,
-                "throughput_grams_per_hour": throughput,
-            },
-            actor=actor,
+    lot = _lot_in_status(store, registry, tyre_lot_id, facility_id, ("graded",))
+    if input_grams > row_int(lot, "usable_grams"):
+        raise ConflictError(
+            f"tyre lot {lot['code']} has {row_int(lot, 'usable_grams')} usable "
+            f"grams, cannot shred {input_grams}"
         )
-        products = _create_shred_products(
-            store,
-            registry,
-            facility_id=facility_id,
-            source=source,
-            batch_id=row_int(batch, "id"),
-            shredded_on=shredded_on,
-            crumb_code=crumb_code,
-            steel_code=steel_code,
-            fluff_code=fluff_code,
-            crumb_grams=crumb_grams,
-            steel_grams=steel_grams,
-            fluff_grams=fluff_grams,
-            mesh_size=mesh_size,
-            crumb_purity_bp=crumb_purity_bp,
-            steel_purity_bp=steel_purity_bp,
-            fluff_moisture_bp=fluff_moisture_bp,
-            actor=actor,
+    source = get_record(store, registry, "tyre-source", row_int(lot, "source_id"))
+    if crumb_purity_bp < row_int(source, "min_crumb_purity_bp"):
+        raise ConflictError(
+            f"tyre source {source['code']} needs "
+            f"{row_int(source, 'min_crumb_purity_bp')} bp crumb purity, "
+            f"got {crumb_purity_bp}"
         )
-        crumb_lot, steel_lot, fluff_lot, crumb_total, steel_total, fluff_total = products
-        lot = transition_record(store, registry, "tyre-lot", tyre_lot_id, "shredded", actor=actor)
+    batch = create_record(
+        store,
+        registry,
+        "shred-batch",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "tyre_lot_id": tyre_lot_id,
+            "shredded_on": shredded_on,
+            "input_grams": input_grams,
+            "crumb_grams": crumb_grams,
+            "steel_grams": steel_grams,
+            "fluff_grams": fluff_grams,
+            "waste_grams": waste,
+            "crumb_share_bp": shred_share_bp(input_grams, crumb_grams),
+            "steel_share_bp": shred_share_bp(input_grams, steel_grams),
+            "fluff_share_bp": shred_share_bp(input_grams, fluff_grams),
+            "minutes": minutes,
+            "throughput_grams_per_hour": throughput,
+        },
+        actor=actor,
+    )
+    products = _create_shred_products(
+        store,
+        registry,
+        facility_id=facility_id,
+        source=source,
+        batch_id=row_int(batch, "id"),
+        shredded_on=shredded_on,
+        crumb_code=crumb_code,
+        steel_code=steel_code,
+        fluff_code=fluff_code,
+        crumb_grams=crumb_grams,
+        steel_grams=steel_grams,
+        fluff_grams=fluff_grams,
+        mesh_size=mesh_size,
+        crumb_purity_bp=crumb_purity_bp,
+        steel_purity_bp=steel_purity_bp,
+        fluff_moisture_bp=fluff_moisture_bp,
+        actor=actor,
+    )
+    crumb_lot, steel_lot, fluff_lot, crumb_total, steel_total, fluff_total = products
+    lot = transition_record(store, registry, "tyre-lot", tyre_lot_id, "shredded", actor=actor)
     return {
         "batch": batch,
         "lot": lot,

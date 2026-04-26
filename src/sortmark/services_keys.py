@@ -10,14 +10,15 @@ operations.
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def loan_key(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     key_id: int,
     *,
     code: str,
@@ -38,23 +39,23 @@ def loan_key(
     require_date("due_back_on", due_back_on)
     if due_back_on < loaned_on:
         raise ValidationError("due_back_on must not be before loaned_on")
-    with store.transaction():
-        return _loan_key_locked(
-            store,
-            registry,
-            key_id,
-            code=code,
-            holder_name=holder_name,
-            loaned_on=loaned_on,
-            due_back_on=due_back_on,
-            party_id=party_id,
-            actor=actor,
-        )
+    return _loan_key_locked(
+        store,
+        registry,
+        key_id,
+        code=code,
+        holder_name=holder_name,
+        loaned_on=loaned_on,
+        due_back_on=due_back_on,
+        party_id=party_id,
+        actor=actor,
+    )
 
 
+@atomic
 def _loan_key_locked(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     key_id: int,
     *,
     code: str,
@@ -79,22 +80,22 @@ def _loan_key_locked(
     }
     if party_id is not None:
         values["party_id"] = party_id
-    with store.transaction():
-        loan = create_record(store, registry, "key-loan", values, actor=actor)
-        update_record(
-            store,
-            registry,
-            "site-key",
-            key_id,
-            {"copies_out": row_int(key, "copies_out") + 1},
-            actor=actor,
-        )
+    loan = create_record(store, registry, "key-loan", values, actor=actor)
+    update_record(
+        store,
+        registry,
+        "site-key",
+        key_id,
+        {"copies_out": row_int(key, "copies_out") + 1},
+        actor=actor,
+    )
     return loan
 
 
+@atomic
 def return_key(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     loan_id: int,
     *,
     returned_on: str,
@@ -108,39 +109,36 @@ def return_key(
     if returned_on < str(loan["loaned_on"]):
         raise ValidationError("returned_on must not be before loaned_on")
     key = get_record(store, registry, "site-key", row_int(loan, "key_id"))
-    with store.transaction():
-        update_record(
-            store, registry, "key-loan", loan_id, {"returned_on": returned_on}, actor=actor
-        )
-        update_record(
-            store,
-            registry,
-            "site-key",
-            row_int(key, "id"),
-            {"copies_out": max(0, row_int(key, "copies_out") - 1)},
-            actor=actor,
-        )
-        return transition_record(store, registry, "key-loan", loan_id, "returned", actor=actor)
+    update_record(store, registry, "key-loan", loan_id, {"returned_on": returned_on}, actor=actor)
+    update_record(
+        store,
+        registry,
+        "site-key",
+        row_int(key, "id"),
+        {"copies_out": max(0, row_int(key, "copies_out") - 1)},
+        actor=actor,
+    )
+    return transition_record(store, registry, "key-loan", loan_id, "returned", actor=actor)
 
 
+@atomic
 def report_key_lost(
-    store: Store, registry: SpecRegistry, loan_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, loan_id: int, *, actor: str = "cli"
 ) -> Record:
     """Write off a loaned copy as lost: total and out both drop by one."""
     loan = get_record(store, registry, "key-loan", loan_id)
     if str(loan["status"]) != "out":
         raise ConflictError(f"key loan {loan['code']} is {loan['status']}, not out")
     key = get_record(store, registry, "site-key", row_int(loan, "key_id"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "site-key",
-            row_int(key, "id"),
-            {
-                "copies_total": max(0, row_int(key, "copies_total") - 1),
-                "copies_out": max(0, row_int(key, "copies_out") - 1),
-            },
-            actor=actor,
-        )
-        return transition_record(store, registry, "key-loan", loan_id, "lost", actor=actor)
+    update_record(
+        store,
+        registry,
+        "site-key",
+        row_int(key, "id"),
+        {
+            "copies_total": max(0, row_int(key, "copies_total") - 1),
+            "copies_out": max(0, row_int(key, "copies_out") - 1),
+        },
+        actor=actor,
+    )
+    return transition_record(store, registry, "key-loan", loan_id, "lost", actor=actor)

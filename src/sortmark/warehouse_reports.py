@@ -9,13 +9,13 @@ from datetime import date
 
 from sortmark.money import ratio_bp, share_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 from sortmark.warehouse import bay_free_kg, bay_utilisation_bp, slot_end_minute
 
 
-def bay_utilisation(store: Store, registry: SpecRegistry) -> Records:
+def bay_utilisation(store: Store, registry: Registry) -> Records:
     """Every bay with capacity, balance, free space and fill share."""
     rows: Records = []
     for bay in list_all_records(store, registry, "storage-bay"):
@@ -38,7 +38,7 @@ def bay_utilisation(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def yard_totals(store: Store, registry: SpecRegistry) -> Record:
+def yard_totals(store: Store, registry: Registry) -> Record:
     """Yard-wide capacity, balance and fill share across all bays.
 
     Aggregated in SQL, per the contributing rule: reports do not
@@ -60,7 +60,7 @@ def yard_totals(store: Store, registry: SpecRegistry) -> Record:
     }
 
 
-def stockpile_inventory(store: Store, registry: SpecRegistry) -> Records:
+def stockpile_inventory(store: Store, registry: Registry) -> Records:
     """Estimated kilograms by material across live stockpiles, in SQL."""
     return store.query(
         "SELECT material_id, COUNT(*) AS stockpiles, "
@@ -71,7 +71,7 @@ def stockpile_inventory(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def count_variance_summary(store: Store, registry: SpecRegistry) -> Records:
+def count_variance_summary(store: Store, registry: Registry) -> Records:
     """Reconciled counts with signed variance in kg and cents."""
     rows: Records = []
     for count in rows_by_status(store, registry, "inventory-count", ("reconciled",)):
@@ -94,7 +94,7 @@ def count_variance_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def quarantine_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> Records:
+def quarantine_ageing(store: Store, registry: Registry, *, as_of: str) -> Records:
     """Held quarantine stock with days held, oldest first."""
     require_date("as_of", as_of)
     as_of_date = date.fromisoformat(as_of)
@@ -116,7 +116,7 @@ def quarantine_ageing(store: Store, registry: SpecRegistry, *, as_of: str) -> Re
     return rows
 
 
-def slot_schedule(store: Store, registry: SpecRegistry, *, slot_on: str) -> Records:
+def slot_schedule(store: Store, registry: Registry, *, slot_on: str) -> Records:
     """Loading slots for one day with end minute and free capacity."""
     require_date("slot_on", slot_on)
     rows: Records = []
@@ -143,7 +143,7 @@ def slot_schedule(store: Store, registry: SpecRegistry, *, slot_on: str) -> Reco
     return rows
 
 
-def movement_totals(store: Store, registry: SpecRegistry, *, since: str, until: str) -> Record:
+def movement_totals(store: Store, registry: Registry, *, since: str, until: str) -> Record:
     """Recorded and verified movement kilograms inside a date range."""
     require_date("since", since)
     require_date("until", until)
@@ -170,7 +170,7 @@ def movement_totals(store: Store, registry: SpecRegistry, *, since: str, until: 
     }
 
 
-def warehouse_report(store: Store, registry: SpecRegistry, *, as_of: str) -> Record:
+def warehouse_report(store: Store, registry: Registry, *, as_of: str) -> Record:
     """Bundled warehouse report for one as-of date."""
     require_date("as_of", as_of)
     return {

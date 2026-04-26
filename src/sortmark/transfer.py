@@ -14,7 +14,7 @@ from pathlib import Path
 import jsonschema
 
 from sortmark.errors import IntegrityError, ValidationError
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 EXPORT_SCHEMA: Record = {
@@ -34,14 +34,14 @@ EXPORT_SCHEMA: Record = {
 }
 
 
-def export_data(store: Store, registry: SpecRegistry) -> Record:
+def export_data(store: Store, registry: Registry) -> Record:
     tables: Record = {}
     for spec in registry.all():
         tables[spec.table] = store.query(f"SELECT * FROM {spec.table} ORDER BY id")
     return {"format": "sortmark-export-1", "tables": tables}
 
 
-def import_data(store: Store, registry: SpecRegistry, payload: Record) -> dict[str, int]:
+def import_data(store: Store, registry: Registry, payload: Record) -> dict[str, int]:
     try:
         jsonschema.validate(payload, EXPORT_SCHEMA)
     except jsonschema.ValidationError as exc:
@@ -122,14 +122,14 @@ def import_data(store: Store, registry: SpecRegistry, payload: Record) -> dict[s
     return counts
 
 
-def write_export(store: Store, registry: SpecRegistry, path: str | Path) -> int:
+def write_export(store: Store, registry: Registry, path: str | Path) -> int:
     payload = export_data(store, registry)
     text = json.dumps(payload, indent=2, sort_keys=True)
     Path(path).write_text(text, encoding="utf-8")
     return len(text)
 
 
-def read_import(store: Store, registry: SpecRegistry, path: str | Path) -> dict[str, int]:
+def read_import(store: Store, registry: Registry, path: str | Path) -> dict[str, int]:
     try:
         text = Path(path).read_text(encoding="utf-8")
     except OSError as exc:

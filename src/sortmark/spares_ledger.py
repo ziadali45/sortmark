@@ -6,13 +6,13 @@ after, so stock can be reconciled movement by movement.
 """
 
 from sortmark.records import create_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
 def record_movement(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     spare_part_id: int,

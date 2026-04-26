@@ -17,8 +17,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.timber import (
     contamination_bp_from_sample,
     dry_weight_g,
@@ -36,9 +36,10 @@ from sortmark.validation import require_date
 check_facility = require_at_facility
 
 
+@atomic
 def receive_timber_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -69,45 +70,42 @@ def receive_timber_lot(
     require_bp("moisture_bp", moisture_bp)
     require_bp("contamination_bp", contamination_bp)
     grade_band = timber_grade_band(paint_bp, treatment_bp)
-    with store.transaction():
-        source = get_record(store, registry, "timber-source", source_id)
-        check_facility(source, facility_id, "source")
-        if str(source["status"]) != "active":
-            raise ConflictError(f"source {source['code']} is {source['status']}")
-        verdict = lot_verdict(
-            moisture_bp,
-            contamination_bp,
-            row_int(source, "moisture_limit_bp"),
-            row_int(source, "contamination_limit_bp"),
-        )
-        if not grade_band_allowed(grade_band, str(source["max_grade_band"])):
-            verdict = "rejected"
-        lot = create_record(
-            store,
-            registry,
-            "timber-lot",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "source_id": source_id,
-                "supplier": supplier,
-                "received_on": received_on,
-                "gross_g": gross_g,
-                "tare_g": tare_g,
-                "net_g": net_g,
-                "dry_g": dry_weight_g(net_g, moisture_bp),
-                "moisture_bp": moisture_bp,
-                "contamination_bp": contamination_bp,
-                "paint_bp": paint_bp,
-                "treatment_bp": treatment_bp,
-                "grade_band": grade_band,
-            },
-            actor=actor,
-        )
-        outcome = "rejected" if verdict == "rejected" else "accepted"
-        lot = transition_record(
-            store, registry, "timber-lot", row_int(lot, "id"), outcome, actor=actor
-        )
+    source = get_record(store, registry, "timber-source", source_id)
+    check_facility(source, facility_id, "source")
+    if str(source["status"]) != "active":
+        raise ConflictError(f"source {source['code']} is {source['status']}")
+    verdict = lot_verdict(
+        moisture_bp,
+        contamination_bp,
+        row_int(source, "moisture_limit_bp"),
+        row_int(source, "contamination_limit_bp"),
+    )
+    if not grade_band_allowed(grade_band, str(source["max_grade_band"])):
+        verdict = "rejected"
+    lot = create_record(
+        store,
+        registry,
+        "timber-lot",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "supplier": supplier,
+            "received_on": received_on,
+            "gross_g": gross_g,
+            "tare_g": tare_g,
+            "net_g": net_g,
+            "dry_g": dry_weight_g(net_g, moisture_bp),
+            "moisture_bp": moisture_bp,
+            "contamination_bp": contamination_bp,
+            "paint_bp": paint_bp,
+            "treatment_bp": treatment_bp,
+            "grade_band": grade_band,
+        },
+        actor=actor,
+    )
+    outcome = "rejected" if verdict == "rejected" else "accepted"
+    lot = transition_record(store, registry, "timber-lot", row_int(lot, "id"), outcome, actor=actor)
     return {
         "lot": lot,
         "verdict": verdict,
@@ -121,9 +119,10 @@ def receive_timber_lot(
     }
 
 
+@atomic
 def record_contamination_check(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -152,66 +151,63 @@ def record_contamination_check(
         raise ValidationError("a contamination check needs a lot_id or a chip_lot_id")
     moisture_bp = moisture_bp_from_sample(sample_wet_g, sample_dry_g)
     contamination_bp = contamination_bp_from_sample(sample_wet_g, contaminant_g)
-    with store.transaction():
-        lot: Record | None = None
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "checked_on": checked_on,
-            "tester": tester,
-            "sample_wet_g": sample_wet_g,
-            "sample_dry_g": sample_dry_g,
-            "contaminant_g": contaminant_g,
-            "moisture_bp": moisture_bp,
-            "contamination_bp": contamination_bp,
-        }
-        if lot_id is not None:
-            lot = get_record(store, registry, "timber-lot", lot_id)
-            check_facility(lot, facility_id, "lot")
-            values["lot_id"] = lot_id
-        chip_lot: Record | None = None
-        if chip_lot_id is not None:
-            chip_lot = get_record(store, registry, "chip-lot", chip_lot_id)
-            check_facility(chip_lot, facility_id, "chip lot")
-            if str(chip_lot["status"]) == "closed":
-                raise ConflictError(f"chip lot {chip_lot['code']} is closed")
-            values["chip_lot_id"] = chip_lot_id
-        check = create_record(store, registry, "contamination-check", values, actor=actor)
-        lot_status = str(lot["status"]) if lot is not None else ""
-        if lot is not None and lot_id is not None:
-            lot = update_record(
-                store,
-                registry,
-                "timber-lot",
-                lot_id,
-                {
-                    "moisture_bp": moisture_bp,
-                    "contamination_bp": contamination_bp,
-                    "dry_g": dry_weight_g(row_int(lot, "net_g"), moisture_bp),
-                },
-                actor=actor,
-            )
-            source = get_record(store, registry, "timber-source", row_int(lot, "source_id"))
-            over = moisture_bp > row_int(source, "moisture_limit_bp") or (
-                contamination_bp > row_int(source, "contamination_limit_bp")
-            )
-            if lot_status == "accepted" and over:
-                lot = transition_record(
-                    store, registry, "timber-lot", lot_id, "rejected", actor=actor
-                )
-                lot_status = str(lot["status"])
-        if chip_lot is not None and chip_lot_id is not None:
-            chip_lot = update_record(
-                store,
-                registry,
-                "chip-lot",
-                chip_lot_id,
-                {
-                    "moisture_bp": moisture_bp,
-                    "dry_g": dry_weight_g(row_int(chip_lot, "stock_g"), moisture_bp),
-                },
-                actor=actor,
-            )
+    lot: Record | None = None
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "checked_on": checked_on,
+        "tester": tester,
+        "sample_wet_g": sample_wet_g,
+        "sample_dry_g": sample_dry_g,
+        "contaminant_g": contaminant_g,
+        "moisture_bp": moisture_bp,
+        "contamination_bp": contamination_bp,
+    }
+    if lot_id is not None:
+        lot = get_record(store, registry, "timber-lot", lot_id)
+        check_facility(lot, facility_id, "lot")
+        values["lot_id"] = lot_id
+    chip_lot: Record | None = None
+    if chip_lot_id is not None:
+        chip_lot = get_record(store, registry, "chip-lot", chip_lot_id)
+        check_facility(chip_lot, facility_id, "chip lot")
+        if str(chip_lot["status"]) == "closed":
+            raise ConflictError(f"chip lot {chip_lot['code']} is closed")
+        values["chip_lot_id"] = chip_lot_id
+    check = create_record(store, registry, "contamination-check", values, actor=actor)
+    lot_status = str(lot["status"]) if lot is not None else ""
+    if lot is not None and lot_id is not None:
+        lot = update_record(
+            store,
+            registry,
+            "timber-lot",
+            lot_id,
+            {
+                "moisture_bp": moisture_bp,
+                "contamination_bp": contamination_bp,
+                "dry_g": dry_weight_g(row_int(lot, "net_g"), moisture_bp),
+            },
+            actor=actor,
+        )
+        source = get_record(store, registry, "timber-source", row_int(lot, "source_id"))
+        over = moisture_bp > row_int(source, "moisture_limit_bp") or (
+            contamination_bp > row_int(source, "contamination_limit_bp")
+        )
+        if lot_status == "accepted" and over:
+            lot = transition_record(store, registry, "timber-lot", lot_id, "rejected", actor=actor)
+            lot_status = str(lot["status"])
+    if chip_lot is not None and chip_lot_id is not None:
+        chip_lot = update_record(
+            store,
+            registry,
+            "chip-lot",
+            chip_lot_id,
+            {
+                "moisture_bp": moisture_bp,
+                "dry_g": dry_weight_g(row_int(chip_lot, "stock_g"), moisture_bp),
+            },
+            actor=actor,
+        )
     return {
         "check": check,
         "moisture_bp": moisture_bp,
@@ -220,9 +216,10 @@ def record_contamination_check(
     }
 
 
+@atomic
 def start_chip_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -242,34 +239,34 @@ def start_chip_batch(
     """
     require_date("chipped_on", chipped_on)
     require_non_negative("screen_mm", screen_mm)
-    with store.transaction():
-        lot = get_record(store, registry, "timber-lot", lot_id)
-        check_facility(lot, facility_id, "lot")
-        if str(lot["status"]) != "accepted":
-            raise ConflictError(f"lot {lot['code']} is {lot['status']}")
-        batch = create_record(
-            store,
-            registry,
-            "chip-batch",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "lot_id": lot_id,
-                "chipped_on": chipped_on,
-                "operator": operator,
-                "input_g": row_int(lot, "net_g"),
-                "input_dry_g": row_int(lot, "dry_g"),
-                "screen_mm": screen_mm,
-            },
-            actor=actor,
-        )
-        lot = transition_record(store, registry, "timber-lot", lot_id, "chipped", actor=actor)
+    lot = get_record(store, registry, "timber-lot", lot_id)
+    check_facility(lot, facility_id, "lot")
+    if str(lot["status"]) != "accepted":
+        raise ConflictError(f"lot {lot['code']} is {lot['status']}")
+    batch = create_record(
+        store,
+        registry,
+        "chip-batch",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "lot_id": lot_id,
+            "chipped_on": chipped_on,
+            "operator": operator,
+            "input_g": row_int(lot, "net_g"),
+            "input_dry_g": row_int(lot, "dry_g"),
+            "screen_mm": screen_mm,
+        },
+        actor=actor,
+    )
+    lot = transition_record(store, registry, "timber-lot", lot_id, "chipped", actor=actor)
     return {"batch": batch, "lot": lot}
 
 
+@atomic
 def void_chip_batch(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     batch_id: int,
     *,
     actor: str = "cli",
@@ -280,14 +277,13 @@ def void_chip_batch(
     error before screening starts; a completed batch has
     already become chip and mulch, so it is final.
     """
-    with store.transaction():
-        batch = get_record(store, registry, "chip-batch", batch_id)
-        if str(batch["status"]) != "chipping":
-            raise ConflictError(f"batch {batch['code']} is {batch['status']}")
-        lot_id = row_int(batch, "lot_id")
-        lot = get_record(store, registry, "timber-lot", lot_id)
-        if str(lot["status"]) != "chipped":
-            raise ConflictError(f"lot {lot['code']} is {lot['status']}")
-        lot = transition_record(store, registry, "timber-lot", lot_id, "accepted", actor=actor)
-        voided = transition_record(store, registry, "chip-batch", batch_id, "void", actor=actor)
+    batch = get_record(store, registry, "chip-batch", batch_id)
+    if str(batch["status"]) != "chipping":
+        raise ConflictError(f"batch {batch['code']} is {batch['status']}")
+    lot_id = row_int(batch, "lot_id")
+    lot = get_record(store, registry, "timber-lot", lot_id)
+    if str(lot["status"]) != "chipped":
+        raise ConflictError(f"lot {lot['code']} is {lot['status']}")
+    lot = transition_record(store, registry, "timber-lot", lot_id, "accepted", actor=actor)
+    voided = transition_record(store, registry, "chip-batch", batch_id, "void", actor=actor)
     return {"batch": voided, "lot": lot}

@@ -17,12 +17,12 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_water import WATER_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return build_registry()
 
 
@@ -34,14 +34,14 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def seed_source(store: Store, registry: SpecRegistry, facility_id: int) -> dict[str, object]:
+def seed_source(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -58,7 +58,7 @@ def seed_source(store: Store, registry: SpecRegistry, facility_id: int) -> dict[
 
 
 def seed_tank(
-    store: Store, registry: SpecRegistry, facility_id: int, source_id: int
+    store: Store, registry: Registry, facility_id: int, source_id: int
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -97,7 +97,7 @@ def test_water_specs_registered_with_migrations() -> None:
     assert versions[-1] == 104
 
 
-def test_source_and_tank_defaults_and_refs(store: Store, registry: SpecRegistry) -> None:
+def test_source_and_tank_defaults_and_refs(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source = seed_source(store, registry, facility_id)
     assert source["status"] == "active"
@@ -121,7 +121,7 @@ def test_source_and_tank_defaults_and_refs(store: Store, registry: SpecRegistry)
         )
 
 
-def test_source_kind_choice_and_status_bypass_refused(store: Store, registry: SpecRegistry) -> None:
+def test_source_kind_choice_and_status_bypass_refused(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         create_record(
@@ -144,7 +144,7 @@ def test_source_kind_choice_and_status_bypass_refused(store: Store, registry: Sp
         )
 
 
-def test_tank_transitions_and_update_guard(store: Store, registry: SpecRegistry) -> None:
+def test_tank_transitions_and_update_guard(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source = seed_source(store, registry, facility_id)
     tank = seed_tank(store, registry, facility_id, row_int(source, "id"))

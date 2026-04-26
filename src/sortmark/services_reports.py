@@ -31,14 +31,15 @@ from sortmark.services_summaries import patrol_coverage_summary as patrol_covera
 from sortmark.services_summaries import service_credit_totals as service_credit_totals
 from sortmark.services_summaries import uniform_balance as uniform_balance
 from sortmark.services_summaries import uniform_balances as uniform_balances
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def issue_uniform(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     item_id: int,
     *,
     code: str,
@@ -55,22 +56,22 @@ def issue_uniform(
     """
     require_date("issued_on", issued_on)
     _require_positive("quantity", quantity)
-    with store.transaction():
-        return _issue_uniform_locked(
-            store,
-            registry,
-            item_id,
-            code=code,
-            holder_name=holder_name,
-            quantity=quantity,
-            issued_on=issued_on,
-            actor=actor,
-        )
+    return _issue_uniform_locked(
+        store,
+        registry,
+        item_id,
+        code=code,
+        holder_name=holder_name,
+        quantity=quantity,
+        issued_on=issued_on,
+        actor=actor,
+    )
 
 
+@atomic
 def _issue_uniform_locked(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     item_id: int,
     *,
     code: str,
@@ -87,34 +88,34 @@ def _issue_uniform_locked(
         raise ConflictError(
             f"uniform item {item['code']} holds {item['stock_on_hand']}, cannot issue {quantity}"
         )
-    with store.transaction():
-        issue = create_record(
-            store,
-            registry,
-            "uniform-issue",
-            {
-                "code": code,
-                "item_id": item_id,
-                "holder_name": holder_name,
-                "quantity": quantity,
-                "issued_on": issued_on,
-            },
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "uniform-item",
-            item_id,
-            {"stock_on_hand": row_int(item, "stock_on_hand") - quantity},
-            actor=actor,
-        )
+    issue = create_record(
+        store,
+        registry,
+        "uniform-issue",
+        {
+            "code": code,
+            "item_id": item_id,
+            "holder_name": holder_name,
+            "quantity": quantity,
+            "issued_on": issued_on,
+        },
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "uniform-item",
+        item_id,
+        {"stock_on_hand": row_int(item, "stock_on_hand") - quantity},
+        actor=actor,
+    )
     return issue
 
 
+@atomic
 def return_uniform(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     issue_id: int,
     *,
     quantity: int,
@@ -144,37 +145,37 @@ def return_uniform(
         )
     item = get_record(store, registry, "uniform-item", row_int(issue, "item_id"))
     target = "returned" if returned == row_int(issue, "quantity") else "partially_returned"
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "uniform-issue",
-            issue_id,
-            {"returned_quantity": returned, "returned_on": returned_on},
-            actor=actor,
-        )
-        update_record(
-            store,
-            registry,
-            "uniform-item",
-            row_int(item, "id"),
-            {"stock_on_hand": row_int(item, "stock_on_hand") + quantity},
-            actor=actor,
-        )
-        if str(issue["status"]) == target:
-            return get_record(store, registry, "uniform-issue", issue_id)
-        return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
+    update_record(
+        store,
+        registry,
+        "uniform-issue",
+        issue_id,
+        {"returned_quantity": returned, "returned_on": returned_on},
+        actor=actor,
+    )
+    update_record(
+        store,
+        registry,
+        "uniform-item",
+        row_int(item, "id"),
+        {"stock_on_hand": row_int(item, "stock_on_hand") + quantity},
+        actor=actor,
+    )
+    if str(issue["status"]) == target:
+        return get_record(store, registry, "uniform-issue", issue_id)
+    return transition_record(store, registry, "uniform-issue", issue_id, target, actor=actor)
 
 
-def _all(store: Store, registry: SpecRegistry, entity: str, status: str | None = None) -> Records:
+def _all(store: Store, registry: Registry, entity: str, status: str | None = None) -> Records:
     # Status filtering happens in SQL, not by scanning the whole
     # table in Python and discarding most of it.
     filters: Record | None = {"status": status} if status is not None else None
     return list_all_records(store, registry, entity, filters=filters)
 
 
+@atomic
 def sweep_services(
-    store: Store, registry: SpecRegistry, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Mark every visit past due plus grace as missed, with credits.
 
@@ -186,17 +187,14 @@ def sweep_services(
     require_date("on_date", on_date)
     schedules = {row_int(row, "id"): row for row in _all(store, registry, "service-schedule")}
     marked: Records = []
-    with store.transaction():
-        for visit in _all(store, registry, "service-visit", "scheduled"):
-            schedule = schedules[row_int(visit, "schedule_id")]
-            overdue = days_overdue(str(visit["due_on"]), on_date)
-            if overdue <= row_int(schedule, "grace_days"):
-                continue
-            marked.append(
-                mark_visit_missed(
-                    store, registry, row_int(visit, "id"), on_date=on_date, actor=actor
-                )
-            )
+    for visit in _all(store, registry, "service-visit", "scheduled"):
+        schedule = schedules[row_int(visit, "schedule_id")]
+        overdue = days_overdue(str(visit["due_on"]), on_date)
+        if overdue <= row_int(schedule, "grace_days"):
+            continue
+        marked.append(
+            mark_visit_missed(store, registry, row_int(visit, "id"), on_date=on_date, actor=actor)
+        )
     return {
         "on_date": on_date,
         "missed": len(marked),
@@ -205,7 +203,7 @@ def sweep_services(
     }
 
 
-def overdue_visits(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def overdue_visits(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Scheduled visits past due on a date, with exact days overdue."""
     require_date("on_date", on_date)
     return store.query(
@@ -217,7 +215,7 @@ def overdue_visits(store: Store, registry: SpecRegistry, *, on_date: str) -> Rec
     )
 
 
-def overdue_key_loans(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def overdue_key_loans(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Key copies still out past their due-back date, most overdue first."""
     require_date("on_date", on_date)
     return store.query(
@@ -229,7 +227,7 @@ def overdue_key_loans(store: Store, registry: SpecRegistry, *, on_date: str) -> 
     )
 
 
-def schedule_performance(store: Store, registry: SpecRegistry) -> Records:
+def schedule_performance(store: Store, registry: Registry) -> Records:
     """Per-schedule visit outcomes: counts, mean score, credit total.
 
     Completion rate is completed over settled (completed plus
