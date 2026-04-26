@@ -7,7 +7,7 @@ is visible beside the sources that could refill it.
 """
 
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import days_between, require_date
 from sortmark.water import (
@@ -21,7 +21,7 @@ from sortmark.water import (
 )
 
 
-def tank_standings(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def tank_standings(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Every live tank by fill share, emptiest first."""
     require_date("on_date", on_date)
     rows: Records = []
@@ -48,7 +48,7 @@ def tank_standings(store: Store, registry: SpecRegistry, *, on_date: str) -> Rec
     return rows
 
 
-def use_by_area(store: Store, registry: SpecRegistry) -> Records:
+def use_by_area(store: Store, registry: Registry) -> Records:
     """Dust and washdown litres grouped by area, heaviest first."""
     return store.query(
         "SELECT area, SUM(dust_litres) AS dust_litres, "
@@ -64,7 +64,7 @@ def use_by_area(store: Store, registry: SpecRegistry) -> Records:
     )
 
 
-def source_use(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def source_use(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Each source with its daily limit, cost rate and standing."""
     require_date("on_date", on_date)
     rows: Records = []
@@ -88,7 +88,7 @@ def source_use(store: Store, registry: SpecRegistry, *, on_date: str) -> Records
     return rows
 
 
-def open_leaks(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def open_leaks(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Open leaks by priority points, most urgent first."""
     require_date("on_date", on_date)
     rows: Records = []
@@ -114,7 +114,7 @@ def open_leaks(store: Store, registry: SpecRegistry, *, on_date: str) -> Records
     return rows
 
 
-def quality_summary(store: Store, registry: SpecRegistry) -> Record:
+def quality_summary(store: Store, registry: Registry) -> Record:
     """Quality test verdict counts across recorded tests."""
     counts = {"pass": 0, "marginal": 0, "fail": 0}
     tests = list_all_records(store, registry, "water-quality-test", filters={"status": "recorded"})
@@ -128,7 +128,7 @@ def quality_summary(store: Store, registry: SpecRegistry) -> Record:
     return {"tests": len(tests), **counts}
 
 
-def target_standings(store: Store, registry: SpecRegistry) -> Records:
+def target_standings(store: Store, registry: Registry) -> Records:
     """Water targets by period, with progress against each cap."""
     rows: Records = []
     for target in list_all_records(store, registry, "water-target"):
@@ -152,7 +152,7 @@ def target_standings(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def water_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def water_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined water report: tanks, use, sources, leaks, quality."""
     require_date("on_date", on_date)
     tanks = tank_standings(store, registry, on_date=on_date)

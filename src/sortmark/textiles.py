@@ -11,11 +11,7 @@ recovery is never overstated. Reports live in
 """
 
 from sortmark.errors import ConflictError, ValidationError
-from sortmark.money import (
-    div_half_up,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import div_half_up, require_non_negative, require_positive
 from sortmark.records import (
     create_record,
     get_record,
@@ -24,8 +20,8 @@ from sortmark.records import (
     transition_record,
 )
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.textiles_composition import composition_total_bp as composition_total_bp
 from sortmark.textiles_composition import contamination_kg as contamination_kg
 from sortmark.textiles_composition import dominant_fibre as dominant_fibre
@@ -105,16 +101,17 @@ def value_per_item_cents(total_cents: int, item_count: int) -> int:
     return div_half_up(total_cents, item_count)
 
 
-def _lot_at_facility(store: Store, registry: SpecRegistry, lot_id: int, facility_id: int) -> Record:
+def _lot_at_facility(store: Store, registry: Registry, lot_id: int, facility_id: int) -> Record:
     """Fetch a lot, refusing one received at another facility."""
     lot = get_record(store, registry, "textile-lot", lot_id)
     require_at_facility(lot, facility_id, "textile lot")
     return lot
 
 
+@atomic
 def receive_textile_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -141,37 +138,34 @@ def receive_textile_lot(
     require_percent_bp("contamination_bp", contamination_bp)
     require_composition(cotton_bp, polyester_bp, wool_bp, other_bp)
     net_kg = net_kg_after_contamination(gross_kg, contamination_bp)
-    with store.transaction():
-        source = _record_in_status(
-            store, registry, "textile-source", source_id, ("active",), "textile source"
+    source = _record_in_status(
+        store, registry, "textile-source", source_id, ("active",), "textile source"
+    )
+    require_at_facility(source, facility_id, "textile source")
+    lot = create_record(
+        store,
+        registry,
+        "textile-lot",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "source_id": source_id,
+            "received_on": received_on,
+            "gross_kg": gross_kg,
+            "contamination_bp": contamination_bp,
+            "net_kg": net_kg,
+            "cotton_bp": cotton_bp,
+            "polyester_bp": polyester_bp,
+            "wool_bp": wool_bp,
+            "other_bp": other_bp,
+        },
+        actor=actor,
+    )
+    rejected = over_contamination_limit(contamination_bp, row_int(source, "contamination_limit_bp"))
+    if rejected:
+        lot = transition_record(
+            store, registry, "textile-lot", row_int(lot, "id"), "rejected", actor=actor
         )
-        require_at_facility(source, facility_id, "textile source")
-        lot = create_record(
-            store,
-            registry,
-            "textile-lot",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "source_id": source_id,
-                "received_on": received_on,
-                "gross_kg": gross_kg,
-                "contamination_bp": contamination_bp,
-                "net_kg": net_kg,
-                "cotton_bp": cotton_bp,
-                "polyester_bp": polyester_bp,
-                "wool_bp": wool_bp,
-                "other_bp": other_bp,
-            },
-            actor=actor,
-        )
-        rejected = over_contamination_limit(
-            contamination_bp, row_int(source, "contamination_limit_bp")
-        )
-        if rejected:
-            lot = transition_record(
-                store, registry, "textile-lot", row_int(lot, "id"), "rejected", actor=actor
-            )
     return {
         "lot": lot,
         "net_kg": net_kg,
@@ -182,9 +176,10 @@ def receive_textile_lot(
     }
 
 
+@atomic
 def record_sorting_run(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -210,36 +205,35 @@ def record_sorting_run(
     residue_kg = sorting_residue_kg(input_kg, reuse_kg, rag_kg, fibre_kg)
     yield_bp = sorting_yield_bp(input_kg, reuse_kg, rag_kg, fibre_kg)
     throughput = throughput_kg_per_hour(input_kg, minutes)
-    with store.transaction():
-        lot = _lot_at_facility(store, registry, lot_id, facility_id)
-        if str(lot["status"]) != "received":
-            raise ConflictError(f"textile lot {lot['code']} is {lot['status']}")
-        if input_kg > row_int(lot, "net_kg"):
-            raise ConflictError(
-                f"textile lot {lot['code']} nets {row_int(lot, 'net_kg')} kg, "
-                f"cannot sort {input_kg}"
-            )
-        run = create_record(
-            store,
-            registry,
-            "sorting-line-run",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "lot_id": lot_id,
-                "run_on": run_on,
-                "input_kg": input_kg,
-                "reuse_kg": reuse_kg,
-                "rag_kg": rag_kg,
-                "fibre_kg": fibre_kg,
-                "residue_kg": residue_kg,
-                "minutes": minutes,
-                "yield_bp": yield_bp,
-                "throughput_kg_per_hour": throughput,
-            },
-            actor=actor,
+    lot = _lot_at_facility(store, registry, lot_id, facility_id)
+    if str(lot["status"]) != "received":
+        raise ConflictError(f"textile lot {lot['code']} is {lot['status']}")
+    if input_kg > row_int(lot, "net_kg"):
+        raise ConflictError(
+            f"textile lot {lot['code']} nets {row_int(lot, 'net_kg')} kg, "
+            f"cannot sort {input_kg}"
         )
-        lot = transition_record(store, registry, "textile-lot", lot_id, "sorted", actor=actor)
+    run = create_record(
+        store,
+        registry,
+        "sorting-line-run",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "lot_id": lot_id,
+            "run_on": run_on,
+            "input_kg": input_kg,
+            "reuse_kg": reuse_kg,
+            "rag_kg": rag_kg,
+            "fibre_kg": fibre_kg,
+            "residue_kg": residue_kg,
+            "minutes": minutes,
+            "yield_bp": yield_bp,
+            "throughput_kg_per_hour": throughput,
+        },
+        actor=actor,
+    )
+    lot = transition_record(store, registry, "textile-lot", lot_id, "sorted", actor=actor)
     return {
         "run": run,
         "lot": lot,
@@ -251,9 +245,10 @@ def record_sorting_run(
     }
 
 
+@atomic
 def void_sorting_run(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     run_id: int,
     *,
     actor: str = "cli",
@@ -264,12 +259,11 @@ def void_sorting_run(
     never stays sorted by a run that no longer counts. A lot
     already processed cannot be reopened by voiding.
     """
-    with store.transaction():
-        run = get_record(store, registry, "sorting-line-run", run_id)
-        if str(run["status"]) == "void":
-            raise ConflictError(f"sorting run {run['code']} is already void")
-        lot_id = row_int(run, "lot_id")
-        lot = _record_in_status(store, registry, "textile-lot", lot_id, ("sorted",), "textile lot")
-        voided = transition_record(store, registry, "sorting-line-run", run_id, "void", actor=actor)
-        lot = transition_record(store, registry, "textile-lot", lot_id, "received", actor=actor)
+    run = get_record(store, registry, "sorting-line-run", run_id)
+    if str(run["status"]) == "void":
+        raise ConflictError(f"sorting run {run['code']} is already void")
+    lot_id = row_int(run, "lot_id")
+    lot = _record_in_status(store, registry, "textile-lot", lot_id, ("sorted",), "textile lot")
+    voided = transition_record(store, registry, "sorting-line-run", run_id, "void", actor=actor)
+    lot = transition_record(store, registry, "textile-lot", lot_id, "received", actor=actor)
     return {"run": voided, "lot": lot, "input_kg": row_int(run, "input_kg")}

@@ -15,7 +15,7 @@ from tests.test_warehouse_specs import (
 
 from sortmark.errors import ValidationError
 from sortmark.records import create_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.warehouse import book_loading_slot, move_stock, survey_stockpile
 from sortmark.warehouse_insights import (
@@ -31,7 +31,7 @@ from sortmark.warehouse_insights import (
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return warehouse_registry()
 
 
@@ -42,12 +42,12 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def price_material(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+def price_material(store: Store, registry: Registry, ids: dict[str, int]) -> None:
     """Price the seeded PET at 12000 cents per tonne."""
     update_record(store, registry, "material", ids["material_id"], {"price_cents_per_tonne": 12000})
 
 
-def test_bay_valuations_and_yard_total(store: Store, registry: SpecRegistry) -> None:
+def test_bay_valuations_and_yard_total(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     price_material(store, registry, ids)
     seed_bay(store, registry, ids)
@@ -77,7 +77,7 @@ def test_bay_valuations_and_yard_total(store: Store, registry: SpecRegistry) -> 
     }
 
 
-def test_stockpile_ageing_oldest_first(store: Store, registry: SpecRegistry) -> None:
+def test_stockpile_ageing_oldest_first(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
@@ -93,7 +93,7 @@ def test_stockpile_ageing_oldest_first(store: Store, registry: SpecRegistry) -> 
         stockpile_ageing(store, registry, as_of="20-01-2027")
 
 
-def test_survey_drift_accumulates_variance(store: Store, registry: SpecRegistry) -> None:
+def test_survey_drift_accumulates_variance(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
@@ -127,7 +127,7 @@ def test_survey_drift_accumulates_variance(store: Store, registry: SpecRegistry)
     assert drift[0].drift_bp == -1112
 
 
-def test_quarantine_by_reason_groups_held(store: Store, registry: SpecRegistry) -> None:
+def test_quarantine_by_reason_groups_held(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     seed_hold(store, registry, ids, bay)
@@ -166,7 +166,7 @@ def test_quarantine_by_reason_groups_held(store: Store, registry: SpecRegistry) 
     assert totals[1].oldest_held_on == "2027-01-10"
 
 
-def test_slot_utilisation_by_day(store: Store, registry: SpecRegistry) -> None:
+def test_slot_utilisation_by_day(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     slot = seed_slot(store, registry, ids, bay)
@@ -185,7 +185,7 @@ def test_slot_utilisation_by_day(store: Store, registry: SpecRegistry) -> None:
     assert uses[0].booked_bp == 3750
 
 
-def test_bay_outlook_days_to_full(store: Store, registry: SpecRegistry) -> None:
+def test_bay_outlook_days_to_full(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     quiet = seed_bay(store, registry, ids, code="BAY-2")
@@ -222,7 +222,7 @@ def test_bay_outlook_days_to_full(store: Store, registry: SpecRegistry) -> None:
         bay_outlook(store, registry, since="2027-01-19", until="2027-01-10")
 
 
-def test_warehouse_alerts_full_near_full_and_stale(store: Store, registry: SpecRegistry) -> None:
+def test_warehouse_alerts_full_near_full_and_stale(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     seed_hold(store, registry, ids, bay)

@@ -1,13 +1,7 @@
 """Textile pricing: rag yield, bale purity bands, targets."""
 
 from sortmark.errors import ValidationError
-from sortmark.money import (
-    BP_WHOLE,
-    div_half_up,
-    ratio_bp,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.validation import require_percent_bp
 
 

@@ -1,7 +1,7 @@
 """Tyre reports: SQL aggregates over lots, shredding, products."""
 
 from sortmark.records import list_records, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import assess_tyre_target, dispatch_rubber_shipment
@@ -30,7 +30,7 @@ from tyres_seed import (
 )
 
 
-def test_empty_reports_are_zero(store: Store, registry: SpecRegistry) -> None:
+def test_empty_reports_are_zero(store: Store, registry: Registry) -> None:
     assert lot_status_totals(store) == []
     assert crumb_status_totals(store) == []
     assert lots_by_source(store, registry) == []
@@ -49,7 +49,7 @@ def test_empty_reports_are_zero(store: Store, registry: SpecRegistry) -> None:
     assert report["shipped_grams"] == 0
 
 
-def test_lots_by_source_and_grade(store: Store, registry: SpecRegistry) -> None:
+def test_lots_by_source_and_grade(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     seed_lot(store, registry, facility_id, source_id)
@@ -91,7 +91,7 @@ def test_lots_by_source_and_grade(store: Store, registry: SpecRegistry) -> None:
     assert totals[1]["total_cents"] == 0
 
 
-def test_shred_and_product_summaries(store: Store, registry: SpecRegistry) -> None:
+def test_shred_and_product_summaries(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     seed_shredded(store, registry, facility_id, source_id)
@@ -129,7 +129,7 @@ def test_shred_and_product_summaries(store: Store, registry: SpecRegistry) -> No
     assert totals[0]["weight_grams"] == 360000
 
 
-def test_shipment_target_and_catalogue_summaries(store: Store, registry: SpecRegistry) -> None:
+def test_shipment_target_and_catalogue_summaries(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     shipment_id = seed_shipment(store, registry, facility_id, source_id)
@@ -160,7 +160,7 @@ def test_shipment_target_and_catalogue_summaries(store: Store, registry: SpecReg
     assert catalogue[0]["crumb_price_cents_per_kg"] == 45
 
 
-def test_void_batch_never_counts(store: Store, registry: SpecRegistry) -> None:
+def test_void_batch_never_counts(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     seed_shredded(store, registry, facility_id, source_id)
@@ -174,7 +174,7 @@ def test_void_batch_never_counts(store: Store, registry: SpecRegistry) -> None:
     assert shred["recovered_grams"] == 0
 
 
-def test_combined_report(store: Store, registry: SpecRegistry) -> None:
+def test_combined_report(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     shipment_id = seed_shipment(store, registry, facility_id, source_id)

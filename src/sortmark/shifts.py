@@ -9,8 +9,8 @@ stored shifts.
 from sortmark.errors import ConflictError
 from sortmark.records import create_record, drop_none, get_record, row_int, transition_record
 from sortmark.shift_rules import intervals_overlap, net_minutes, shift_interval
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import add_days, require_int
 
 ACTIVE_SHIFT_STATUSES = ("scheduled", "confirmed", "completed")
@@ -52,8 +52,9 @@ def find_overlaps(
     return clashes
 
 
+@atomic
 def schedule_shift(
-    store: Store, registry: SpecRegistry, values: Record, *, actor: str = "cli"
+    store: Store, registry: Registry, values: Record, *, actor: str = "cli"
 ) -> Record:
     """Roster a shift after user, facility, line and overlap checks.
 
@@ -61,12 +62,11 @@ def schedule_shift(
     concurrent rosters for one user cannot both pass the
     overlap check and land clashing shifts.
     """
-    with store.transaction():
-        return _schedule_shift_locked(store, registry, values, actor=actor)
+    return _schedule_shift_locked(store, registry, values, actor=actor)
 
 
 def _schedule_shift_locked(
-    store: Store, registry: SpecRegistry, values: Record, *, actor: str
+    store: Store, registry: Registry, values: Record, *, actor: str
 ) -> Record:
     user_id = require_int("user_id", values.get("user_id"), minimum=1)
     facility_id = require_int("facility_id", values.get("facility_id"), minimum=1)
@@ -92,24 +92,24 @@ def _schedule_shift_locked(
 
 
 def confirm_shift(
-    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, shift_id: int, *, actor: str = "cli"
 ) -> Record:
     return transition_record(store, registry, "shift", shift_id, "confirmed", actor=actor)
 
 
 def complete_shift(
-    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, shift_id: int, *, actor: str = "cli"
 ) -> Record:
     return transition_record(store, registry, "shift", shift_id, "completed", actor=actor)
 
 
 def cancel_shift(
-    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, shift_id: int, *, actor: str = "cli"
 ) -> Record:
     return transition_record(store, registry, "shift", shift_id, "cancelled", actor=actor)
 
 
 def mark_no_show(
-    store: Store, registry: SpecRegistry, shift_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, shift_id: int, *, actor: str = "cli"
 ) -> Record:
     return transition_record(store, registry, "shift", shift_id, "no_show", actor=actor)

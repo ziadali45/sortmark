@@ -12,14 +12,15 @@ from sortmark.records import row_int as _row_int
 from sortmark.spare_rules import require_positive_qty as _require_positive_qty
 from sortmark.spares_ledger import record_movement as _record_movement
 from sortmark.spares_ledger import work_order_parts_cents
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import require_date
 
 
+@atomic
 def return_spare(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     line_id: int,
     *,
     code: str,
@@ -49,54 +50,53 @@ def return_spare(
     stock_after = _row_int(part, "stock_qty") + qty
     net_cost = (_row_int(line, "qty") - returned_total) * _row_int(line, "unit_cost_cents")
     target = "returned" if returned_total == _row_int(line, "qty") else "partially_returned"
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "work-order-part",
-            line_id,
-            {
-                "returned_qty": returned_total,
-                "line_cost_cents": net_cost,
-                "returned_on": returned_on,
-            },
-            actor=actor,
-        )
-        if target != line["status"]:
-            transition_record(store, registry, "work-order-part", line_id, target, actor=actor)
-        update_record(
-            store,
-            registry,
-            "spare-part",
-            _row_int(line, "spare_part_id"),
-            {"stock_qty": stock_after},
-            actor=actor,
-        )
-        _record_movement(
-            store,
-            registry,
-            code=code,
-            spare_part_id=_row_int(line, "spare_part_id"),
-            work_order_id=_row_int(line, "work_order_id"),
-            kind="return",
-            qty_delta=qty,
-            balance_after=stock_after,
-            unit_cost_cents=_row_int(line, "unit_cost_cents"),
-            occurred_on=returned_on,
-            actor=actor,
-        )
-        parts_cents = work_order_parts_cents(store, _row_int(line, "work_order_id"))
-        update_record(
-            store,
-            registry,
-            "work-order",
-            _row_int(line, "work_order_id"),
-            {
-                "parts_cost_cents": parts_cents,
-                "total_cost_cents": _row_int(order, "labour_cost_cents") + parts_cents,
-            },
-            actor=actor,
-        )
+    update_record(
+        store,
+        registry,
+        "work-order-part",
+        line_id,
+        {
+            "returned_qty": returned_total,
+            "line_cost_cents": net_cost,
+            "returned_on": returned_on,
+        },
+        actor=actor,
+    )
+    if target != line["status"]:
+        transition_record(store, registry, "work-order-part", line_id, target, actor=actor)
+    update_record(
+        store,
+        registry,
+        "spare-part",
+        _row_int(line, "spare_part_id"),
+        {"stock_qty": stock_after},
+        actor=actor,
+    )
+    _record_movement(
+        store,
+        registry,
+        code=code,
+        spare_part_id=_row_int(line, "spare_part_id"),
+        work_order_id=_row_int(line, "work_order_id"),
+        kind="return",
+        qty_delta=qty,
+        balance_after=stock_after,
+        unit_cost_cents=_row_int(line, "unit_cost_cents"),
+        occurred_on=returned_on,
+        actor=actor,
+    )
+    parts_cents = work_order_parts_cents(store, _row_int(line, "work_order_id"))
+    update_record(
+        store,
+        registry,
+        "work-order",
+        _row_int(line, "work_order_id"),
+        {
+            "parts_cost_cents": parts_cents,
+            "total_cost_cents": _row_int(order, "labour_cost_cents") + parts_cents,
+        },
+        actor=actor,
+    )
     return {
         "line_id": line_id,
         "status": target,

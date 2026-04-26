@@ -11,11 +11,7 @@ in :mod:`sortmark.timber_reports`.
 """
 
 from sortmark.errors import ValidationError
-from sortmark.money import (
-    ratio_bp,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import ratio_bp, require_non_negative, require_positive
 from sortmark.timber_moisture import contamination_bp_from_sample as contamination_bp_from_sample
 from sortmark.timber_moisture import corrected_weight_g as corrected_weight_g
 from sortmark.timber_moisture import dry_weight_g as dry_weight_g

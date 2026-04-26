@@ -4,7 +4,7 @@ import pytest
 
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import (
@@ -25,7 +25,7 @@ from tyres_seed import (
 )
 
 
-def test_receive_lot_snapshots_grade_and_value(store: Store, registry: SpecRegistry) -> None:
+def test_receive_lot_snapshots_grade_and_value(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     result = receive_tyre_lot(
@@ -53,7 +53,7 @@ def test_receive_lot_snapshots_grade_and_value(store: Store, registry: SpecRegis
 
 
 def test_receive_over_wear_limit_rejects_in_same_transaction(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
@@ -77,7 +77,7 @@ def test_receive_over_wear_limit_rejects_in_same_transaction(
     assert lot["status"] == "rejected"
 
 
-def test_receive_requires_active_source(store: Store, registry: SpecRegistry) -> None:
+def test_receive_requires_active_source(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry, activate=False)
     with pytest.raises(ConflictError):
@@ -97,7 +97,7 @@ def test_receive_requires_active_source(store: Store, registry: SpecRegistry) ->
         )
 
 
-def test_shred_creates_stored_products_and_shreds_lot(store: Store, registry: SpecRegistry) -> None:
+def test_shred_creates_stored_products_and_shreds_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     result = seed_shredded(store, registry, facility_id, source_id)
@@ -129,7 +129,7 @@ def test_shred_creates_stored_products_and_shreds_lot(store: Store, registry: Sp
 
 def _shred(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     lot_id: int,
     *,
@@ -159,7 +159,7 @@ def _shred(
 
 
 def test_shred_refuses_input_past_usable_and_low_purity(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
@@ -175,7 +175,7 @@ def test_shred_refuses_input_past_usable_and_low_purity(
 
 
 def test_shred_refuses_wrong_facility_and_second_shred(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
@@ -190,7 +190,7 @@ def test_shred_refuses_wrong_facility_and_second_shred(
     assert len(list_records(store, registry, "shred-batch")) == 1
 
 
-def test_produce_crumb_lot_prices_by_mesh_and_purity(store: Store, registry: SpecRegistry) -> None:
+def test_produce_crumb_lot_prices_by_mesh_and_purity(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     result = produce_crumb_lot(
@@ -217,7 +217,7 @@ def test_produce_crumb_lot_prices_by_mesh_and_purity(store: Store, registry: Spe
     assert lot["shred_batch_id"] is None
 
 
-def test_produce_crumb_lot_gates(store: Store, registry: SpecRegistry) -> None:
+def test_produce_crumb_lot_gates(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     with pytest.raises(ConflictError):
@@ -253,7 +253,7 @@ def test_produce_crumb_lot_gates(store: Store, registry: SpecRegistry) -> None:
     assert len(list_records(store, registry, "crumb-lot")) == 1
 
 
-def test_plan_and_dispatch_shipment_ships_crumb_once(store: Store, registry: SpecRegistry) -> None:
+def test_plan_and_dispatch_shipment_ships_crumb_once(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     crumb_id = seed_crumb_lot(store, registry, facility_id, source_id)
@@ -286,7 +286,7 @@ def test_plan_and_dispatch_shipment_ships_crumb_once(store: Store, registry: Spe
 
 
 def test_plan_shipment_refuses_overweight_and_wrong_facility(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
@@ -317,7 +317,7 @@ def test_plan_shipment_refuses_overweight_and_wrong_facility(
     assert list_records(store, registry, "rubber-shipment") == []
 
 
-def test_set_and_assess_target_met(store: Store, registry: SpecRegistry) -> None:
+def test_set_and_assess_target_met(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     seed_lot(store, registry, facility_id, source_id)
@@ -341,7 +341,7 @@ def test_set_and_assess_target_met(store: Store, registry: SpecRegistry) -> None
 
 
 def test_assess_target_missed_excludes_rejected_and_outside_period(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
