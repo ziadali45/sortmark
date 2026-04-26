@@ -13,17 +13,11 @@ floor so recovery is never overstated. Operations live in
 """
 
 from sortmark.errors import ValidationError
-from sortmark.money import (
-    BP_WHOLE,
-    div_half_up,
-    ratio_bp,
-    require_non_negative,
-    require_positive,
-)
+from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.records import create_record, row_int, transition_record
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.tyres_pricing import GRAMS_PER_KG as GRAMS_PER_KG
 from sortmark.tyres_pricing import crumb_purity_band_bp as crumb_purity_band_bp
 from sortmark.tyres_pricing import crumb_value_cents as crumb_value_cents
@@ -245,9 +239,10 @@ def daily_rate_grams(target_grams: int, period_days: int) -> int:
     return div_half_up(target_grams, period_days)
 
 
+@atomic
 def receive_tyre_lot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     facility_id: int,
@@ -274,36 +269,33 @@ def receive_tyre_lot(
     require_percent_bp("wear_bp", wear_bp)
     grade = wear_grade_for_wear(wear_bp)
     usable = usable_grams_after_wear(gross_grams, wear_bp)
-    with store.transaction():
-        source = _record_in_status(
-            store, registry, "tyre-source", source_id, ("active",), "tyre source"
-        )
-        price = row_int(source, "lot_price_cents_per_kg")
-        total = tyre_lot_value_cents(usable, price, grade)
-        values: Record = {
-            "code": code,
-            "facility_id": facility_id,
-            "source_id": source_id,
-            "received_on": received_on,
-            "tyre_count": tyre_count,
-            "gross_grams": gross_grams,
-            "wear_bp": wear_bp,
-            "usable_grams": usable,
-            "wear_grade": grade,
-            "price_cents_per_kg": price,
-            "total_cents": total,
-        }
-        if party_id is not None:
-            values["party_id"] = party_id
-        lot = create_record(store, registry, "tyre-lot", values, actor=actor)
-        rejected = over_wear_limit(wear_bp, row_int(source, "wear_limit_bp"))
+    source = _record_in_status(
+        store, registry, "tyre-source", source_id, ("active",), "tyre source"
+    )
+    price = row_int(source, "lot_price_cents_per_kg")
+    total = tyre_lot_value_cents(usable, price, grade)
+    values: Record = {
+        "code": code,
+        "facility_id": facility_id,
+        "source_id": source_id,
+        "received_on": received_on,
+        "tyre_count": tyre_count,
+        "gross_grams": gross_grams,
+        "wear_bp": wear_bp,
+        "usable_grams": usable,
+        "wear_grade": grade,
+        "price_cents_per_kg": price,
+        "total_cents": total,
+    }
+    if party_id is not None:
+        values["party_id"] = party_id
+    lot = create_record(store, registry, "tyre-lot", values, actor=actor)
+    rejected = over_wear_limit(wear_bp, row_int(source, "wear_limit_bp"))
+    lot = transition_record(store, registry, "tyre-lot", row_int(lot, "id"), "graded", actor=actor)
+    if rejected:
         lot = transition_record(
-            store, registry, "tyre-lot", row_int(lot, "id"), "graded", actor=actor
+            store, registry, "tyre-lot", row_int(lot, "id"), "rejected", actor=actor
         )
-        if rejected:
-            lot = transition_record(
-                store, registry, "tyre-lot", row_int(lot, "id"), "rejected", actor=actor
-            )
     return {
         "lot": lot,
         "wear_grade": grade,

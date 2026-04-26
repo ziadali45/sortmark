@@ -3,7 +3,7 @@
 from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
 from sortmark.records import get_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
@@ -27,7 +27,7 @@ def run_yield_bp(input_kg: int, output_kg: int) -> int:
     return ratio_bp(output_kg, input_kg)
 
 
-def run_summary(store: Store, registry: SpecRegistry, run_id: int) -> Record:
+def run_summary(store: Store, registry: Registry, run_id: int) -> Record:
     run = get_record(store, registry, "run", run_id)
     input_kg = row_int(run, "input_kg")
     output_kg = row_int(run, "output_kg")

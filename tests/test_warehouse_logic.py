@@ -16,7 +16,7 @@ from tests.test_warehouse_specs import (
 from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS, add_warehouse_commands
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, list_records, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.warehouse import (
     bay_free_kg,
@@ -44,7 +44,7 @@ from sortmark.warehouse_reports import (
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return warehouse_registry()
 
 
@@ -106,7 +106,7 @@ def test_slot_minutes_and_overlap() -> None:
         slot_end_minute(540, 0)
 
 
-def test_move_stock_between_bays_and_status(store: Store, registry: SpecRegistry) -> None:
+def test_move_stock_between_bays_and_status(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     source = seed_bay(store, registry, ids)
     target = seed_bay(store, registry, ids, code="BAY-2")
@@ -152,7 +152,7 @@ def test_move_stock_between_bays_and_status(store: Store, registry: SpecRegistry
     assert freed["status"] == "active"
 
 
-def test_move_stock_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+def test_move_stock_refusals_roll_back(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     source = seed_bay(store, registry, ids)
     target = seed_bay(store, registry, ids, code="BAY-2")
@@ -206,7 +206,7 @@ def test_move_stock_refusals_roll_back(store: Store, registry: SpecRegistry) -> 
     assert get_record(store, registry, "storage-bay", row_int(source, "id"))["current_kg"] == 40000
 
 
-def test_survey_stockpile_restates_estimate(store: Store, registry: SpecRegistry) -> None:
+def test_survey_stockpile_restates_estimate(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
@@ -242,7 +242,7 @@ def test_survey_stockpile_restates_estimate(store: Store, registry: SpecRegistry
 
 
 def seed_count(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], bay: dict[str, object]
+    store: Store, registry: Registry, ids: dict[str, int], bay: dict[str, object]
 ) -> dict[str, object]:
     """Counting count over one bay: book 40000, counted 38500."""
     count = create_record(
@@ -273,7 +273,7 @@ def seed_count(
     return count
 
 
-def test_reconcile_count_restates_bay_and_totals(store: Store, registry: SpecRegistry) -> None:
+def test_reconcile_count_restates_bay_and_totals(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     count = seed_count(store, registry, ids, bay)
@@ -291,7 +291,7 @@ def test_reconcile_count_restates_bay_and_totals(store: Store, registry: SpecReg
         reconcile_count(store, registry, row_int(count, "id"))
 
 
-def test_reconcile_count_refuses_over_capacity(store: Store, registry: SpecRegistry) -> None:
+def test_reconcile_count_refuses_over_capacity(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     count = create_record(
@@ -329,7 +329,7 @@ def test_reconcile_count_refuses_over_capacity(store: Store, registry: SpecRegis
 
 
 def seed_hold(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], bay: dict[str, object]
+    store: Store, registry: Registry, ids: dict[str, int], bay: dict[str, object]
 ) -> dict[str, object]:
     """Moisture hold over 2500 kg in the seeded bay."""
     return create_record(
@@ -349,7 +349,7 @@ def seed_hold(
     )
 
 
-def test_quarantine_release_and_dispose(store: Store, registry: SpecRegistry) -> None:
+def test_quarantine_release_and_dispose(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     hold = seed_hold(store, registry, ids, bay)
@@ -386,7 +386,7 @@ def test_quarantine_release_and_dispose(store: Store, registry: SpecRegistry) ->
 
 def seed_slot(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     ids: dict[str, int],
     bay: dict[str, object],
     code: str = "SLOT-1",
@@ -409,7 +409,7 @@ def seed_slot(
     )
 
 
-def test_book_loading_slot_capacity_and_overlap(store: Store, registry: SpecRegistry) -> None:
+def test_book_loading_slot_capacity_and_overlap(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     slot = seed_slot(store, registry, ids, bay)
@@ -433,7 +433,7 @@ def test_book_loading_slot_capacity_and_overlap(store: Store, registry: SpecRegi
         book_loading_slot(store, registry, row_int(later, "id"), quantity_kg=1000)
 
 
-def test_bay_utilisation_and_yard_totals(store: Store, registry: SpecRegistry) -> None:
+def test_bay_utilisation_and_yard_totals(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     seed_bay(store, registry, ids)
     seed_bay(store, registry, ids, code="BAY-2")
@@ -453,7 +453,7 @@ def test_bay_utilisation_and_yard_totals(store: Store, registry: SpecRegistry) -
     }
 
 
-def test_stockpile_inventory_and_count_summary(store: Store, registry: SpecRegistry) -> None:
+def test_stockpile_inventory_and_count_summary(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     pile = seed_stockpile(store, registry, ids, row_int(bay, "id"))
@@ -478,7 +478,7 @@ def test_stockpile_inventory_and_count_summary(store: Store, registry: SpecRegis
     assert summary[0]["variance_cents"] == -18000
 
 
-def test_quarantine_ageing_and_slot_schedule(store: Store, registry: SpecRegistry) -> None:
+def test_quarantine_ageing_and_slot_schedule(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     bay = seed_bay(store, registry, ids)
     seed_hold(store, registry, ids, bay)
@@ -498,7 +498,7 @@ def test_quarantine_ageing_and_slot_schedule(store: Store, registry: SpecRegistr
     assert slot_schedule(store, registry, slot_on="2027-01-16") == []
 
 
-def test_movement_totals_and_bundled_report(store: Store, registry: SpecRegistry) -> None:
+def test_movement_totals_and_bundled_report(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     source = seed_bay(store, registry, ids)
     target = seed_bay(store, registry, ids, code="BAY-2")
@@ -545,7 +545,7 @@ def test_movement_totals_and_bundled_report(store: Store, registry: SpecRegistry
     assert yard["current_kg"] == 82000
 
 
-def test_warehouse_cli_permissions_and_handlers(store: Store, registry: SpecRegistry) -> None:
+def test_warehouse_cli_permissions_and_handlers(store: Store, registry: Registry) -> None:
     assert WAREHOUSE_COMMAND_PERMISSIONS == {
         "move-stock": "warehouse.write",
         "survey-stockpile": "warehouse.write",

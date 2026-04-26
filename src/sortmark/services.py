@@ -33,8 +33,8 @@ from sortmark.services_scoring import inspection_score_bp as inspection_score_bp
 from sortmark.services_scoring import missed_visit_credit as missed_visit_credit
 from sortmark.services_scoring import patrol_coverage_bp as patrol_coverage_bp
 from sortmark.services_scoring import visit_score_bp as visit_score_bp
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import parse_date, require_date
 
 
@@ -88,13 +88,14 @@ def next_due_after(*, starts_on: str, frequency_days: int, after_on: str, ends_o
     return candidate.isoformat()
 
 
-def _schedule_visits(store: Store, registry: SpecRegistry, schedule_id: int) -> Records:
+def _schedule_visits(store: Store, registry: Registry, schedule_id: int) -> Records:
     return list_all_records(store, registry, "service-visit", filters={"schedule_id": schedule_id})
 
 
+@atomic
 def generate_due_visits(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     schedule_id: int,
     *,
     through_on: str,
@@ -126,51 +127,51 @@ def generate_due_visits(
     )
     existing = {str(visit["due_on"]) for visit in _schedule_visits(store, registry, schedule_id)}
     created: Records = []
-    with store.transaction():
-        for due_on in occurrences:
-            if due_on in existing:
-                continue
-            created.append(
-                create_record(
-                    store,
-                    registry,
-                    "service-visit",
-                    {
-                        "code": f"{code_prefix}-{due_on.replace('-', '')}",
-                        "schedule_id": schedule_id,
-                        "due_on": due_on,
-                        "tasks_total": row_int(schedule, "tasks_per_visit"),
-                    },
-                    actor=actor,
-                )
-            )
-        following = next_due_after(
-            starts_on=str(schedule["starts_on"]),
-            frequency_days=row_int(schedule, "frequency_days"),
-            after_on=through_on,
-            ends_on=str(schedule["ends_on"]),
-        )
-        if following:
-            updated = update_record(
+    for due_on in occurrences:
+        if due_on in existing:
+            continue
+        created.append(
+            create_record(
                 store,
                 registry,
-                "service-schedule",
-                schedule_id,
-                {"next_due_on": following},
+                "service-visit",
+                {
+                    "code": f"{code_prefix}-{due_on.replace('-', '')}",
+                    "schedule_id": schedule_id,
+                    "due_on": due_on,
+                    "tasks_total": row_int(schedule, "tasks_per_visit"),
+                },
                 actor=actor,
             )
-        elif str(schedule["ends_on"]) and through_on >= str(schedule["ends_on"]):
-            updated = transition_record(
-                store, registry, "service-schedule", schedule_id, "ended", actor=actor
-            )
-        else:
-            updated = schedule
+        )
+    following = next_due_after(
+        starts_on=str(schedule["starts_on"]),
+        frequency_days=row_int(schedule, "frequency_days"),
+        after_on=through_on,
+        ends_on=str(schedule["ends_on"]),
+    )
+    if following:
+        updated = update_record(
+            store,
+            registry,
+            "service-schedule",
+            schedule_id,
+            {"next_due_on": following},
+            actor=actor,
+        )
+    elif str(schedule["ends_on"]) and through_on >= str(schedule["ends_on"]):
+        updated = transition_record(
+            store, registry, "service-schedule", schedule_id, "ended", actor=actor
+        )
+    else:
+        updated = schedule
     return {"schedule": updated, "visits": created, "created": len(created)}
 
 
+@atomic
 def complete_visit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     visit_id: int,
     *,
     visited_on: str,
@@ -204,28 +205,26 @@ def complete_visit(
         grace_days=row_int(schedule, "grace_days"),
         late_penalty_bp_per_day=row_int(schedule, "late_penalty_bp_per_day"),
     )
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "service-visit",
-            visit_id,
-            {
-                "visited_on": visited_on,
-                "tasks_done": tasks_done,
-                "collected_kg": collected_kg,
-                "score_bp": score,
-            },
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "service-visit", visit_id, "completed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "service-visit",
+        visit_id,
+        {
+            "visited_on": visited_on,
+            "tasks_done": tasks_done,
+            "collected_kg": collected_kg,
+            "score_bp": score,
+        },
+        actor=actor,
+    )
+    return transition_record(store, registry, "service-visit", visit_id, "completed", actor=actor)
 
 
+@atomic
 def mark_visit_missed(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     visit_id: int,
     *,
     on_date: str,
@@ -252,21 +251,21 @@ def mark_visit_missed(
     )
     if credit.chargeable_days == 0:
         raise ConflictError(f"visit {visit['code']} is not past due plus grace on {on_date}")
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "service-visit",
-            visit_id,
-            {"credit_cents": credit.amount_cents},
-            actor=actor,
-        )
-        return transition_record(store, registry, "service-visit", visit_id, "missed", actor=actor)
+    update_record(
+        store,
+        registry,
+        "service-visit",
+        visit_id,
+        {"credit_cents": credit.amount_cents},
+        actor=actor,
+    )
+    return transition_record(store, registry, "service-visit", visit_id, "missed", actor=actor)
 
 
+@atomic
 def complete_patrol(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     patrol_id: int,
     *,
     checkpoints_hit: int,
@@ -284,23 +283,23 @@ def complete_patrol(
             f"security patrol {patrol['code']} is {patrol['status']}, not completable"
         )
     coverage = patrol_coverage_bp(checkpoints_hit, row_int(patrol, "checkpoints_total"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "security-patrol",
-            patrol_id,
-            {"checkpoints_hit": checkpoints_hit, "coverage_bp": coverage},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "security-patrol", patrol_id, "completed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "security-patrol",
+        patrol_id,
+        {"checkpoints_hit": checkpoints_hit, "coverage_bp": coverage},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "security-patrol", patrol_id, "completed", actor=actor
+    )
 
 
+@atomic
 def complete_inspection(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     inspection_id: int,
     *,
     checks_passed: int,
@@ -318,15 +317,14 @@ def complete_inspection(
             f"facility inspection {inspection['code']} is {inspection['status']}, not planned"
         )
     score = inspection_score_bp(checks_passed, row_int(inspection, "checks_total"))
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "facility-inspection",
-            inspection_id,
-            {"checks_passed": checks_passed, "score_bp": score},
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "facility-inspection", inspection_id, "completed", actor=actor
-        )
+    update_record(
+        store,
+        registry,
+        "facility-inspection",
+        inspection_id,
+        {"checks_passed": checks_passed, "score_bp": score},
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "facility-inspection", inspection_id, "completed", actor=actor
+    )
