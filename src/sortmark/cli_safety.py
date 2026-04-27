@@ -52,11 +52,11 @@ from sortmark.safety_reports import (
     safety_summary,
     trainings_expiring,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
-def _expire(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _expire(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"expired": expire_permits(store, registry, on_date=args.on, actor=args.actor)}
 
 
@@ -108,19 +108,19 @@ def _add_permit_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _risk_score(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _risk_score(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     score = risk_score(args.likelihood, args.consequence)
     return {"risk_score": score, "band": risk_band(score)}
 
 
-def _severity_score(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _severity_score(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     score = incident_severity_score(
         args.severity, injuries=args.injuries, lost_days=args.lost_days, near_miss=args.near_miss
     )
     return {"severity_score": score, "band": severity_band(score)}
 
 
-def _approve_risk(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _approve_risk(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return approve_risk_assessment(
         store, registry, args.assessment_id, on_date=args.on, actor=args.actor
     )
@@ -218,7 +218,7 @@ def _add_lockout_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _sweep(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _sweep(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {"overdue": overdue_actions_sweep(store, registry, on_date=args.on, actor=args.actor)}
 
 
@@ -271,7 +271,7 @@ def _add_action_commands(subparsers: SubParsers) -> None:
     )
 
 
-def _safety_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _safety_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "summary": safety_summary(store, on_date=args.on),
         "permit_status": permit_status_totals(store),
