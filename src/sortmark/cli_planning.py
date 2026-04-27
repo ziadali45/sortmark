@@ -44,7 +44,7 @@ from sortmark.planning_reports import (
     score_forecast,
     sweep_reservations,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 PLANNING_COMMAND_PERMISSIONS = {
@@ -64,11 +64,11 @@ PLANNING_COMMAND_PERMISSIONS = {
 }
 
 
-def _blockers(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _blockers(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return {"blockers": list(plan_blockers(store, reg, args.plan_id))}
 
 
-def _actual(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
+def _actual(store: Store, reg: Registry, args: argparse.Namespace) -> object:
     return record_actual(
         store,
         reg,
@@ -80,7 +80,7 @@ def _actual(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object
     )
 
 
-def _review(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _review(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return {
         "review": raise_variance_review(
             store,
@@ -95,11 +95,11 @@ def _review(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record
     }
 
 
-def _sweep(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> object:
+def _sweep(store: Store, reg: Registry, args: argparse.Namespace) -> object:
     return sweep_reservations(store, reg, on_date=args.on, actor=args.actor)
 
 
-def _planning_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _planning_report(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return {
         "plans": plan_summary(store),
         "line_utilisation": line_utilisation(store),

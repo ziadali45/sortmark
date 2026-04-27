@@ -17,7 +17,7 @@ from sortmark.cli_common import (
     code_arg,
     id_handler,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 from sortmark.warehouse import (
     book_loading_slot,
@@ -48,7 +48,7 @@ WAREHOUSE_COMMAND_PERMISSIONS = {
 }
 
 
-def _warehouse_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _warehouse_report(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     since = args.since or args.on
     return {
         **warehouse_report(store, reg, as_of=args.on),
