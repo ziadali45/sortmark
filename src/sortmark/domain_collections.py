@@ -11,7 +11,7 @@ kilograms and crew time whole minutes.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     choice_field,
     code_field,
     date_field,
@@ -233,5 +233,5 @@ COLLECTIONS_SPECS = (
 )
 
 
-def register_collections(registry: SpecRegistry) -> None:
+def register_collections(registry: Registry) -> None:
     registry.register_all(COLLECTIONS_SPECS)

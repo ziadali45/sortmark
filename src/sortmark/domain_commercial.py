@@ -11,7 +11,7 @@ and CLI types stay consistent with the core domains.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -206,5 +206,5 @@ COMMERCIAL_SPECS = (
 )
 
 
-def register_commercial(registry: SpecRegistry) -> None:
+def register_commercial(registry: Registry) -> None:
     registry.register_all(COMMERCIAL_SPECS)
