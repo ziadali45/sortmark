@@ -34,7 +34,7 @@ from sortmark.procurement_reports import (
     requisition_pipeline,
     supplier_spend,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 PROCUREMENT_COMMAND_PERMISSIONS = {
@@ -65,7 +65,7 @@ def parse_deliveries(text: str) -> list[tuple[int, int, int]]:
     return deliveries
 
 
-def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _converted(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     result = convert_requisition(
         store,
         reg,
@@ -85,7 +85,7 @@ def _converted(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Rec
     }
 
 
-def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _received(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return receive_goods(
         store,
         reg,
@@ -99,7 +99,7 @@ def _received(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Reco
     )
 
 
-def _matched(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _matched(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     result = match_supplier_invoice(
         store,
         reg,
@@ -117,7 +117,7 @@ def _matched(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Recor
     }
 
 
-def _procurement_report(store: Store, reg: SpecRegistry, args: argparse.Namespace) -> Record:
+def _procurement_report(store: Store, reg: Registry, args: argparse.Namespace) -> Record:
     return {
         "open_orders": open_orders(store, reg),
         "overdue_deliveries": overdue_deliveries(store, reg, on_date=args.on),

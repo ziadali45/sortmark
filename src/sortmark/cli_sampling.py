@@ -27,11 +27,11 @@ from sortmark.inbound_sampling import (
     verify_sampling_event,
     waive_sampling_event,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 
-def _schedule_sampling(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _schedule_sampling(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "events": schedule_sampling_events(
             store,
@@ -44,7 +44,7 @@ def _schedule_sampling(store: Store, registry: SpecRegistry, args: argparse.Name
     }
 
 
-def _sweep_missed_samples(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _sweep_missed_samples(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "missed": sweep_missed_sampling_events(
             store, registry, on_date=args.on_date, actor=args.actor
