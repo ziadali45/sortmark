@@ -14,11 +14,11 @@ from sortmark.compliance import (
     shortfall_kg,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 
 
-def accreditation_report(store: Store, registry: SpecRegistry, on_date: str) -> Records:
+def accreditation_report(store: Store, registry: Registry, on_date: str) -> Records:
     """Every accreditation with headroom and expiry standing."""
     rows: Records = []
     for row in list_all_records(store, registry, "accreditation"):
@@ -39,7 +39,7 @@ def accreditation_report(store: Store, registry: SpecRegistry, on_date: str) -> 
     return rows
 
 
-def evidence_balance(store: Store, registry: SpecRegistry) -> Records:
+def evidence_balance(store: Store, registry: Registry) -> Records:
     """Outstanding evidence value by material."""
     totals: dict[int, dict[str, int]] = {}
     for row in rows_by_status(store, registry, "evidence-note", ("issued", "partially_redeemed")):
@@ -54,7 +54,7 @@ def evidence_balance(store: Store, registry: SpecRegistry) -> Records:
     return [{"material_id": material_id, **totals[material_id]} for material_id in sorted(totals)]
 
 
-def return_shortfalls(store: Store, registry: SpecRegistry) -> Records:
+def return_shortfalls(store: Store, registry: Registry) -> Records:
     """Submitted producer returns with evidenced share and gap."""
     rows: Records = []
     for row in rows_by_status(store, registry, "producer-return", ("submitted",)):
@@ -73,7 +73,7 @@ def return_shortfalls(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def submission_deadlines(store: Store, registry: SpecRegistry, on_date: str) -> Records:
+def submission_deadlines(store: Store, registry: Registry, on_date: str) -> Records:
     """Draft submissions still owed, flagged overdue."""
     rows: Records = []
     for row in rows_by_status(store, registry, "regulatory-submission", ("draft",)):
@@ -89,7 +89,7 @@ def submission_deadlines(store: Store, registry: SpecRegistry, on_date: str) -> 
     return rows
 
 
-def obligation_report(store: Store, registry: SpecRegistry) -> Records:
+def obligation_report(store: Store, registry: Registry) -> Records:
     """Open and overdue obligations with fulfilment share."""
     rows: Records = []
     for row in rows_by_status(store, registry, "obligation", ("open", "overdue")):
@@ -109,7 +109,7 @@ def obligation_report(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def visit_report(store: Store, registry: SpecRegistry) -> Records:
+def visit_report(store: Store, registry: Registry) -> Records:
     """Regulator visits with actions still open."""
     rows: Records = []
     for row in rows_by_status(store, registry, "regulator-visit", ("actions_open",)):
@@ -126,7 +126,7 @@ def visit_report(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def permit_return_report(store: Store, registry: SpecRegistry) -> Records:
+def permit_return_report(store: Store, registry: Registry) -> Records:
     """Permit returns still in draft, with tonnage and breaches."""
     rows: Records = []
     for row in rows_by_status(store, registry, "permit-return", ("draft",)):
@@ -144,7 +144,7 @@ def permit_return_report(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def compliance_report(store: Store, registry: SpecRegistry, on_date: str) -> Record:
+def compliance_report(store: Store, registry: Registry, on_date: str) -> Record:
     """Combined compliance picture for one date."""
     return {
         "accreditations": accreditation_report(store, registry, on_date),
