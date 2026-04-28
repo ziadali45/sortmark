@@ -8,12 +8,7 @@ from sortmark.cli_common import (
     id_handler,
     values_handler,
 )
-from sortmark.safety_reports import (
-    complete_inspection,
-    complete_training,
-    conduct_drill,
-    issue_ppe,
-)
+from sortmark.safety_reports import complete_inspection, complete_training, conduct_drill, issue_ppe
 
 
 def _add_completion_commands(subparsers: SubParsers) -> None:
