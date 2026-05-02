@@ -18,8 +18,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import days_between, require_date
 
 
@@ -88,9 +88,10 @@ def visit_outcome(findings: int, major_findings: int) -> str:
     return "completed"
 
 
+@atomic
 def issue_evidence_note(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     accreditation_id: int,
     *,
     code: str,
@@ -109,46 +110,45 @@ def issue_evidence_note(
     require_date("issued_on", issued_on)
     require_positive("quantity_kg", quantity_kg)
     require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
-    with store.transaction():
-        accreditation = get_record(store, registry, "accreditation", accreditation_id)
-        if str(accreditation["status"]) != "active":
-            raise ConflictError(
-                f"accreditation {accreditation['code']} is {accreditation['status']}"
-            )
-        if issued_on > str(accreditation["expires_on"]):
-            raise ConflictError(f"accreditation {accreditation['code']} expired before issue")
-        headroom = accreditation_headroom_kg(
-            row_int(accreditation, "annual_limit_kg"), row_int(accreditation, "issued_kg")
+    accreditation = get_record(store, registry, "accreditation", accreditation_id)
+    if str(accreditation["status"]) != "active":
+        raise ConflictError(
+            f"accreditation {accreditation['code']} is {accreditation['status']}"
         )
-        if quantity_kg > headroom:
-            raise ConflictError(
-                f"accreditation {accreditation['code']} has {headroom} kg headroom, "
-                f"cannot issue {quantity_kg} kg"
-            )
-        note = create_record(
-            store,
-            registry,
-            "evidence-note",
-            {
-                "code": code,
-                "accreditation_id": accreditation_id,
-                "material_id": material_id,
-                "party_id": party_id,
-                "issued_on": issued_on,
-                "quantity_kg": quantity_kg,
-                "remaining_kg": quantity_kg,
-                "price_cents_per_tonne": price_cents_per_tonne,
-            },
-            actor=actor,
+    if issued_on > str(accreditation["expires_on"]):
+        raise ConflictError(f"accreditation {accreditation['code']} expired before issue")
+    headroom = accreditation_headroom_kg(
+        row_int(accreditation, "annual_limit_kg"), row_int(accreditation, "issued_kg")
+    )
+    if quantity_kg > headroom:
+        raise ConflictError(
+            f"accreditation {accreditation['code']} has {headroom} kg headroom, "
+            f"cannot issue {quantity_kg} kg"
         )
-        updated = update_record(
-            store,
-            registry,
-            "accreditation",
-            accreditation_id,
-            {"issued_kg": row_int(accreditation, "issued_kg") + quantity_kg},
-            actor=actor,
-        )
+    note = create_record(
+        store,
+        registry,
+        "evidence-note",
+        {
+            "code": code,
+            "accreditation_id": accreditation_id,
+            "material_id": material_id,
+            "party_id": party_id,
+            "issued_on": issued_on,
+            "quantity_kg": quantity_kg,
+            "remaining_kg": quantity_kg,
+            "price_cents_per_tonne": price_cents_per_tonne,
+        },
+        actor=actor,
+    )
+    updated = update_record(
+        store,
+        registry,
+        "accreditation",
+        accreditation_id,
+        {"issued_kg": row_int(accreditation, "issued_kg") + quantity_kg},
+        actor=actor,
+    )
     return {
         "note": note,
         "accreditation": updated,
@@ -156,9 +156,10 @@ def issue_evidence_note(
     }
 
 
+@atomic
 def redeem_evidence(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     note_id: int,
     *,
     return_line_id: int,
@@ -171,42 +172,41 @@ def redeem_evidence(
     together; material must match between note and line.
     """
     require_positive("quantity_kg", quantity_kg)
-    with store.transaction():
-        note = get_record(store, registry, "evidence-note", note_id)
-        if str(note["status"]) not in ("issued", "partially_redeemed"):
-            raise ConflictError(f"evidence note {note['code']} is {note['status']}")
-        if quantity_kg > row_int(note, "remaining_kg"):
-            raise ConflictError(
-                f"note {note['code']} has {note['remaining_kg']} kg remaining, "
-                f"cannot redeem {quantity_kg} kg"
-            )
-        line = get_record(store, registry, "return-line", return_line_id)
-        if row_int(line, "material_id") != row_int(note, "material_id"):
-            raise ConflictError(f"return line {line['code']} is another material")
-        remaining = row_int(note, "remaining_kg") - quantity_kg
-        update_record(
-            store, registry, "evidence-note", note_id, {"remaining_kg": remaining}, actor=actor
+    note = get_record(store, registry, "evidence-note", note_id)
+    if str(note["status"]) not in ("issued", "partially_redeemed"):
+        raise ConflictError(f"evidence note {note['code']} is {note['status']}")
+    if quantity_kg > row_int(note, "remaining_kg"):
+        raise ConflictError(
+            f"note {note['code']} has {note['remaining_kg']} kg remaining, "
+            f"cannot redeem {quantity_kg} kg"
         )
-        target = "redeemed" if remaining == 0 else "partially_redeemed"
-        if str(note["status"]) != target:
-            note = transition_record(store, registry, "evidence-note", note_id, target, actor=actor)
-        evidenced = row_int(line, "evidenced_kg") + quantity_kg
-        updated_line = update_record(
-            store,
-            registry,
-            "return-line",
-            return_line_id,
-            {
-                "evidenced_kg": evidenced,
-                "shortfall_kg": shortfall_kg(row_int(line, "declared_kg"), evidenced),
-            },
-            actor=actor,
-        )
+    line = get_record(store, registry, "return-line", return_line_id)
+    if row_int(line, "material_id") != row_int(note, "material_id"):
+        raise ConflictError(f"return line {line['code']} is another material")
+    remaining = row_int(note, "remaining_kg") - quantity_kg
+    update_record(
+        store, registry, "evidence-note", note_id, {"remaining_kg": remaining}, actor=actor
+    )
+    target = "redeemed" if remaining == 0 else "partially_redeemed"
+    if str(note["status"]) != target:
+        note = transition_record(store, registry, "evidence-note", note_id, target, actor=actor)
+    evidenced = row_int(line, "evidenced_kg") + quantity_kg
+    updated_line = update_record(
+        store,
+        registry,
+        "return-line",
+        return_line_id,
+        {
+            "evidenced_kg": evidenced,
+            "shortfall_kg": shortfall_kg(row_int(line, "declared_kg"), evidenced),
+        },
+        actor=actor,
+    )
     return {"note": note, "line": updated_line}
 
 
 def submit_producer_return(
-    store: Store, registry: SpecRegistry, return_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, return_id: int, *, actor: str = "cli"
 ) -> Record:
     """Submit a draft producer return, totalling its lines."""
     with store.transaction():
@@ -242,7 +242,7 @@ def submit_producer_return(
 
 def submit_regulatory_submission(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     submission_id: int,
     *,
     submitted_on: str,
@@ -273,7 +273,7 @@ def submit_regulatory_submission(
 
 def complete_regulator_visit(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     visit_id: int,
     *,
     findings: int,
@@ -302,7 +302,7 @@ def complete_regulator_visit(
 
 def fulfil_obligation(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     obligation_id: int,
     *,
     quantity_kg: int,
