@@ -205,34 +205,34 @@ def redeem_evidence(
     return {"note": note, "line": updated_line}
 
 
+@atomic
 def submit_producer_return(
     store: Store, registry: Registry, return_id: int, *, actor: str = "cli"
 ) -> Record:
     """Submit a draft producer return, totalling its lines."""
-    with store.transaction():
-        ret = get_record(store, registry, "producer-return", return_id)
-        if str(ret["status"]) != "draft":
-            raise ConflictError(f"producer return {ret['code']} is {ret['status']}")
-        lines = list_all_records(store, registry, "return-line", filters={"return_id": return_id})
-        if not lines:
-            raise ConflictError(f"producer return {ret['code']} has no lines")
-        declared = sum(row_int(line, "declared_kg") for line in lines)
-        evidenced = sum(row_int(line, "evidenced_kg") for line in lines)
-        update_record(
-            store,
-            registry,
-            "producer-return",
-            return_id,
-            {
-                "declared_kg": declared,
-                "evidenced_kg": evidenced,
-                "shortfall_kg": shortfall_kg(declared, evidenced),
-            },
-            actor=actor,
-        )
-        submitted = transition_record(
-            store, registry, "producer-return", return_id, "submitted", actor=actor
-        )
+    ret = get_record(store, registry, "producer-return", return_id)
+    if str(ret["status"]) != "draft":
+        raise ConflictError(f"producer return {ret['code']} is {ret['status']}")
+    lines = list_all_records(store, registry, "return-line", filters={"return_id": return_id})
+    if not lines:
+        raise ConflictError(f"producer return {ret['code']} has no lines")
+    declared = sum(row_int(line, "declared_kg") for line in lines)
+    evidenced = sum(row_int(line, "evidenced_kg") for line in lines)
+    update_record(
+        store,
+        registry,
+        "producer-return",
+        return_id,
+        {
+            "declared_kg": declared,
+            "evidenced_kg": evidenced,
+            "shortfall_kg": shortfall_kg(declared, evidenced),
+        },
+        actor=actor,
+    )
+    submitted = transition_record(
+        store, registry, "producer-return", return_id, "submitted", actor=actor
+    )
     return {
         "return": submitted,
         "evidenced_bp": evidenced_bp(evidenced, declared),
@@ -240,6 +240,7 @@ def submit_producer_return(
     }
 
 
+@atomic
 def submit_regulatory_submission(
     store: Store,
     registry: Registry,
@@ -250,27 +251,27 @@ def submit_regulatory_submission(
 ) -> Record:
     """Submit a regulatory submission, stating any lateness."""
     require_date("submitted_on", submitted_on)
-    with store.transaction():
-        submission = get_record(store, registry, "regulatory-submission", submission_id)
-        if str(submission["status"]) != "draft":
-            raise ConflictError(f"submission {submission['code']} is {submission['status']}")
-        update_record(
-            store,
-            registry,
-            "regulatory-submission",
-            submission_id,
-            {"submitted_on": submitted_on},
-            actor=actor,
-        )
-        submitted = transition_record(
-            store, registry, "regulatory-submission", submission_id, "submitted", actor=actor
-        )
+    submission = get_record(store, registry, "regulatory-submission", submission_id)
+    if str(submission["status"]) != "draft":
+        raise ConflictError(f"submission {submission['code']} is {submission['status']}")
+    update_record(
+        store,
+        registry,
+        "regulatory-submission",
+        submission_id,
+        {"submitted_on": submitted_on},
+        actor=actor,
+    )
+    submitted = transition_record(
+        store, registry, "regulatory-submission", submission_id, "submitted", actor=actor
+    )
     return {
         "submission": submitted,
         "late_days": submission_late_days(str(submission["due_on"]), submitted_on),
     }
 
 
+@atomic
 def complete_regulator_visit(
     store: Store,
     registry: Registry,
@@ -282,24 +283,24 @@ def complete_regulator_visit(
 ) -> Record:
     """Complete a regulator visit under its findings outcome."""
     outcome = visit_outcome(findings, major_findings)
-    with store.transaction():
-        visit = get_record(store, registry, "regulator-visit", visit_id)
-        if str(visit["status"]) != "scheduled":
-            raise ConflictError(f"regulator visit {visit['code']} is {visit['status']}")
-        update_record(
-            store,
-            registry,
-            "regulator-visit",
-            visit_id,
-            {"findings": findings, "major_findings": major_findings},
-            actor=actor,
-        )
-        completed = transition_record(
-            store, registry, "regulator-visit", visit_id, outcome, actor=actor
-        )
+    visit = get_record(store, registry, "regulator-visit", visit_id)
+    if str(visit["status"]) != "scheduled":
+        raise ConflictError(f"regulator visit {visit['code']} is {visit['status']}")
+    update_record(
+        store,
+        registry,
+        "regulator-visit",
+        visit_id,
+        {"findings": findings, "major_findings": major_findings},
+        actor=actor,
+    )
+    completed = transition_record(
+        store, registry, "regulator-visit", visit_id, outcome, actor=actor
+    )
     return {"visit": completed, "outcome": outcome}
 
 
+@atomic
 def fulfil_obligation(
     store: Store,
     registry: Registry,
@@ -310,28 +311,27 @@ def fulfil_obligation(
 ) -> Record:
     """Fulfil part or all of an open obligation."""
     require_positive("quantity_kg", quantity_kg)
-    with store.transaction():
-        obligation = get_record(store, registry, "obligation", obligation_id)
-        if str(obligation["status"]) not in ("open", "overdue"):
-            raise ConflictError(f"obligation {obligation['code']} is {obligation['status']}")
-        fulfilled = row_int(obligation, "fulfilled_kg") + quantity_kg
-        if fulfilled > row_int(obligation, "obligation_kg"):
-            raise ConflictError(
-                f"obligation {obligation['code']} is {obligation['obligation_kg']} kg, "
-                f"cannot fulfil {fulfilled} kg"
-            )
-        updated = update_record(
-            store,
-            registry,
-            "obligation",
-            obligation_id,
-            {"fulfilled_kg": fulfilled},
-            actor=actor,
+    obligation = get_record(store, registry, "obligation", obligation_id)
+    if str(obligation["status"]) not in ("open", "overdue"):
+        raise ConflictError(f"obligation {obligation['code']} is {obligation['status']}")
+    fulfilled = row_int(obligation, "fulfilled_kg") + quantity_kg
+    if fulfilled > row_int(obligation, "obligation_kg"):
+        raise ConflictError(
+            f"obligation {obligation['code']} is {obligation['obligation_kg']} kg, "
+            f"cannot fulfil {fulfilled} kg"
         )
-        if fulfilled == row_int(obligation, "obligation_kg"):
-            updated = transition_record(
-                store, registry, "obligation", obligation_id, "fulfilled", actor=actor
-            )
+    updated = update_record(
+        store,
+        registry,
+        "obligation",
+        obligation_id,
+        {"fulfilled_kg": fulfilled},
+        actor=actor,
+    )
+    if fulfilled == row_int(obligation, "obligation_kg"):
+        updated = transition_record(
+            store, registry, "obligation", obligation_id, "fulfilled", actor=actor
+        )
     return {
         "obligation": updated,
         "fulfilment_bp": fulfilment_bp(fulfilled, row_int(obligation, "obligation_kg")),
