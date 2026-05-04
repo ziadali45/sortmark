@@ -29,20 +29,21 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import require_date
 
 LIVE_BID_STATUSES = ("submitted", "shortlisted")
 
 
-def _live_bids(store: Store, registry: SpecRegistry, tender_id: int) -> Records:
+def _live_bids(store: Store, registry: Registry, tender_id: int) -> Records:
     bids = list_all_records(store, registry, "tender-bid", filters={"tender_id": tender_id})
     return [bid for bid in bids if str(bid["status"]) in LIVE_BID_STATUSES]
 
 
+@atomic
 def score_tender_bids(
-    store: Store, registry: SpecRegistry, tender_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, tender_id: int, *, actor: str = "cli"
 ) -> Records:
     """Score every live bid (price relative to the cheapest) and store it.
 
@@ -62,25 +63,24 @@ def score_tender_bids(
         raise ConflictError(f"tender {tender['code']} has no live bids to score")
     lowest = min(row_int(bid, "price_cents_per_tonne") for bid in bids)
     scored: Records = []
-    with store.transaction():
-        for bid in bids:
-            price_bp = price_score_bp(row_int(bid, "price_cents_per_tonne"), lowest)
-            total_bp = weighted_score_bp(
-                price_bp,
-                row_int(bid, "quality_score_bp"),
-                row_int(bid, "service_score_bp"),
-                weights,
+    for bid in bids:
+        price_bp = price_score_bp(row_int(bid, "price_cents_per_tonne"), lowest)
+        total_bp = weighted_score_bp(
+            price_bp,
+            row_int(bid, "quality_score_bp"),
+            row_int(bid, "service_score_bp"),
+            weights,
+        )
+        scored.append(
+            update_record(
+                store,
+                registry,
+                "tender-bid",
+                row_int(bid, "id"),
+                {"price_score_bp": price_bp, "total_score_bp": total_bp},
+                actor=actor,
             )
-            scored.append(
-                update_record(
-                    store,
-                    registry,
-                    "tender-bid",
-                    row_int(bid, "id"),
-                    {"price_score_bp": price_bp, "total_score_bp": total_bp},
-                    actor=actor,
-                )
-            )
+        )
     scored.sort(
         key=lambda bid: (
             -row_int(bid, "total_score_bp"),
@@ -91,9 +91,10 @@ def score_tender_bids(
     return scored
 
 
+@atomic
 def award_tender(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     tender_id: int,
     *,
     contract_code: str,
@@ -118,63 +119,60 @@ def award_tender(
     if ends < starts:
         raise ValidationError("ends_on must not be before starts_on")
     _require_non_negative("min_kg_per_month", min_kg_per_month)
-    with store.transaction():
-        ranked = score_tender_bids(store, registry, tender_id, actor=actor)
-        winner = ranked[0]
-        contract = create_record(
-            store,
-            registry,
-            "contract",
-            {
-                "code": contract_code,
-                "party_id": row_int(winner, "party_id"),
-                "material_id": row_int(tender, "material_id"),
-                "price_cents_per_tonne": row_int(winner, "price_cents_per_tonne"),
-                "min_kg_per_month": min_kg_per_month,
-                "starts_on": starts,
-                "ends_on": ends,
-            },
-            actor=actor,
-        )
-        line = create_record(
-            store,
-            registry,
-            "contract-line",
-            {
-                "code": line_code,
-                "contract_id": row_int(contract, "id"),
-                "material_id": row_int(tender, "material_id"),
-                "facility_id": row_int(tender, "facility_id"),
-                "committed_kg": row_int(winner, "offered_kg"),
-                "price_cents_per_tonne": row_int(winner, "price_cents_per_tonne"),
-                "starts_on": starts,
-                "ends_on": ends,
-            },
-            actor=actor,
-        )
-        for bid in ranked:
-            target = "won" if row_int(bid, "id") == row_int(winner, "id") else "lost"
-            transition_record(
-                store, registry, "tender-bid", row_int(bid, "id"), target, actor=actor
-            )
-        update_record(
-            store,
-            registry,
-            "tender",
-            tender_id,
-            {"awarded_contract_id": row_int(contract, "id")},
-            actor=actor,
-        )
-        awarded = transition_record(store, registry, "tender", tender_id, "awarded", actor=actor)
+    ranked = score_tender_bids(store, registry, tender_id, actor=actor)
+    winner = ranked[0]
+    contract = create_record(
+        store,
+        registry,
+        "contract",
+        {
+            "code": contract_code,
+            "party_id": row_int(winner, "party_id"),
+            "material_id": row_int(tender, "material_id"),
+            "price_cents_per_tonne": row_int(winner, "price_cents_per_tonne"),
+            "min_kg_per_month": min_kg_per_month,
+            "starts_on": starts,
+            "ends_on": ends,
+        },
+        actor=actor,
+    )
+    line = create_record(
+        store,
+        registry,
+        "contract-line",
+        {
+            "code": line_code,
+            "contract_id": row_int(contract, "id"),
+            "material_id": row_int(tender, "material_id"),
+            "facility_id": row_int(tender, "facility_id"),
+            "committed_kg": row_int(winner, "offered_kg"),
+            "price_cents_per_tonne": row_int(winner, "price_cents_per_tonne"),
+            "starts_on": starts,
+            "ends_on": ends,
+        },
+        actor=actor,
+    )
+    for bid in ranked:
+        target = "won" if row_int(bid, "id") == row_int(winner, "id") else "lost"
+        transition_record(store, registry, "tender-bid", row_int(bid, "id"), target, actor=actor)
+    update_record(
+        store,
+        registry,
+        "tender",
+        tender_id,
+        {"awarded_contract_id": row_int(contract, "id")},
+        actor=actor,
+    )
+    awarded = transition_record(store, registry, "tender", tender_id, "awarded", actor=actor)
     return {"tender": awarded, "contract": contract, "line": line, "winner": winner}
 
 
-def _contract_rows(store: Store, registry: SpecRegistry, entity: str, contract_id: int) -> Records:
+def _contract_rows(store: Store, registry: Registry, entity: str, contract_id: int) -> Records:
     return list_all_records(store, registry, entity, filters={"contract_id": contract_id})
 
 
 def activation_blockers(
-    store: Store, registry: SpecRegistry, contract_id: int, *, on_date: str
+    store: Store, registry: Registry, contract_id: int, *, on_date: str
 ) -> tuple[str, ...]:
     """Reasons a draft contract may not go active on ``on_date``.
 
@@ -211,7 +209,7 @@ def activation_blockers(
 
 
 def activate_contract(
-    store: Store, registry: SpecRegistry, contract_id: int, *, on_date: str, actor: str = "cli"
+    store: Store, registry: Registry, contract_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
     """Activate a draft contract and its pending lines atomically."""
     blockers = activation_blockers(store, registry, contract_id, on_date=on_date)
@@ -231,7 +229,7 @@ def activate_contract(
 
 def record_delivery(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     line_id: int,
     *,
     kg: int,
