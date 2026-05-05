@@ -208,6 +208,7 @@ def activation_blockers(
     return tuple(blockers)
 
 
+@atomic
 def activate_contract(
     store: Store, registry: Registry, contract_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
@@ -215,18 +216,16 @@ def activate_contract(
     blockers = activation_blockers(store, registry, contract_id, on_date=on_date)
     if blockers:
         raise ConflictError("; ".join(blockers))
-    with store.transaction():
-        contract = transition_record(
-            store, registry, "contract", contract_id, "active", actor=actor
-        )
-        for line in _contract_rows(store, registry, "contract-line", contract_id):
-            if str(line["status"]) == "pending":
-                transition_record(
-                    store, registry, "contract-line", row_int(line, "id"), "active", actor=actor
-                )
+    contract = transition_record(store, registry, "contract", contract_id, "active", actor=actor)
+    for line in _contract_rows(store, registry, "contract-line", contract_id):
+        if str(line["status"]) == "pending":
+            transition_record(
+                store, registry, "contract-line", row_int(line, "id"), "active", actor=actor
+            )
     return contract
 
 
+@atomic
 def record_delivery(
     store: Store,
     registry: Registry,
@@ -254,12 +253,11 @@ def record_delivery(
     if not str(line["starts_on"]) <= on_date <= str(line["ends_on"]):
         raise ConflictError(f"delivery {on_date} is outside line {line['code']} term")
     delivered = row_int(line, "delivered_kg") + kg
-    with store.transaction():
-        updated = update_record(
-            store, registry, "contract-line", line_id, {"delivered_kg": delivered}, actor=actor
+    updated = update_record(
+        store, registry, "contract-line", line_id, {"delivered_kg": delivered}, actor=actor
+    )
+    if delivered >= row_int(line, "committed_kg") > 0:
+        updated = transition_record(
+            store, registry, "contract-line", line_id, "fulfilled", actor=actor
         )
-        if delivered >= row_int(line, "committed_kg") > 0:
-            updated = transition_record(
-                store, registry, "contract-line", line_id, "fulfilled", actor=actor
-            )
     return updated
