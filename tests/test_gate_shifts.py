@@ -51,7 +51,7 @@ from sortmark.shifts import (
     mark_no_show,
     schedule_shift,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.visitors import (
     overdue_visitors,
@@ -61,7 +61,7 @@ from sortmark.visitors import (
 )
 
 
-def seed(store: Store) -> tuple[SpecRegistry, dict[str, int]]:
+def seed(store: Store) -> tuple[Registry, dict[str, int]]:
     registry = build_registry()
     store.migrate(PEOPLE_MIGRATIONS)
     ids: dict[str, int] = {}
@@ -328,7 +328,7 @@ def test_shift_minutes_by_facility_week_report(store: Store) -> None:
 
 def make_pass(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     ids: dict[str, int],
     code: str,
     valid_from: str = "2026-12-28",
@@ -415,7 +415,7 @@ def test_pass_expiry_and_active_reports(store: Store) -> None:
 
 
 def make_vehicle(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "AB12CDE"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "AB12CDE"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -604,7 +604,7 @@ def test_gate_movement_and_on_site_reports(store: Store) -> None:
 
 
 def make_visitor(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str, host: str = "u1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str, host: str = "u1"
 ) -> dict[str, object]:
     return create_record(
         store,
