@@ -17,11 +17,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_fire import FIRE_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def fire_registry() -> SpecRegistry:
+def fire_registry() -> Registry:
     """App registry plus fire, exactly once either way."""
     registry = build_registry()
     if "fire-zone" not in registry.names():
@@ -39,7 +39,7 @@ def fire_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return fire_registry()
 
 
@@ -50,7 +50,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """One facility and one material."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -65,7 +65,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_zone(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "ZONE-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "ZONE-1"
 ) -> dict[str, object]:
     """High-rated zone, 80-tonne ceiling holding 40 tonnes."""
     return create_record(
@@ -111,7 +111,7 @@ def test_spec_names_and_tables() -> None:
     ]
 
 
-def test_registry_registers_fire_once(registry: SpecRegistry) -> None:
+def test_registry_registers_fire_once(registry: Registry) -> None:
     names = registry.names()
     for spec in FIRE_SPECS:
         assert names.count(spec.name) == 1
@@ -125,7 +125,7 @@ def test_tables_created(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_zone_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_zone_defaults_and_code_lookup(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     zone = create_record(
         store,
@@ -146,7 +146,7 @@ def test_zone_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> 
     assert get_by_code(store, registry, "fire-zone", "ZONE-9")["id"] == zone["id"]
 
 
-def test_zone_rejects_bad_rating_and_negative_stock(store: Store, registry: SpecRegistry) -> None:
+def test_zone_rejects_bad_rating_and_negative_stock(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {"code": "ZONE-X", "facility_id": ids["facility_id"], "label": "Bad"}
     with pytest.raises(ValidationError):
@@ -161,7 +161,7 @@ def test_zone_rejects_bad_rating_and_negative_stock(store: Store, registry: Spec
     assert list_records(store, registry, "fire-zone") == []
 
 
-def test_extinguisher_and_alarm_test_specs(store: Store, registry: SpecRegistry) -> None:
+def test_extinguisher_and_alarm_test_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
     unit = create_record(
@@ -202,7 +202,7 @@ def test_extinguisher_and_alarm_test_specs(store: Store, registry: SpecRegistry)
         update_record(store, registry, "extinguisher", row_int(unit, "id"), {"status": "removed"})
 
 
-def test_camera_alarm_hot_load_watch_specs(store: Store, registry: SpecRegistry) -> None:
+def test_camera_alarm_hot_load_watch_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
     camera = create_record(

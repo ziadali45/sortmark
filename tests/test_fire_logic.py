@@ -32,12 +32,12 @@ from sortmark.fire import (
 )
 from sortmark.fire_reports import fire_report
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return fire_registry()
 
 
@@ -111,7 +111,7 @@ def test_watch_checks_and_coverage() -> None:
 
 
 def seed_extinguisher(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "EXT-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "EXT-1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -129,7 +129,7 @@ def seed_extinguisher(
 
 
 def test_alarm_test_failure_restricts_zone_and_clean_test_lifts(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
@@ -162,7 +162,7 @@ def test_alarm_test_failure_restricts_zone_and_clean_test_lifts(
     assert clean["zone_status"] == "active"
 
 
-def test_alarm_test_rejects_other_facility_zone(store: Store, registry: SpecRegistry) -> None:
+def test_alarm_test_rejects_other_facility_zone(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
     other = create_record(
@@ -182,7 +182,7 @@ def test_alarm_test_rejects_other_facility_zone(store: Store, registry: SpecRegi
         )
 
 
-def test_service_extinguisher_rolls_date_and_restores(store: Store, registry: SpecRegistry) -> None:
+def test_service_extinguisher_rolls_date_and_restores(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     unit = seed_extinguisher(store, registry, ids)
     transition_record(store, registry, "extinguisher", row_int(unit, "id"), "overdue")
@@ -199,7 +199,7 @@ def test_service_extinguisher_rolls_date_and_restores(store: Store, registry: Sp
         )
 
 
-def test_sweep_overdue_extinguishers_exact(store: Store, registry: SpecRegistry) -> None:
+def test_sweep_overdue_extinguishers_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     seed_extinguisher(store, registry, ids, "EXT-1")
     late = seed_extinguisher(store, registry, ids, "EXT-2")
@@ -224,7 +224,7 @@ def test_sweep_overdue_extinguishers_exact(store: Store, registry: SpecRegistry)
 
 
 def seed_camera(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], zone_id: int
+    store: Store, registry: Registry, ids: dict[str, int], zone_id: int
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -241,7 +241,7 @@ def seed_camera(
     )
 
 
-def test_thermal_alarm_raise_and_clear_exact(store: Store, registry: SpecRegistry) -> None:
+def test_thermal_alarm_raise_and_clear_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
     camera = seed_camera(store, registry, ids, row_int(zone, "id"))
@@ -279,7 +279,7 @@ def test_thermal_alarm_raise_and_clear_exact(store: Store, registry: SpecRegistr
         clear_thermal_alarm(store, registry, row_int(alarm, "id"), cleared_on="2027-01-07")
 
 
-def test_contain_hot_load_burning_cannot_be_cooled(store: Store, registry: SpecRegistry) -> None:
+def test_contain_hot_load_burning_cannot_be_cooled(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     event = create_record(
         store,
@@ -304,7 +304,7 @@ def test_contain_hot_load_burning_cannot_be_cooled(store: Store, registry: SpecR
     assert stored["action"] == "quarantined"
 
 
-def test_complete_fire_watch_requires_every_check(store: Store, registry: SpecRegistry) -> None:
+def test_complete_fire_watch_requires_every_check(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
     watch = create_record(
@@ -329,7 +329,7 @@ def test_complete_fire_watch_requires_every_check(store: Store, registry: SpecRe
     assert completed["checks_completed"] == 8
 
 
-def test_set_zone_stock_ceiling_and_restriction(store: Store, registry: SpecRegistry) -> None:
+def test_set_zone_stock_ceiling_and_restriction(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
     result = set_zone_stock(store, registry, row_int(zone, "id"), current_stock_kg=60000)
@@ -344,7 +344,7 @@ def test_set_zone_stock_ceiling_and_restriction(store: Store, registry: SpecRegi
     assert lowered["stock_bp"] == 6250
 
 
-def seed_report_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_report_plant(store: Store, registry: Registry) -> dict[str, int]:
     """Zone, extinguisher, alarm test, hydrant, camera alarm, watch."""
     ids = seed_base(store, registry)
     zone = seed_zone(store, registry, ids)
@@ -414,7 +414,7 @@ def seed_report_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
     return ids
 
 
-def test_fire_report_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_fire_report_exact_aggregates(store: Store, registry: Registry) -> None:
     seed_report_plant(store, registry)
     report = fire_report(store, registry, on_date="2027-01-08")
     assert report["on_date"] == "2027-01-08"
