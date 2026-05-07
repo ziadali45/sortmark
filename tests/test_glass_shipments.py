@@ -13,18 +13,18 @@ from sortmark.glass_dispatch import (
     void_cullet_shipment,
 )
 from sortmark.records import create_record, get_record, row_int, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def stocked_bunker(store: Store, registry: SpecRegistry) -> tuple[int, int]:
+def stocked_bunker(store: Store, registry: Registry) -> tuple[int, int]:
     facility_id, _, bunker_id = seed_base(store, registry)
     update_record(store, registry, "cullet-bunker", bunker_id, {"stock_kg": 17000})
     return facility_id, bunker_id
 
 
 def dispatch(
-    store: Store, registry: SpecRegistry, facility_id: int, bunker_id: int
+    store: Store, registry: Registry, facility_id: int, bunker_id: int
 ) -> dict[str, object]:
     return dispatch_cullet_shipment(
         store,
@@ -48,7 +48,7 @@ def test_glass_write_permission_is_registered() -> None:
     assert PERMISSIONS.count("glass.write") == 1
 
 
-def test_dispatch_prices_and_draws_stock(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_prices_and_draws_stock(store: Store, registry: Registry) -> None:
     facility_id, bunker_id = stocked_bunker(store, registry)
     result = dispatch(store, registry, facility_id, bunker_id)
     assert result["price"] == {
@@ -70,7 +70,7 @@ def test_dispatch_prices_and_draws_stock(store: Store, registry: SpecRegistry) -
     assert [(row["action"], row["actor"]) for row in trail] == [("create", "ruth")]
 
 
-def test_dispatch_refuses_overdraw_and_wrong_grade(store: Store, registry: SpecRegistry) -> None:
+def test_dispatch_refuses_overdraw_and_wrong_grade(store: Store, registry: Registry) -> None:
     facility_id, bunker_id = stocked_bunker(store, registry)
     with pytest.raises(ConflictError):
         dispatch_cullet_shipment(
@@ -103,7 +103,7 @@ def test_dispatch_refuses_overdraw_and_wrong_grade(store: Store, registry: SpecR
     assert bunker["stock_kg"] == 17000
 
 
-def test_deliver_is_final_and_void_returns_stock(store: Store, registry: SpecRegistry) -> None:
+def test_deliver_is_final_and_void_returns_stock(store: Store, registry: Registry) -> None:
     facility_id, bunker_id = stocked_bunker(store, registry)
     shipment = dispatch(store, registry, facility_id, bunker_id)["shipment"]
     assert isinstance(shipment, dict)
@@ -143,7 +143,7 @@ def test_deliver_is_final_and_void_returns_stock(store: Store, registry: SpecReg
     assert bunker["stock_kg"] == 7000
 
 
-def test_close_glass_target_met_and_missed(store: Store, registry: SpecRegistry) -> None:
+def test_close_glass_target_met_and_missed(store: Store, registry: Registry) -> None:
     facility_id, _, _ = seed_base(store, registry)
     target = create_record(
         store,
