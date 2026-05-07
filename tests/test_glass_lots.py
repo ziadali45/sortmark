@@ -6,13 +6,13 @@ from glass_seed import seed_base, seed_bunker
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass_ops import receive_cullet_lot, run_colour_sort
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 def receive(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     source_id: int,
     *,
@@ -36,7 +36,7 @@ def receive(
     )
 
 
-def test_receive_accepted_lot_exact_values(store: Store, registry: SpecRegistry) -> None:
+def test_receive_accepted_lot_exact_values(store: Store, registry: Registry) -> None:
     facility_id, source_id, _ = seed_base(store, registry)
     result = receive(store, registry, facility_id, source_id)
     lot = result["lot"]
@@ -49,7 +49,7 @@ def test_receive_accepted_lot_exact_values(store: Store, registry: SpecRegistry)
     assert result["purchase_cents"] == 24000
 
 
-def test_receive_marginal_and_rejected_lots(store: Store, registry: SpecRegistry) -> None:
+def test_receive_marginal_and_rejected_lots(store: Store, registry: Registry) -> None:
     facility_id, source_id, _ = seed_base(store, registry)
     marginal = receive(store, registry, facility_id, source_id, code="LOT-M", contamination_bp=450)
     assert marginal["verdict"] == "marginal"
@@ -63,7 +63,7 @@ def test_receive_marginal_and_rejected_lots(store: Store, registry: SpecRegistry
     assert lot["status"] == "rejected"
 
 
-def test_receive_refuses_bad_mix_and_paused_source(store: Store, registry: SpecRegistry) -> None:
+def test_receive_refuses_bad_mix_and_paused_source(store: Store, registry: Registry) -> None:
     facility_id, source_id, _ = seed_base(store, registry)
     with pytest.raises(ValidationError):
         receive_cullet_lot(
@@ -84,7 +84,7 @@ def test_receive_refuses_bad_mix_and_paused_source(store: Store, registry: SpecR
         receive(store, registry, facility_id, source_id, code="LOT-Y")
 
 
-def test_receive_refuses_source_at_another_facility(store: Store, registry: SpecRegistry) -> None:
+def test_receive_refuses_source_at_another_facility(store: Store, registry: Registry) -> None:
     facility_id, source_id, _ = seed_base(store, registry)
     other = create_record(
         store, registry, "facility", {"code": "MRF2", "name": "South Plant", "city": "Hull"}
@@ -96,7 +96,7 @@ def test_receive_refuses_source_at_another_facility(store: Store, registry: Spec
 
 def sort_run(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     facility_id: int,
     lot_id: int,
     bunker_id: int,
@@ -124,7 +124,7 @@ def sort_run(
     )
 
 
-def test_sort_full_lot_fills_bunker_and_processes(store: Store, registry: SpecRegistry) -> None:
+def test_sort_full_lot_fills_bunker_and_processes(store: Store, registry: Registry) -> None:
     facility_id, source_id, bunker_id = seed_base(store, registry)
     lot = receive(store, registry, facility_id, source_id)["lot"]
     assert isinstance(lot, dict)
@@ -145,7 +145,7 @@ def test_sort_full_lot_fills_bunker_and_processes(store: Store, registry: SpecRe
     assert sorted_lot["processed_kg"] == 20000
 
 
-def test_sort_partial_lot_stays_accepted(store: Store, registry: SpecRegistry) -> None:
+def test_sort_partial_lot_stays_accepted(store: Store, registry: Registry) -> None:
     facility_id, source_id, bunker_id = seed_base(store, registry)
     lot = receive(store, registry, facility_id, source_id)["lot"]
     assert isinstance(lot, dict)
@@ -178,7 +178,7 @@ def test_sort_partial_lot_stays_accepted(store: Store, registry: SpecRegistry) -
         )
 
 
-def test_sort_refuses_colour_mismatch_and_overfill(store: Store, registry: SpecRegistry) -> None:
+def test_sort_refuses_colour_mismatch_and_overfill(store: Store, registry: Registry) -> None:
     facility_id, source_id, bunker_id = seed_base(store, registry)
     lot = receive(store, registry, facility_id, source_id)["lot"]
     assert isinstance(lot, dict)
@@ -199,7 +199,7 @@ def test_sort_refuses_colour_mismatch_and_overfill(store: Store, registry: SpecR
     assert bunker["stock_kg"] == 17000
 
 
-def test_sort_refuses_rejected_lot_and_bad_balance(store: Store, registry: SpecRegistry) -> None:
+def test_sort_refuses_rejected_lot_and_bad_balance(store: Store, registry: Registry) -> None:
     facility_id, source_id, bunker_id = seed_base(store, registry)
     lot = receive(store, registry, facility_id, source_id, contamination_bp=900)["lot"]
     assert isinstance(lot, dict)

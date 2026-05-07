@@ -12,7 +12,7 @@ from sortmark.errors import IntegrityError, TransitionError, ValidationError
 from sortmark.lab_reports import _turnaround
 from sortmark.records import create_record, transition_record, update_record
 from sortmark.reports import status_counts
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from sortmark.transfer import import_data
 
@@ -38,7 +38,7 @@ def test_status_counts_covers_new_domain_tables(store: Store) -> None:
 
 
 def test_status_counts_registry_covers_all_status_tables(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     # Tables outside the static core set work via the registry.
     assert status_counts(store, "plastic_bales", registry) == []
@@ -48,7 +48,7 @@ def test_status_counts_registry_covers_all_status_tables(
         status_counts(store, "audit_log", registry)
 
 
-def test_update_cannot_bypass_status_machine(store: Store, registry: SpecRegistry) -> None:
+def test_update_cannot_bypass_status_machine(store: Store, registry: Registry) -> None:
     facility = create_record(
         store,
         registry,
@@ -66,7 +66,7 @@ def test_update_cannot_bypass_status_machine(store: Store, registry: SpecRegistr
     assert build_registry().names()[0] == "facility"
 
 
-def test_import_rejects_caller_supplied_columns(store: Store, registry: SpecRegistry) -> None:
+def test_import_rejects_caller_supplied_columns(store: Store, registry: Registry) -> None:
     payload: dict[str, object] = {
         "format": "sortmark-export-1",
         "tables": {
@@ -86,7 +86,7 @@ def test_import_rejects_caller_supplied_columns(store: Store, registry: SpecRegi
         import_data(store, registry, payload)
 
 
-def test_import_runs_field_validators(store: Store, registry: SpecRegistry) -> None:
+def test_import_runs_field_validators(store: Store, registry: Registry) -> None:
     payload: dict[str, object] = {
         "format": "sortmark-export-1",
         "tables": {
@@ -124,7 +124,7 @@ def test_import_runs_field_validators(store: Store, registry: SpecRegistry) -> N
     assert row == {"code": "MRF7", "name": "South"}
 
 
-def test_import_rejects_unvalidated_created_at(store: Store, registry: SpecRegistry) -> None:
+def test_import_rejects_unvalidated_created_at(store: Store, registry: Registry) -> None:
     payload: dict[str, object] = {
         "format": "sortmark-export-1",
         "tables": {
@@ -145,7 +145,7 @@ def test_import_rejects_unvalidated_created_at(store: Store, registry: SpecRegis
     assert store.query("SELECT id FROM facilities") == []
 
 
-def test_import_fk_violation_rolls_back(store: Store, registry: SpecRegistry) -> None:
+def test_import_fk_violation_rolls_back(store: Store, registry: Registry) -> None:
     create_record(store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"})
     payload: dict[str, object] = {
         "format": "sortmark-export-1",

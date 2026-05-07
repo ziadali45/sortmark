@@ -11,12 +11,12 @@ from sortmark.glass_ops import (
     void_furnace_feed,
 )
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 def accepted_lot(
-    store: Store, registry: SpecRegistry, facility_id: int, source_id: int
+    store: Store, registry: Registry, facility_id: int, source_id: int
 ) -> dict[str, object]:
     result = receive_cullet_lot(
         store,
@@ -37,7 +37,7 @@ def accepted_lot(
     return lot
 
 
-def test_check_pass_keeps_lot_accepted(store: Store, registry: SpecRegistry) -> None:
+def test_check_pass_keeps_lot_accepted(store: Store, registry: Registry) -> None:
     facility_id, source_id, _ = seed_base(store, registry)
     lot = accepted_lot(store, registry, facility_id, source_id)
     result = record_cullet_check(
@@ -62,7 +62,7 @@ def test_check_pass_keeps_lot_accepted(store: Store, registry: SpecRegistry) -> 
     assert check["status"] == "recorded"
 
 
-def test_failing_check_rejects_accepted_lot(store: Store, registry: SpecRegistry) -> None:
+def test_failing_check_rejects_accepted_lot(store: Store, registry: Registry) -> None:
     facility_id, source_id, _ = seed_base(store, registry)
     lot = accepted_lot(store, registry, facility_id, source_id)
     result = record_cullet_check(
@@ -85,7 +85,7 @@ def test_failing_check_rejects_accepted_lot(store: Store, registry: SpecRegistry
     assert stored["status"] == "rejected"
 
 
-def test_check_needs_lot_or_bunker(store: Store, registry: SpecRegistry) -> None:
+def test_check_needs_lot_or_bunker(store: Store, registry: Registry) -> None:
     facility_id, _, bunker_id = seed_base(store, registry)
     with pytest.raises(ValidationError):
         record_cullet_check(
@@ -118,7 +118,7 @@ def test_check_needs_lot_or_bunker(store: Store, registry: SpecRegistry) -> None
     assert result["lot_status"] == ""
 
 
-def test_feed_draws_stock_and_reports_displacement(store: Store, registry: SpecRegistry) -> None:
+def test_feed_draws_stock_and_reports_displacement(store: Store, registry: Registry) -> None:
     facility_id, _, bunker_id = seed_base(store, registry)
     update_record(store, registry, "cullet-bunker", bunker_id, {"stock_kg": 17000})
     result = feed_furnace_batch(
@@ -142,7 +142,7 @@ def test_feed_draws_stock_and_reports_displacement(store: Store, registry: SpecR
     assert bunker["stock_kg"] == 11000
 
 
-def test_feed_refuses_grade_colour_and_overdraw(store: Store, registry: SpecRegistry) -> None:
+def test_feed_refuses_grade_colour_and_overdraw(store: Store, registry: Registry) -> None:
     facility_id, _, bunker_id = seed_base(store, registry)
     update_record(store, registry, "cullet-bunker", bunker_id, {"stock_kg": 5000})
     with pytest.raises(ConflictError):
@@ -184,7 +184,7 @@ def test_feed_refuses_grade_colour_and_overdraw(store: Store, registry: SpecRegi
     assert bunker["stock_kg"] == 5000
 
 
-def test_void_feed_returns_stock_once(store: Store, registry: SpecRegistry) -> None:
+def test_void_feed_returns_stock_once(store: Store, registry: Registry) -> None:
     facility_id, _, bunker_id = seed_base(store, registry)
     update_record(store, registry, "cullet-bunker", bunker_id, {"stock_kg": 17000})
     batch = feed_furnace_batch(
