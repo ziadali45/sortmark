@@ -1,6 +1,6 @@
 from sortmark.invoicing import invoice_for_shipment, invoice_total_cents, tax_cents
 from sortmark.records import create_record, transition_record
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
@@ -11,7 +11,7 @@ def test_tax_exact() -> None:
     assert tax_cents(0, 2000) == 0
 
 
-def test_invoice_for_shipment(store: Store, registry: SpecRegistry) -> None:
+def test_invoice_for_shipment(store: Store, registry: Registry) -> None:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "N", "city": "Leeds"}
     )
