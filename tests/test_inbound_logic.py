@@ -62,13 +62,13 @@ from sortmark.inbound_sampling import (
 )
 from sortmark.records import create_record, get_record, transition_record
 from sortmark.reports import status_counts
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_inbound_specs import make_audit, make_load, seed_plant
 
 
 @pytest.fixture()
-def registry(store: Store) -> SpecRegistry:
+def registry(store: Store) -> Registry:
     return build_registry()
 
 
@@ -183,7 +183,7 @@ def test_rejection_fee_and_reversal_exact() -> None:
         reversal_for(13_750, "pending")
 
 
-def seed_december_loads(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> None:
+def seed_december_loads(store: Store, registry: Registry, ids: dict[str, int]) -> None:
     # 19 accepted at 400 bp, 1 rejected at 3200 bp, each 10,000 kg:
     # weighted contamination = (19*400 + 3200) / 20 = 540 bp.
     for index in range(19):
@@ -194,7 +194,7 @@ def seed_december_loads(store: Store, registry: SpecRegistry, ids: dict[str, int
     make_load(store, registry, ids, "LD-N01", contamination_bp=9_000, arrived_on="2026-11-30")
 
 
-def test_build_scorecard_exact_aggregates(store: Store, registry: SpecRegistry) -> None:
+def test_build_scorecard_exact_aggregates(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     seed_december_loads(store, registry, ids)
     card = build_scorecard(
@@ -223,7 +223,7 @@ def test_build_scorecard_exact_aggregates(store: Store, registry: SpecRegistry) 
 
 
 def test_build_scorecard_empty_period_and_material_scope(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_plant(store, registry)
     seed_december_loads(store, registry, ids)
@@ -254,7 +254,7 @@ def test_build_scorecard_empty_period_and_material_scope(
     assert scoped["load_count"] == 20
 
 
-def test_build_scorecard_rejects_buyer_and_bad_period(store: Store, registry: SpecRegistry) -> None:
+def test_build_scorecard_rejects_buyer_and_bad_period(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     with pytest.raises(ValidationError, match="not a supplier"):
         build_scorecard(
@@ -279,7 +279,7 @@ def test_build_scorecard_rejects_buyer_and_bad_period(store: Store, registry: Sp
 
 
 def build_december_card(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str
+    store: Store, registry: Registry, ids: dict[str, int], code: str
 ) -> int:
     card = build_scorecard(
         store,
@@ -293,7 +293,7 @@ def build_december_card(
     return int(str(card["id"]))
 
 
-def test_publish_scorecard_supersedes_previous(store: Store, registry: SpecRegistry) -> None:
+def test_publish_scorecard_supersedes_previous(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     seed_december_loads(store, registry, ids)
     first = build_december_card(store, registry, ids, "SC-V1")
@@ -304,7 +304,7 @@ def test_publish_scorecard_supersedes_previous(store: Store, registry: SpecRegis
     assert get_record(store, registry, "supplier-scorecard", second)["status"] == "published"
 
 
-def test_publish_scorecard_rolls_back_on_failure(store: Store, registry: SpecRegistry) -> None:
+def test_publish_scorecard_rolls_back_on_failure(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     seed_december_loads(store, registry, ids)
     first = build_december_card(store, registry, ids, "SC-V1")
@@ -319,7 +319,7 @@ def test_publish_scorecard_rolls_back_on_failure(store: Store, registry: SpecReg
     assert get_record(store, registry, "supplier-scorecard", second)["status"] == "published"
 
 
-def make_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def make_sample(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -335,7 +335,7 @@ def make_sample(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> di
     )
 
 
-def test_audit_lifecycle_with_findings(store: Store, registry: SpecRegistry) -> None:
+def test_audit_lifecycle_with_findings(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     audit = make_audit(store, registry, ids)
     audit_id = int(str(audit["id"]))
@@ -386,7 +386,7 @@ def test_audit_lifecycle_with_findings(store: Store, registry: SpecRegistry) -> 
     assert (closed["status"], closed["closed_on"]) == ("closed", "2026-12-12")
 
 
-def test_finding_escalation_overdue_and_cancel(store: Store, registry: SpecRegistry) -> None:
+def test_finding_escalation_overdue_and_cancel(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     audit = make_audit(store, registry, ids)
     audit_id = int(str(audit["id"]))
@@ -417,7 +417,7 @@ def test_finding_escalation_overdue_and_cancel(store: Store, registry: SpecRegis
         start_audit(store, registry, audit_id, on_date="2026-12-14")
 
 
-def test_raise_finding_rejects_other_facility_load(store: Store, registry: SpecRegistry) -> None:
+def test_raise_finding_rejects_other_facility_load(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     other = create_record(
         store, registry, "facility", {"code": "MRF2", "name": "South", "city": "York"}
@@ -460,7 +460,7 @@ def test_raise_finding_rejects_other_facility_load(store: Store, registry: SpecR
 
 
 def lodge_rejected_appeal(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "APL-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "APL-1"
 ) -> dict[str, object]:
     load = make_load(
         store,
@@ -484,7 +484,7 @@ def lodge_rejected_appeal(
     )
 
 
-def test_lodge_appeal_prices_fee_from_net_weight(store: Store, registry: SpecRegistry) -> None:
+def test_lodge_appeal_prices_fee_from_net_weight(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     appeal = lodge_rejected_appeal(store, registry, ids)
     # 12,500 kg at 900 cents/tonne = 11,250, plus 2,500 flat.
@@ -494,7 +494,7 @@ def test_lodge_appeal_prices_fee_from_net_weight(store: Store, registry: SpecReg
     assert appeal["reversal_cents"] == 0
 
 
-def test_appeal_partial_decision_exact_reversal(store: Store, registry: SpecRegistry) -> None:
+def test_appeal_partial_decision_exact_reversal(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     appeal = lodge_rejected_appeal(store, registry, ids)
     appeal_id = int(str(appeal["id"]))
@@ -526,7 +526,7 @@ def test_appeal_partial_decision_exact_reversal(store: Store, registry: SpecRegi
     assert reread["reversal_cents"] == 5_500
 
 
-def test_appeal_upheld_and_overturned(store: Store, registry: SpecRegistry) -> None:
+def test_appeal_upheld_and_overturned(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     upheld = lodge_rejected_appeal(store, registry, ids, "APL-U")
     review_appeal(store, registry, int(str(upheld["id"])))
@@ -542,7 +542,7 @@ def test_appeal_upheld_and_overturned(store: Store, registry: SpecRegistry) -> N
     assert (decided["reversal_cents"], decided["reversal_bp"]) == (13_750, 10_000)
 
 
-def test_lodge_appeal_guards(store: Store, registry: SpecRegistry) -> None:
+def test_lodge_appeal_guards(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     accepted = make_load(store, registry, ids, "LD-ACC", status="accepted")
     with pytest.raises(ConflictError, match="not rejected"):
@@ -580,7 +580,7 @@ def test_lodge_appeal_guards(store: Store, registry: SpecRegistry) -> None:
 
 
 def test_decide_appeal_failure_leaves_appeal_unchanged(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_plant(store, registry)
     appeal = lodge_rejected_appeal(store, registry, ids)
@@ -601,7 +601,7 @@ def test_decide_appeal_failure_leaves_appeal_unchanged(
 
 
 def make_active_plan(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "PLAN-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "PLAN-1"
 ) -> dict[str, object]:
     plan = create_sampling_plan(
         store,
@@ -618,7 +618,7 @@ def make_active_plan(
     return activate_sampling_plan(store, registry, int(str(plan["id"])))
 
 
-def test_create_sampling_plan_sizes_by_band(store: Store, registry: SpecRegistry) -> None:
+def test_create_sampling_plan_sizes_by_band(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     plan = create_sampling_plan(
         store,
@@ -648,7 +648,7 @@ def test_create_sampling_plan_sizes_by_band(store: Store, registry: SpecRegistry
 
 
 def test_activate_plan_retires_previous_and_rolls_back(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     ids = seed_plant(store, registry)
     first = make_active_plan(store, registry, ids, "PLAN-1")
@@ -664,7 +664,7 @@ def test_activate_plan_retires_previous_and_rolls_back(
     )
 
 
-def test_schedule_and_collect_sampling_events(store: Store, registry: SpecRegistry) -> None:
+def test_schedule_and_collect_sampling_events(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     plan = make_active_plan(store, registry, ids)
     events = schedule_sampling_events(
@@ -699,7 +699,7 @@ def test_schedule_and_collect_sampling_events(store: Store, registry: SpecRegist
     assert waive_sampling_event(store, registry, int(str(events[1]["id"])))["status"] == "waived"
 
 
-def test_assign_sampling_event_guards(store: Store, registry: SpecRegistry) -> None:
+def test_assign_sampling_event_guards(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     plan = make_active_plan(store, registry, ids)
     plan_id = int(str(plan["id"]))
@@ -743,7 +743,7 @@ def test_assign_sampling_event_guards(store: Store, registry: SpecRegistry) -> N
         )
 
 
-def test_supplier_quality_and_trend_reports(store: Store, registry: SpecRegistry) -> None:
+def test_supplier_quality_and_trend_reports(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     seed_december_loads(store, registry, ids)
     rows = supplier_quality(store, period_start="2026-12-01", period_end="2026-12-31")
@@ -765,7 +765,7 @@ def test_supplier_quality_and_trend_reports(store: Store, registry: SpecRegistry
     assert november[0]["contamination_bp"] == 9_000
 
 
-def test_published_scorecards_report(store: Store, registry: SpecRegistry) -> None:
+def test_published_scorecards_report(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     seed_december_loads(store, registry, ids)
     card_id = build_december_card(store, registry, ids, "SC-V1")
@@ -779,7 +779,7 @@ def test_published_scorecards_report(store: Store, registry: SpecRegistry) -> No
     assert rows[0]["contamination_bp"] == 540
 
 
-def test_findings_and_audit_summaries(store: Store, registry: SpecRegistry) -> None:
+def test_findings_and_audit_summaries(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     audit = make_audit(store, registry, ids)
     audit_id = int(str(audit["id"]))
@@ -823,7 +823,7 @@ def test_findings_and_audit_summaries(store: Store, registry: SpecRegistry) -> N
     assert status_counts(store, "audit_findings") == [{"status": "open", "records": 2}]
 
 
-def test_appeal_outcomes_report(store: Store, registry: SpecRegistry) -> None:
+def test_appeal_outcomes_report(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     partial = lodge_rejected_appeal(store, registry, ids, "APL-P")
     review_appeal(store, registry, int(str(partial["id"])))
@@ -851,7 +851,7 @@ def test_appeal_outcomes_report(store: Store, registry: SpecRegistry) -> None:
     ]
 
 
-def test_sampling_compliance_report(store: Store, registry: SpecRegistry) -> None:
+def test_sampling_compliance_report(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     plan = make_active_plan(store, registry, ids)
     events = schedule_sampling_events(
@@ -1058,7 +1058,7 @@ def test_cli_appeal_sampling_and_permissions(
     assert COMMAND_PERMISSIONS["build-scorecard"] == "quality.write"
 
 
-def test_sampling_scope_guards(store: Store, registry: SpecRegistry) -> None:
+def test_sampling_scope_guards(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     with pytest.raises(ValidationError, match="target_bp must be between"):
         classify_contamination(100, -1, 2_500)

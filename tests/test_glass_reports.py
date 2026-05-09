@@ -22,11 +22,11 @@ from sortmark.glass_reports import (
     target_standings,
 )
 from sortmark.records import create_record, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def seed_scenario(store: Store, registry: SpecRegistry) -> tuple[int, int, int]:
+def seed_scenario(store: Store, registry: Registry) -> tuple[int, int, int]:
     facility_id, source_id, bunker_id = seed_base(store, registry)
     lot = receive_cullet_lot(
         store,
@@ -114,7 +114,7 @@ def seed_scenario(store: Store, registry: SpecRegistry) -> tuple[int, int, int]:
     return facility_id, source_id, bunker_id
 
 
-def test_bunker_and_source_reports(store: Store, registry: SpecRegistry) -> None:
+def test_bunker_and_source_reports(store: Store, registry: Registry) -> None:
     seed_scenario(store, registry)
     bunkers = bunker_standings(store, registry)
     assert len(bunkers) == 1
@@ -134,7 +134,7 @@ def test_bunker_and_source_reports(store: Store, registry: SpecRegistry) -> None
     assert sources[0]["over_limit_lots"] == 0
 
 
-def test_colour_mix_and_sort_yield_reports(store: Store, registry: SpecRegistry) -> None:
+def test_colour_mix_and_sort_yield_reports(store: Store, registry: Registry) -> None:
     seed_scenario(store, registry)
     assert colour_mix_totals(store, registry) == {
         "lots": 1,
@@ -162,7 +162,7 @@ def test_colour_mix_and_sort_yield_reports(store: Store, registry: SpecRegistry)
     ]
 
 
-def test_monthly_feed_check_and_target_reports(store: Store, registry: SpecRegistry) -> None:
+def test_monthly_feed_check_and_target_reports(store: Store, registry: Registry) -> None:
     seed_scenario(store, registry)
     monthly = monthly_shipments(store, registry)
     assert len(monthly) == 1
@@ -194,7 +194,7 @@ def test_monthly_feed_check_and_target_reports(store: Store, registry: SpecRegis
     assert targets[0]["gap_bp"] == 1000
 
 
-def test_combined_glass_report_totals(store: Store, registry: SpecRegistry) -> None:
+def test_combined_glass_report_totals(store: Store, registry: Registry) -> None:
     seed_scenario(store, registry)
     report = glass_report(store, registry, on_date="2026-02-28")
     assert report["on_date"] == "2026-02-28"
@@ -211,7 +211,7 @@ def test_combined_glass_report_totals(store: Store, registry: SpecRegistry) -> N
     assert checks["fail"] == 1
 
 
-def test_empty_glass_report_is_zero(store: Store, registry: SpecRegistry) -> None:
+def test_empty_glass_report_is_zero(store: Store, registry: Registry) -> None:
     report = glass_report(store, registry, on_date="2026-02-28")
     assert report["bunker_stock_kg"] == 0
     assert report["accepted_kg"] == 0

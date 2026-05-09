@@ -17,7 +17,7 @@ invoice.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -252,5 +252,5 @@ CONTRACT_SPECS = (
 )
 
 
-def register_contracts(registry: SpecRegistry) -> None:
+def register_contracts(registry: Registry) -> None:
     registry.register_all(CONTRACT_SPECS)

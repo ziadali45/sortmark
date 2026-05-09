@@ -17,11 +17,11 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_fleet import FLEET_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
-def fleet_registry() -> SpecRegistry:
+def fleet_registry() -> Registry:
     """App registry plus fleet, exactly once either way."""
     registry = build_registry()
     if "fuel-tank" not in registry.names():
@@ -39,7 +39,7 @@ def fleet_store(path: Path) -> Store:
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return fleet_registry()
 
 
@@ -50,7 +50,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
     opened.close()
 
 
-def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_base(store: Store, registry: Registry) -> dict[str, int]:
     """One facility, one supplier and one rigid vehicle."""
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North Plant", "city": "Leeds"}
@@ -77,7 +77,7 @@ def seed_base(store: Store, registry: SpecRegistry) -> dict[str, int]:
 
 
 def seed_tank(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "TANK-D1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "TANK-D1"
 ) -> dict[str, object]:
     """5000-litre diesel tank holding 2000 litres at 145c per litre."""
     return create_record(
@@ -123,7 +123,7 @@ def test_spec_names_and_tables() -> None:
     ]
 
 
-def test_registry_registers_fleet_once(registry: SpecRegistry) -> None:
+def test_registry_registers_fleet_once(registry: Registry) -> None:
     names = registry.names()
     for spec in FLEET_SPECS:
         assert names.count(spec.name) == 1
@@ -137,7 +137,7 @@ def test_tables_created(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_tank_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> None:
+def test_tank_defaults_and_code_lookup(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tank = create_record(
         store,
@@ -152,7 +152,7 @@ def test_tank_defaults_and_code_lookup(store: Store, registry: SpecRegistry) -> 
     assert get_by_code(store, registry, "fuel-tank", "TANK-A1")["id"] == tank["id"]
 
 
-def test_tank_rejects_bad_kind_and_capacity(store: Store, registry: SpecRegistry) -> None:
+def test_tank_rejects_bad_kind_and_capacity(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {"code": "TANK-X", "facility_id": ids["facility_id"]}
     with pytest.raises(ValidationError):
@@ -164,7 +164,7 @@ def test_tank_rejects_bad_kind_and_capacity(store: Store, registry: SpecRegistry
     assert list_records(store, registry, "fuel-tank") == []
 
 
-def test_fuel_issue_and_odometer_specs(store: Store, registry: SpecRegistry) -> None:
+def test_fuel_issue_and_odometer_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tank = seed_tank(store, registry, ids)
     issue = create_record(
@@ -213,7 +213,7 @@ def test_fuel_issue_and_odometer_specs(store: Store, registry: SpecRegistry) -> 
         )
 
 
-def test_inspection_tyre_service_driver_specs(store: Store, registry: SpecRegistry) -> None:
+def test_inspection_tyre_service_driver_specs(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     inspection = create_record(
         store,

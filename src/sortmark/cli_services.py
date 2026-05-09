@@ -43,7 +43,7 @@ from sortmark.services_reports import (
     sweep_services,
     uniform_balances,
 )
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Store
 
 SERVICES_COMMAND_PERMISSIONS = {
@@ -187,7 +187,7 @@ def _add_uniform_ops(subparsers: SubParsers) -> None:
     )
 
 
-def _services_report(store: Store, registry: SpecRegistry, args: argparse.Namespace) -> Record:
+def _services_report(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
     return {
         "schedule_performance": schedule_performance(store, registry),
         "service_credits": service_credit_totals(store, registry),

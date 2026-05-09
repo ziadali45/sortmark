@@ -24,17 +24,18 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.unit_movements import arrive_unit_movement, record_unit_movement
 from sortmark.validation import require_date
 
 __all__ = ["arrive_unit_movement", "record_unit_movement"]
 
 
+@atomic
 def allocate_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     booking_id: int,
     bale_id: int,
     *,
@@ -42,13 +43,13 @@ def allocate_bale(
     actor: str = "cli",
 ) -> Record:
     """Allocate a bale; checks and writes share one transaction."""
-    with store.transaction():
-        return _allocate_bale(store, registry, booking_id, bale_id, code=code, actor=actor)
+    return _allocate_bale(store, registry, booking_id, bale_id, code=code, actor=actor)
 
 
+@atomic
 def _allocate_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     booking_id: int,
     bale_id: int,
     *,
@@ -92,29 +93,29 @@ def _allocate_bale(
     bale_count = row_int(booking, "bale_count") + 1
     if row_int(shipment, "bale_count") > 0 and bale_count > row_int(shipment, "bale_count"):
         raise ConflictError(f"shipment {shipment['code']} declares {shipment['bale_count']} bales")
-    with store.transaction():
-        allocation = create_record(
-            store,
-            registry,
-            "booking-bale",
-            {"code": code, "booking_id": booking_id, "bale_id": bale_id, "weight_kg": weight},
-            actor=actor,
-        )
-        transition_record(store, registry, "bale", bale_id, "reserved", actor=actor)
-        update_record(
-            store,
-            registry,
-            "dispatch-booking",
-            booking_id,
-            {"booked_kg": booked_kg, "bale_count": bale_count},
-            actor=actor,
-        )
+    allocation = create_record(
+        store,
+        registry,
+        "booking-bale",
+        {"code": code, "booking_id": booking_id, "bale_id": bale_id, "weight_kg": weight},
+        actor=actor,
+    )
+    transition_record(store, registry, "bale", bale_id, "reserved", actor=actor)
+    update_record(
+        store,
+        registry,
+        "dispatch-booking",
+        booking_id,
+        {"booked_kg": booked_kg, "bale_count": bale_count},
+        actor=actor,
+    )
     return allocation
 
 
+@atomic
 def remove_bale(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     allocation_id: int,
     *,
     actor: str = "cli",
@@ -126,64 +127,64 @@ def remove_bale(
     booking = get_record(store, registry, "dispatch-booking", row_int(allocation, "booking_id"))
     if booking["status"] not in ("booked", "loading"):
         raise ConflictError(f"booking {booking['code']} is {booking['status']}")
-    with store.transaction():
-        removed = transition_record(
-            store, registry, "booking-bale", allocation_id, "removed", actor=actor
-        )
-        transition_record(
-            store, registry, "bale", row_int(allocation, "bale_id"), "stored", actor=actor
-        )
-        update_record(
-            store,
-            registry,
-            "dispatch-booking",
-            row_int(booking, "id"),
-            {
-                "booked_kg": row_int(booking, "booked_kg") - row_int(allocation, "weight_kg"),
-                "bale_count": row_int(booking, "bale_count") - 1,
-            },
-            actor=actor,
-        )
+    removed = transition_record(
+        store, registry, "booking-bale", allocation_id, "removed", actor=actor
+    )
+    transition_record(
+        store, registry, "bale", row_int(allocation, "bale_id"), "stored", actor=actor
+    )
+    update_record(
+        store,
+        registry,
+        "dispatch-booking",
+        row_int(booking, "id"),
+        {
+            "booked_kg": row_int(booking, "booked_kg") - row_int(allocation, "weight_kg"),
+            "bale_count": row_int(booking, "bale_count") - 1,
+        },
+        actor=actor,
+    )
     return removed
 
 
+@atomic
 def start_loading(
-    store: Store, registry: SpecRegistry, booking_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, booking_id: int, *, actor: str = "cli"
 ) -> Record:
     """Move a booked load to loading: unit and bales follow atomically."""
     booking = get_record(store, registry, "dispatch-booking", booking_id)
     allocations = active_allocations(store, registry, booking_id)
     if not allocations:
         raise ConflictError(f"booking {booking['code']} has no bales allocated")
-    with store.transaction():
-        loading = transition_record(
-            store, registry, "dispatch-booking", booking_id, "loading", actor=actor
+    loading = transition_record(
+        store, registry, "dispatch-booking", booking_id, "loading", actor=actor
+    )
+    if booking["unit_id"] is not None:
+        transition_record(
+            store,
+            registry,
+            "transport-unit",
+            row_int(booking, "unit_id"),
+            "loading",
+            actor=actor,
         )
-        if booking["unit_id"] is not None:
+    for allocation in allocations:
+        if allocation["status"] == "allocated":
             transition_record(
                 store,
                 registry,
-                "transport-unit",
-                row_int(booking, "unit_id"),
-                "loading",
+                "booking-bale",
+                row_int(allocation, "id"),
+                "loaded",
                 actor=actor,
             )
-        for allocation in allocations:
-            if allocation["status"] == "allocated":
-                transition_record(
-                    store,
-                    registry,
-                    "booking-bale",
-                    row_int(allocation, "id"),
-                    "loaded",
-                    actor=actor,
-                )
     return loading
 
 
+@atomic
 def dispatch_booking(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     booking_id: int,
     *,
     dispatched_on: str,
@@ -201,20 +202,20 @@ def dispatch_booking(
     move together, with a unit movement recorded when a unit
     travels.
     """
-    with store.transaction():
-        return _dispatch_booking_checked(
-            store,
-            registry,
-            booking_id,
-            dispatched_on=dispatched_on,
-            movement_code=movement_code,
-            actor=actor,
-        )
+    return _dispatch_booking_checked(
+        store,
+        registry,
+        booking_id,
+        dispatched_on=dispatched_on,
+        movement_code=movement_code,
+        actor=actor,
+    )
 
 
+@atomic
 def _dispatch_booking_checked(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     booking_id: int,
     *,
     dispatched_on: str,
@@ -247,61 +248,58 @@ def _dispatch_booking_checked(
     if any(row["status"] != "loaded" for row in allocations):
         raise ConflictError(f"booking {booking['code']} has bales not yet loaded")
     facility = get_record(store, registry, "facility", row_int(booking, "facility_id"))
-    with store.transaction():
+    transition_record(store, registry, "dispatch-booking", booking_id, "dispatched", actor=actor)
+    dispatched = update_record(
+        store,
+        registry,
+        "dispatch-booking",
+        booking_id,
+        {"dispatched_on": dispatched_on},
+        actor=actor,
+    )
+    transition_record(
+        store, registry, "shipment", row_int(shipment, "id"), "dispatched", actor=actor
+    )
+    update_record(
+        store,
+        registry,
+        "shipment",
+        row_int(shipment, "id"),
+        {"shipped_on": dispatched_on},
+        actor=actor,
+    )
+    for allocation in allocations:
         transition_record(
-            store, registry, "dispatch-booking", booking_id, "dispatched", actor=actor
-        )
-        dispatched = update_record(
-            store,
-            registry,
-            "dispatch-booking",
-            booking_id,
-            {"dispatched_on": dispatched_on},
-            actor=actor,
+            store, registry, "booking-bale", row_int(allocation, "id"), "shipped", actor=actor
         )
         transition_record(
-            store, registry, "shipment", row_int(shipment, "id"), "dispatched", actor=actor
+            store, registry, "bale", row_int(allocation, "bale_id"), "shipped", actor=actor
         )
-        update_record(
-            store,
-            registry,
-            "shipment",
-            row_int(shipment, "id"),
-            {"shipped_on": dispatched_on},
-            actor=actor,
-        )
-        for allocation in allocations:
-            transition_record(
-                store, registry, "booking-bale", row_int(allocation, "id"), "shipped", actor=actor
+    if booking["unit_id"] is not None:
+        unit_id = row_int(booking, "unit_id")
+        transition_record(store, registry, "transport-unit", unit_id, "in_transit", actor=actor)
+        if movement_code is not None:
+            movement = create_record(
+                store,
+                registry,
+                "unit-movement",
+                {
+                    "code": movement_code,
+                    "unit_id": unit_id,
+                    "booking_id": booking_id,
+                    "from_location": str(facility["code"]),
+                    "to_location": str(booking["destination"]),
+                    "moved_on": dispatched_on,
+                    "distance_km": row_int(booking, "distance_km"),
+                },
+                actor=actor,
             )
             transition_record(
-                store, registry, "bale", row_int(allocation, "bale_id"), "shipped", actor=actor
+                store,
+                registry,
+                "unit-movement",
+                row_int(movement, "id"),
+                "in_transit",
+                actor=actor,
             )
-        if booking["unit_id"] is not None:
-            unit_id = row_int(booking, "unit_id")
-            transition_record(store, registry, "transport-unit", unit_id, "in_transit", actor=actor)
-            if movement_code is not None:
-                movement = create_record(
-                    store,
-                    registry,
-                    "unit-movement",
-                    {
-                        "code": movement_code,
-                        "unit_id": unit_id,
-                        "booking_id": booking_id,
-                        "from_location": str(facility["code"]),
-                        "to_location": str(booking["destination"]),
-                        "moved_on": dispatched_on,
-                        "distance_km": row_int(booking, "distance_km"),
-                    },
-                    actor=actor,
-                )
-                transition_record(
-                    store,
-                    registry,
-                    "unit-movement",
-                    row_int(movement, "id"),
-                    "in_transit",
-                    actor=actor,
-                )
     return dispatched
