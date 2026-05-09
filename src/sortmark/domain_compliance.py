@@ -11,7 +11,7 @@ kilograms and money integer cents.
 
 from sortmark.specs import (
     EntitySpec,
-    SpecRegistry,
+    Registry,
     cents_field,
     choice_field,
     code_field,
@@ -225,5 +225,5 @@ COMPLIANCE_SPECS = (
 )
 
 
-def register_compliance(registry: SpecRegistry) -> None:
+def register_compliance(registry: Registry) -> None:
     registry.register_all(COMPLIANCE_SPECS)

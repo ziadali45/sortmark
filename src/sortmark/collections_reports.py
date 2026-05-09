@@ -16,12 +16,12 @@ from sortmark.collections import (
     yield_bp,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Record, Records, Store
 from sortmark.validation import require_date
 
 
-def round_performance(store: Store, registry: SpecRegistry) -> Records:
+def round_performance(store: Store, registry: Registry) -> Records:
     """Completed rounds with completion, yield and kg per stop."""
     rows: Records = []
     for round_row in rows_by_status(store, registry, "collection-round", ("completed",)):
@@ -47,7 +47,7 @@ def round_performance(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def missed_summary(store: Store, registry: SpecRegistry) -> Records:
+def missed_summary(store: Store, registry: Registry) -> Records:
     """Missed collections grouped by reason with open counts."""
     grouped: dict[str, Record] = {}
     for missed in list_all_records(store, registry, "missed-collection"):
@@ -67,7 +67,7 @@ def missed_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def container_status(store: Store, registry: SpecRegistry) -> Records:
+def container_status(store: Store, registry: Registry) -> Records:
     """Every container with fill share, fullest first."""
     rows: Records = []
     for container in list_all_records(store, registry, "container-asset"):
@@ -89,7 +89,7 @@ def container_status(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def crew_hours(store: Store, registry: SpecRegistry) -> Records:
+def crew_hours(store: Store, registry: Registry) -> Records:
     """Worked crew minutes and overtime grouped by member."""
     grouped: dict[str, Record] = {}
     for crew in rows_by_status(store, registry, "collection-crew", ("worked",)):
@@ -107,7 +107,7 @@ def crew_hours(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def service_points_due(store: Store, registry: SpecRegistry, *, on_date: str) -> Records:
+def service_points_due(store: Store, registry: Registry, *, on_date: str) -> Records:
     """Active service points due on or before a date, most overdue first."""
     require_date("on_date", on_date)
     rows: Records = []
@@ -131,7 +131,7 @@ def service_points_due(store: Store, registry: SpecRegistry, *, on_date: str) ->
     return rows
 
 
-def weighing_summary(store: Store, registry: SpecRegistry) -> Records:
+def weighing_summary(store: Store, registry: Registry) -> Records:
     """Round weighings grouped by round with net totals."""
     grouped: dict[int, Record] = {}
     weighings = rows_by_status(store, registry, "round-weighing", ("recorded", "verified"))
@@ -145,7 +145,7 @@ def weighing_summary(store: Store, registry: SpecRegistry) -> Records:
     return rows
 
 
-def collections_report(store: Store, registry: SpecRegistry, *, on_date: str) -> Record:
+def collections_report(store: Store, registry: Registry, *, on_date: str) -> Record:
     """Combined collections report for one date."""
     require_date("on_date", on_date)
     rounds = round_performance(store, registry)

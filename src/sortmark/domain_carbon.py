@@ -13,7 +13,7 @@ CO2e, cents and basis points are integers throughout.
 from sortmark.specs import (
     RECORDED_TRANSITIONS,
     EntitySpec,
-    SpecRegistry,
+    Registry,
     bp_field,
     cents_field,
     choice_field,
@@ -251,5 +251,5 @@ CARBON_SPECS = (
 )
 
 
-def register_carbon(registry: SpecRegistry) -> None:
+def register_carbon(registry: Registry) -> None:
     registry.register_all(CARBON_SPECS)

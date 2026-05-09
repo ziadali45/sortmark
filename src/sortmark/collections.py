@@ -24,8 +24,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Store
+from sortmark.specs import Registry
+from sortmark.store import Record, Store, atomic
 from sortmark.validation import days_between, require_date
 
 
@@ -90,22 +90,23 @@ def overdue_days(next_due_on: str, on_date: str) -> int:
     return max(0, days_between("next_due_on", next_due_on, "on_date", on_date))
 
 
+@atomic
 def start_round(
-    store: Store, registry: SpecRegistry, round_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, round_id: int, *, actor: str = "cli"
 ) -> Record:
     """Start a planned collection round."""
-    with store.transaction():
-        round_row = get_record(store, registry, "collection-round", round_id)
-        if str(round_row["status"]) != "planned":
-            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
-        return transition_record(
-            store, registry, "collection-round", round_id, "in_progress", actor=actor
-        )
+    round_row = get_record(store, registry, "collection-round", round_id)
+    if str(round_row["status"]) != "planned":
+        raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+    return transition_record(
+        store, registry, "collection-round", round_id, "in_progress", actor=actor
+    )
 
 
+@atomic
 def collect_stop(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     stop_id: int,
     *,
     collected_kg: int,
@@ -113,41 +114,41 @@ def collect_stop(
 ) -> Record:
     """Collect one stop and roll its weight into the round totals."""
     require_non_negative("collected_kg", collected_kg)
-    with store.transaction():
-        stop = get_record(store, registry, "collection-stop", stop_id)
-        if str(stop["status"]) not in ("pending", "missed"):
-            raise ConflictError(f"stop {stop['code']} is {stop['status']}")
-        round_row = get_record(store, registry, "collection-round", row_int(stop, "round_id"))
-        if str(round_row["status"]) != "in_progress":
-            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
-        update_record(
-            store,
-            registry,
-            "collection-stop",
-            stop_id,
-            {"collected_kg": collected_kg},
-            actor=actor,
-        )
-        collected = transition_record(
-            store, registry, "collection-stop", stop_id, "collected", actor=actor
-        )
-        updated_round = update_record(
-            store,
-            registry,
-            "collection-round",
-            row_int(round_row, "id"),
-            {
-                "completed_stops": row_int(round_row, "completed_stops") + 1,
-                "collected_kg": row_int(round_row, "collected_kg") + collected_kg,
-            },
-            actor=actor,
-        )
+    stop = get_record(store, registry, "collection-stop", stop_id)
+    if str(stop["status"]) not in ("pending", "missed"):
+        raise ConflictError(f"stop {stop['code']} is {stop['status']}")
+    round_row = get_record(store, registry, "collection-round", row_int(stop, "round_id"))
+    if str(round_row["status"]) != "in_progress":
+        raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+    update_record(
+        store,
+        registry,
+        "collection-stop",
+        stop_id,
+        {"collected_kg": collected_kg},
+        actor=actor,
+    )
+    collected = transition_record(
+        store, registry, "collection-stop", stop_id, "collected", actor=actor
+    )
+    updated_round = update_record(
+        store,
+        registry,
+        "collection-round",
+        row_int(round_row, "id"),
+        {
+            "completed_stops": row_int(round_row, "completed_stops") + 1,
+            "collected_kg": row_int(round_row, "collected_kg") + collected_kg,
+        },
+        actor=actor,
+    )
     return {"stop": collected, "round": updated_round}
 
 
+@atomic
 def miss_stop(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     stop_id: int,
     *,
     code: str,
@@ -157,48 +158,45 @@ def miss_stop(
 ) -> Record:
     """Miss one stop and raise its missed-collection record."""
     require_date("reported_on", reported_on)
-    with store.transaction():
-        stop = get_record(store, registry, "collection-stop", stop_id)
-        if str(stop["status"]) != "pending":
-            raise ConflictError(f"stop {stop['code']} is {stop['status']}")
-        round_row = get_record(store, registry, "collection-round", row_int(stop, "round_id"))
-        if str(round_row["status"]) != "in_progress":
-            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
-        missed = transition_record(
-            store, registry, "collection-stop", stop_id, "missed", actor=actor
-        )
-        record = create_record(
-            store,
-            registry,
-            "missed-collection",
-            {
-                "code": code,
-                "stop_id": stop_id,
-                "round_id": row_int(round_row, "id"),
-                "party_id": row_int(round_row, "party_id"),
-                "reported_on": reported_on,
-                "reason": reason,
-            },
-            actor=actor,
-        )
+    stop = get_record(store, registry, "collection-stop", stop_id)
+    if str(stop["status"]) != "pending":
+        raise ConflictError(f"stop {stop['code']} is {stop['status']}")
+    round_row = get_record(store, registry, "collection-round", row_int(stop, "round_id"))
+    if str(round_row["status"]) != "in_progress":
+        raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+    missed = transition_record(store, registry, "collection-stop", stop_id, "missed", actor=actor)
+    record = create_record(
+        store,
+        registry,
+        "missed-collection",
+        {
+            "code": code,
+            "stop_id": stop_id,
+            "round_id": row_int(round_row, "id"),
+            "party_id": row_int(round_row, "party_id"),
+            "reported_on": reported_on,
+            "reason": reason,
+        },
+        actor=actor,
+    )
     return {"stop": missed, "missed_collection": record}
 
 
+@atomic
 def complete_round(
-    store: Store, registry: SpecRegistry, round_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, round_id: int, *, actor: str = "cli"
 ) -> Record:
     """Complete a round once no stop is still pending."""
-    with store.transaction():
-        round_row = get_record(store, registry, "collection-round", round_id)
-        if str(round_row["status"]) != "in_progress":
-            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
-        stops = list_all_records(store, registry, "collection-stop", filters={"round_id": round_id})
-        pending = [stop for stop in stops if str(stop["status"]) == "pending"]
-        if pending:
-            raise ConflictError(f"round {round_row['code']} has {len(pending)} pending stops")
-        completed = transition_record(
-            store, registry, "collection-round", round_id, "completed", actor=actor
-        )
+    round_row = get_record(store, registry, "collection-round", round_id)
+    if str(round_row["status"]) != "in_progress":
+        raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+    stops = list_all_records(store, registry, "collection-stop", filters={"round_id": round_id})
+    pending = [stop for stop in stops if str(stop["status"]) == "pending"]
+    if pending:
+        raise ConflictError(f"round {round_row['code']} has {len(pending)} pending stops")
+    completed = transition_record(
+        store, registry, "collection-round", round_id, "completed", actor=actor
+    )
     return {
         "round": completed,
         "completion_bp": completion_bp(
@@ -208,8 +206,9 @@ def complete_round(
     }
 
 
+@atomic
 def complete_container_delivery(
-    store: Store, registry: SpecRegistry, delivery_id: int, *, actor: str = "cli"
+    store: Store, registry: Registry, delivery_id: int, *, actor: str = "cli"
 ) -> Record:
     """Complete a container delivery, exchange or removal.
 
@@ -217,64 +216,64 @@ def complete_container_delivery(
     exchange empties a full one back to available, and remove
     takes an on-site container back to the yard.
     """
-    with store.transaction():
-        delivery = get_record(store, registry, "container-delivery", delivery_id)
-        if str(delivery["status"]) != "scheduled":
-            raise ConflictError(f"delivery {delivery['code']} is {delivery['status']}")
-        container = get_record(
-            store, registry, "container-asset", row_int(delivery, "container_id")
+    delivery = get_record(store, registry, "container-delivery", delivery_id)
+    if str(delivery["status"]) != "scheduled":
+        raise ConflictError(f"delivery {delivery['code']} is {delivery['status']}")
+    container = get_record(
+        store, registry, "container-asset", row_int(delivery, "container_id")
+    )
+    action = str(delivery["action"])
+    status = str(container["status"])
+    if action == "deliver":
+        if status != "available":
+            raise ConflictError(f"container {container['code']} is {status}")
+        update_record(
+            store,
+            registry,
+            "container-asset",
+            row_int(container, "id"),
+            {"party_id": row_int(delivery, "party_id"), "current_kg": 0},
+            actor=actor,
         )
-        action = str(delivery["action"])
-        status = str(container["status"])
-        if action == "deliver":
-            if status != "available":
-                raise ConflictError(f"container {container['code']} is {status}")
-            update_record(
+        target = "on_site"
+    elif action == "exchange":
+        if status not in ("on_site", "full"):
+            raise ConflictError(f"container {container['code']} is {status}")
+        update_record(
+            store,
+            registry,
+            "container-asset",
+            row_int(container, "id"),
+            {"current_kg": 0},
+            actor=actor,
+        )
+        target = "available"
+        if status == "on_site":
+            transition_record(
                 store,
                 registry,
                 "container-asset",
                 row_int(container, "id"),
-                {"party_id": row_int(delivery, "party_id"), "current_kg": 0},
+                "full",
                 actor=actor,
             )
-            target = "on_site"
-        elif action == "exchange":
-            if status not in ("on_site", "full"):
-                raise ConflictError(f"container {container['code']} is {status}")
-            update_record(
-                store,
-                registry,
-                "container-asset",
-                row_int(container, "id"),
-                {"current_kg": 0},
-                actor=actor,
-            )
-            target = "available"
-            if status == "on_site":
-                transition_record(
-                    store,
-                    registry,
-                    "container-asset",
-                    row_int(container, "id"),
-                    "full",
-                    actor=actor,
-                )
-        else:
-            if status not in ("on_site", "full"):
-                raise ConflictError(f"container {container['code']} is {status}")
-            target = "available"
-        updated = transition_record(
-            store, registry, "container-asset", row_int(container, "id"), target, actor=actor
-        )
-        completed = transition_record(
-            store, registry, "container-delivery", delivery_id, "completed", actor=actor
-        )
+    else:
+        if status not in ("on_site", "full"):
+            raise ConflictError(f"container {container['code']} is {status}")
+        target = "available"
+    updated = transition_record(
+        store, registry, "container-asset", row_int(container, "id"), target, actor=actor
+    )
+    completed = transition_record(
+        store, registry, "container-delivery", delivery_id, "completed", actor=actor
+    )
     return {"delivery": completed, "container": updated}
 
 
+@atomic
 def weigh_round(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     round_id: int,
     *,
     code: str,
@@ -286,24 +285,23 @@ def weigh_round(
     """Weigh a round back at the plant and store the net."""
     require_date("weighed_on", weighed_on)
     net = net_weight_kg(gross_kg, tare_kg)
-    with store.transaction():
-        round_row = get_record(store, registry, "collection-round", round_id)
-        if str(round_row["status"]) not in ("in_progress", "completed"):
-            raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
-        weighing = create_record(
-            store,
-            registry,
-            "round-weighing",
-            {
-                "code": code,
-                "round_id": round_id,
-                "weighed_on": weighed_on,
-                "gross_kg": gross_kg,
-                "tare_kg": tare_kg,
-                "net_kg": net,
-            },
-            actor=actor,
-        )
+    round_row = get_record(store, registry, "collection-round", round_id)
+    if str(round_row["status"]) not in ("in_progress", "completed"):
+        raise ConflictError(f"round {round_row['code']} is {round_row['status']}")
+    weighing = create_record(
+        store,
+        registry,
+        "round-weighing",
+        {
+            "code": code,
+            "round_id": round_id,
+            "weighed_on": weighed_on,
+            "gross_kg": gross_kg,
+            "tare_kg": tare_kg,
+            "net_kg": net,
+        },
+        actor=actor,
+    )
     return {
         "weighing": weighing,
         "net_kg": net,

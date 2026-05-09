@@ -36,13 +36,13 @@ from sortmark.fleet_reports import (
     tyre_alerts,
 )
 from sortmark.records import create_record, get_record, list_records, row_int
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 from test_fleet_specs import fleet_registry, fleet_store, seed_base, seed_tank
 
 
 @pytest.fixture()
-def registry() -> SpecRegistry:
+def registry() -> Registry:
     return fleet_registry()
 
 
@@ -116,7 +116,7 @@ def test_next_service_due_and_inspection_outcome() -> None:
 
 
 def seed_delivery(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], tank_id: int, litres: int = 2000
+    store: Store, registry: Registry, ids: dict[str, int], tank_id: int, litres: int = 2000
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -133,7 +133,7 @@ def seed_delivery(
     )
 
 
-def test_receive_fuel_delivery_fills_tank(store: Store, registry: SpecRegistry) -> None:
+def test_receive_fuel_delivery_fills_tank(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tank = seed_tank(store, registry, ids)
     delivery = seed_delivery(store, registry, ids, row_int(tank, "id"))
@@ -147,7 +147,7 @@ def test_receive_fuel_delivery_fills_tank(store: Store, registry: SpecRegistry) 
         receive_fuel_delivery(store, registry, row_int(delivery, "id"))
 
 
-def test_receive_delivery_over_ullage_refused(store: Store, registry: SpecRegistry) -> None:
+def test_receive_delivery_over_ullage_refused(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tank = seed_tank(store, registry, ids)
     # Ullage is 3000 litres; a 3001-litre delivery cannot land.
@@ -161,7 +161,7 @@ def test_receive_delivery_over_ullage_refused(store: Store, registry: SpecRegist
     assert unchanged["total_cents"] == 0
 
 
-def test_issue_fuel_draws_down_and_prices(store: Store, registry: SpecRegistry) -> None:
+def test_issue_fuel_draws_down_and_prices(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tank = seed_tank(store, registry, ids)
     issue = issue_fuel(
@@ -182,7 +182,7 @@ def test_issue_fuel_draws_down_and_prices(store: Store, registry: SpecRegistry) 
     assert last_odometer_km(store, registry, ids["vehicle_id"]) == 84500
 
 
-def test_issue_fuel_refusals_roll_back(store: Store, registry: SpecRegistry) -> None:
+def test_issue_fuel_refusals_roll_back(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tank = seed_tank(store, registry, ids)
     issue_fuel(
@@ -225,7 +225,7 @@ def test_issue_fuel_refusals_roll_back(store: Store, registry: SpecRegistry) -> 
     assert after["level_litres"] == 1880
 
 
-def test_record_odometer_distance_and_monotonic(store: Store, registry: SpecRegistry) -> None:
+def test_record_odometer_distance_and_monotonic(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     first = record_odometer(
         store,
@@ -259,7 +259,7 @@ def test_record_odometer_distance_and_monotonic(store: Store, registry: SpecRegi
 
 
 def seed_inspection(
-    store: Store, registry: SpecRegistry, ids: dict[str, int], code: str = "VINSP-1"
+    store: Store, registry: Registry, ids: dict[str, int], code: str = "VINSP-1"
 ) -> dict[str, object]:
     return create_record(
         store,
@@ -276,7 +276,7 @@ def seed_inspection(
     )
 
 
-def test_complete_vehicle_inspection_outcomes(store: Store, registry: SpecRegistry) -> None:
+def test_complete_vehicle_inspection_outcomes(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     passed = seed_inspection(store, registry, ids)
     done = complete_vehicle_inspection(store, registry, row_int(passed, "id"), checks_passed=23)
@@ -293,7 +293,7 @@ def test_complete_vehicle_inspection_outcomes(store: Store, registry: SpecRegist
         complete_vehicle_inspection(store, registry, row_int(passed, "id"), checks_passed=25)
 
 
-def test_complete_fleet_service_books_next(store: Store, registry: SpecRegistry) -> None:
+def test_complete_fleet_service_books_next(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     service = create_record(
         store,
@@ -332,7 +332,7 @@ def test_complete_fleet_service_books_next(store: Store, registry: SpecRegistry)
         )
 
 
-def test_sweep_driver_checks_moves_by_date(store: Store, registry: SpecRegistry) -> None:
+def test_sweep_driver_checks_moves_by_date(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     create_record(
         store,
@@ -370,7 +370,7 @@ def test_sweep_driver_checks_moves_by_date(store: Store, registry: SpecRegistry)
     assert checks == {"DRV-1": "expired", "DRV-2": "valid"}
 
 
-def test_fleet_reports_exact(store: Store, registry: SpecRegistry) -> None:
+def test_fleet_reports_exact(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     tank = seed_tank(store, registry, ids)
     delivery = seed_delivery(store, registry, ids, row_int(tank, "id"))
@@ -433,7 +433,7 @@ def test_fleet_reports_exact(store: Store, registry: SpecRegistry) -> None:
     ]
 
 
-def test_fleet_due_alerts_and_expiry_reports(store: Store, registry: SpecRegistry) -> None:
+def test_fleet_due_alerts_and_expiry_reports(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     create_record(
         store,
@@ -494,7 +494,7 @@ def test_fleet_due_alerts_and_expiry_reports(store: Store, registry: SpecRegistr
     ]
 
 
-def test_fleet_cli_permissions_and_handlers(store: Store, registry: SpecRegistry) -> None:
+def test_fleet_cli_permissions_and_handlers(store: Store, registry: Registry) -> None:
     assert FLEET_COMMAND_PERMISSIONS == {
         "receive-fuel-delivery": "fleet.write",
         "issue-fuel": "fleet.write",

@@ -5,26 +5,20 @@ import pytest
 from sortmark.app import build_registry
 from sortmark.domain_inbound import register_inbound
 from sortmark.errors import TransitionError, ValidationError
-from sortmark.records import (
-    create_record,
-    list_records,
-    row_int,
-    transition_record,
-    update_record,
-)
+from sortmark.records import create_record, list_records, row_int, transition_record, update_record
 from sortmark.schema_inbound import INBOUND_MIGRATIONS
-from sortmark.specs import SpecRegistry
+from sortmark.specs import Registry
 from sortmark.store import Store
 
 
 @pytest.fixture()
-def inbound_registry(store: Store) -> SpecRegistry:
+def inbound_registry(store: Store) -> Registry:
     registry = build_registry()
     store.migrate(INBOUND_MIGRATIONS)
     return registry
 
 
-def seed_plant(store: Store, registry: SpecRegistry) -> dict[str, int]:
+def seed_plant(store: Store, registry: Registry) -> dict[str, int]:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
@@ -68,7 +62,7 @@ def test_inbound_migrations_apply_once(store: Store) -> None:
     assert store.foreign_key_violations() == []
 
 
-def test_register_inbound_entities(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_register_inbound_entities(store: Store, inbound_registry: Registry) -> None:
     names = inbound_registry.names()
     for name in (
         "supplier-scorecard",
@@ -83,7 +77,7 @@ def test_register_inbound_entities(store: Store, inbound_registry: SpecRegistry)
         register_inbound(inbound_registry)
 
 
-def test_scorecard_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_scorecard_defaults_and_lifecycle(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     card = create_record(
         store,
@@ -123,7 +117,7 @@ def test_scorecard_defaults_and_lifecycle(store: Store, inbound_registry: SpecRe
 
 
 def test_scorecard_rejects_bad_grade_and_missing_party(
-    store: Store, inbound_registry: SpecRegistry
+    store: Store, inbound_registry: Registry
 ) -> None:
     ids = seed_plant(store, inbound_registry)
     base = {
@@ -155,7 +149,7 @@ def test_scorecard_rejects_bad_grade_and_missing_party(
     assert list_records(store, inbound_registry, "supplier-scorecard") == []
 
 
-def test_audit_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_audit_defaults_and_lifecycle(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     audit = create_record(
         store,
@@ -188,7 +182,7 @@ def test_audit_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegist
         transition_record(store, inbound_registry, "contamination-audit", audit_id, "cancelled")
 
 
-def test_audit_cancel_and_missing_facility(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_audit_cancel_and_missing_facility(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     audit = create_record(
         store,
@@ -223,7 +217,7 @@ def test_audit_cancel_and_missing_facility(store: Store, inbound_registry: SpecR
 
 def make_load(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     ids: dict[str, int],
     code: str,
     *,
@@ -253,7 +247,7 @@ def make_load(
     return transition_record(store, registry, "load", row_int(load, "id"), status)
 
 
-def make_audit(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def make_audit(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -267,7 +261,7 @@ def make_audit(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dic
     )
 
 
-def test_finding_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_finding_lifecycle(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     audit = make_audit(store, inbound_registry, ids)
     load = make_load(store, inbound_registry, ids, "LD-1", contamination_bp=3200, status="rejected")
@@ -299,7 +293,7 @@ def test_finding_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None
         transition_record(store, inbound_registry, "audit-finding", finding_id, "open")
 
 
-def test_finding_escalation_and_bad_category(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_finding_escalation_and_bad_category(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     audit = make_audit(store, inbound_registry, ids)
     finding = create_record(
@@ -348,7 +342,7 @@ def test_finding_escalation_and_bad_category(store: Store, inbound_registry: Spe
         )
 
 
-def test_appeal_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_appeal_defaults_and_lifecycle(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     load = make_load(store, inbound_registry, ids, "LD-2", contamination_bp=3200, status="rejected")
     appeal = create_record(
@@ -382,7 +376,7 @@ def test_appeal_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegis
         transition_record(store, inbound_registry, "rejection-appeal", appeal_id, "withdrawn")
 
 
-def test_appeal_withdraw_and_bad_outcome(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_appeal_withdraw_and_bad_outcome(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     load = make_load(store, inbound_registry, ids, "LD-3", contamination_bp=3200, status="rejected")
     appeal = create_record(
@@ -431,7 +425,7 @@ def test_appeal_withdraw_and_bad_outcome(store: Store, inbound_registry: SpecReg
         )
 
 
-def make_plan(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict[str, object]:
+def make_plan(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     return create_record(
         store,
         registry,
@@ -445,7 +439,7 @@ def make_plan(store: Store, registry: SpecRegistry, ids: dict[str, int]) -> dict
     )
 
 
-def test_sampling_plan_defaults_and_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_sampling_plan_defaults_and_lifecycle(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     plan = make_plan(store, inbound_registry, ids)
     assert plan["status"] == "draft"
@@ -475,7 +469,7 @@ def test_sampling_plan_defaults_and_lifecycle(store: Store, inbound_registry: Sp
         )
 
 
-def test_sampling_event_lifecycle(store: Store, inbound_registry: SpecRegistry) -> None:
+def test_sampling_event_lifecycle(store: Store, inbound_registry: Registry) -> None:
     ids = seed_plant(store, inbound_registry)
     plan = make_plan(store, inbound_registry, ids)
     load = make_load(store, inbound_registry, ids, "LD-4")
