@@ -21,21 +21,16 @@ from sortmark.contract_queries import tender_pipeline as tender_pipeline
 from sortmark.contracts import indexed_price_cents, service_credit_cents
 from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import kg_value_cents
-from sortmark.records import (
-    create_record,
-    get_record,
-    row_int,
-    transition_record,
-    update_record,
-)
-from sortmark.specs import SpecRegistry
-from sortmark.store import Record, Records, Store
+from sortmark.records import create_record, get_record, row_int, transition_record, update_record
+from sortmark.specs import Registry
+from sortmark.store import Record, Records, Store, atomic
 from sortmark.validation import days_between, require_date
 
 
+@atomic
 def complete_milestone(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     milestone_id: int,
     *,
     achieved_kg: int,
@@ -77,56 +72,56 @@ def complete_milestone(
     met = achieved_kg >= row_int(milestone, "target_kg") and days_late == 0
     if credit.amount_cents > 0 and not credit_code:
         raise ValidationError("a missed milestone earning credit needs credit_code")
-    with store.transaction():
+    update_record(
+        store,
+        registry,
+        "contract-milestone",
+        milestone_id,
+        {"achieved_kg": achieved_kg, "completed_on": completed_on},
+        actor=actor,
+    )
+    settled = transition_record(
+        store,
+        registry,
+        "contract-milestone",
+        milestone_id,
+        "met" if met else "missed",
+        actor=actor,
+    )
+    if line is not None and achieved_kg > 0:
         update_record(
             store,
             registry,
-            "contract-milestone",
-            milestone_id,
-            {"achieved_kg": achieved_kg, "completed_on": completed_on},
+            "contract-line",
+            row_int(line, "id"),
+            {"delivered_kg": row_int(line, "delivered_kg") + achieved_kg},
             actor=actor,
         )
-        settled = transition_record(
+    credit_row = None
+    if credit.amount_cents > 0:
+        credit_row = create_record(
             store,
             registry,
-            "contract-milestone",
-            milestone_id,
-            "met" if met else "missed",
+            "service-credit",
+            {
+                "code": credit_code,
+                "contract_id": row_int(contract, "id"),
+                "milestone_id": milestone_id,
+                "kind": credit.kind,
+                "basis_cents": credit.milestone_value_cents,
+                "rate_bp": row_int(milestone, "credit_rate_bp"),
+                "amount_cents": credit.amount_cents,
+                "issued_on": completed_on,
+            },
             actor=actor,
         )
-        if line is not None and achieved_kg > 0:
-            update_record(
-                store,
-                registry,
-                "contract-line",
-                row_int(line, "id"),
-                {"delivered_kg": row_int(line, "delivered_kg") + achieved_kg},
-                actor=actor,
-            )
-        credit_row = None
-        if credit.amount_cents > 0:
-            credit_row = create_record(
-                store,
-                registry,
-                "service-credit",
-                {
-                    "code": credit_code,
-                    "contract_id": row_int(contract, "id"),
-                    "milestone_id": milestone_id,
-                    "kind": credit.kind,
-                    "basis_cents": credit.milestone_value_cents,
-                    "rate_bp": row_int(milestone, "credit_rate_bp"),
-                    "amount_cents": credit.amount_cents,
-                    "issued_on": completed_on,
-                },
-                actor=actor,
-            )
     return {"milestone": settled, "credit": credit_row, "days_late": days_late}
 
 
+@atomic
 def apply_price_review(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     code: str,
     contract_id: int,
@@ -176,39 +171,39 @@ def apply_price_review(
     }
     if price_index_id is not None:
         values["price_index_id"] = price_index_id
-    with store.transaction():
-        review = create_record(store, registry, "price-review", values, actor=actor)
-        review = transition_record(
-            store, registry, "price-review", row_int(review, "id"), "applied", actor=actor
-        )
+    review = create_record(store, registry, "price-review", values, actor=actor)
+    review = transition_record(
+        store, registry, "price-review", row_int(review, "id"), "applied", actor=actor
+    )
+    update_record(
+        store,
+        registry,
+        "contract",
+        contract_id,
+        {"price_cents_per_tonne": new_price},
+        actor=actor,
+    )
+    lines = store.query(
+        "SELECT id FROM contract_lines WHERE contract_id = ? "
+        "AND status IN ('pending', 'active') ORDER BY id",
+        (contract_id,),
+    )
+    for line in lines:
         update_record(
             store,
             registry,
-            "contract",
-            contract_id,
+            "contract-line",
+            row_int(line, "id"),
             {"price_cents_per_tonne": new_price},
             actor=actor,
         )
-        lines = store.query(
-            "SELECT id FROM contract_lines WHERE contract_id = ? "
-            "AND status IN ('pending', 'active') ORDER BY id",
-            (contract_id,),
-        )
-        for line in lines:
-            update_record(
-                store,
-                registry,
-                "contract-line",
-                row_int(line, "id"),
-                {"price_cents_per_tonne": new_price},
-                actor=actor,
-            )
     return review
 
 
+@atomic
 def sweep_contracts(
     store: Store,
-    registry: SpecRegistry,
+    registry: Registry,
     *,
     on_date: str,
     renew_within_days: int = 30,
@@ -226,17 +221,16 @@ def sweep_contracts(
     if renew_within_days < 0:
         raise ValidationError("renew_within_days must be non-negative")
     expired: Records = []
-    with store.transaction():
-        stale = store.query(
-            "SELECT id FROM contracts WHERE status = 'active' AND ends_on < ? ORDER BY ends_on, id",
-            (on_date,),
-        )
-        for row in stale:
-            expired.append(
-                transition_record(
-                    store, registry, "contract", row_int(row, "id"), "expired", actor=actor
-                )
+    stale = store.query(
+        "SELECT id FROM contracts WHERE status = 'active' AND ends_on < ? ORDER BY ends_on, id",
+        (on_date,),
+    )
+    for row in stale:
+        expired.append(
+            transition_record(
+                store, registry, "contract", row_int(row, "id"), "expired", actor=actor
             )
+        )
     renewals = store.query(
         "SELECT id, code, party_id, material_id, ends_on, price_cents_per_tonne "
         "FROM contracts WHERE status = 'active' AND ends_on >= ? "

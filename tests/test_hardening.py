@@ -20,19 +20,19 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import EntitySpec, SpecRegistry
+from sortmark.specs import EntitySpec, Registry
 from sortmark.store import Store
 from sortmark.transfer import import_data, read_import
 
 
-def seed_facility(store: Store, registry: SpecRegistry) -> int:
+def seed_facility(store: Store, registry: Registry) -> int:
     facility = create_record(
         store, registry, "facility", {"code": "MRF1", "name": "North", "city": "Leeds"}
     )
     return row_int(facility, "id")
 
 
-def test_create_cannot_start_in_a_later_status(store: Store, registry: SpecRegistry) -> None:
+def test_create_cannot_start_in_a_later_status(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(TransitionError, match="starts as active"):
         create_record(
@@ -59,7 +59,7 @@ def test_create_cannot_start_in_a_later_status(store: Store, registry: SpecRegis
     assert active["status"] == "active"
 
 
-def test_create_cannot_skip_a_gated_lifecycle(store: Store, registry: SpecRegistry) -> None:
+def test_create_cannot_skip_a_gated_lifecycle(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     schedule = create_record(
         store,
@@ -99,7 +99,7 @@ def test_entity_add_has_no_status_flag() -> None:
     assert args.action == "add"
 
 
-def test_transition_rolls_back_with_outer_transaction(store: Store, registry: SpecRegistry) -> None:
+def test_transition_rolls_back_with_outer_transaction(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(RuntimeError, match="abort"), store.transaction():
         transition_record(store, registry, "facility", facility_id, "closed")
@@ -111,7 +111,7 @@ def test_transition_rolls_back_with_outer_transaction(store: Store, registry: Sp
         transition_record(store, registry, "facility", facility_id, "closed")
 
 
-def test_update_missing_record_is_typed_not_found(store: Store, registry: SpecRegistry) -> None:
+def test_update_missing_record_is_typed_not_found(store: Store, registry: Registry) -> None:
     seed_facility(store, registry)
     with pytest.raises(NotFoundError, match="facility 9999 not found"):
         update_record(store, registry, "facility", 9999, {"city": "Hull"})
@@ -119,7 +119,7 @@ def test_update_missing_record_is_typed_not_found(store: Store, registry: SpecRe
         transition_record(store, registry, "facility", 9999, "closed")
 
 
-def test_unknown_entity_and_field_are_typed_errors(registry: SpecRegistry) -> None:
+def test_unknown_entity_and_field_are_typed_errors(registry: Registry) -> None:
     with pytest.raises(ValidationError, match="unknown entity widget"):
         registry.get("widget")
     with pytest.raises(ValidationError, match="facility has no field altitude"):
@@ -132,7 +132,7 @@ def test_unknown_entity_and_field_are_typed_errors(registry: SpecRegistry) -> No
     assert ValidationError("bad").to_dict() == {"error": "validation_error", "message": "bad"}
 
 
-def test_list_records_rejects_negative_paging(store: Store, registry: SpecRegistry) -> None:
+def test_list_records_rejects_negative_paging(store: Store, registry: Registry) -> None:
     seed_facility(store, registry)
     with pytest.raises(ValidationError, match="limit must be a non-negative integer"):
         list_records(store, registry, "facility", limit=-1)
@@ -148,7 +148,7 @@ def facility_payload(rows: list[dict[str, object]]) -> dict[str, object]:
 
 
 def test_import_rejects_missing_and_null_required_columns(
-    store: Store, registry: SpecRegistry
+    store: Store, registry: Registry
 ) -> None:
     seed_facility(store, registry)
     with pytest.raises(ValidationError, match="missing required column"):
@@ -163,7 +163,7 @@ def test_import_rejects_missing_and_null_required_columns(
     assert [(row["code"], row["city"]) for row in rows] == [("MRF1", "Leeds")]
 
 
-def test_import_duplicate_code_is_typed_and_atomic(store: Store, registry: SpecRegistry) -> None:
+def test_import_duplicate_code_is_typed_and_atomic(store: Store, registry: Registry) -> None:
     seed_facility(store, registry)
     duplicate = [
         {"id": 7, "code": "MRF7", "name": "East", "city": "York"},
@@ -176,7 +176,7 @@ def test_import_duplicate_code_is_typed_and_atomic(store: Store, registry: SpecR
 
 
 def test_read_import_bad_file_is_typed(
-    store: Store, registry: SpecRegistry, tmp_path: Path
+    store: Store, registry: Registry, tmp_path: Path
 ) -> None:
     broken = tmp_path / "broken.json"
     broken.write_text("{not json", encoding="utf-8")
