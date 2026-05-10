@@ -24,8 +24,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import EntitySpec, Registry
-from sortmark.store import Record, Store
+from sortmark.specs import EntitySpec
+from sortmark.store import Record, Registry, Store
 
 Handler = Callable[[Store, Registry, argparse.Namespace], object]
 SubParsers: TypeAlias = "argparse._SubParsersAction[argparse.ArgumentParser]"
