@@ -10,12 +10,13 @@ non-negative integer CLI flag, and so on. Adding a field kind here
 is the one place its validation and CLI type are decided.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 
-from sortmark.errors import ValidationError
+from sortmark.store import Registry as Registry
 from sortmark.validation import (
+    ValidationError,
     optional_text,
     require_cents,
     require_choice,
@@ -65,40 +66,6 @@ class EntitySpec:
 
     def allowed_transitions(self, current: str) -> tuple[str, ...]:
         return self.transitions.get(current, ())
-
-
-class Registry:
-    """All entity specs, keyed by singular name, in insert order."""
-
-    def __init__(self) -> None:
-        self._specs: dict[str, EntitySpec] = {}
-
-    def register(self, spec: EntitySpec) -> EntitySpec:
-        if spec.name in self._specs:
-            raise ValidationError(f"duplicate entity spec {spec.name}")
-        self._specs[spec.name] = spec
-        return spec
-
-    def register_all(self, specs: Iterable[EntitySpec]) -> None:
-        """Register one domain module's whole spec tuple."""
-        for spec in specs:
-            self.register(spec)
-
-    def get(self, name: str) -> EntitySpec:
-        try:
-            return self._specs[name]
-        except KeyError:
-            raise ValidationError(f"unknown entity {name}") from None
-
-    def names(self) -> tuple[str, ...]:
-        return tuple(self._specs)
-
-    def all(self) -> tuple[EntitySpec, ...]:
-        return tuple(self._specs.values())
-
-
-# Migration alias; callers move to Registry and this is removed.
-SpecRegistry = Registry
 
 
 def code_field() -> FieldSpec:

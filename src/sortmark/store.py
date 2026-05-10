@@ -9,13 +9,16 @@ no-op. Foreign keys are always on and rows come back as dicts.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
-from typing import Concatenate, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Concatenate, ParamSpec, TypeVar, cast
 
-from sortmark.errors import IntegrityError
+from sortmark.validation import IntegrityError, ValidationError
+
+if TYPE_CHECKING:
+    from sortmark.specs import EntitySpec
 
 Migration = tuple[int, Sequence[str]]
 
@@ -213,6 +216,41 @@ class Store:
 
     def foreign_key_violations(self) -> Records:
         return self.query("PRAGMA foreign_key_check")
+
+
+class Registry:
+    """All entity specs, keyed by singular name, in insert order.
+
+    The registry travels with the store through every operation
+    signature, so it lives beside it; entity specs themselves are
+    declared in :mod:`sortmark.specs`.
+    """
+
+    def __init__(self) -> None:
+        self._specs: dict[str, EntitySpec] = {}
+
+    def register(self, spec: EntitySpec) -> EntitySpec:
+        if spec.name in self._specs:
+            raise ValidationError(f"duplicate entity spec {spec.name}")
+        self._specs[spec.name] = spec
+        return spec
+
+    def register_all(self, specs: Iterable[EntitySpec]) -> None:
+        """Register one domain module's whole spec tuple."""
+        for spec in specs:
+            self.register(spec)
+
+    def get(self, name: str) -> EntitySpec:
+        try:
+            return self._specs[name]
+        except KeyError:
+            raise ValidationError(f"unknown entity {name}") from None
+
+    def names(self) -> tuple[str, ...]:
+        return tuple(self._specs)
+
+    def all(self) -> tuple[EntitySpec, ...]:
+        return tuple(self._specs.values())
 
 
 P = ParamSpec("P")
