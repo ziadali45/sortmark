@@ -8,8 +8,7 @@ touches the store: ``payments`` supplies the open invoices.
 
 from dataclasses import dataclass
 
-from sortmark.errors import ConflictError, ValidationError
-from sortmark.validation import add_days, days_between
+from sortmark.validation import ConflictError, ValidationError, add_days, days_between
 
 AGEING_BUCKETS = ("current", "1_30", "31_60", "61_90", "over_90")
 
