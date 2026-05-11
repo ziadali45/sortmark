@@ -8,8 +8,7 @@ arithmetic in :mod:`sortmark.carbon`.
 
 from sortmark.carbon import target_progress_bp, target_standing
 from sortmark.records import row_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 
 
 def grouped_rows(
