@@ -46,7 +46,6 @@ from sortmark.cli_timber import TIMBER_COMMAND_PERMISSIONS
 from sortmark.cli_tyres import TYRES_COMMAND_PERMISSIONS
 from sortmark.cli_warehouse import WAREHOUSE_COMMAND_PERMISSIONS
 from sortmark.cli_water import WATER_COMMAND_PERMISSIONS
-from sortmark.errors import SortmarkError
 from sortmark.observability import (
     COMMAND_SECONDS,
     COMMANDS,
@@ -56,6 +55,7 @@ from sortmark.observability import (
     init_error_tracking,
 )
 from sortmark.people import require_permission
+from sortmark.validation import SortmarkError
 
 COMMAND_PERMISSIONS = {
     "init": "data.admin",

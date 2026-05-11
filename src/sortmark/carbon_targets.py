@@ -6,12 +6,11 @@ from sortmark.carbon_rules import (
     target_progress_bp,
     target_standing,
 )
-from sortmark.errors import ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, row_int, transition_record, update_record
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ValidationError
 
 
 def set_carbon_target(
