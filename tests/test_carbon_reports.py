@@ -23,8 +23,7 @@ from sortmark.carbon_reports import (
     verification_summary,
 )
 from sortmark.records import create_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 
 
 def seed_report_scenario(store: Store, registry: Registry) -> int:

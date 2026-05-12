@@ -29,7 +29,7 @@ from sortmark.carbon import (
     target_progress_bp,
     target_standing,
 )
-from sortmark.errors import ValidationError
+from sortmark.validation import ValidationError
 
 
 def test_emissions_from_milli_units_and_milli_factor() -> None:
