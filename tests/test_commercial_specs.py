@@ -2,11 +2,10 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_commercial import COMMERCIAL_SPECS, register_commercial
-from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record, get_by_code, list_records, transition_record
 from sortmark.schema_commercial import COMMERCIAL_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import TransitionError, ValidationError
 
 
 @pytest.fixture()
