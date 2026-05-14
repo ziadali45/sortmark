@@ -77,8 +77,7 @@ from sortmark.schema_timber import TIMBER_MIGRATIONS
 from sortmark.schema_tyres import TYRES_MIGRATIONS
 from sortmark.schema_warehouse import WAREHOUSE_MIGRATIONS
 from sortmark.schema_water import WATER_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Migration, Store
+from sortmark.store import Migration, Registry, Store
 
 
 def build_registry() -> Registry:

@@ -22,8 +22,7 @@ from sortmark.carbon_standings import grouped_rows as _grouped_rows
 from sortmark.carbon_standings import target_standings as target_standings
 from sortmark.carbon_standings import verification_summary as verification_summary
 from sortmark.records import row_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, filter_params
+from sortmark.store import Record, Records, Registry, Store, filter_params
 
 LIVE_ACTIVITY = "status IN ('recorded', 'verified')"
 
