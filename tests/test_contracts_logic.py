@@ -38,10 +38,9 @@ from sortmark.contracts import (
     validate_weights,
     weighted_score_bp,
 )
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_contracts_specs import seed_base, seed_contract, seed_line, seed_tender
 
 
