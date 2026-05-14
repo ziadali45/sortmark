@@ -3,7 +3,6 @@ from pathlib import Path
 import pytest
 
 from sortmark.audit import AUDIT_MIGRATION, audit_counts, audit_trail, record_audit
-from sortmark.errors import ValidationError
 from sortmark.observability import (
     capture_error,
     health,
@@ -12,6 +11,7 @@ from sortmark.observability import (
     render_metrics,
 )
 from sortmark.store import Store
+from sortmark.validation import ValidationError
 
 
 def make_store(tmp_path: Path) -> Store:

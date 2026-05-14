@@ -11,8 +11,7 @@ from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, call
 from sortmark.invoicing import invoice_for_shipment
 from sortmark.payments import allocate_payment, apply_credit_note
 from sortmark.settlements import build_settlement
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _add_allocate_payment(subparsers: SubParsers) -> None:

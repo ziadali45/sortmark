@@ -8,8 +8,7 @@ kilograms times cents-per-tonne, divided by 1000, rounded half up.
 
 from sortmark.money import kg_value_cents
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
 
 
 def grade_for(contamination_bp: int, target_bp: int, reject_bp: int) -> str:
