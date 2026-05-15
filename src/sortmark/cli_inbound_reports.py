@@ -16,8 +16,7 @@ from sortmark.inbound_reports import (
     sampling_compliance,
     supplier_quality,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _supplier_quality(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
