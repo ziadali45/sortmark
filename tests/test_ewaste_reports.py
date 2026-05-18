@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.ewaste_ops import (
     accept_device_intake,
     book_cable_lot,
@@ -26,8 +25,8 @@ from sortmark.ewaste_reports import (
     shipments_by_status,
 )
 from sortmark.records import create_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ValidationError
 
 
 def seed_plant(store: Store, registry: Registry) -> int:

@@ -5,7 +5,6 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_finance import register_finance
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.finance import (
     activate_budget,
     allocate_to_cost_centres,
@@ -49,8 +48,8 @@ from sortmark.finance_reports import (
 )
 from sortmark.records import create_record, get_record, list_records, row_int, transition_record
 from sortmark.schema_finance import FINANCE_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 @pytest.fixture()
