@@ -50,8 +50,7 @@ from sortmark.lab_reports import (
     sample_status_totals,
     turnaround_by_material,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _add_sample_ops(subparsers: SubParsers) -> None:

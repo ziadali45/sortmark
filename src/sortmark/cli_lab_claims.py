@@ -21,8 +21,7 @@ from sortmark.lab_claims import (
     settle_claim,
     verify_claim_evidence,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _valuation(store: Store, registry: Registry, args: argparse.Namespace) -> Record:

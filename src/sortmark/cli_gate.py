@@ -9,8 +9,7 @@ import argparse
 
 from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, facility_arg, id_handler
 from sortmark.gate import check_in_vehicle, check_out_vehicle, issue_gate_pass, revoke_gate_pass
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 from sortmark.visitors import sign_in_visitor, sign_out_visitor
 
 

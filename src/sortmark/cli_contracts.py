@@ -42,8 +42,7 @@ from sortmark.contracts import (
     score_tender_bids,
     sign_amendment,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _score_tender(store: Store, registry: Registry, args: argparse.Namespace) -> Record:

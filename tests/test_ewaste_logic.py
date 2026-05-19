@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.ewaste import (
     battery_disposal_fee_cents,
     battery_hazard_class,
@@ -32,6 +31,7 @@ from sortmark.ewaste import (
     shipment_value_per_kg_cents,
     yield_verdict,
 )
+from sortmark.validation import ValidationError
 
 
 def test_expected_recovery_and_intake_value_exact() -> None:
