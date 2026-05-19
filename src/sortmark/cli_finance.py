@@ -50,8 +50,7 @@ from sortmark.finance_reports import (
     finance_summary,
     run_depreciation,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 FINANCE_COMMAND_PERMISSIONS = {
     "approve-budget": "finance.write",

@@ -5,8 +5,7 @@ import argparse
 from sortmark.cli_common import CommandArg, SubParsers, add_domain_command
 from sortmark.energy import bill_variance, certificate_remaining_kwh
 from sortmark.records import get_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _bill_variance(store: Store, registry: Registry, bill_id: int) -> Record:

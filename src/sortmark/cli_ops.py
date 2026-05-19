@@ -32,8 +32,7 @@ from sortmark.residue import (
     reject_residue_load,
 )
 from sortmark.shifts import schedule_shift
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _add_schedule_shift(subparsers: SubParsers) -> None:
