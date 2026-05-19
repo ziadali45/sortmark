@@ -38,8 +38,7 @@ from sortmark.organics import (
     start_curing,
 )
 from sortmark.organics_reports import organics_report
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 ORGANICS_COMMAND_PERMISSIONS = {
     "accept-feedstock": "organics.write",

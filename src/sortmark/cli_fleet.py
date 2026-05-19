@@ -35,8 +35,7 @@ from sortmark.fleet_reports import (
     tank_levels,
     tyre_alerts,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 FLEET_COMMAND_PERMISSIONS = {
     "receive-fuel-delivery": "fleet.write",
