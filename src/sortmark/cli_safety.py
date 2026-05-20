@@ -52,8 +52,7 @@ from sortmark.safety_reports import (
     safety_summary,
     trainings_expiring,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def _expire(store: Store, registry: Registry, args: argparse.Namespace) -> Record:
