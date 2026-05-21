@@ -7,10 +7,9 @@ once. Tender, contract and amendment operations live in
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.validation import require_percent_bp
+from sortmark.validation import ValidationError, require_percent_bp
 
 
 def validate_weights(
