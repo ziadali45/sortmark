@@ -14,8 +14,7 @@ from sortmark.compliance import (
     shortfall_kg,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 
 
 def accreditation_report(store: Store, registry: Registry, on_date: str) -> Records:
