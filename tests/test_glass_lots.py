@@ -3,11 +3,10 @@
 import pytest
 
 from glass_seed import seed_base, seed_bunker
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass_ops import receive_cullet_lot, run_colour_sort
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 def receive(
