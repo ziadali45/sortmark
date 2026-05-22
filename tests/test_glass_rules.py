@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.glass import (
     bunker_fill_bp,
     bunker_headroom_kg,
@@ -22,6 +21,7 @@ from sortmark.glass import (
     validate_colour_mix,
     validate_sort_balance,
 )
+from sortmark.validation import ValidationError
 
 
 def test_colour_mix_must_sum_to_whole_lot() -> None:
