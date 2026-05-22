@@ -3,7 +3,6 @@
 import pytest
 
 from glass_seed import seed_base, seed_bunker
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass_ops import (
     feed_furnace_batch,
     receive_cullet_lot,
@@ -11,8 +10,8 @@ from sortmark.glass_ops import (
     void_furnace_feed,
 )
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 def accepted_lot(
