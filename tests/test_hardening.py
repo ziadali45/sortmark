@@ -5,13 +5,6 @@ from pathlib import Path
 import pytest
 
 from sortmark.cli import build_parser
-from sortmark.errors import (
-    IntegrityError,
-    NotFoundError,
-    SortmarkError,
-    TransitionError,
-    ValidationError,
-)
 from sortmark.records import (
     create_record,
     get_record,
@@ -23,6 +16,13 @@ from sortmark.records import (
 from sortmark.specs import EntitySpec, Registry
 from sortmark.store import Store
 from sortmark.transfer import import_data, read_import
+from sortmark.validation import (
+    IntegrityError,
+    NotFoundError,
+    SortmarkError,
+    TransitionError,
+    ValidationError,
+)
 
 
 def seed_facility(store: Store, registry: Registry) -> int:
