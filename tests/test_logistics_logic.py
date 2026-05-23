@@ -15,7 +15,6 @@ from sortmark.dispatch import (
     remove_bale,
     start_loading,
 )
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.export_docs import (
     checklist_status,
     create_export_checklist,
@@ -48,8 +47,8 @@ from sortmark.logistics_reports import (
     unit_status_totals,
 )
 from sortmark.records import create_record, get_record, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_logistics_specs import seed_base, seed_carrier
 
 
