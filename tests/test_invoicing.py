@@ -1,7 +1,6 @@
 from sortmark.invoicing import invoice_for_shipment, invoice_total_cents, tax_cents
 from sortmark.records import create_record, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 
 
 def test_tax_exact() -> None:

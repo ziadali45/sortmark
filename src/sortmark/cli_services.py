@@ -43,8 +43,7 @@ from sortmark.services_reports import (
     sweep_services,
     uniform_balances,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 SERVICES_COMMAND_PERMISSIONS = {
     "generate-due-visits": "services.write",

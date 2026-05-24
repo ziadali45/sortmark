@@ -7,7 +7,6 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.cli_lab import add_lab_commands
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import (
     bp_to_ppm,
     claim_valuation,
@@ -61,8 +60,8 @@ from sortmark.lab_reports import (
 )
 from sortmark.lab_reports import test_status_totals as lab_test_status_totals
 from sortmark.records import create_record, get_record, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_lab_specs import seed_base, seed_limit, seed_sample
 
 
