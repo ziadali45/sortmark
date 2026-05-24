@@ -17,8 +17,7 @@ from sortmark.cli_common import (
     code_arg,
     id_handler,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 from sortmark.warehouse import (
     book_loading_slot,
     move_stock,

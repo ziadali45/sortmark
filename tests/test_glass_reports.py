@@ -22,8 +22,7 @@ from sortmark.glass_reports import (
     target_standings,
 )
 from sortmark.records import create_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 
 
 def seed_scenario(store: Store, registry: Registry) -> tuple[int, int, int]:

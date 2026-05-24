@@ -12,7 +12,6 @@ import argparse
 from dataclasses import asdict
 
 from sortmark.cli_common import CommandArg, SubParsers, add_domain_command, code_arg, id_handler
-from sortmark.errors import ValidationError
 from sortmark.procurement import (
     MatchDecision,
     OrderTotals,
@@ -34,8 +33,8 @@ from sortmark.procurement_reports import (
     requisition_pipeline,
     supplier_spend,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
+from sortmark.validation import ValidationError
 
 PROCUREMENT_COMMAND_PERMISSIONS = {
     "submit-requisition": "procurement.write",

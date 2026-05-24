@@ -16,8 +16,7 @@ from sortmark.collections import (
     yield_bp,
 )
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import require_date
 
 

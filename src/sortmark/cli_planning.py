@@ -44,8 +44,7 @@ from sortmark.planning_reports import (
     score_forecast,
     sweep_reservations,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 PLANNING_COMMAND_PERMISSIONS = {
     "plan-blockers": "report.view",

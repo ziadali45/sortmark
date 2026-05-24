@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.glass import (
     batch_total_kg,
     contamination_deduction_cents,
@@ -14,6 +13,7 @@ from sortmark.glass import (
     target_needed_kg,
     virgin_displaced_kg,
 )
+from sortmark.validation import ValidationError
 
 
 def test_contamination_deduction_excess_and_cap() -> None:
