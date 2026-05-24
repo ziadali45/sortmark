@@ -5,7 +5,6 @@ import pytest
 from glass_seed import seed_base, seed_facility
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_glass import GLASS_SPECS
-from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import (
     create_record,
     get_by_code,
@@ -15,8 +14,8 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_glass import GLASS_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, TransitionError, ValidationError
 
 
 def test_glass_specs_registered_with_migrations() -> None:

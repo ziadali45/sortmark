@@ -5,7 +5,6 @@ import pytest
 from glass_seed import seed_base, seed_bunker
 from sortmark.audit import audit_trail
 from sortmark.domain_people import PERMISSIONS
-from sortmark.errors import ConflictError
 from sortmark.glass_dispatch import (
     close_glass_target,
     deliver_cullet_shipment,
@@ -13,8 +12,8 @@ from sortmark.glass_dispatch import (
     void_cullet_shipment,
 )
 from sortmark.records import create_record, get_record, row_int, update_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError
 
 
 def stocked_bunker(store: Store, registry: Registry) -> tuple[int, int]:
