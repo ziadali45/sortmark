@@ -6,7 +6,6 @@ new capability to a role is a record update, not a code change.
 The wildcard ``*`` grants every permission.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.specs import (
     EntitySpec,
     FieldSpec,
@@ -26,7 +25,7 @@ from sortmark.specs import (
     status_field,
     text_field,
 )
-from sortmark.validation import optional_text, require_text
+from sortmark.validation import ValidationError, optional_text, require_text
 
 PERMISSIONS = (
     "user.admin",

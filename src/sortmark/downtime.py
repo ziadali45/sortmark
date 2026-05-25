@@ -7,12 +7,11 @@ engine in single transactions, so recording an event also
 accumulates its duration onto a linked work order as one unit.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
 from sortmark.records import create_record, drop_none, get_record, transition_record, update_record
 from sortmark.records import row_int as _row_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 def availability_bp(planned_minutes: int, downtime_minutes: int) -> int:
