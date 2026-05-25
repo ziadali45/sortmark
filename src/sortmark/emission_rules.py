@@ -10,8 +10,8 @@ parameter escalate to an incident-worthy flag.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
+from sortmark.validation import ValidationError
 
 WARNING_BP = 8_000
 SEVERE_BP = 15_000
