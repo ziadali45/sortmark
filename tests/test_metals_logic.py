@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.metals import (
     bale_density_kg_per_m3,
     bale_density_verdict,
@@ -26,6 +25,7 @@ from sortmark.metals import (
     target_shortfall_kg,
     target_verdict,
 )
+from sortmark.validation import ValidationError
 
 
 def test_ferrous_split_rounds_half_up_once() -> None:

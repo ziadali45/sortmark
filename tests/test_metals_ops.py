@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.metals import accept_metal_lot, record_eddy_run, record_magnet_run
 from sortmark.metals_trading import (
     activate_metal_grade,
@@ -12,8 +11,8 @@ from sortmark.metals_trading import (
     complete_shear_order,
 )
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, TransitionError, ValidationError
 
 
 def seed_facility(store: Store, registry: Registry) -> int:
