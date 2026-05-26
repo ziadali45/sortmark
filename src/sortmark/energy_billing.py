@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.validation import ValidationError
 
 
 @dataclass(frozen=True)
