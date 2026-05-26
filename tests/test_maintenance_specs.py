@@ -4,11 +4,10 @@ import pytest
 
 from sortmark.app import build_registry
 from sortmark.domain_maintenance import MAINTENANCE_SPECS, register_maintenance
-from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import create_record, list_records, transition_record, update_record
 from sortmark.schema_maintenance import MAINTENANCE_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import TransitionError, ValidationError
 
 
 def seed_plant(store: Store, registry: Registry) -> dict[str, int]:
