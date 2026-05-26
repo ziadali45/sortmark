@@ -4,12 +4,11 @@ import pytest
 
 from sortmark.audit import audit_counts, audit_trail
 from sortmark.domain_people import PERMISSIONS
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.metals import accept_metal_lot, record_magnet_run
 from sortmark.metals_trading import bale_metal
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_metals_ops import seed_facility, seed_grade, seed_lot
 
 
