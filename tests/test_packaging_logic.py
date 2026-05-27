@@ -8,7 +8,6 @@ import pytest
 from tests.test_packaging_specs import packaging_registry, packaging_store, seed_base, seed_item
 
 from sortmark.cli_packaging import PACKAGING_COMMAND_PERMISSIONS, add_packaging_commands
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.packaging import (
     count_variance,
     credit_supplier_return,
@@ -30,8 +29,8 @@ from sortmark.packaging import (
 )
 from sortmark.packaging_reports import packaging_report
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 @pytest.fixture()
