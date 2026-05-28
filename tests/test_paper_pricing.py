@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.paper import (
     bale_purchase_cents,
     gram_value_cents,
@@ -10,6 +9,7 @@ from sortmark.paper import (
     prohibitives_deduction_cents,
     reject_disposal_cents,
 )
+from sortmark.validation import ValidationError
 
 
 def test_gram_value_rounds_half_up_once() -> None:
