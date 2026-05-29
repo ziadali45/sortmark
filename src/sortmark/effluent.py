@@ -10,7 +10,7 @@ calendar arithmetic on the sampled date.
 
 from sortmark.emission_rules import utilisation_bp
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.store import Record, Records, Registry, Store
+from sortmark.store import Record, Records, Registry, Store, atomic
 from sortmark.validation import ValidationError, add_days
 
 PH_MIN_MILLI = 6_500
@@ -61,6 +61,7 @@ def retest_due_on(sampled_on: str, classification: str) -> str:
     return add_days("sampled_on", sampled_on, days)
 
 
+@atomic
 def assess_sample(
     store: Store,
     registry: Registry,
@@ -82,14 +83,14 @@ def assess_sample(
     )
     target = "noncompliant" if classification == "noncompliant" else "compliant"
     due = retest_due_on(str(sample["sampled_on"]), classification)
-    with store.transaction():
-        transition_record(store, registry, "effluent-sample", sample_id, target, actor=actor)
-        updated = update_record(
-            store, registry, "effluent-sample", sample_id, {"retest_due_on": due}, actor=actor
-        )
+    transition_record(store, registry, "effluent-sample", sample_id, target, actor=actor)
+    updated = update_record(
+        store, registry, "effluent-sample", sample_id, {"retest_due_on": due}, actor=actor
+    )
     return updated, classification
 
 
+@atomic
 def record_sample(
     store: Store,
     registry: Registry,
@@ -103,9 +104,8 @@ def record_sample(
         int(str(values.get("value_milli", 0))),
         int(str(values.get("limit_milli", 0))),
     )
-    with store.transaction():
-        sample = create_record(store, registry, "effluent-sample", dict(values), actor=actor)
-        return assess_sample(store, registry, row_int(sample, "id"), actor=actor)
+    sample = create_record(store, registry, "effluent-sample", dict(values), actor=actor)
+    return assess_sample(store, registry, row_int(sample, "id"), actor=actor)
 
 
 def schedule_retest(
