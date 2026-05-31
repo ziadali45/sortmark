@@ -28,10 +28,11 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.store import Record, Records, Registry, Store
+from sortmark.store import Record, Records, Registry, Store, atomic
 from sortmark.validation import ConflictError, ValidationError, require_date, require_text
 
 
+@atomic
 def approve_bill(
     store: Store, registry: Registry, bill_id: int, *, actor: str = "cli"
 ) -> Record:
@@ -39,17 +40,16 @@ def approve_bill(
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) != "reconciled":
         raise ConflictError(f"bill {bill['code']} is {bill['status']}, not reconciled")
-    with store.transaction():
-        return transition_record(store, registry, "utility-bill", bill_id, "approved", actor=actor)
+    return transition_record(store, registry, "utility-bill", bill_id, "approved", actor=actor)
 
 
+@atomic
 def pay_bill(store: Store, registry: Registry, bill_id: int, *, actor: str = "cli") -> Record:
     """Mark an approved bill paid; disputed bills never pay."""
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) != "approved":
         raise ConflictError(f"bill {bill['code']} is {bill['status']}, not approved")
-    with store.transaction():
-        return transition_record(store, registry, "utility-bill", bill_id, "paid", actor=actor)
+    return transition_record(store, registry, "utility-bill", bill_id, "paid", actor=actor)
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,7 @@ class AllocationShare:
     line_id: int | None = None
 
 
+@atomic
 def allocate_bill(
     store: Store,
     registry: Registry,
@@ -89,35 +90,33 @@ def allocate_bill(
     kwh = allocate_largest_remainder(row_int(bill, "metered_kwh"), weights)
     share_bp = share_bp_of_weights(weights)
     posted: Records = []
-    with store.transaction():
-        for share, centre, cent, kilo, bp in zip(
-            shares, centres, cents, kwh, share_bp, strict=True
-        ):
-            values: Record = {
-                "code": share.code,
-                "bill_id": bill_id,
-                "cost_centre": centre,
-                "weight": share.weight,
-                "share_bp": bp,
-                "allocated_kwh": kilo,
-                "allocated_cents": cent,
-            }
-            if share.line_id is not None:
-                values["line_id"] = share.line_id
-            created = create_record(store, registry, "energy-allocation", values, actor=actor)
-            posted.append(
-                transition_record(
-                    store,
-                    registry,
-                    "energy-allocation",
-                    row_int(created, "id"),
-                    "posted",
-                    actor=actor,
-                )
+    for share, centre, cent, kilo, bp in zip(shares, centres, cents, kwh, share_bp, strict=True):
+        values: Record = {
+            "code": share.code,
+            "bill_id": bill_id,
+            "cost_centre": centre,
+            "weight": share.weight,
+            "share_bp": bp,
+            "allocated_kwh": kilo,
+            "allocated_cents": cent,
+        }
+        if share.line_id is not None:
+            values["line_id"] = share.line_id
+        created = create_record(store, registry, "energy-allocation", values, actor=actor)
+        posted.append(
+            transition_record(
+                store,
+                registry,
+                "energy-allocation",
+                row_int(created, "id"),
+                "posted",
+                actor=actor,
             )
+        )
     return posted
 
 
+@atomic
 def record_demand_event(
     store: Store,
     registry: Registry,
@@ -144,23 +143,22 @@ def record_demand_event(
         excess_demand_bp=excess_demand_bp,
     )
     charge = total - min(peak_kw, contracted_kw) * demand_cents_per_kw
-    with store.transaction():
-        return create_record(
-            store,
-            registry,
-            "demand-event",
-            {
-                "code": code,
-                "meter_id": meter_id,
-                "occurred_on": occurred_on,
-                "peak_kw": peak_kw,
-                "contracted_kw": contracted_kw,
-                "excess_kw": excess_kw,
-                "duration_minutes": duration_minutes,
-                "charge_cents": charge,
-            },
-            actor=actor,
-        )
+    return create_record(
+        store,
+        registry,
+        "demand-event",
+        {
+            "code": code,
+            "meter_id": meter_id,
+            "occurred_on": occurred_on,
+            "peak_kw": peak_kw,
+            "contracted_kw": contracted_kw,
+            "excess_kw": excess_kw,
+            "duration_minutes": duration_minutes,
+            "charge_cents": charge,
+        },
+        actor=actor,
+    )
 
 
 def retire_certificate(
