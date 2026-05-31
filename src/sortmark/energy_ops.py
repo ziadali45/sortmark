@@ -161,6 +161,7 @@ def record_demand_event(
     )
 
 
+@atomic
 def retire_certificate(
     store: Store,
     registry: Registry,
@@ -186,22 +187,22 @@ def retire_certificate(
     if kwh > remaining:
         raise ConflictError(f"certificate {cert['code']} has {remaining} kWh remaining, not {kwh}")
     retired = row_int(cert, "retired_kwh") + kwh
-    with store.transaction():
-        updated = update_record(
-            store,
-            registry,
-            "renewable-certificate",
-            certificate_id,
-            {"retired_kwh": retired, "retired_on": retired_on},
-            actor=actor,
+    updated = update_record(
+        store,
+        registry,
+        "renewable-certificate",
+        certificate_id,
+        {"retired_kwh": retired, "retired_on": retired_on},
+        actor=actor,
+    )
+    if retired == row_int(cert, "quantity_kwh"):
+        updated = transition_record(
+            store, registry, "renewable-certificate", certificate_id, "retired", actor=actor
         )
-        if retired == row_int(cert, "quantity_kwh"):
-            updated = transition_record(
-                store, registry, "renewable-certificate", certificate_id, "retired", actor=actor
-            )
     return updated
 
 
+@atomic
 def post_carbon_entry(
     store: Store,
     registry: Registry,
@@ -222,29 +223,29 @@ def post_carbon_entry(
         processed_kg=processed_kg,
         emission_factor_g_per_kwh=emission_factor_g_per_kwh,
     )
-    with store.transaction():
-        created = create_record(
-            store,
-            registry,
-            "carbon-entry",
-            {
-                "code": code,
-                "facility_id": facility_id,
-                "period_start": period_start,
-                "period_end": period_end,
-                "energy_kwh": energy_kwh,
-                "processed_kg": processed_kg,
-                "emission_factor_g_per_kwh": emission_factor_g_per_kwh,
-                "co2_grams": figures.co2_grams,
-                "intensity_g_per_tonne": figures.intensity_g_per_tonne,
-            },
-            actor=actor,
-        )
-        return transition_record(
-            store, registry, "carbon-entry", row_int(created, "id"), "posted", actor=actor
-        )
+    created = create_record(
+        store,
+        registry,
+        "carbon-entry",
+        {
+            "code": code,
+            "facility_id": facility_id,
+            "period_start": period_start,
+            "period_end": period_end,
+            "energy_kwh": energy_kwh,
+            "processed_kg": processed_kg,
+            "emission_factor_g_per_kwh": emission_factor_g_per_kwh,
+            "co2_grams": figures.co2_grams,
+            "intensity_g_per_tonne": figures.intensity_g_per_tonne,
+        },
+        actor=actor,
+    )
+    return transition_record(
+        store, registry, "carbon-entry", row_int(created, "id"), "posted", actor=actor
+    )
 
 
+@atomic
 def sweep_expired_certificates(
     store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
 ) -> Record:
@@ -252,11 +253,10 @@ def sweep_expired_certificates(
     require_date("on_date", on_date)
     held = list_all_records(store, registry, "renewable-certificate", filters={"status": "held"})
     expired = [row for row in held if str(row["expires_on"]) < on_date]
-    with store.transaction():
-        for row in expired:
-            transition_record(
-                store, registry, "renewable-certificate", row_int(row, "id"), "expired", actor=actor
-            )
+    for row in expired:
+        transition_record(
+            store, registry, "renewable-certificate", row_int(row, "id"), "expired", actor=actor
+        )
     return {
         "on_date": on_date,
         "expired": len(expired),
@@ -264,6 +264,7 @@ def sweep_expired_certificates(
     }
 
 
+@atomic
 def replace_meter(
     store: Store,
     registry: Registry,
@@ -282,22 +283,21 @@ def replace_meter(
     meter = get_record(store, registry, "energy-meter", meter_id)
     if str(meter["status"]) == "retired":
         raise ConflictError(f"meter {meter['code']} is already retired")
-    with store.transaction():
-        transition_record(store, registry, "energy-meter", meter_id, "retired", actor=actor)
-        return create_record(
-            store,
-            registry,
-            "energy-meter",
-            {
-                "code": code,
-                "facility_id": row_int(meter, "facility_id"),
-                "utility": str(meter["utility"]),
-                "name": name,
-                "serial_ref": serial_ref,
-                "rollover_modulus_kwh": row_int(meter, "rollover_modulus_kwh"),
-                "multiplier": row_int(meter, "multiplier"),
-                "contracted_kw": row_int(meter, "contracted_kw"),
-                "installed_on": installed_on,
-            },
-            actor=actor,
-        )
+    transition_record(store, registry, "energy-meter", meter_id, "retired", actor=actor)
+    return create_record(
+        store,
+        registry,
+        "energy-meter",
+        {
+            "code": code,
+            "facility_id": row_int(meter, "facility_id"),
+            "utility": str(meter["utility"]),
+            "name": name,
+            "serial_ref": serial_ref,
+            "rollover_modulus_kwh": row_int(meter, "rollover_modulus_kwh"),
+            "multiplier": row_int(meter, "multiplier"),
+            "contracted_kw": row_int(meter, "contracted_kw"),
+            "installed_on": installed_on,
+        },
+        actor=actor,
+    )
