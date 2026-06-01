@@ -1,11 +1,10 @@
 import pytest
 
 from sortmark.bales import grade_bale, grade_for, price_shipment, shipment_value_cents
-from sortmark.errors import ValidationError
 from sortmark.loads import acceptance_decision, net_weight_kg, process_load, receive_load
 from sortmark.records import create_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ValidationError
 
 
 def seed(store: Store, registry: Registry) -> dict[str, int]:

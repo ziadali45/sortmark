@@ -7,7 +7,6 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_metals import METALS_SPECS
-from sortmark.errors import TransitionError, ValidationError
 from sortmark.records import (
     create_record,
     get_by_code,
@@ -17,8 +16,8 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_metals import METALS_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import TransitionError, ValidationError
 
 
 @pytest.fixture()
