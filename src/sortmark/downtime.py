@@ -7,12 +7,11 @@ engine in single transactions, so recording an event also
 accumulates its duration onto a linked work order as one unit.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
 from sortmark.records import create_record, drop_none, get_record, transition_record, update_record
 from sortmark.records import row_int as _row_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError
 
 
 def availability_bp(planned_minutes: int, downtime_minutes: int) -> int:
@@ -68,6 +67,7 @@ def downtime_end_minute(start_minute: int, duration_minutes: int) -> int:
     return (start_minute + duration_minutes) % 1440
 
 
+@atomic
 def record_downtime(
     store: Store,
     registry: Registry,
@@ -95,17 +95,16 @@ def record_downtime(
         order = get_record(store, registry, "work-order", _row_int(prepared, "work_order_id"))
         if _row_int(order, "equipment_id") != _row_int(prepared, "equipment_id"):
             raise ConflictError("downtime equipment does not match the work order")
-    with store.transaction():
-        event = create_record(store, registry, "downtime-event", prepared, actor=actor)
-        if order is not None:
-            update_record(
-                store,
-                registry,
-                "work-order",
-                _row_int(order, "id"),
-                {"downtime_minutes": _row_int(order, "downtime_minutes") + duration},
-                actor=actor,
-            )
+    event = create_record(store, registry, "downtime-event", prepared, actor=actor)
+    if order is not None:
+        update_record(
+            store,
+            registry,
+            "work-order",
+            _row_int(order, "id"),
+            {"downtime_minutes": _row_int(order, "downtime_minutes") + duration},
+            actor=actor,
+        )
     result = dict(event)
     result["end_minute"] = downtime_end_minute(_row_int(event, "start_minute"), duration)
     if planned > 0:

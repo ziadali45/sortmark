@@ -15,8 +15,7 @@ from sortmark.paper_reports import (
     shipment_status_totals,
 )
 from sortmark.records import row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 
 
 def seed_full(store: Store, registry: Registry) -> tuple[int, int]:

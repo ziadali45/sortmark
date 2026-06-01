@@ -5,11 +5,10 @@ from typing import cast
 import pytest
 
 from paper_seed import seed_bale, seed_base
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.paper_ops import receive_paper_bale, record_moisture_test
 from sortmark.records import create_record, get_record, list_records, row_int, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 def test_receive_bale_accepts_and_prices_dry_corrected(
