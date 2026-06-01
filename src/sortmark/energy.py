@@ -26,7 +26,6 @@ from sortmark.energy_billing import demand_charge_cents as demand_charge_cents
 from sortmark.energy_billing import expected_bill_cents as expected_bill_cents
 from sortmark.energy_billing import load_factor_bp as load_factor_bp
 from sortmark.energy_billing import standing_charge_cents as standing_charge_cents
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
 from sortmark.records import (
@@ -37,9 +36,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import days_between, require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, days_between, require_date
 
 __all__ = [
     "CarbonFigures",
@@ -170,22 +168,21 @@ def _record_reading(
             rollover_modulus_kwh=row_int(meter, "rollover_modulus_kwh"),
             multiplier=row_int(meter, "multiplier"),
         )
-    with store.transaction():
-        return create_record(
-            store,
-            registry,
-            "meter-reading",
-            {
-                "code": code,
-                "meter_id": meter_id,
-                "read_on": read_on,
-                "register_kwh": register_kwh,
-                "previous_register_kwh": previous_register,
-                "consumption_kwh": consumption,
-                "kind": kind,
-            },
-            actor=actor,
-        )
+    return create_record(
+        store,
+        registry,
+        "meter-reading",
+        {
+            "code": code,
+            "meter_id": meter_id,
+            "read_on": read_on,
+            "register_kwh": register_kwh,
+            "previous_register_kwh": previous_register,
+            "consumption_kwh": consumption,
+            "kind": kind,
+        },
+        actor=actor,
+    )
 
 
 @atomic
@@ -220,6 +217,7 @@ def metered_kwh(
     )
 
 
+@atomic
 def activate_tariff(
     store: Store, registry: Registry, tariff_id: int, *, actor: str = "cli"
 ) -> Record:
@@ -233,26 +231,24 @@ def activate_tariff(
     others = list_all_records(
         store, registry, "utility-tariff", filters={"facility_id": facility_id}
     )
-    with store.transaction():
-        for other in others:
-            if (
-                row_int(other, "id") != tariff_id
-                and str(other["utility"]) == str(tariff["utility"])
-                and str(other["status"]) == "active"
-            ):
-                transition_record(
-                    store,
-                    registry,
-                    "utility-tariff",
-                    row_int(other, "id"),
-                    "retired",
-                    actor=actor,
-                )
-        return transition_record(
-            store, registry, "utility-tariff", tariff_id, "active", actor=actor
-        )
+    for other in others:
+        if (
+            row_int(other, "id") != tariff_id
+            and str(other["utility"]) == str(tariff["utility"])
+            and str(other["status"]) == "active"
+        ):
+            transition_record(
+                store,
+                registry,
+                "utility-tariff",
+                row_int(other, "id"),
+                "retired",
+                actor=actor,
+            )
+    return transition_record(store, registry, "utility-tariff", tariff_id, "active", actor=actor)
 
 
+@atomic
 def reconcile_bill(
     store: Store,
     registry: Registry,
@@ -298,20 +294,19 @@ def reconcile_bill(
     )
     variance_cents, variance_bp = bill_variance(row_int(bill, "billed_cents"), expected.total_cents)
     target = "reconciled" if abs(variance_bp) <= tolerance_bp else "disputed"
-    with store.transaction():
-        update_record(
-            store,
-            registry,
-            "utility-bill",
-            bill_id,
-            {
-                "metered_kwh": metered,
-                "expected_cents": expected.total_cents,
-                "variance_cents": variance_cents,
-                "variance_bp": variance_bp,
-            },
-            actor=actor,
-        )
-        if str(bill["status"]) == target:
-            return get_record(store, registry, "utility-bill", bill_id)
-        return transition_record(store, registry, "utility-bill", bill_id, target, actor=actor)
+    update_record(
+        store,
+        registry,
+        "utility-bill",
+        bill_id,
+        {
+            "metered_kwh": metered,
+            "expected_cents": expected.total_cents,
+            "variance_cents": variance_cents,
+            "variance_bp": variance_bp,
+        },
+        actor=actor,
+    )
+    if str(bill["status"]) == target:
+        return get_record(store, registry, "utility-bill", bill_id)
+    return transition_record(store, registry, "utility-bill", bill_id, target, actor=actor)

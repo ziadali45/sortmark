@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.money import (
     bp_share_cents,
     div_half_up,
@@ -11,6 +10,7 @@ from sortmark.money import (
     require_positive,
     share_bp,
 )
+from sortmark.validation import ValidationError
 
 
 def test_div_half_up_rounds_half_away_from_zero() -> None:

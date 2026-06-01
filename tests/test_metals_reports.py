@@ -10,8 +10,7 @@ from sortmark.metals_reports import (
     target_standings,
 )
 from sortmark.records import create_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 
 
 def seed_facility(store: Store, registry: Registry) -> int:
