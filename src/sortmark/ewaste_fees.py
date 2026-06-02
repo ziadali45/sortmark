@@ -1,9 +1,8 @@
 """E-waste fees: destruction pricing and shipment netting."""
 
 from sortmark.domain_ewaste import DESTRUCTION_METHODS
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.validation import require_choice
+from sortmark.validation import ValidationError, require_choice
 from sortmark.validation import require_percent_bp as _require_bp
 
 # Data destruction fee by method, cents per unit. Shredding is
