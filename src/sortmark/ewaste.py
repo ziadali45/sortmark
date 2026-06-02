@@ -10,7 +10,6 @@ Operations live in :mod:`sortmark.ewaste_ops`; reports in
 """
 
 from sortmark.domain_ewaste import BOARD_GRADES, CABLE_TYPES, DEVICE_CATEGORIES, HAZARDOUS_KINDS
-from sortmark.errors import ValidationError
 from sortmark.ewaste_battery import CHEMISTRY_RISK as CHEMISTRY_RISK
 from sortmark.ewaste_battery import HAZARD_DISPOSAL_CENTS_PER_KG as HAZARD_DISPOSAL_CENTS_PER_KG
 from sortmark.ewaste_battery import battery_disposal_fee_cents as battery_disposal_fee_cents
@@ -26,7 +25,7 @@ from sortmark.ewaste_fees import shipment_handling_cents as shipment_handling_ce
 from sortmark.ewaste_fees import shipment_net_cents as shipment_net_cents
 from sortmark.ewaste_fees import shipment_value_per_kg_cents as shipment_value_per_kg_cents
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.validation import require_choice
+from sortmark.validation import ValidationError, require_choice
 from sortmark.validation import require_percent_bp as _require_bp
 
 # Share of an intake's gross grams expected back as saleable
