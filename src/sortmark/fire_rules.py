@@ -1,8 +1,7 @@
 """Fire prevention rules: zones, extinguishers, alarms, thermal."""
 
-from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp, require_non_negative, require_positive
-from sortmark.validation import add_days, days_between
+from sortmark.validation import ValidationError, add_days, days_between
 
 RATING_WEIGHTS = {"low": 1, "medium": 2, "high": 4}
 SERVICE_INTERVAL_DAYS = {"water": 365, "foam": 365, "co2": 365, "dry_powder": 365}
