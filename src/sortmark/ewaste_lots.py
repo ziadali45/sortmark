@@ -6,7 +6,6 @@ exact figures come from :mod:`sortmark.ewaste`.
 """
 
 from sortmark.domain_ewaste import CABLE_TYPES
-from sortmark.errors import ConflictError
 from sortmark.ewaste import (
     cable_price_cents_per_kg,
     cable_value_cents,
@@ -22,9 +21,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_choice
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_choice
 
 
 def batch_at_facility(
