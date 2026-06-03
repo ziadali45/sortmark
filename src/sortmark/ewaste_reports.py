@@ -10,8 +10,7 @@ from sortmark.ewaste import recovery_yield_bp, yield_verdict
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int
 from sortmark.records import summary_int as _sum_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import days_between, require_date
 
 
