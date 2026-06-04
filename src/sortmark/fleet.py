@@ -9,7 +9,6 @@ the register exactly as they were. Reports live in
 :mod:`sortmark.fleet_reports`.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.fleet_rules import EXPIRING_WITHIN_DAYS as EXPIRING_WITHIN_DAYS
 from sortmark.fleet_rules import INSPECTION_PASS_BP as INSPECTION_PASS_BP
 from sortmark.fleet_rules import LEGAL_TREAD_MM_X10 as LEGAL_TREAD_MM_X10
@@ -33,9 +32,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date
 
 
 @atomic
