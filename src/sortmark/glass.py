@@ -7,7 +7,6 @@ Transactional operations live in :mod:`sortmark.glass_ops`;
 reports live in :mod:`sortmark.glass_reports`.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.glass_colour import DOMINANT_COLOUR_MIN_BP as DOMINANT_COLOUR_MIN_BP
 from sortmark.glass_colour import GRADE_COLOURS as GRADE_COLOURS
 from sortmark.glass_colour import GRADE_LIMITS_BP as GRADE_LIMITS_BP
@@ -26,6 +25,7 @@ from sortmark.money import (
     require_positive,
 )
 from sortmark.money import require_bp as require_bp
+from sortmark.validation import ValidationError
 
 _require_bp = require_bp
 
