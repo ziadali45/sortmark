@@ -7,13 +7,11 @@ multi-step operation runs in one transaction, so a failure part-way
 leaves no half-completed audit behind.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.inbound_quality import check_date_order
 from sortmark.records import create_record, get_record, transition_record, update_record
 from sortmark.records import row_int as _int
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date
 
 
 @atomic

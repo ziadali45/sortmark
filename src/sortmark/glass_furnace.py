@@ -1,6 +1,5 @@
 """Glass furnace feed: bunker drawdown into a batch."""
 
-from sortmark.errors import ConflictError
 from sortmark.glass import (
     batch_total_kg,
     grade_accepts_colour,
@@ -10,9 +9,8 @@ from sortmark.glass import (
 )
 from sortmark.money import require_positive
 from sortmark.records import create_record, get_record, require_at_facility, row_int, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 check_facility = require_at_facility
 
