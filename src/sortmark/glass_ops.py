@@ -6,7 +6,6 @@ never drift apart. Pure rules live in :mod:`sortmark.glass`;
 reports live in :mod:`sortmark.glass_reports`.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.glass import (
     bunker_headroom_kg,
     check_verdict,
@@ -32,9 +31,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date
 
 check_facility = require_at_facility
 
