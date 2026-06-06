@@ -6,10 +6,9 @@ reason is recorded in the audit detail. Net weight is always
 gross minus tare and must be positive.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ValidationError
 
 
 def net_weight_kg(gross_kg: int, tare_kg: int) -> int:
