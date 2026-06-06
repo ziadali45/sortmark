@@ -21,7 +21,6 @@ through the spec transitions.
 
 from dataclasses import dataclass
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab_results import record_result as record_result
 from sortmark.lab_results import report_sample as report_sample
 from sortmark.lab_results import sample_tests as sample_tests
@@ -45,9 +44,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import days_between, require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, days_between, require_date
 
 # Marginal deduction schedule: (band width in excess bp, deduction
 # bp charged per excess bp inside the band). The final band is open.
