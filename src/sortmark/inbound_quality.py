@@ -17,7 +17,6 @@ leaves no half-published scorecard or half-decided appeal behind.
 
 from datetime import date
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.quality_rules import (
     GRADE_BANDS,
     acceptance_bp,
@@ -32,8 +31,8 @@ from sortmark.quality_rules import (
 )
 from sortmark.records import create_record, get_record, transition_record, update_record
 from sortmark.records import row_int as _int
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError
 
 __all__ = [
     "GRADE_BANDS",
