@@ -2,8 +2,7 @@
 
 from sortmark.money import bp_share_cents
 from sortmark.records import create_record, get_record, row_int, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
 
 
 def tax_cents(amount_cents: int, tax_bp: int) -> int:
