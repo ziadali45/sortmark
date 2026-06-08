@@ -9,7 +9,6 @@ from plastics_seed import (
     seed_resin,
     seed_washed_bale,
 )
-from sortmark.errors import ConflictError
 from sortmark.plastics_ops import (
     dispatch_plastic_shipment,
     plan_plastic_shipment,
@@ -18,8 +17,8 @@ from sortmark.plastics_ops import (
     record_extrusion_run,
 )
 from sortmark.records import get_record, list_records
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError
 
 
 def test_produce_flake_batch_yield_value_and_bale_state(
