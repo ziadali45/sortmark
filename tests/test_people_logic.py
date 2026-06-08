@@ -3,7 +3,6 @@
 import pytest
 
 from sortmark.app import build_registry
-from sortmark.errors import AuthorizationError, ConflictError, TransitionError, ValidationError
 from sortmark.people import (
     activate_user,
     active_admin_count,
@@ -21,8 +20,13 @@ from sortmark.people import (
 from sortmark.people_reports import headcount_by_role, headcount_by_status, users_without_role
 from sortmark.records import create_record, transition_record
 from sortmark.schema_people import PEOPLE_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import (
+    AuthorizationError,
+    ConflictError,
+    TransitionError,
+    ValidationError,
+)
 
 
 def seed(store: Store) -> tuple[Registry, dict[str, int]]:
