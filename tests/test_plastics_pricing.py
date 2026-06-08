@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.plastics import (
     effective_pellet_price_cents_per_kg,
     margin_bp,
@@ -14,6 +13,7 @@ from sortmark.plastics import (
     shipment_value_cents,
     value_per_tonne_cents,
 )
+from sortmark.validation import ValidationError
 
 
 def test_pellet_purity_bands() -> None:
