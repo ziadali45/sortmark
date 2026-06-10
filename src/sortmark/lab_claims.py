@@ -11,7 +11,6 @@ within tolerance of a reference value. Split from
 the size the rest of the codebase keeps.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.lab import _optional_id, claim_valuation
 from sortmark.lab_certificates import certificate_blockers as certificate_blockers
 from sortmark.lab_certificates import issue_certificate as issue_certificate
@@ -27,9 +26,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date
 
 
 def open_claim(

@@ -17,8 +17,7 @@ from sortmark.plastics_reports import (
     shipment_summary,
     wash_totals,
 )
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 
 
 def _seed_chain(store: Store, registry: Registry) -> tuple[int, int]:

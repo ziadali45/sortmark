@@ -5,7 +5,6 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_planning import register_planning
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.planning import (
     assert_plan_line_editable,
     breach_threshold_bp,
@@ -46,8 +45,8 @@ from sortmark.planning_reports import (
 )
 from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.schema_planning import PLANNING_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_planning_specs import seed_base, seed_capacity, seed_plan, seed_plan_line
 
 

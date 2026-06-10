@@ -9,13 +9,12 @@ verified results only: a recorded-but-unverified result has not
 yet been stood behind, and a void result never happened.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import row_int
 from sortmark.reports import status_totals
 from sortmark.store import Record, Records, Store
-from sortmark.validation import add_days, require_date
+from sortmark.validation import ValidationError, add_days, require_date
 
 OPEN_SAMPLE_STATUSES = "('collected', 'sealed', 'in_transit', 'received', 'in_analysis')"
 

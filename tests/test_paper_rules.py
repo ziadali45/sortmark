@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.paper import (
     bale_grade_band,
     bale_verdict,
@@ -23,6 +22,7 @@ from sortmark.paper import (
     validate_repulp_balance,
     water_weight_g,
 )
+from sortmark.validation import ValidationError
 
 
 def test_net_weight_refuses_tare_that_wins() -> None:

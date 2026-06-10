@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.validation import ValidationError
 
 PPM_PER_BP = 100
 BP_WHOLE = 10_000

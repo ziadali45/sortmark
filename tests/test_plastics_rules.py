@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.plastics import (
     bale_grade_for_contamination,
     bale_grade_share_bp,
@@ -26,6 +25,7 @@ from sortmark.plastics import (
     wash_loss_kg,
     wash_yield_bp,
 )
+from sortmark.validation import ValidationError
 
 
 def test_net_kg_rounds_half_up_once() -> None:

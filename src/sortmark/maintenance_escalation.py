@@ -8,8 +8,7 @@ from sortmark.maintenance_rules import (
 )
 from sortmark.records import row_int as _row_int
 from sortmark.records import update_record
-from sortmark.specs import Registry
-from sortmark.store import Records, Store, atomic
+from sortmark.store import Records, Registry, Store, atomic
 from sortmark.validation import require_date
 
 
