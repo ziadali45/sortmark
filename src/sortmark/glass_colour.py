@@ -4,8 +4,8 @@ Split from :mod:`sortmark.glass`, which re-exports these
 names. Shares are integer basis points.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_bp, require_non_negative
+from sortmark.validation import ValidationError
 
 DOMINANT_COLOUR_MIN_BP = 6000
 

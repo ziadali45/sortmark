@@ -6,7 +6,6 @@ reconcile. Voiding a dispatched shipment returns its weight;
 a delivered shipment is final.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.glass import (
     bunker_headroom_kg,
     grade_accepts_colour,
@@ -21,9 +20,8 @@ from sortmark.glass import (
 from sortmark.glass_ops import check_facility
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 
 @atomic

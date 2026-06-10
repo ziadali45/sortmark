@@ -5,7 +5,6 @@ from typing import cast
 import pytest
 
 from paper_seed import seed_base, seed_fibre_lot
-from sortmark.errors import ConflictError
 from sortmark.paper_dispatch import (
     deliver_paper_shipment,
     dispatch_paper_shipment,
@@ -13,8 +12,8 @@ from sortmark.paper_dispatch import (
     void_paper_shipment,
 )
 from sortmark.records import get_record, list_records, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError
 
 
 def test_dispatch_prices_by_grade_and_draws_stock(store: Store, registry: Registry) -> None:

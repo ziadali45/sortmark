@@ -3,11 +3,10 @@
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
-from sortmark.validation import parse_date, require_date
+from sortmark.validation import ValidationError, parse_date, require_date
 
 LEGAL_TREAD_MM_X10 = 16
 EXPIRING_WITHIN_DAYS = 30

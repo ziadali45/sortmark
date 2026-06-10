@@ -7,8 +7,8 @@ and month, and the basis-point rate is integer division in SQL, so
 it matches the floored arithmetic in :mod:`sortmark.residue`.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.store import Records, Store, filter_params
+from sortmark.validation import ValidationError
 from sortmark.validation import require_month as _check_month
 
 
