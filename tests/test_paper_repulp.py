@@ -5,11 +5,10 @@ from typing import cast
 import pytest
 
 from paper_seed import seed_bale, seed_base
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.paper_ops import charge_pulper_batch, run_repulp, void_pulper_batch
 from sortmark.records import get_record, list_records, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 def charge(store: Store, registry: Registry, facility_id: int, bale_id: int) -> int:

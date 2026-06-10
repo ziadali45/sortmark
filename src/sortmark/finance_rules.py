@@ -11,10 +11,9 @@ re-exports these names.
 from dataclasses import dataclass
 
 from sortmark.energy_allocation import allocate_largest_remainder
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.validation import require_percent_bp
+from sortmark.validation import ValidationError, require_percent_bp
 
 
 @dataclass(frozen=True)

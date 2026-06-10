@@ -6,9 +6,8 @@ No database access; :mod:`sortmark.maintenance` composes these.
 from dataclasses import dataclass
 
 from sortmark.domain_maintenance import PRIORITIES
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
-from sortmark.validation import add_days, days_between, require_date
+from sortmark.validation import ValidationError, add_days, days_between, require_date
 
 # Days from opening to due date, by priority.
 PRIORITY_SLA_DAYS = {"critical": 0, "urgent": 1, "high": 3, "normal": 7, "low": 30}

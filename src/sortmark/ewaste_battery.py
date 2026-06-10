@@ -6,9 +6,8 @@ cents, rounded half-up once.
 """
 
 from sortmark.domain_ewaste import BATTERY_CHEMISTRIES, HAZARD_CLASSES
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative
-from sortmark.validation import require_choice
+from sortmark.validation import ValidationError, require_choice
 from sortmark.validation import require_percent_bp as _require_bp
 
 # Base hazard score by chemistry. Lithium cells can run away

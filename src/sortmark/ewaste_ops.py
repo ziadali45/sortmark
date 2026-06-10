@@ -9,7 +9,6 @@ figures come from :mod:`sortmark.ewaste`.
 """
 
 from sortmark.domain_ewaste import BOARD_GRADES
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.ewaste import (
     battery_disposal_fee_cents,
     battery_hazard_class,
@@ -40,9 +39,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_choice
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_choice
 
 
 @atomic

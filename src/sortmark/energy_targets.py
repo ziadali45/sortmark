@@ -1,11 +1,10 @@
 """Energy targets and allocation voiding."""
 
 from sortmark.energy import period_days
-from sortmark.errors import ConflictError
 from sortmark.money import div_half_up
 from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError
 
 
 @atomic

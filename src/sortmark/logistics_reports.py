@@ -7,11 +7,10 @@ count toward cost once dispatched (or delivered): a draft quote is
 not yet money spent, and a cancelled booking never travelled.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.logistics import cost_per_tonne_cents, utilisation_bp
 from sortmark.reports import status_totals
 from sortmark.store import Records, Store
-from sortmark.validation import require_date
+from sortmark.validation import ValidationError, require_date
 
 TRAVELLED = "status IN ('dispatched', 'delivered')"
 

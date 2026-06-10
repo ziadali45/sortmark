@@ -5,7 +5,6 @@ import pytest
 from paper_seed import seed_base, seed_facility
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_paper import PAPER_SPECS
-from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import (
     create_record,
     get_by_code,
@@ -15,8 +14,8 @@ from sortmark.records import (
     update_record,
 )
 from sortmark.schema_paper import PAPER_MIGRATIONS
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, TransitionError, ValidationError
 
 
 def test_paper_specs_registered_with_migrations() -> None:
