@@ -11,7 +11,6 @@ rounded half-up exactly once. Reports live in
 """
 
 from sortmark.domain_metals import METAL_GRADES, METAL_TYPES
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.metals_eddy import record_eddy_run as record_eddy_run
 from sortmark.metals_eddy import separation_recovery_bp as separation_recovery_bp
 from sortmark.metals_grading import bale_density_kg_per_m3 as bale_density_kg_per_m3
@@ -26,9 +25,8 @@ from sortmark.metals_grading import target_shortfall_kg as target_shortfall_kg
 from sortmark.metals_grading import target_verdict as target_verdict
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_choice, require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_choice, require_date
 from sortmark.validation import require_percent_bp as _require_bp
 
 CONTAMINATION_REJECT_BP = 800
