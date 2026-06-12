@@ -7,7 +7,6 @@ windrow operations live in :mod:`sortmark.organics`, which
 re-exports these operations.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.organics_rules import (
     maturity_grade,
     maturity_points,
@@ -15,9 +14,8 @@ from sortmark.organics_rules import (
     windrow_age_days,
 )
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 
 @atomic
