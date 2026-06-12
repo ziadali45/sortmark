@@ -16,8 +16,7 @@ from sortmark.organics import (
     windrow_age_days,
 )
 from sortmark.records import row_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import require_date
 
 
