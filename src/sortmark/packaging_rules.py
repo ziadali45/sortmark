@@ -5,8 +5,8 @@ names. All figures are exact integers; rounding is half-up
 once through :mod:`sortmark.money`.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.validation import ValidationError
 
 
 def usage_per_bale_milli(quantity: int, bales_produced: int) -> int:
