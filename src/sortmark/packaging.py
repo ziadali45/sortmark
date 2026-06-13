@@ -9,7 +9,6 @@ actually on the shelf. Reports live in
 :mod:`sortmark.packaging_reports`.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.packaging_pallets import move_pallets as move_pallets
 from sortmark.packaging_pallets import pallet_deposit_cents as pallet_deposit_cents
@@ -31,9 +30,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date
 
 
 @atomic

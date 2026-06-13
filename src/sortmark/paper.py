@@ -10,7 +10,6 @@ operations live in :mod:`sortmark.paper_ops`; reports live in
 :mod:`sortmark.paper_reports`.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import (
     bp_share_cents,
     div_half_up,
@@ -25,6 +24,7 @@ from sortmark.paper_moisture import moisture_excess_bp as moisture_excess_bp
 from sortmark.paper_moisture import net_weight_g as net_weight_g
 from sortmark.paper_moisture import require_bp as require_bp
 from sortmark.paper_moisture import water_weight_g as water_weight_g
+from sortmark.validation import ValidationError
 
 GRAMS_PER_TONNE = 1_000_000
 DEDUCTION_CAP_BP = 5000
