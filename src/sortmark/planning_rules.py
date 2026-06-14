@@ -8,10 +8,9 @@ live in :mod:`sortmark.planning`, which re-exports these.
 
 from fractions import Fraction
 
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
-from sortmark.validation import add_days
+from sortmark.validation import ValidationError, add_days
 from sortmark.validation import require_date as _require_date
 
 
