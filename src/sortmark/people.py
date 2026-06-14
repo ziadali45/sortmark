@@ -6,11 +6,9 @@ of the lists stored as data on a user's active roles.
 """
 
 from sortmark.audit import record_audit
-from sortmark.errors import AuthorizationError, ConflictError
 from sortmark.records import get_record, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import AuthorizationError, ConflictError, require_date
 
 ADMIN_PERMISSION = "user.admin"
 
