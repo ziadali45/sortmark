@@ -1,6 +1,5 @@
 """Paper repulping: screening a charged batch into fibre."""
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative
 from sortmark.paper import (
     dry_weight_g,
@@ -17,9 +16,8 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 check_facility = require_at_facility
 

@@ -6,10 +6,9 @@ notes reduce an invoice balance up to what it owes.
 """
 
 from sortmark.allocations import OpenInvoice, allocate_oldest_first
-from sortmark.errors import ConflictError, NotFoundError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, NotFoundError, ValidationError
 
 _OPEN_SQL = (
     "SELECT i.id AS invoice_id, i.issued_on AS issued_on, "
