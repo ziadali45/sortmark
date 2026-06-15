@@ -14,8 +14,7 @@ from sortmark.money import ratio_bp
 from sortmark.plastics import throughput_kg_per_hour
 from sortmark.records import row_int
 from sortmark.reports import status_totals
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, filter_params
+from sortmark.store import Record, Records, Registry, Store, filter_params
 
 LIVE_RUN = "status IN ('recorded', 'verified')"
 

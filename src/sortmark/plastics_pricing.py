@@ -7,9 +7,8 @@ sampling, wash and flake rules live in
 :mod:`sortmark.plastics`, which re-exports these names.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.validation import require_percent_bp
+from sortmark.validation import ValidationError, require_percent_bp
 
 
 def stage_recovery_bp(output_kg: int, gross_kg: int) -> int:
