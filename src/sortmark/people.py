@@ -218,10 +218,16 @@ def suspend_user(
     return transition_record(store, registry, "user", user_id, "suspended", actor=actor)
 
 
+@atomic
 def deactivate_user(
     store: Store, registry: Registry, user_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
-    """Deactivate a user and revoke every active role assignment."""
+    """Deactivate a user and revoke every active role assignment.
+
+    Role revocation and the status transition commit or roll
+    back together; the inner transaction supplies the raw
+    connection the audit writer needs, as a savepoint.
+    """
     revoked_on = require_date("on_date", on_date)
     user = get_record(store, registry, "user", user_id)
     if user["status"] == "deactivated":
