@@ -11,10 +11,10 @@ approximation of an uncapped one.
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, KG_PER_TONNE
 from sortmark.money import div_half_up as _div_half_up
 from sortmark.money import require_non_negative as _require_non_negative
+from sortmark.validation import ValidationError
 
 
 def index_movement_bp(old_cents_per_tonne: int, new_cents_per_tonne: int) -> int:
