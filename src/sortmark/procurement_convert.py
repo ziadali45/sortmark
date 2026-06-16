@@ -6,12 +6,10 @@ checks under the write lock, so a refused conversion leaves
 no half-copied lines behind.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.procurement_pricing import line_value_cents, order_totals
 from sortmark.records import create_record, get_record, list_all_records, row_int, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date, require_percent_bp
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date, require_percent_bp
 
 
 def lines(store: Store, registry: Registry, entity: str, field: str, parent_id: int) -> Records:
