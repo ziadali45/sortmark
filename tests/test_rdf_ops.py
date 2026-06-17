@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.rdf_ops import (
     accept_rdf_feedstock,
     assess_rdf_target,
@@ -14,8 +13,8 @@ from sortmark.rdf_ops import (
     manifest_fines_lot,
 )
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 def seed_facility(store: Store, registry: Registry, code: str = "MRF1") -> int:
