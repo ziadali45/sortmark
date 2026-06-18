@@ -2,15 +2,14 @@
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records, row_int, transition_record
 from sortmark.residual import (
     expire_diversion_credit,
     issue_diversion_credit,
     redeem_diversion_credit,
 )
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_residual_specs import seed_base
 
 
