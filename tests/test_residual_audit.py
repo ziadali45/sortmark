@@ -4,11 +4,10 @@ import pytest
 
 from sortmark.audit import audit_counts, audit_trail
 from sortmark.domain_people import PERMISSIONS
-from sortmark.errors import ConflictError
 from sortmark.records import row_int
 from sortmark.residual import accept_disposal_load, dispatch_disposal_load
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError
 from test_residual_specs import seed_base
 
 
