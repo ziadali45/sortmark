@@ -21,8 +21,7 @@ from sortmark.residual_reports import (
     residual_report,
     target_standings,
 )
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from test_residual_specs import seed_base
 
 

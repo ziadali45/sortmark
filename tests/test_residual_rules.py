@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.residual import (
     cell_days_to_full,
     cell_fill_bp,
@@ -14,6 +13,7 @@ from sortmark.residual import (
     leachate_verdict,
     remaining_residual_kg,
 )
+from sortmark.validation import ValidationError
 
 
 def test_cell_remaining_fill_and_standing() -> None:
