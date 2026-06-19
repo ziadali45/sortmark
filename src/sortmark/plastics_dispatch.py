@@ -1,6 +1,5 @@
 """Plastics shipments: planning and dispatch."""
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.plastics import margin_bp, margin_cents, price_cents_per_tonne, shipment_value_cents
 from sortmark.records import (
@@ -10,9 +9,8 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 
 @atomic

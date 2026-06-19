@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.rdf import (
     aggregate_grade,
     aggregate_price_cents_per_kg,
@@ -39,6 +38,7 @@ from sortmark.rdf import (
 )
 from sortmark.rdf import test_fee_cents as fee_cents_for
 from sortmark.rdf import test_verdict as verdict_for
+from sortmark.validation import ValidationError
 
 
 def test_expected_rdf_and_gate_value() -> None:

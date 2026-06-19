@@ -7,7 +7,6 @@ matches the figure the operation reported.
 """
 
 from sortmark.domain_metals import METAL_TYPES
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.metals import (
     BASE_PRICE_CENTS_PER_KG,
     bale_density_kg_per_m3,
@@ -22,9 +21,8 @@ from sortmark.metals import (
 )
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_choice, require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_choice, require_date
 
 
 @atomic

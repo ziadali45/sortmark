@@ -6,11 +6,9 @@ of the lists stored as data on a user's active roles.
 """
 
 from sortmark.audit import record_audit
-from sortmark.errors import AuthorizationError, ConflictError
 from sortmark.records import get_record, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import AuthorizationError, ConflictError, require_date
 
 ADMIN_PERMISSION = "user.admin"
 
@@ -220,10 +218,16 @@ def suspend_user(
     return transition_record(store, registry, "user", user_id, "suspended", actor=actor)
 
 
+@atomic
 def deactivate_user(
     store: Store, registry: Registry, user_id: int, *, on_date: str, actor: str = "cli"
 ) -> Record:
-    """Deactivate a user and revoke every active role assignment."""
+    """Deactivate a user and revoke every active role assignment.
+
+    Role revocation and the status transition commit or roll
+    back together; the inner transaction supplies the raw
+    connection the audit writer needs, as a savepoint.
+    """
     revoked_on = require_date("on_date", on_date)
     user = get_record(store, registry, "user", user_id)
     if user["status"] == "deactivated":
