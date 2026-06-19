@@ -1,7 +1,7 @@
 """Metal grading rules: separation, shear, bale density, targets."""
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.validation import ValidationError
 
 
 def separation_loss_kg(input_kg: int, *output_kg: int) -> int:

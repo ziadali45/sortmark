@@ -1,7 +1,7 @@
 """Organics maturity and dispatch pricing rules."""
 
-from sortmark.errors import ValidationError
 from sortmark.money import bp_share_cents, div_half_up, kg_value_cents, require_non_negative
+from sortmark.validation import ValidationError
 from sortmark.validation import require_percent_bp as _require_bp
 
 GRADE_MULTIPLIER_BP = {

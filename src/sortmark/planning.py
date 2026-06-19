@@ -11,7 +11,6 @@ plan behind. Reports live in
 compares; it never records a run or a shift.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.planning_rules import breach_threshold_bp as breach_threshold_bp
 from sortmark.planning_rules import coverage_bp as coverage_bp
 from sortmark.planning_rules import dates_overlap as dates_overlap
@@ -29,8 +28,8 @@ from sortmark.planning_rules import utilisation_bp as utilisation_bp
 from sortmark.planning_rules import variance_bp as variance_bp
 from sortmark.planning_rules import variance_kg as variance_kg
 from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError
 from sortmark.validation import require_date as _require_date
 
 LIVE_PLAN_LINE_STATUSES = ("planned", "scheduled", "in_progress", "completed")
