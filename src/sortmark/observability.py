@@ -18,8 +18,8 @@ import sentry_sdk
 import structlog
 from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest
 
-from sortmark.errors import ValidationError
 from sortmark.store import Record, Store
+from sortmark.validation import ValidationError
 
 REGISTRY = CollectorRegistry()
 COMMANDS = Counter(

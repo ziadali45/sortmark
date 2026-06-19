@@ -6,7 +6,6 @@ transaction as the writes; pure rules live in
 :mod:`sortmark.plastics`.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.plastics import (
     effective_pellet_price_cents_per_kg,
@@ -22,9 +21,8 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date, require_percent_bp
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date, require_percent_bp
 
 
 @atomic

@@ -3,13 +3,13 @@
 No store access lives here; every function takes plain
 integers (litres, basis points, cubic metres) and either
 returns an exact integer or verdict, or raises
-:class:`sortmark.errors.ValidationError`. Windrow rules
+:class:`sortmark.validation.ValidationError`. Windrow rules
 live in :mod:`sortmark.organics_rules`, which re-exports
 these names.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
+from sortmark.validation import ValidationError
 from sortmark.validation import require_percent_bp as _require_bp
 
 

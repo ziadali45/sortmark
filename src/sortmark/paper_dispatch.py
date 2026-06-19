@@ -6,7 +6,6 @@ always reconcile. Voiding a dispatched shipment returns its
 weight; a delivered shipment is final.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.paper import (
     dry_weight_g,
@@ -17,9 +16,8 @@ from sortmark.paper import (
 )
 from sortmark.paper_ops import check_facility
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 
 @atomic

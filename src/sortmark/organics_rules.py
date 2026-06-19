@@ -3,7 +3,7 @@
 No store access lives here; every function takes plain integers
 (kilograms, basis points, tenths of a degree, cents) and either
 returns an exact integer or verdict, or raises
-:class:`sortmark.errors.ValidationError`. Digestate and
+:class:`sortmark.validation.ValidationError`. Digestate and
 biogas rules live in
 :mod:`sortmark.organics_digestate_rules` and are re-exported
 here. The transactional operations in
@@ -11,7 +11,6 @@ here. The transactional operations in
 transaction.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.organics_digestate_rules import biogas_energy_kwh as biogas_energy_kwh
 from sortmark.organics_digestate_rules import biogas_verdict as biogas_verdict
@@ -29,7 +28,7 @@ from sortmark.organics_maturity import dispatch_total_cents as dispatch_total_ce
 from sortmark.organics_maturity import grade_multiplier_bp as grade_multiplier_bp
 from sortmark.organics_maturity import maturity_grade as maturity_grade
 from sortmark.organics_maturity import maturity_points as maturity_points
-from sortmark.validation import days_between
+from sortmark.validation import ValidationError, days_between
 from sortmark.validation import require_percent_bp as _require_bp
 
 MOISTURE_IDEAL_MIN_BP = 4500

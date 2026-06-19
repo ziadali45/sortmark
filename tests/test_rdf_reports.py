@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.rdf_ops import (
     accept_rdf_feedstock,
     assess_rdf_target,
@@ -26,8 +25,8 @@ from sortmark.rdf_reports import (
 )
 from sortmark.rdf_reports import tests_by_method as calorific_tests_by_method
 from sortmark.records import create_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ValidationError
 
 
 def seed_facility(store: Store, registry: Registry) -> int:

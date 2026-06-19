@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.residual import (
     all_in_rate_cents_per_tonne,
     contamination_excess_bp,
@@ -14,6 +13,7 @@ from sortmark.residual import (
     residual_rate_bp,
     tonne_charge_cents,
 )
+from sortmark.validation import ValidationError
 
 
 def test_diversion_and_residual_rates_floor() -> None:
