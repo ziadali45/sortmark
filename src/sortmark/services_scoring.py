@@ -2,11 +2,10 @@
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
-from sortmark.validation import parse_date, require_percent_bp
+from sortmark.validation import ValidationError, parse_date, require_percent_bp
 
 
 def visit_score_bp(
