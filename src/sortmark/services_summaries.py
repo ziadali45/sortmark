@@ -10,8 +10,7 @@ from sortmark.money import ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.records import row_int
 from sortmark.services import inspection_grade
-from sortmark.specs import Registry
-from sortmark.store import Records, Store
+from sortmark.store import Records, Registry, Store
 
 
 def uniform_balance(stock_on_hand: int, outstanding: int) -> int:
