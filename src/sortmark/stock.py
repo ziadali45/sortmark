@@ -1,10 +1,9 @@
 """Stock balance, line-run yield and contract checks."""
 
-from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp
 from sortmark.records import get_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
+from sortmark.validation import ValidationError
 
 
 def stock_balance_kg(store: Store, facility_id: int, material_id: int) -> int:
