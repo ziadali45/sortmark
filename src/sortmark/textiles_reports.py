@@ -13,8 +13,7 @@ net kilograms they failed to contribute.
 from sortmark.money import ratio_bp
 from sortmark.records import row_int
 from sortmark.reports import status_totals
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, filter_params
+from sortmark.store import Record, Records, Registry, Store, filter_params
 from sortmark.textiles import (
     target_attainment_bp,
     target_shortfall_kg,
