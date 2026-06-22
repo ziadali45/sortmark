@@ -7,9 +7,9 @@ would carry at the source target moisture before any
 price is applied.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.timber_pricing import require_bp
+from sortmark.validation import ValidationError
 
 
 def net_weight_g(gross_g: int, tare_g: int) -> int:
