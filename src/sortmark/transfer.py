@@ -13,9 +13,8 @@ from pathlib import Path
 
 import jsonschema
 
-from sortmark.errors import IntegrityError, ValidationError
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
+from sortmark.store import Record, Registry, Store
+from sortmark.validation import IntegrityError, ValidationError
 
 EXPORT_SCHEMA: Record = {
     "type": "object",
