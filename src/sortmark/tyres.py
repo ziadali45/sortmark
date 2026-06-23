@@ -12,12 +12,10 @@ floor so recovery is never overstated. Operations live in
 :mod:`sortmark.tyres_reports`.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.records import create_record, row_int, transition_record
 from sortmark.records import record_in_status as _record_in_status
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
 from sortmark.tyres_pricing import GRAMS_PER_KG as GRAMS_PER_KG
 from sortmark.tyres_pricing import crumb_purity_band_bp as crumb_purity_band_bp
 from sortmark.tyres_pricing import crumb_value_cents as crumb_value_cents
@@ -36,7 +34,7 @@ from sortmark.tyres_pricing import shipment_value_cents as shipment_value_cents
 from sortmark.tyres_pricing import steel_purity_band_bp as steel_purity_band_bp
 from sortmark.tyres_pricing import steel_value_cents as steel_value_cents
 from sortmark.tyres_pricing import value_per_tonne_cents as value_per_tonne_cents
-from sortmark.validation import require_date, require_percent_bp
+from sortmark.validation import ValidationError, require_date, require_percent_bp
 
 WEAR_GRADE_SHARES_BP = {
     "retread": BP_WHOLE,

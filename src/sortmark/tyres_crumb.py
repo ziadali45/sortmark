@@ -6,7 +6,6 @@ transaction as the writes; pure rules live in
 :mod:`sortmark.tyres`.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import (
     create_record,
@@ -15,8 +14,7 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
 from sortmark.tyres import (
     crumb_purity_band_bp,
     crumb_value_cents,
@@ -25,7 +23,7 @@ from sortmark.tyres import (
     mesh_share_bp,
     value_per_tonne_cents,
 )
-from sortmark.validation import require_date, require_percent_bp
+from sortmark.validation import ConflictError, require_date, require_percent_bp
 
 
 def stored_product_lot(
