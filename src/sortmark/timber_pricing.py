@@ -1,6 +1,5 @@
 """Timber pricing: gram value, deductions, biomass, targets."""
 
-from sortmark.errors import ValidationError
 from sortmark.money import (
     contamination_deduction_cents,
     div_half_up,
@@ -9,6 +8,7 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
+from sortmark.validation import ValidationError
 
 __all__ = ["contamination_deduction_cents", "require_bp"]
 
