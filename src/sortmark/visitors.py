@@ -8,11 +8,9 @@ longest-staying first.
 
 from datetime import datetime, timedelta
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_datetime, require_int
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_datetime, require_int
 
 DEFAULT_VISITOR_DWELL_MINUTES = 480
 
