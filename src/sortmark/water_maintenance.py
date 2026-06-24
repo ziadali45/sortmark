@@ -1,10 +1,8 @@
 """Water maintenance: tank cleaning and leak repair."""
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import days_between, require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, days_between, require_date
 from sortmark.water_rules import leak_priority
 
 

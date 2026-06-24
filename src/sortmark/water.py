@@ -8,7 +8,6 @@ litres; pH and turbidity are tenths. Pure rules live in
 reports live in :mod:`sortmark.water_reports`.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import (
     create_record,
@@ -18,9 +17,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date
 from sortmark.water_maintenance import clean_tank as clean_tank
 from sortmark.water_maintenance import repair_leak as repair_leak
 from sortmark.water_rules import CONDUCTIVITY_MAX_US_CM as CONDUCTIVITY_MAX_US_CM
