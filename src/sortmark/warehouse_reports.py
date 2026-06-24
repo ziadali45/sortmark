@@ -9,8 +9,7 @@ from datetime import date
 
 from sortmark.money import ratio_bp, share_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import require_date
 from sortmark.warehouse import bay_free_kg, bay_utilisation_bp, slot_end_minute
 
