@@ -14,8 +14,7 @@ from datetime import date
 
 from sortmark.money import div_half_up, ratio_bp
 from sortmark.records import row_int, summary_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.validation import require_date
 from sortmark.warehouse_outlook import BayOutlook as BayOutlook
 from sortmark.warehouse_outlook import bay_outlook as bay_outlook
