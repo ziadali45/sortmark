@@ -2,10 +2,8 @@
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import (
     assess_tyre_target,
@@ -15,6 +13,7 @@ from sortmark.tyres_ops import (
     set_tyre_target,
     shred_tyre_lot,
 )
+from sortmark.validation import ConflictError, ValidationError
 from tyres_seed import (
     seed_crumb_lot,
     seed_facility,
