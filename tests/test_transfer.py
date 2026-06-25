@@ -3,11 +3,10 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import open_store
-from sortmark.errors import ValidationError
 from sortmark.records import create_record, list_records
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.transfer import backup_database, export_data, import_data, read_import, write_export
+from sortmark.validation import ValidationError
 
 
 def seed(store: Store, registry: Registry) -> None:

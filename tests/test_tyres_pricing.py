@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.tyres import (
     crumb_purity_band_bp,
     crumb_value_cents,
@@ -24,6 +23,7 @@ from sortmark.tyres import (
     target_surplus_grams,
     value_per_tonne_cents,
 )
+from sortmark.validation import ValidationError
 
 
 def test_mesh_band_edges_belong_to_finer_band() -> None:
