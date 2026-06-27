@@ -6,10 +6,9 @@ from pathlib import Path
 import pytest
 
 from sortmark.app import build_registry, open_store
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from sortmark.water import (
     clean_tank,
     close_water_target,
