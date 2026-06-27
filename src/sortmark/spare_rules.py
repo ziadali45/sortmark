@@ -4,8 +4,8 @@ No database access; :mod:`sortmark.spares` composes these rules
 with the record engine. Money is integer cents throughout.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_non_negative
+from sortmark.validation import ValidationError
 
 
 def parts_line_cost_cents(qty: int, unit_cost_cents: int) -> int:

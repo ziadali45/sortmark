@@ -6,12 +6,10 @@ Exact minute arithmetic, pay and overlap rules live in
 stored shifts.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.records import create_record, drop_none, get_record, row_int, transition_record
 from sortmark.shift_rules import intervals_overlap, net_minutes, shift_interval
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import add_days, require_int
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, add_days, require_int
 
 ACTIVE_SHIFT_STATUSES = ("scheduled", "confirmed", "completed")
 

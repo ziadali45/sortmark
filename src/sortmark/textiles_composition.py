@@ -6,9 +6,8 @@ integer basis points; every division rounds half up
 exactly once through the shared money helpers.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import BP_WHOLE, div_half_up, require_non_negative
-from sortmark.validation import require_percent_bp
+from sortmark.validation import ValidationError, require_percent_bp
 
 
 def composition_total_bp(cotton_bp: int, polyester_bp: int, wool_bp: int, other_bp: int) -> int:

@@ -9,8 +9,7 @@ and the Python rules cannot drift apart silently.
 from sortmark.records import facility_clause as _facility_clause
 from sortmark.records import summary_int as _summary_int
 from sortmark.reports import status_totals
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import require_date
 
 

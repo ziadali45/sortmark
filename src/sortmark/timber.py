@@ -10,7 +10,6 @@ operations live in :mod:`sortmark.timber_ops`; reports live
 in :mod:`sortmark.timber_reports`.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import ratio_bp, require_non_negative, require_positive
 from sortmark.timber_moisture import contamination_bp_from_sample as contamination_bp_from_sample
 from sortmark.timber_moisture import corrected_weight_g as corrected_weight_g
@@ -30,6 +29,7 @@ from sortmark.timber_pricing import gram_value_cents as gram_value_cents
 from sortmark.timber_pricing import require_bp as require_bp
 from sortmark.timber_pricing import target_attainment_bp as target_attainment_bp
 from sortmark.timber_pricing import target_standing as target_standing
+from sortmark.validation import ValidationError
 
 MARGINAL_NUMERATOR = 4
 MARGINAL_DENOMINATOR = 5

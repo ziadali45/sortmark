@@ -10,7 +10,6 @@ live in :mod:`sortmark.tyres_dispatch` and are re-exported
 here.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import (
     create_record,
@@ -19,8 +18,7 @@ from sortmark.records import (
     row_int,
     transition_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
 from sortmark.tyres import (
     crumb_value_cents,
     fluff_value_cents,
@@ -39,7 +37,7 @@ from sortmark.tyres_dispatch import dispatch_rubber_shipment as dispatch_rubber_
 from sortmark.tyres_dispatch import plan_rubber_shipment as plan_rubber_shipment
 from sortmark.tyres_targets import assess_tyre_target as assess_tyre_target
 from sortmark.tyres_targets import set_tyre_target as set_tyre_target
-from sortmark.validation import require_date, require_percent_bp
+from sortmark.validation import ConflictError, require_date, require_percent_bp
 
 
 def _lot_in_status(

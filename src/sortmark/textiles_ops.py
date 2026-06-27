@@ -8,7 +8,6 @@ active when it was pressed. Pure rules live in
 :mod:`sortmark.textiles`.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import (
     create_record,
@@ -18,8 +17,7 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
 from sortmark.textiles import (
     average_item_grams,
     bale_purity_band_bp,
@@ -37,7 +35,7 @@ from sortmark.textiles import (
     value_per_item_cents,
     weekly_rate_kg,
 )
-from sortmark.validation import require_date, require_percent_bp
+from sortmark.validation import ConflictError, require_date, require_percent_bp
 
 
 def _sorted_lot(store: Store, registry: Registry, lot_id: int, facility_id: int) -> Record:
