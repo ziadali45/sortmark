@@ -6,10 +6,9 @@ shift 22:00-06:00 is 480 gross minutes. Pay is integer cents with
 half-up rounding applied once to the whole shift.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up
 from sortmark.store import Record
-from sortmark.validation import parse_date, require_int
+from sortmark.validation import ValidationError, parse_date, require_int
 
 STANDARD_SHIFT_MINUTES = 480
 DEFAULT_OVERTIME_BP = 15_000  # 150.00% of the hourly rate

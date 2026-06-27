@@ -6,7 +6,6 @@ from kilogram tiers. Rebate, deduction and net rules live in
 :mod:`sortmark.settlement_rules`.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.pricing import adjusted_price_cents_per_tonne, price_for_kg
 from sortmark.records import create_record
 from sortmark.settlement_rules import (
@@ -16,9 +15,8 @@ from sortmark.settlement_rules import (
     deduction_cents,
     settlement_totals,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store
+from sortmark.validation import ConflictError, ValidationError, require_date
 
 
 def delivered_kg(

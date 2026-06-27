@@ -7,8 +7,7 @@ is visible beside the sources that could refill it.
 """
 
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import days_between, require_date
 from sortmark.water import (
     leak_priority,

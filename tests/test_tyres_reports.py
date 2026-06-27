@@ -1,8 +1,7 @@
 """Tyre reports: SQL aggregates over lots, shredding, products."""
 
 from sortmark.records import list_records, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.tyres import receive_tyre_lot
 from sortmark.tyres_ops import assess_tyre_target, dispatch_rubber_shipment
 from sortmark.tyres_reports import (

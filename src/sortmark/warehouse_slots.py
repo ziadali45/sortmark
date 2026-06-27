@@ -1,10 +1,9 @@
 """Warehouse loading slots: timing rules and booking."""
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_positive as _require_positive
 from sortmark.records import get_record, list_all_records, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError
 
 
 def slot_end_minute(start_minute: int, duration_minutes: int) -> int:
