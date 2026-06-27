@@ -7,9 +7,8 @@ severity by standing loss. Operations live in
 :mod:`sortmark.water`, which re-exports these names.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
-from sortmark.validation import add_days, days_between
+from sortmark.validation import ValidationError, add_days, days_between
 
 PH_MIN_X10 = 60
 PH_MAX_X10 = 90

@@ -6,9 +6,9 @@ is an error, never a negative settlement.
 
 from dataclasses import dataclass
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import bp_share_cents
 from sortmark.pricing import price_for_kg
+from sortmark.validation import ConflictError, ValidationError
 
 
 @dataclass(frozen=True)

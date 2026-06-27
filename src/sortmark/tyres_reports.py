@@ -13,8 +13,7 @@ grams they failed to contribute.
 from sortmark.money import ratio_bp
 from sortmark.records import row_int
 from sortmark.reports import status_totals
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, filter_params
+from sortmark.store import Record, Records, Registry, Store, filter_params
 from sortmark.tyres import target_attainment_bp, throughput_grams_per_hour
 
 LIVE_BATCH = "status IN ('recorded', 'verified')"

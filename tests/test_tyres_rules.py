@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.tyres import (
     average_tyre_grams,
     effective_lot_price_cents_per_kg,
@@ -21,6 +20,7 @@ from sortmark.tyres import (
     wear_grade_share_bp,
     worn_grams,
 )
+from sortmark.validation import ValidationError
 
 
 def test_usable_grams_round_half_up_once() -> None:

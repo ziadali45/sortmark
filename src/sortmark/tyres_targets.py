@@ -1,10 +1,8 @@
 """Tyre recovery targets: setting and assessment."""
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_positive
 from sortmark.records import create_record, get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
 from sortmark.tyres import (
     daily_rate_grams,
     target_attainment_bp,
@@ -12,7 +10,7 @@ from sortmark.tyres import (
     target_standing,
     target_surplus_grams,
 )
-from sortmark.validation import require_date, require_text
+from sortmark.validation import ConflictError, require_date, require_text
 
 
 @atomic

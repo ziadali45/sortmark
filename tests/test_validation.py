@@ -1,7 +1,7 @@
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.validation import (
+    ValidationError,
     require_cents,
     require_code,
     require_date,
