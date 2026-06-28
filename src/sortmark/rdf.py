@@ -11,7 +11,6 @@ reports in :mod:`sortmark.rdf_reports`.
 """
 
 from sortmark.domain_rdf import BALE_GRADES, FEEDSTOCK_CATEGORIES
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, ratio_bp, require_non_negative, require_positive
 from sortmark.rdf_aggregate_rules import (
     AGGREGATE_PRICE_CENTS_PER_KG as AGGREGATE_PRICE_CENTS_PER_KG,
@@ -53,7 +52,7 @@ from sortmark.rdf_testing import TEST_FEE_CENTS as TEST_FEE_CENTS
 from sortmark.rdf_testing import blend_calorific_kj as blend_calorific_kj
 from sortmark.rdf_testing import test_fee_cents as test_fee_cents
 from sortmark.rdf_testing import test_verdict as test_verdict
-from sortmark.validation import require_choice
+from sortmark.validation import ValidationError, require_choice
 from sortmark.validation import require_percent_bp as _require_bp
 
 # Share of a feedstock's gross grams expected back as RDF,
