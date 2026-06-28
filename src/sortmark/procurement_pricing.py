@@ -10,11 +10,10 @@ here; operations live in :mod:`sortmark.procurement`.
 
 from dataclasses import dataclass
 
-from sortmark.errors import ValidationError
 from sortmark.money import bp_share_cents, div_half_up, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
 from sortmark.money import require_positive as _require_positive
-from sortmark.validation import require_percent_bp
+from sortmark.validation import ValidationError, require_percent_bp
 
 
 def line_value_cents(quantity: int, unit_cost_cents: int) -> int:
