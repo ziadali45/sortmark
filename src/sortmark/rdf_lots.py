@@ -20,8 +20,7 @@ from sortmark.rdf import (
     calorific_band,
 )
 from sortmark.records import create_record, get_record, require_at_facility
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
 from sortmark.validation import require_choice
 
 

@@ -5,7 +5,6 @@ names. Checks and writes share one transaction; figures come
 from :mod:`sortmark.rdf`.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.rdf import (
     grams_per_bale,
@@ -17,9 +16,8 @@ from sortmark.rdf import (
     target_verdict,
 )
 from sortmark.records import get_record, row_int, transition_record, update_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError, require_date
 
 
 @atomic
@@ -91,9 +89,7 @@ def assess_rdf_target(
     if str(target["ends_on"]) < str(target["starts_on"]):
         raise ValidationError("ends_on is before starts_on")
     attainment = target_attainment_bp(achieved_grams, target_grams)
-    bonus = target_bonus_cents(
-        achieved_grams, target_grams, row_int(target, "bonus_cents_per_kg")
-    )
+    bonus = target_bonus_cents(achieved_grams, target_grams, row_int(target, "bonus_cents_per_kg"))
     if str(target["status"]) == "draft":
         transition_record(store, registry, "rdf-target", target_id, "active", actor=actor)
     update_record(
