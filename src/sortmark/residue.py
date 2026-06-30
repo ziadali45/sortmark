@@ -12,7 +12,6 @@ residue, expressed in basis points with exact integer division.
 
 from dataclasses import dataclass
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.loads import net_weight_kg
 from sortmark.money import bp_share_cents, kg_value_cents, ratio_bp
 from sortmark.money import require_non_negative as _require_non_negative
@@ -24,8 +23,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError
 
 
 @dataclass(frozen=True)
