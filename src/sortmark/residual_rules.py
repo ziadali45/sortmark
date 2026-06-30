@@ -6,7 +6,6 @@ rounding goes through the money helpers exactly once.
 Transactional operations live in :mod:`sortmark.residual`.
 """
 
-from sortmark.errors import ValidationError
 from sortmark.money import (
     bp_share_cents,
     div_half_up,
@@ -15,6 +14,7 @@ from sortmark.money import (
     require_non_negative,
     require_positive,
 )
+from sortmark.validation import ValidationError
 
 CONTAMINATION_SURCHARGE_CAP_BP = 5000
 LEACHATE_PH_MIN_X10 = 60
