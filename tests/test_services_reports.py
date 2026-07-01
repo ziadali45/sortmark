@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from sortmark.cli_services import SERVICES_COMMAND_PERMISSIONS, add_services_commands
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.services import (
     complete_patrol,
@@ -35,8 +34,8 @@ from sortmark.services_reports import (
     sweep_services,
     uniform_balances,
 )
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_services_specs import (
     seed_base,
     seed_schedule,

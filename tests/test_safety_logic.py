@@ -6,7 +6,6 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.cli_safety import add_safety_commands
-from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import create_record, get_record, transition_record
 from sortmark.safety import (
     active_lockout,
@@ -52,8 +51,8 @@ from sortmark.safety_reports import (
     safety_summary,
     trainings_expiring,
 )
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, TransitionError, ValidationError
 from test_safety_specs import seed_base
 
 
@@ -404,9 +403,7 @@ def test_incident_action_refuses_closed_incident(store: Store, registry: Registr
     assert open_action_count(store, ids["incident_id"]) == 0
 
 
-def test_lockout_moves_equipment_and_refuses_second_lock(
-    store: Store, registry: Registry
-) -> None:
+def test_lockout_moves_equipment_and_refuses_second_lock(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     lockout = apply_lockout(
         store,
