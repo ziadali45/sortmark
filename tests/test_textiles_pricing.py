@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.textiles import (
     bale_purity_band_bp,
     bale_value_cents,
@@ -11,6 +10,7 @@ from sortmark.textiles import (
     rag_value_cents,
     reuse_price_cents_per_kg,
 )
+from sortmark.validation import ValidationError
 
 
 def test_reuse_band_prices() -> None:
