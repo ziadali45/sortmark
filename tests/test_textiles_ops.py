@@ -2,10 +2,8 @@
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.textiles_ops import (
     close_textile_target,
     complete_rag_cutting,
@@ -14,6 +12,7 @@ from sortmark.textiles_ops import (
     press_fibre_bale,
     set_textile_target,
 )
+from sortmark.validation import ConflictError, ValidationError
 from textiles_seed import seed_facility, seed_grade, seed_lot, seed_sorted_lot, seed_source
 
 
@@ -168,9 +167,7 @@ def test_press_bale_snapshots_grade_price(store: Store, registry: Registry) -> N
     assert clean["total_cents"] == 16400
 
 
-def test_press_bale_refuses_low_purity_and_draft_grade(
-    store: Store, registry: Registry
-) -> None:
+def test_press_bale_refuses_low_purity_and_draft_grade(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     grade_id = seed_grade(store, registry, min_purity_bp=8000)
     with pytest.raises(ConflictError):
