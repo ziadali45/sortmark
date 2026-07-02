@@ -1,8 +1,7 @@
 """Textile reports aggregate in SQL with exact totals."""
 
 from sortmark.records import row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.textiles_ops import (
     complete_rag_cutting,
     grade_garment_batch,
