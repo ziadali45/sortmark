@@ -54,9 +54,7 @@ def _clean_values(spec: EntitySpec, values: Record, *, partial: bool) -> Record:
     return cleaned
 
 
-def _check_references(
-    store: Store, registry: Registry, spec: EntitySpec, values: Record
-) -> None:
+def _check_references(store: Store, registry: Registry, spec: EntitySpec, values: Record) -> None:
     # One query per referenced table, not one per reference field:
     # collect the ids wanted from each table, fetch those present,
     # then report the first missing reference in field order.
