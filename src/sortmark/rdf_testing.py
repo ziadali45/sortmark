@@ -1,9 +1,8 @@
 """RDF calorific testing: fees, kiln verdicts, blend heat."""
 
 from sortmark.domain_rdf import TEST_METHODS
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_non_negative, require_positive
-from sortmark.validation import require_choice
+from sortmark.validation import ValidationError, require_choice
 from sortmark.validation import require_percent_bp as _require_bp
 
 CALORIFIC_STANDARD_KJ = 14000

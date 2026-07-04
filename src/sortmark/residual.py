@@ -11,7 +11,6 @@ re-exported here; reports live in
 :mod:`sortmark.residual_reports`.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.records import get_record, row_int, transition_record
 from sortmark.residual_ops import (
     accept_disposal_load,
@@ -55,8 +54,8 @@ from sortmark.residual_rules import (
     residual_rate_bp,
     tonne_charge_cents,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError
 
 __all__ = [
     "CONTAMINATION_SURCHARGE_CAP_BP",

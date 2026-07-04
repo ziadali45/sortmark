@@ -1,10 +1,8 @@
 """Safety incident actions: overdue sweep and resolution."""
 
-from sortmark.errors import ConflictError
 from sortmark.records import get_record, row_int, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Records, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 
 @atomic

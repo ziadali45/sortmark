@@ -1,9 +1,8 @@
 """Safety scoring: risk matrix, incident severity, permit blockers."""
 
-from sortmark.errors import ValidationError
 from sortmark.money import require_non_negative
 from sortmark.store import Record
-from sortmark.validation import require_date
+from sortmark.validation import ValidationError, require_date
 
 SEVERITY_BASE = {"minor": 10, "major": 40, "critical": 100}
 SEVERITY_CAP = 200

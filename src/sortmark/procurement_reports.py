@@ -8,8 +8,7 @@ basis points so a report never overstates what has arrived.
 from sortmark.money import ratio_bp
 from sortmark.procurement import fill_bp
 from sortmark.records import list_all_records, row_int, rows_by_status
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import parse_date, require_date
 
 OPEN_ORDER_STATUSES = ("sent", "acknowledged", "partially_received")

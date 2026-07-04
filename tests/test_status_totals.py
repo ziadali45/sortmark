@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.reports import status_totals
 from sortmark.store import Store
+from sortmark.validation import ValidationError
 
 
 def test_status_totals_rejects_unknown_table(store: Store) -> None:
