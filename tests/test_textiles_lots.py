@@ -2,11 +2,10 @@
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, list_records
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.textiles import receive_textile_lot, record_sorting_run, void_sorting_run
+from sortmark.validation import ConflictError, ValidationError
 from textiles_seed import seed_facility, seed_lot, seed_sorted_lot, seed_source
 
 

@@ -8,7 +8,6 @@ contractor, a cell cannot be filled past permitted capacity,
 and a credit cannot be redeemed twice.
 """
 
-from sortmark.errors import ConflictError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.records import (
     create_record,
@@ -30,9 +29,8 @@ from sortmark.residual_rules import (
     diversion_shortfall_kg,
     price_disposal_load,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
-from sortmark.validation import require_date
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, require_date
 
 __all__ = [
     "accept_disposal_load",

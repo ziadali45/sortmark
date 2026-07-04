@@ -19,8 +19,7 @@ from sortmark.residual import (
     LEACHATE_PH_MAX_X10,
     LEACHATE_PH_MIN_X10,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Records, Store
+from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import require_date
 
 

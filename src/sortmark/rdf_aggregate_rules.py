@@ -9,9 +9,8 @@ these names.
 """
 
 from sortmark.domain_rdf import AGGREGATE_GRADINGS, AGGREGATE_TYPES
-from sortmark.errors import ValidationError
 from sortmark.money import div_half_up, require_non_negative
-from sortmark.validation import require_choice
+from sortmark.validation import ValidationError, require_choice
 from sortmark.validation import require_percent_bp as _require_bp
 
 # Aggregate base price by type, cents per kilogram. Washed

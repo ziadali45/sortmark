@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, list_records, row_int, transition_record
 from sortmark.services import (
     complete_inspection,
@@ -21,8 +20,8 @@ from sortmark.services import (
     visit_score_bp,
 )
 from sortmark.services_reports import inspection_summary, uniform_balance
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
+from sortmark.validation import ConflictError, ValidationError
 from test_services_reports import seed_patrol
 from test_services_specs import (
     seed_base,
@@ -413,9 +412,7 @@ def test_complete_visit_scores_and_stores(store: Store, registry: Registry) -> N
         )
 
 
-def test_complete_visit_refusals_leave_visit_scheduled(
-    store: Store, registry: Registry
-) -> None:
+def test_complete_visit_refusals_leave_visit_scheduled(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     schedule = seed_schedule(store, registry, ids)
     visit = seed_visit(store, registry, row_int(schedule, "id"))

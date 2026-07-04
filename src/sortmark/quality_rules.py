@@ -9,7 +9,6 @@ outcome maps to the exact fee reversal in cents.
 
 from collections.abc import Iterable
 
-from sortmark.errors import ValidationError
 from sortmark.money import (
     BP_WHOLE,
     bp_share_cents,
@@ -17,7 +16,7 @@ from sortmark.money import (
     kg_value_cents,
     require_non_negative,
 )
-from sortmark.validation import require_date
+from sortmark.validation import ValidationError, require_date
 
 # (grade, max contamination bp, min acceptance bp), best first.
 GRADE_BANDS: tuple[tuple[str, int, int], ...] = (
