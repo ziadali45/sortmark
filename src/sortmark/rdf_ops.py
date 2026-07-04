@@ -7,7 +7,6 @@ bale and aggregate lot booking lives in
 :mod:`sortmark.rdf_lots` and is re-exported here.
 """
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.money import require_non_negative, require_positive
 from sortmark.rdf import (
     bale_value_cents,
@@ -36,8 +35,8 @@ from sortmark.records import (
     transition_record,
     update_record,
 )
-from sortmark.specs import Registry
-from sortmark.store import Record, Store, atomic
+from sortmark.store import Record, Registry, Store, atomic
+from sortmark.validation import ConflictError, ValidationError
 
 
 @atomic

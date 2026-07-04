@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.textiles import (
     average_item_grams,
     composition_total_bp,
@@ -26,6 +25,7 @@ from sortmark.textiles import (
     value_per_item_cents,
     weekly_rate_kg,
 )
+from sortmark.validation import ValidationError
 
 
 def test_composition_must_sum_to_whole() -> None:
