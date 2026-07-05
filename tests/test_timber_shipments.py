@@ -4,15 +4,14 @@ from typing import cast
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import get_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.timber_dispatch import (
     deliver_biomass_shipment,
     dispatch_biomass_shipment,
     void_biomass_shipment,
 )
+from sortmark.validation import ConflictError, ValidationError
 from timber_seed import seed_base, seed_stock_lots
 
 

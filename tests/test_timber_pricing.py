@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.timber import (
     ash_standing,
     biomass_energy_mj,
@@ -20,6 +19,7 @@ from sortmark.timber import (
     target_attainment_bp,
     target_standing,
 )
+from sortmark.validation import ValidationError
 
 
 def test_gram_value_and_purchase() -> None:
