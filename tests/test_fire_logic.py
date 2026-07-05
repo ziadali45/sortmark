@@ -8,7 +8,6 @@ import pytest
 from tests.test_fire_specs import fire_registry, fire_store, seed_base, seed_zone
 
 from sortmark.cli_fire import FIRE_COMMAND_PERMISSIONS, add_fire_commands
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.fire import (
     alarm_pass_bp,
     clear_thermal_alarm,
@@ -34,6 +33,7 @@ from sortmark.fire_reports import fire_report
 from sortmark.records import create_record, get_record, row_int, transition_record
 from sortmark.specs import Registry
 from sortmark.store import Store
+from sortmark.validation import ConflictError, ValidationError
 
 
 @pytest.fixture()
