@@ -4,11 +4,10 @@ from typing import cast
 
 import pytest
 
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.records import create_record, get_record, row_int, transition_record
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.timber_ops import receive_timber_lot, record_contamination_check
+from sortmark.validation import ConflictError, ValidationError
 from timber_seed import seed_base, seed_lot
 
 
