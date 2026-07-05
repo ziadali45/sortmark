@@ -4,10 +4,8 @@ from typing import cast
 
 import pytest
 
-from sortmark.errors import ConflictError
 from sortmark.records import create_record, row_int
-from sortmark.specs import Registry
-from sortmark.store import Store
+from sortmark.store import Registry, Store
 from sortmark.timber_dispatch import (
     assess_timber_target,
     close_timber_target,
@@ -23,6 +21,7 @@ from sortmark.timber_reports import (
     target_standings,
     timber_report,
 )
+from sortmark.validation import ConflictError
 from timber_seed import seed_base, seed_lot, seed_stock_lots
 
 

@@ -2,7 +2,6 @@
 
 import pytest
 
-from sortmark.errors import ValidationError
 from sortmark.timber import (
     chip_loss_bp,
     chip_yield_bp,
@@ -20,6 +19,7 @@ from sortmark.timber import (
     validate_chip_balance,
     water_weight_g,
 )
+from sortmark.validation import ValidationError
 
 
 def test_net_dry_and_water_weights() -> None:
