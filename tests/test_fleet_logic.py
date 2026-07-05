@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from sortmark.cli_fleet import FLEET_COMMAND_PERMISSIONS, add_fleet_commands
-from sortmark.errors import ConflictError, ValidationError
 from sortmark.fleet import (
     complete_fleet_service,
     complete_vehicle_inspection,
@@ -38,6 +37,7 @@ from sortmark.fleet_reports import (
 from sortmark.records import create_record, get_record, list_records, row_int
 from sortmark.specs import Registry
 from sortmark.store import Store
+from sortmark.validation import ConflictError, ValidationError
 from test_fleet_specs import fleet_registry, fleet_store, seed_base, seed_tank
 
 

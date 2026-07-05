@@ -7,7 +7,6 @@ import pytest
 
 from sortmark.app import all_migrations, build_registry
 from sortmark.domain_fire import FIRE_SPECS, register_fire
-from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.records import (
     create_record,
     get_by_code,
@@ -19,6 +18,7 @@ from sortmark.records import (
 from sortmark.schema_fire import FIRE_MIGRATIONS
 from sortmark.specs import Registry
 from sortmark.store import Store
+from sortmark.validation import ConflictError, TransitionError, ValidationError
 
 
 def fire_registry() -> Registry:
