@@ -3,7 +3,6 @@
 import pytest
 
 from sortmark.app import build_registry
-from sortmark.errors import ConflictError, TransitionError, ValidationError
 from sortmark.gate import (
     check_in_vehicle,
     check_out_vehicle,
@@ -53,6 +52,7 @@ from sortmark.shifts import (
 )
 from sortmark.specs import Registry
 from sortmark.store import Store
+from sortmark.validation import ConflictError, TransitionError, ValidationError
 from sortmark.visitors import (
     overdue_visitors,
     sign_in_visitor,
