@@ -96,9 +96,7 @@ def verify_claim_evidence(
     )
 
 
-def review_claim(
-    store: Store, registry: Registry, claim_id: int, *, actor: str = "cli"
-) -> Record:
+def review_claim(store: Store, registry: Registry, claim_id: int, *, actor: str = "cli") -> Record:
     """Move an open or evidence-awaiting claim under review."""
     return transition_record(store, registry, "buyer-claim", claim_id, "under_review", actor=actor)
 
@@ -179,9 +177,7 @@ def decide_claim(
     return transition_record(store, registry, "buyer-claim", claim_id, decision, actor=actor)
 
 
-def settle_claim(
-    store: Store, registry: Registry, claim_id: int, *, actor: str = "cli"
-) -> Record:
+def settle_claim(store: Store, registry: Registry, claim_id: int, *, actor: str = "cli") -> Record:
     """Settle an accepted or partially accepted claim."""
     return transition_record(store, registry, "buyer-claim", claim_id, "settled", actor=actor)
 
