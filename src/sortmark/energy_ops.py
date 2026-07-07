@@ -33,9 +33,7 @@ from sortmark.validation import ConflictError, ValidationError, require_date, re
 
 
 @atomic
-def approve_bill(
-    store: Store, registry: Registry, bill_id: int, *, actor: str = "cli"
-) -> Record:
+def approve_bill(store: Store, registry: Registry, bill_id: int, *, actor: str = "cli") -> Record:
     """Approve a reconciled bill for payment."""
     bill = get_record(store, registry, "utility-bill", bill_id)
     if str(bill["status"]) != "reconciled":

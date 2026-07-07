@@ -255,9 +255,7 @@ def set_zone_stock(
             f"zone {zone['code']} ceiling {zone['max_stock_kg']} kg cannot hold "
             f"{current_stock_kg} kg"
         )
-    if str(zone["status"]) == "restricted" and current_stock_kg > row_int(
-        zone, "current_stock_kg"
-    ):
+    if str(zone["status"]) == "restricted" and current_stock_kg > row_int(zone, "current_stock_kg"):
         raise ConflictError(f"zone {zone['code']} is restricted and takes no new stock")
     updated = update_record(
         store, registry, "fire-zone", zone_id, {"current_stock_kg": current_stock_kg}, actor=actor
