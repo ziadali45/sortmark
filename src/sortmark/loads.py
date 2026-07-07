@@ -46,7 +46,5 @@ def receive_load(
     return transition_record(store, registry, "load", row_int(load, "id"), decision, actor=actor)
 
 
-def process_load(
-    store: Store, registry: Registry, load_id: int, *, actor: str = "cli"
-) -> Record:
+def process_load(store: Store, registry: Registry, load_id: int, *, actor: str = "cli") -> Record:
     return transition_record(store, registry, "load", load_id, "processed", actor=actor)
