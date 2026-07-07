@@ -30,9 +30,7 @@ def bunker_standings(store: Store, registry: Registry) -> Records:
     )
 
 
-def lots_by_source(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def lots_by_source(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Inbound lot weight and acceptance grouped by cullet source."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
     return store.query(
@@ -132,9 +130,7 @@ def monthly_shipments(
     )
 
 
-def feed_by_grade(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def feed_by_grade(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Furnace feed weight and virgin displacement by grade."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(
