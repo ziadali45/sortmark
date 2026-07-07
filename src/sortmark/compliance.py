@@ -110,9 +110,7 @@ def issue_evidence_note(
     require_non_negative("price_cents_per_tonne", price_cents_per_tonne)
     accreditation = get_record(store, registry, "accreditation", accreditation_id)
     if str(accreditation["status"]) != "active":
-        raise ConflictError(
-            f"accreditation {accreditation['code']} is {accreditation['status']}"
-        )
+        raise ConflictError(f"accreditation {accreditation['code']} is {accreditation['status']}")
     if issued_on > str(accreditation["expires_on"]):
         raise ConflictError(f"accreditation {accreditation['code']} expired before issue")
     headroom = accreditation_headroom_kg(
