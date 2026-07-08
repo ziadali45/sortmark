@@ -30,9 +30,7 @@ def fibre_lot_standings(store: Store, registry: Registry) -> Records:
     )
 
 
-def bales_by_grade(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def bales_by_grade(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Inbound bale weight and acceptance grouped by paper grade."""
     clause, params = _facility_clause(facility_id, "b.facility_id")
     return store.query(
@@ -134,9 +132,7 @@ def monthly_shipments(
     )
 
 
-def reject_summary(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def reject_summary(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Reject loads by destination: weight and disposal cost."""
     clause, params = _facility_clause(facility_id, "facility_id")
     return store.query(

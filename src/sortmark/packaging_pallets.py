@@ -56,8 +56,7 @@ def move_pallets(
     elif direction == "out":
         if quantity > on_hand - damaged:
             raise ConflictError(
-                f"pool {pool['code']} has {on_hand - damaged} sound pallets, "
-                f"cannot send {quantity}"
+                f"pool {pool['code']} has {on_hand - damaged} sound pallets, cannot send {quantity}"
             )
         on_hand -= quantity
     else:
