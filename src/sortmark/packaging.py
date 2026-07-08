@@ -112,9 +112,7 @@ def issue_packaging(
     if str(item["status"]) != "active":
         raise ConflictError(f"packaging item {item['code']} is {item['status']}")
     if quantity > row_int(item, "on_hand"):
-        raise ConflictError(
-            f"item {item['code']} holds {item['on_hand']}, cannot issue {quantity}"
-        )
+        raise ConflictError(f"item {item['code']} holds {item['on_hand']}, cannot issue {quantity}")
     batches = list_all_records(store, registry, "packaging-batch", filters={"item_id": item_id})
     available = [batch for batch in batches if str(batch["status"]) == "available"]
     remaining = quantity
