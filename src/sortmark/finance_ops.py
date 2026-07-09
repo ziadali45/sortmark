@@ -97,9 +97,7 @@ def approve_capex(
     return _move_project(store, registry, project_id, "approved", actor)
 
 
-def start_capex(
-    store: Store, registry: Registry, project_id: int, *, actor: str = "cli"
-) -> Record:
+def start_capex(store: Store, registry: Registry, project_id: int, *, actor: str = "cli") -> Record:
     """Start work on an approved capital project."""
     return _move_project(store, registry, project_id, "in_progress", actor)
 

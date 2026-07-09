@@ -89,9 +89,7 @@ def overdue_days(next_due_on: str, on_date: str) -> int:
 
 
 @atomic
-def start_round(
-    store: Store, registry: Registry, round_id: int, *, actor: str = "cli"
-) -> Record:
+def start_round(store: Store, registry: Registry, round_id: int, *, actor: str = "cli") -> Record:
     """Start a planned collection round."""
     round_row = get_record(store, registry, "collection-round", round_id)
     if str(round_row["status"]) != "planned":
@@ -217,9 +215,7 @@ def complete_container_delivery(
     delivery = get_record(store, registry, "container-delivery", delivery_id)
     if str(delivery["status"]) != "scheduled":
         raise ConflictError(f"delivery {delivery['code']} is {delivery['status']}")
-    container = get_record(
-        store, registry, "container-asset", row_int(delivery, "container_id")
-    )
+    container = get_record(store, registry, "container-asset", row_int(delivery, "container_id"))
     action = str(delivery["action"])
     status = str(container["status"])
     if action == "deliver":
