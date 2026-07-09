@@ -73,9 +73,7 @@ def complete_audit(
     )
 
 
-def cancel_audit(
-    store: Store, registry: Registry, audit_id: int, *, actor: str = "cli"
-) -> Record:
+def cancel_audit(store: Store, registry: Registry, audit_id: int, *, actor: str = "cli") -> Record:
     """Cancel a scheduled or in-progress audit."""
     return transition_record(
         store, registry, "contamination-audit", audit_id, "cancelled", actor=actor

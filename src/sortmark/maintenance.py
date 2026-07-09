@@ -88,9 +88,7 @@ def open_work_order(
     return create_record(store, registry, "work-order", prepared, actor=actor)
 
 
-def _release_equipment(
-    store: Store, registry: Registry, equipment_id: int, *, actor: str
-) -> None:
+def _release_equipment(store: Store, registry: Registry, equipment_id: int, *, actor: str) -> None:
     """Return kit to operational when no work remains in progress."""
     equipment = get_record(store, registry, "equipment", equipment_id)
     if equipment["status"] != "maintenance":
