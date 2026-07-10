@@ -172,9 +172,7 @@ def _all(store: Store, registry: Registry, entity: str, status: str | None = Non
 
 
 @atomic
-def sweep_services(
-    store: Store, registry: Registry, *, on_date: str, actor: str = "cli"
-) -> Record:
+def sweep_services(store: Store, registry: Registry, *, on_date: str, actor: str = "cli") -> Record:
     """Mark every visit past due plus grace as missed, with credits.
 
     One transaction over all scheduled visits: each chargeable visit

@@ -89,9 +89,7 @@ def _schedule_shift_locked(
     return create_record(store, registry, "shift", prepared, actor=actor)
 
 
-def confirm_shift(
-    store: Store, registry: Registry, shift_id: int, *, actor: str = "cli"
-) -> Record:
+def confirm_shift(store: Store, registry: Registry, shift_id: int, *, actor: str = "cli") -> Record:
     return transition_record(store, registry, "shift", shift_id, "confirmed", actor=actor)
 
 
@@ -101,13 +99,9 @@ def complete_shift(
     return transition_record(store, registry, "shift", shift_id, "completed", actor=actor)
 
 
-def cancel_shift(
-    store: Store, registry: Registry, shift_id: int, *, actor: str = "cli"
-) -> Record:
+def cancel_shift(store: Store, registry: Registry, shift_id: int, *, actor: str = "cli") -> Record:
     return transition_record(store, registry, "shift", shift_id, "cancelled", actor=actor)
 
 
-def mark_no_show(
-    store: Store, registry: Registry, shift_id: int, *, actor: str = "cli"
-) -> Record:
+def mark_no_show(store: Store, registry: Registry, shift_id: int, *, actor: str = "cli") -> Record:
     return transition_record(store, registry, "shift", shift_id, "no_show", actor=actor)
