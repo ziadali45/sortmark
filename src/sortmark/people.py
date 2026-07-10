@@ -198,9 +198,7 @@ def require_permission(store: Store, user_id: int, permission: str) -> None:
         raise AuthorizationError(f"user {user_id} lacks permission {permission}")
 
 
-def activate_user(
-    store: Store, registry: Registry, user_id: int, *, actor: str = "cli"
-) -> Record:
+def activate_user(store: Store, registry: Registry, user_id: int, *, actor: str = "cli") -> Record:
     """Activate an invited/suspended user who holds an active role."""
     user = get_record(store, registry, "user", user_id)
     active_roles = [row for row in user_roles(store, user_id) if row["status"] == "active"]
@@ -209,9 +207,7 @@ def activate_user(
     return transition_record(store, registry, "user", user_id, "active", actor=actor)
 
 
-def suspend_user(
-    store: Store, registry: Registry, user_id: int, *, actor: str = "cli"
-) -> Record:
+def suspend_user(store: Store, registry: Registry, user_id: int, *, actor: str = "cli") -> Record:
     """Suspend an active user; the last active admin cannot go."""
     if _is_sole_admin(store, user_id):
         raise ConflictError("cannot suspend the last active admin")
