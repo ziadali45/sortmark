@@ -99,9 +99,7 @@ def dispatch_plastic_shipment(
         if str(lot["status"]) != "stored":
             raise ConflictError(f"pellet lot {lot['code']} is {lot['status']}")
     if str(shipment["status"]) == "planned":
-        transition_record(
-            store, registry, "plastic-shipment", shipment_id, "loaded", actor=actor
-        )
+        transition_record(store, registry, "plastic-shipment", shipment_id, "loaded", actor=actor)
     shipment = transition_record(
         store, registry, "plastic-shipment", shipment_id, "dispatched", actor=actor
     )
