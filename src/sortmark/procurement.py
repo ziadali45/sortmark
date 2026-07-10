@@ -103,9 +103,7 @@ def approve_requisition(
 
 
 @atomic
-def price_order(
-    store: Store, registry: Registry, order_id: int, *, actor: str = "cli"
-) -> Record:
+def price_order(store: Store, registry: Registry, order_id: int, *, actor: str = "cli") -> Record:
     """Reprice a draft order from its lines at its stored tax rate."""
     order = get_record(store, registry, "purchase-order", order_id)
     if str(order["status"]) != "draft":
@@ -127,9 +125,7 @@ def price_order(
 
 
 @atomic
-def send_order(
-    store: Store, registry: Registry, order_id: int, *, actor: str = "cli"
-) -> Record:
+def send_order(store: Store, registry: Registry, order_id: int, *, actor: str = "cli") -> Record:
     """Send a priced draft order; an unpriced order cannot go out."""
     order = get_record(store, registry, "purchase-order", order_id)
     if str(order["status"]) != "draft":
