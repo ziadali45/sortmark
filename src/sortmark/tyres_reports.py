@@ -43,9 +43,7 @@ def crumb_status_totals(store: Store) -> Records:
     )
 
 
-def lots_by_source(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def lots_by_source(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Received lots grouped by tyre source, heaviest usable first."""
     clause = " WHERE l.facility_id = ?" if facility_id is not None else ""
     rows = store.query(

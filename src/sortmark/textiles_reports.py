@@ -44,9 +44,7 @@ def bale_status_totals(store: Store) -> Records:
     )
 
 
-def lots_by_source(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def lots_by_source(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Received lots grouped by source, heaviest net first."""
     clause = " WHERE l.facility_id = ?" if facility_id is not None else ""
     rows = store.query(
@@ -98,9 +96,7 @@ def lots_by_kind(store: Store, registry: Registry) -> Records:
     ]
 
 
-def sorting_totals(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Record:
+def sorting_totals(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Live sorting runs summed in SQL, with yield and throughput."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     row = store.query_one(
@@ -266,9 +262,7 @@ def source_catalogue(store: Store, registry: Registry) -> Records:
     ]
 
 
-def textiles_report(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Record:
+def textiles_report(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Combined textile report: lots, sorting, reuse, rags, bales."""
     sorting = sorting_totals(store, registry, facility_id=facility_id)
     return {
