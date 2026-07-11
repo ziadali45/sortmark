@@ -48,9 +48,7 @@ def mulch_lot_standings(store: Store, registry: Registry) -> Records:
     )
 
 
-def lots_by_source(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def lots_by_source(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Inbound lot weight and acceptance grouped by timber source."""
     clause, params = _facility_clause(facility_id, "l.facility_id")
     return store.query(
