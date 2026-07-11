@@ -22,9 +22,7 @@ class BayOutlook:
     days_to_full: int | None
 
 
-def bay_outlook(
-    store: Store, registry: Registry, *, since: str, until: str
-) -> list[BayOutlook]:
+def bay_outlook(store: Store, registry: Registry, *, since: str, until: str) -> list[BayOutlook]:
     """Days until each bay fills at its recent net inbound rate.
 
     Net movement inside the window is inbound minus outbound
