@@ -39,9 +39,7 @@ def pellet_status_totals(store: Store) -> Records:
     )
 
 
-def bales_by_resin(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Records:
+def bales_by_resin(store: Store, registry: Registry, *, facility_id: int | None = None) -> Records:
     """Received bales grouped by resin type, heaviest net first."""
     clause = " WHERE b.facility_id = ?" if facility_id is not None else ""
     rows = store.query(
@@ -185,9 +183,7 @@ def flake_summary(store: Store, registry: Registry) -> Record:
     }
 
 
-def extrusion_totals(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Record:
+def extrusion_totals(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Live extrusion runs summed in SQL, with yield and throughput."""
     clause = " AND facility_id = ?" if facility_id is not None else ""
     row = store.query_one(
@@ -290,9 +286,7 @@ def resin_catalogue(store: Store, registry: Registry) -> Records:
     ]
 
 
-def plastics_report(
-    store: Store, registry: Registry, *, facility_id: int | None = None
-) -> Record:
+def plastics_report(store: Store, registry: Registry, *, facility_id: int | None = None) -> Record:
     """Combined plastics report: bales, wash, flake, pellets, shipments."""
     wash = wash_totals(store, registry, facility_id=facility_id)
     extrusion = extrusion_totals(store, registry, facility_id=facility_id)

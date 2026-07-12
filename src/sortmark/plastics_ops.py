@@ -81,8 +81,7 @@ def record_wash_run(
     bale = _bale_in_status(store, registry, bale_id, facility_id, ("graded",))
     if input_kg > row_int(bale, "net_kg"):
         raise ConflictError(
-            f"plastic bale {bale['code']} nets {row_int(bale, 'net_kg')} kg, "
-            f"cannot wash {input_kg}"
+            f"plastic bale {bale['code']} nets {row_int(bale, 'net_kg')} kg, cannot wash {input_kg}"
         )
     run = create_record(
         store,
