@@ -193,9 +193,7 @@ def confirm_availability(
 
 
 @atomic
-def complete_plan(
-    store: Store, registry: Registry, plan_id: int, *, actor: str = "cli"
-) -> Record:
+def complete_plan(store: Store, registry: Registry, plan_id: int, *, actor: str = "cli") -> Record:
     """Complete an active plan whose lines are all settled."""
     plan = get_record(store, registry, "production-plan", plan_id)
     if str(plan["status"]) != "active":

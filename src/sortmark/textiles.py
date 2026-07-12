@@ -208,8 +208,7 @@ def record_sorting_run(
         raise ConflictError(f"textile lot {lot['code']} is {lot['status']}")
     if input_kg > row_int(lot, "net_kg"):
         raise ConflictError(
-            f"textile lot {lot['code']} nets {row_int(lot, 'net_kg')} kg, "
-            f"cannot sort {input_kg}"
+            f"textile lot {lot['code']} nets {row_int(lot, 'net_kg')} kg, cannot sort {input_kg}"
         )
     run = create_record(
         store,

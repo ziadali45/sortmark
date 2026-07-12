@@ -182,9 +182,7 @@ def throughput_kg_per_hour(input_kg: int, minutes: int) -> int:
     return div_half_up(input_kg * 60, minutes)
 
 
-def _bale_at_facility(
-    store: Store, registry: Registry, bale_id: int, facility_id: int
-) -> Record:
+def _bale_at_facility(store: Store, registry: Registry, bale_id: int, facility_id: int) -> Record:
     """Fetch a bale, refusing one received at another facility."""
     bale = get_record(store, registry, "plastic-bale", bale_id)
     require_at_facility(bale, facility_id, "plastic bale")
