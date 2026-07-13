@@ -90,9 +90,7 @@ def test_wrap_verdict_and_pallet_deposit() -> None:
         wrap_verdict(4, 4, 10001)
 
 
-def seed_stocked_item(
-    store: Store, registry: Registry, ids: dict[str, int]
-) -> dict[str, object]:
+def seed_stocked_item(store: Store, registry: Registry, ids: dict[str, int]) -> dict[str, object]:
     """Film item with two batches: 50 at 1200, then 50 at 1400."""
     item = seed_item(store, registry, ids)
     receive_packaging_batch(
