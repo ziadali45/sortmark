@@ -147,9 +147,7 @@ def facility_payload(rows: list[dict[str, object]]) -> dict[str, object]:
     return {"format": "sortmark-export-1", "tables": {"facilities": rows}}
 
 
-def test_import_rejects_missing_and_null_required_columns(
-    store: Store, registry: Registry
-) -> None:
+def test_import_rejects_missing_and_null_required_columns(store: Store, registry: Registry) -> None:
     seed_facility(store, registry)
     with pytest.raises(ValidationError, match="missing required column"):
         import_data(store, registry, facility_payload([{"id": 7, "code": "MRF7", "name": "East"}]))
@@ -175,9 +173,7 @@ def test_import_duplicate_code_is_typed_and_atomic(store: Store, registry: Regis
     assert [(row["code"], row["city"]) for row in rows] == [("MRF1", "Leeds")]
 
 
-def test_read_import_bad_file_is_typed(
-    store: Store, registry: Registry, tmp_path: Path
-) -> None:
+def test_read_import_bad_file_is_typed(store: Store, registry: Registry, tmp_path: Path) -> None:
     broken = tmp_path / "broken.json"
     broken.write_text("{not json", encoding="utf-8")
     with pytest.raises(ValidationError, match="is not valid JSON"):

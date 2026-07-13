@@ -221,9 +221,7 @@ def test_build_scorecard_exact_aggregates(store: Store, registry: Registry) -> N
     assert reread["grade"] == "b"
 
 
-def test_build_scorecard_empty_period_and_material_scope(
-    store: Store, registry: Registry
-) -> None:
+def test_build_scorecard_empty_period_and_material_scope(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     seed_december_loads(store, registry, ids)
     empty = build_scorecard(
@@ -277,9 +275,7 @@ def test_build_scorecard_rejects_buyer_and_bad_period(store: Store, registry: Re
         )
 
 
-def build_december_card(
-    store: Store, registry: Registry, ids: dict[str, int], code: str
-) -> int:
+def build_december_card(store: Store, registry: Registry, ids: dict[str, int], code: str) -> int:
     card = build_scorecard(
         store,
         registry,
@@ -578,9 +574,7 @@ def test_lodge_appeal_guards(store: Store, registry: Registry) -> None:
     assert relodged["status"] == "submitted"
 
 
-def test_decide_appeal_failure_leaves_appeal_unchanged(
-    store: Store, registry: Registry
-) -> None:
+def test_decide_appeal_failure_leaves_appeal_unchanged(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     appeal = lodge_rejected_appeal(store, registry, ids)
     appeal_id = int(str(appeal["id"]))
@@ -646,9 +640,7 @@ def test_create_sampling_plan_sizes_by_band(store: Store, registry: Registry) ->
     assert (small["samples_per_period"], small["sample_kg"], small["interval_days"]) == (1, 25, 30)
 
 
-def test_activate_plan_retires_previous_and_rolls_back(
-    store: Store, registry: Registry
-) -> None:
+def test_activate_plan_retires_previous_and_rolls_back(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     first = make_active_plan(store, registry, ids, "PLAN-1")
     second = make_active_plan(store, registry, ids, "PLAN-2")

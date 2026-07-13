@@ -36,9 +36,7 @@ def test_status_counts_covers_new_domain_tables(store: Store) -> None:
     assert status_counts(store, "residue_loads") == []
 
 
-def test_status_counts_registry_covers_all_status_tables(
-    store: Store, registry: Registry
-) -> None:
+def test_status_counts_registry_covers_all_status_tables(store: Store, registry: Registry) -> None:
     # Tables outside the static core set work via the registry.
     assert status_counts(store, "plastic_bales", registry) == []
     assert status_counts(store, "paper_bales", registry) == []
