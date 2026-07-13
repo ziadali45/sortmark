@@ -525,9 +525,7 @@ def test_record_screening_restates_windrow(store: Store, registry: Registry) -> 
     assert row_int(stored, "current_kg") == 38000
 
 
-def seed_digestate_tank(
-    store: Store, registry: Registry, facility_id: int
-) -> dict[str, object]:
+def seed_digestate_tank(store: Store, registry: Registry, facility_id: int) -> dict[str, object]:
     return create_record(
         store,
         registry,

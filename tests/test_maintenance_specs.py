@@ -160,9 +160,7 @@ def make_work_order(store: Store, registry: Registry, equipment_id: int) -> dict
     )
 
 
-def test_work_order_defaults_lifecycle_and_status_guard(
-    store: Store, registry: Registry
-) -> None:
+def test_work_order_defaults_lifecycle_and_status_guard(store: Store, registry: Registry) -> None:
     ids = seed_plant(store, registry)
     order = make_work_order(store, registry, ids["equipment_id"])
     assert order["kind"] == "corrective"
