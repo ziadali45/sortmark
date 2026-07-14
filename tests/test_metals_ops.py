@@ -102,9 +102,7 @@ def test_accept_metal_lot_quarantine_reject_and_base_price(
     assert row_int(stored, "price_cents_per_kg") == 18
 
 
-def test_magnet_run_recovers_ferrous_and_separates_lot(
-    store: Store, registry: Registry
-) -> None:
+def test_magnet_run_recovers_ferrous_and_separates_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     lot = seed_lot(store, registry, facility_id)
     lot_id = row_int(lot, "id")
@@ -154,9 +152,7 @@ def test_magnet_run_recovers_ferrous_and_separates_lot(
     assert get_record(store, registry, "metal-lot", lot_id)["status"] == "separated"
 
 
-def test_eddy_run_recovers_nonferrous_and_processes_lot(
-    store: Store, registry: Registry
-) -> None:
+def test_eddy_run_recovers_nonferrous_and_processes_lot(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     lot_id = row_int(seed_lot(store, registry, facility_id), "id")
     accept_metal_lot(store, registry, lot_id)

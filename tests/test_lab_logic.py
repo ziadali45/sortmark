@@ -409,9 +409,7 @@ def test_report_sample_requires_finished_tests(store: Store, registry: Registry)
     assert turnaround_days(reported) == 4
 
 
-def test_certificate_gated_on_verified_passing_results(
-    store: Store, registry: Registry
-) -> None:
+def test_certificate_gated_on_verified_passing_results(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     with pytest.raises(ConflictError, match="no verified test results"):
         issue_certificate(
@@ -453,9 +451,7 @@ def test_certificate_gated_on_verified_passing_results(
     assert revoked["status"] == "revoked"
 
 
-def test_certificate_refused_when_verified_result_failed(
-    store: Store, registry: Registry
-) -> None:
+def test_certificate_refused_when_verified_result_failed(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     result = run_test(store, registry, ids, measured=300)
     assert result["verdict"] == "fail"

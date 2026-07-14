@@ -291,9 +291,7 @@ def booking_values(ids: dict[str, int], carrier_id: int) -> dict[str, object]:
     }
 
 
-def test_book_dispatch_quotes_from_rate_and_unit_capacity(
-    store: Store, registry: Registry
-) -> None:
+def test_book_dispatch_quotes_from_rate_and_unit_capacity(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     carrier = seed_carrier(store, registry, ids)
     carrier_id = int(str(carrier["id"]))
@@ -593,9 +591,7 @@ def test_dispatch_and_deliver_move_everything(store: Store, registry: Registry) 
     assert arrived[0]["arrived_on"] == "2026-12-30"
 
 
-def test_dispatch_rolls_back_on_movement_code_conflict(
-    store: Store, registry: Registry
-) -> None:
+def test_dispatch_rolls_back_on_movement_code_conflict(store: Store, registry: Registry) -> None:
     ids, _booking = seed_booked(store, registry)
     load_full_booking(store, registry, ids)
     clear_checklist(store, registry, ids)

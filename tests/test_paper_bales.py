@@ -11,9 +11,7 @@ from sortmark.store import Registry, Store
 from sortmark.validation import ConflictError, ValidationError
 
 
-def test_receive_bale_accepts_and_prices_dry_corrected(
-    store: Store, registry: Registry
-) -> None:
+def test_receive_bale_accepts_and_prices_dry_corrected(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     result = receive_paper_bale(
         store,
@@ -77,9 +75,7 @@ def test_receive_marginal_bale_named_and_accepted(store: Store, registry: Regist
     assert bale["status"] == "accepted"
 
 
-def test_receive_refuses_paused_grade_and_wrong_facility(
-    store: Store, registry: Registry
-) -> None:
+def test_receive_refuses_paused_grade_and_wrong_facility(store: Store, registry: Registry) -> None:
     facility_id, grade_id = seed_base(store, registry)
     other = create_record(
         store, registry, "facility", {"code": "MRF2", "name": "South Plant", "city": "Hull"}
