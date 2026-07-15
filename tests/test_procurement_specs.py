@@ -146,9 +146,7 @@ def test_requisition_defaults_and_code_lookup(store: Store, registry: Registry) 
     assert found["id"] == requisition["id"]
 
 
-def test_requisition_rejects_bad_priority_and_estimate(
-    store: Store, registry: Registry
-) -> None:
+def test_requisition_rejects_bad_priority_and_estimate(store: Store, registry: Registry) -> None:
     ids = seed_base(store, registry)
     base = {
         "code": "REQ-BAD",

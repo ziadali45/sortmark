@@ -50,9 +50,7 @@ def test_grade_defaults(store: Store, registry: Registry) -> None:
     assert row_int(grade, "id") == grade_id
 
 
-def test_grade_family_choice_and_status_bypass_refused(
-    store: Store, registry: Registry
-) -> None:
+def test_grade_family_choice_and_status_bypass_refused(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     with pytest.raises(ValidationError):
         create_record(

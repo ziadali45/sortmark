@@ -107,9 +107,7 @@ def test_accept_feedstock_quarantine_and_reject(store: Store, registry: Registry
     assert accept_rdf_feedstock(store, registry, row_int(wet, "id"))["verdict"] == "quarantine"
 
 
-def test_complete_batch_yield_and_feedstock_transition(
-    store: Store, registry: Registry
-) -> None:
+def test_complete_batch_yield_and_feedstock_transition(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     feedstock = seed_feedstock(store, registry, facility_id)
     accept_rdf_feedstock(store, registry, row_int(feedstock, "id"))
