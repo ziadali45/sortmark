@@ -21,9 +21,7 @@ from sortmark.store import Registry, Store
 from sortmark.validation import ConflictError
 
 
-def test_produce_flake_batch_yield_value_and_bale_state(
-    store: Store, registry: Registry
-) -> None:
+def test_produce_flake_batch_yield_value_and_bale_state(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     bale_id = seed_washed_bale(store, registry, facility_id, resin_id)
@@ -215,9 +213,7 @@ def test_plan_and_dispatch_shipment_ships_lot_once(store: Store, registry: Regis
         dispatch_plastic_shipment(store, registry, shipment_id)
 
 
-def test_shipment_refuses_weight_past_lot_and_rolls_back(
-    store: Store, registry: Registry
-) -> None:
+def test_shipment_refuses_weight_past_lot_and_rolls_back(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     resin_id = seed_resin(store, registry)
     lot_id = seed_pellet_lot(store, registry, facility_id, resin_id)
