@@ -48,9 +48,7 @@ def test_passing_leachate_leaves_cell_open(store: Store, registry: Registry) -> 
     assert stored["ammonia_mg_l_x10"] == 100
 
 
-def test_failing_leachate_caps_cell_in_same_transaction(
-    store: Store, registry: Registry
-) -> None:
+def test_failing_leachate_caps_cell_in_same_transaction(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     transition_record(store, registry, "landfill-cell", base[3], "filling")
     result = sample(store, registry, base, "LEA-2", 72, 501, 500)
