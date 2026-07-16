@@ -109,9 +109,7 @@ def test_sample_verdicts_against_resin_limit(store: Store, registry: Registry) -
     assert marginal["verdict"] == "marginal"
 
 
-def test_sample_refuses_other_facility_and_rejected_bale(
-    store: Store, registry: Registry
-) -> None:
+def test_sample_refuses_other_facility_and_rejected_bale(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     resin_id = seed_resin(store, registry)

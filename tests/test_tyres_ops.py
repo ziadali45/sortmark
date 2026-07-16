@@ -157,9 +157,7 @@ def _shred(
     )
 
 
-def test_shred_refuses_input_past_usable_and_low_purity(
-    store: Store, registry: Registry
-) -> None:
+def test_shred_refuses_input_past_usable_and_low_purity(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     source_id = seed_source(store, registry)
     lot_id = seed_lot(store, registry, facility_id, source_id)
@@ -173,9 +171,7 @@ def test_shred_refuses_input_past_usable_and_low_purity(
     assert lot["status"] == "graded"
 
 
-def test_shred_refuses_wrong_facility_and_second_shred(
-    store: Store, registry: Registry
-) -> None:
+def test_shred_refuses_wrong_facility_and_second_shred(store: Store, registry: Registry) -> None:
     facility_id = seed_facility(store, registry)
     other_id = seed_facility(store, registry, code="MRF2")
     source_id = seed_source(store, registry)

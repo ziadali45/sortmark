@@ -127,9 +127,7 @@ def test_dispatch_over_cell_capacity_rolls_back(store: Store, registry: Registry
     assert cell["status"] == "open"
 
 
-def test_accept_over_capacity_rolls_back_whole_operation(
-    store: Store, registry: Registry
-) -> None:
+def test_accept_over_capacity_rolls_back_whole_operation(store: Store, registry: Registry) -> None:
     base = seed_base(store, registry)
     first = dispatch(store, registry, base, code="LOAD-1", net_kg=60000)["load"]
     second = dispatch(store, registry, base, code="LOAD-2", net_kg=50000)["load"]

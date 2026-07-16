@@ -112,9 +112,7 @@ def test_receive_rejected_lots_recorded(store: Store, registry: Registry) -> Non
     assert dirty["verdict"] == "rejected"
 
 
-def test_receive_paused_source_and_wrong_facility_refused(
-    store: Store, registry: Registry
-) -> None:
+def test_receive_paused_source_and_wrong_facility_refused(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     other = create_record(
         store, registry, "facility", {"code": "MRF2", "name": "South", "city": "York"}
