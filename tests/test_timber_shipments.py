@@ -15,9 +15,7 @@ from sortmark.validation import ConflictError, ValidationError
 from timber_seed import seed_base, seed_stock_lots
 
 
-def test_dispatch_chip_shipment_exact_price_and_energy(
-    store: Store, registry: Registry
-) -> None:
+def test_dispatch_chip_shipment_exact_price_and_energy(store: Store, registry: Registry) -> None:
     facility_id, source_id = seed_base(store, registry)
     chip_lot, _ = seed_stock_lots(store, registry, facility_id, source_id)
     result = dispatch_biomass_shipment(
