@@ -24,7 +24,7 @@ and commit it in its own commit.
    module. Migrations are append-only and versioned globally; never
    edit a migration that has shipped.
 2. Declare the entity spec in the matching `domain_*.py` module
-   using the shared builders in `spec_helpers.py` (`code_field`,
+   using the shared builders in `specs.py` (`code_field`,
    `ref_field`, `kg_field`, `cents_field`, `bp_field`,
    `choice_field`, `status_field`, and friends). The record engine
    and CLI groups are driven from the spec, so a new entity needs

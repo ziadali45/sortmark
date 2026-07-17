@@ -10,8 +10,8 @@ backup are the integration surface.
 - `store.py` — SQLite connection, transactions, ordered migrations.
 - `specs.py` — declarative entity specs (fields, validators,
   references, state machines).
-- `records.py` / `transitions.py` — spec-driven CRUD and state
-  transitions; every write commits with its audit row.
+- `records.py` — spec-driven CRUD and state transitions
+  (`transition_record`); every write commits with its audit row.
 - `domain_*.py` / `schema_*.py` — entity specs and migrations per
   area (core, operations).
 - `loads.py` / `bales.py` — domain rules: weighbridge net weight,
