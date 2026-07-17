@@ -3,7 +3,8 @@
 Every record in Sortmark is declared once as an entity spec in a
 `domain_*.py` module: table name, fields with validators, reference
 fields pointing at other entities, and an optional status state
-machine. The record engine (`records.py`, `transitions.py`) and the
+machine. The record engine (`records.py`, including
+`transition_record`) and the
 CLI entity groups are both driven from those specs, so the rules
 below hold for every entity without per-entity code.
 
