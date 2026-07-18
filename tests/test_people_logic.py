@@ -190,6 +190,20 @@ def test_activate_user_requires_active_role(store: Store) -> None:
         activate_user(store, registry, ids["u1"])
 
 
+def test_activate_and_suspend_leave_exact_status_on_failure(store: Store) -> None:
+    registry, ids = seed(store)
+    with pytest.raises(ConflictError, match="holds no active role"):
+        activate_user(store, registry, ids["u1"])
+    row = store.query_one("SELECT code, status FROM users WHERE id = ?", (ids["u1"],))
+    assert row == {"code": "U1", "status": "invited"}
+    make_admin(store, registry, ids, "u1")
+    with pytest.raises(ConflictError, match="last active admin"):
+        suspend_user(store, registry, ids["u1"])
+    row = store.query_one("SELECT code, status FROM users WHERE id = ?", (ids["u1"],))
+    assert row == {"code": "U1", "status": "active"}
+    assert active_admin_count(store) == 1
+
+
 def make_admin(store: Store, registry: Registry, ids: dict[str, int], user: str) -> None:
     assign_role(store, registry, ids[user], ids["admin_role"], on_date="2026-12-20")
     activate_user(store, registry, ids[user])
