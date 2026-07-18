@@ -15,7 +15,7 @@ from sortmark.settlement_rules import (
     deduction_cents,
     settlement_totals,
 )
-from sortmark.store import Record, Registry, Store
+from sortmark.store import Record, Registry, Store, atomic
 from sortmark.validation import ConflictError, ValidationError, require_date
 
 
@@ -38,6 +38,7 @@ def delivered_kg(
     return int(str(row["kg"])), int(str(row["shipments"]))
 
 
+@atomic
 def build_settlement(
     store: Store,
     registry: Registry,
@@ -60,7 +61,9 @@ def build_settlement(
 
     Only delivered shipments count. Creation goes through the record
     engine (validated, reference-checked, audited); the caller moves
-    it draft -> calculated when ready.
+    it draft -> calculated when ready. The delivered-kilogram read
+    and the settlement write run inside one write transaction, so
+    a shipment delivered concurrently cannot be half-counted.
     """
     kg, shipments = delivered_kg(
         store,
