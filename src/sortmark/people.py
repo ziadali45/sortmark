@@ -198,8 +198,14 @@ def require_permission(store: Store, user_id: int, permission: str) -> None:
         raise AuthorizationError(f"user {user_id} lacks permission {permission}")
 
 
+@atomic
 def activate_user(store: Store, registry: Registry, user_id: int, *, actor: str = "cli") -> Record:
-    """Activate an invited/suspended user who holds an active role."""
+    """Activate an invited/suspended user who holds an active role.
+
+    The active-role check and the status transition run inside
+    one write transaction, so a concurrent role revoke or retire
+    cannot slip between the check and the write.
+    """
     user = get_record(store, registry, "user", user_id)
     active_roles = [row for row in user_roles(store, user_id) if row["status"] == "active"]
     if not active_roles:
@@ -207,8 +213,14 @@ def activate_user(store: Store, registry: Registry, user_id: int, *, actor: str 
     return transition_record(store, registry, "user", user_id, "active", actor=actor)
 
 
+@atomic
 def suspend_user(store: Store, registry: Registry, user_id: int, *, actor: str = "cli") -> Record:
-    """Suspend an active user; the last active admin cannot go."""
+    """Suspend an active user; the last active admin cannot go.
+
+    The sole-admin check and the status transition run inside
+    one write transaction, so concurrent suspends of the last
+    two admins cannot both pass the check.
+    """
     if _is_sole_admin(store, user_id):
         raise ConflictError("cannot suspend the last active admin")
     return transition_record(store, registry, "user", user_id, "suspended", actor=actor)
