@@ -1,14 +1,16 @@
 """Warehouse read models: utilisation, inventory, holds, slots.
 
-Status-filtered reads push the status into SQL. Reports never
-mutate records and never cap a read: every helper pages through
-``list_all_records`` so a busy yard cannot silently lose rows.
+Status-filtered reads push the status into SQL, totals aggregate
+with SQL ``GROUP BY``/``SUM``/``COUNT`` over bound parameters,
+and per-row listings select only the columns they print. Reports
+never mutate records and never cap a read, so a busy yard cannot
+silently lose rows.
 """
 
 from datetime import date
 
 from sortmark.money import ratio_bp, share_bp
-from sortmark.records import list_all_records, row_int, rows_by_status
+from sortmark.records import row_int, rows_by_status
 from sortmark.store import Record, Records, Registry, Store
 from sortmark.validation import require_date
 from sortmark.warehouse import bay_free_kg, bay_utilisation_bp, slot_end_minute
@@ -16,8 +18,11 @@ from sortmark.warehouse import bay_free_kg, bay_utilisation_bp, slot_end_minute
 
 def bay_utilisation(store: Store, registry: Registry) -> Records:
     """Every bay with capacity, balance, free space and fill share."""
+    bays = store.query(
+        "SELECT id, code, label, facility_id, status, capacity_kg, current_kg FROM storage_bays"
+    )
     rows: Records = []
-    for bay in list_all_records(store, registry, "storage-bay"):
+    for bay in bays:
         capacity = row_int(bay, "capacity_kg")
         current = row_int(bay, "current_kg")
         rows.append(
@@ -118,8 +123,13 @@ def quarantine_ageing(store: Store, registry: Registry, *, as_of: str) -> Record
 def slot_schedule(store: Store, registry: Registry, *, slot_on: str) -> Records:
     """Loading slots for one day with end minute and free capacity."""
     require_date("slot_on", slot_on)
+    slots = store.query(
+        "SELECT id, code, bay_id, party_id, start_minute, duration_minutes, "
+        "capacity_kg, booked_kg, status FROM loading_slots WHERE slot_on = ?",
+        (slot_on,),
+    )
     rows: Records = []
-    for slot in list_all_records(store, registry, "loading-slot", filters={"slot_on": slot_on}):
+    for slot in slots:
         capacity = row_int(slot, "capacity_kg")
         booked = row_int(slot, "booked_kg")
         rows.append(
