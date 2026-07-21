@@ -3,6 +3,23 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
+## [1.0.0] - 2026-12-27
+
+### Changed
+
+- Structural deduplication across the whole codebase: a shared
+  record type, declarative atomic transactions, one registry and
+  validation home, shared CLI flag factories and report handlers,
+  and SQL aggregation for fire, collections and warehouse
+  reports. Behaviour and output shapes are unchanged.
+- Documentation now points at the real record-engine and
+  spec-builder modules.
+
+### Fixed
+
+- User activation and suspension checks and settlement reads
+  now run inside the write transaction.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added
