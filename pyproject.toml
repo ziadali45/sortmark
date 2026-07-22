@@ -9,7 +9,7 @@ description = "Materials recovery operations: inbound loads, sorting lines, bale
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Ziad Yasser", email = "Yziad845@gmail.com" }]
+authors = [{ name = "Ziad Ali", email = "ziad@sortmark.dev" }]
 dependencies = [
   "structlog==26.1.0",
   "prometheus-client==0.27.0",
@@ -49,3 +49,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 python_version = "3.10"
 strict = true
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["sentry_sdk", "sentry_sdk.*", "prometheus_client", "prometheus_client.*"]
+ignore_missing_imports = true
