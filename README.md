@@ -9,12 +9,10 @@ environmental compliance, and buyer settlements and payments.
 
 ## Quick start
 
-Dependencies are pinned in `uv.lock`; `uv sync` is the canonical
-install (CI and the Docker image use it). A plain pip editable
-install also works for development, but does not honour the lock.
+Install in development mode with pip.
 
 ```bash
-uv sync --extra dev
+pip install -e ".[dev]"
 .venv/bin/sortmark --db plant.db init
 .venv/bin/sortmark --db plant.db facility add --code MRF1 --name "North Plant" --city Leeds
 .venv/bin/sortmark --db plant.db material add --code PET --name "PET bottles" --category plastic

@@ -2,13 +2,13 @@
 # Install once with `pre-commit install`; CI remains authoritative.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.8
+    rev: v0.6.9
     hooks:
       - id: ruff
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.5.0
+    rev: v1.13.0
     hooks:
       - id: mypy
         files: ^src/

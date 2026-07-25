@@ -7,16 +7,12 @@ money, no schema change without a migration.
 ## Setup
 
 ```bash
-uv sync --extra dev
+pip install -e ".[dev]"
 .venv/bin/python -m pytest
 ```
 
-`uv sync` is the canonical install: CI and the Docker image use
-the pinned `uv.lock`. A pip editable install
-(`pip install -e ".[dev]"`) also works but ignores the lock.
-Dependencies are pinned exactly in `pyproject.toml` and `uv.lock`.
-If you change a dependency, regenerate the lockfile with `uv lock`
-and commit it in its own commit.
+Dependencies are pinned exactly in `pyproject.toml`.
+If you change a dependency, commit the update in its own commit.
 
 ## Adding an entity
 
