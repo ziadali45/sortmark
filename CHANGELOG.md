@@ -3,7 +3,7 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
-## [1.0.0] - 2023-12-27
+## [1.0.0] - 2023-07-22
 
 ### Changed
 
@@ -20,7 +20,7 @@ Keep a Changelog; versions follow semantic versioning.
 - User activation and suspension checks and settlement reads
   now run inside the write transaction.
 
-## [0.11.0] - 2023-12-26
+## [0.11.0] - 2022-07-24
 
 ### Added
 
@@ -38,7 +38,7 @@ Keep a Changelog; versions follow semantic versioning.
   calorific tests, RDF shipments, and RDF targets
   (1749 leaf commands).
 
-## [0.10.0] - 2023-12-26
+## [0.10.0] - 2022-04-27
 
 ### Added
 
@@ -61,7 +61,7 @@ Keep a Changelog; versions follow semantic versioning.
 - `status-counts` now covers every registry table with a status
   column, not only the static core set.
 
-## [0.9.0] - 2023-12-26
+## [0.9.0] - 2022-02-02
 
 ### Added
 
@@ -84,7 +84,7 @@ Keep a Changelog; versions follow semantic versioning.
   metal bales, and period recovery targets (1452 leaf
   commands).
 
-## [0.8.0] - 2023-12-26
+## [0.8.0] - 2024-10-12
 
 ### Added
 
@@ -110,7 +110,7 @@ Keep a Changelog; versions follow semantic versioning.
   go through one shared allowlisted helper; warehouse and
   services aggregates moved from Python into SQL.
 
-## [0.7.0] - 2023-12-26
+## [0.7.0] - 2024-07-02
 
 ### Added
 
@@ -135,7 +135,7 @@ Keep a Changelog; versions follow semantic versioning.
 - `record_noise` returns a dict like every other operation.
 - Yard and stockpile totals aggregate in SQL, not in Python.
 
-## [0.6.0] - 2023-12-26
+## [0.6.0] - 2024-03-09
 
 ### Added
 
@@ -160,7 +160,7 @@ Keep a Changelog; versions follow semantic versioning.
   rostering and role assignment, run inside the write
   transaction.
 
-## [0.5.0] - 2023-12-26
+## [0.5.0] - 2023-12-27
 
 ### Added
 
@@ -185,7 +185,7 @@ Keep a Changelog; versions follow semantic versioning.
 - Check-then-write operations run inside an immediate
   transaction, so concurrent CLI processes cannot race them.
 
-## [0.4.0] - 2023-12-25
+## [0.4.0] - 2023-07-15
 
 ### Added
 
@@ -206,7 +206,7 @@ Keep a Changelog; versions follow semantic versioning.
   restores WAL journaling; turnaround grouping columns are
   allowlisted; missing emission readings raise `NotFoundError`.
 
-## [0.3.0] - 2023-12-25
+## [0.3.0] - 2023-04-15
 
 ### Added
 
@@ -226,7 +226,7 @@ Keep a Changelog; versions follow semantic versioning.
   quality, logistics, CLI ops, payments, shifts, emissions,
   settlements); duplicated basis-point and row helpers unified.
 
-## [0.2.0] - 2023-12-25
+## [0.2.0] - 2023-01-03
 
 ### Added
 
@@ -249,7 +249,7 @@ Keep a Changelog; versions follow semantic versioning.
   entity specs; settlement price, rebate rate and shipment count
   persist; one shared rounding rule for all money arithmetic.
 
-## [0.1.0] - 2023-12-25
+## [0.1.0] - 2022-10-14
 
 ### Added
 

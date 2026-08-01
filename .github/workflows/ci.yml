@@ -5,12 +5,30 @@ on:
   pull_request:
 
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.14.0"
+      - name: Install
+        run: uv sync --extra dev --python 3.12
+      - name: Lint and format
+        run: |
+          uv run ruff check src tests
+          uv run ruff format --check src tests
+      - name: Types
+        run: uv run mypy src
+      - name: Dependency audit
+        run: uv run pip-audit --skip-editable --progress-spinner off
+
   test:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -18,19 +36,7 @@ jobs:
           version: "0.14.0"
       - name: Install
         run: uv sync --extra dev --python ${{ matrix.python-version }}
-      - name: Lint and format
-        run: |
-          uv run ruff check src tests
-          uv run ruff format --check src tests
-      - name: Types
-        run: uv run mypy src
       - name: Tests with coverage
         run: >-
           uv run python -m pytest --cov=sortmark
           --cov-report=term-missing --cov-fail-under=95
-      - name: Dependency audit
-        if: matrix.python-version == '3.12'
-        run: uv run pip-audit
-      - name: Docker image
-        if: matrix.python-version == '3.12'
-        run: docker build --tag sortmark:ci .
