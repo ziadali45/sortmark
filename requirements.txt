@@ -1,7 +1,6 @@
 # Runtime dependencies, pinned exactly. Mirrors [project] dependencies
-# in pyproject.toml for tools that read requirements.txt; uv.lock is
-# the canonical lockfile and CI installs from it with --frozen.
-structlog==22.1.0
-prometheus-client==0.14.1
-jsonschema==4.16.0
+# in pyproject.toml for tools that read requirements.txt.
+structlog==26.1.0
+prometheus-client==0.27.0
+jsonschema==4.26.0
 sentry-sdk==3.1.0

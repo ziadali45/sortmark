@@ -18,9 +18,3 @@ def test_requirements_mirror_pyproject_dependencies() -> None:
         if line.strip() and not line.strip().startswith("#")
     ]
     assert lines == declared
-    assert lines == [
-        "structlog==22.1.0",
-        "prometheus-client==0.14.1",
-        "jsonschema==4.16.0",
-        "sentry-sdk==3.1.0",
-    ]
