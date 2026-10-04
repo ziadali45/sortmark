@@ -11,9 +11,9 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Sortmark Contributors", email = "dev@sortmark.dev" }]
 dependencies = [
-  "structlog==22.1.0",
-  "prometheus-client==0.14.1",
-  "jsonschema==4.16.0",
+  "structlog==26.1.0",
+  "prometheus-client==0.27.0",
+  "jsonschema==4.26.0",
   "sentry-sdk==3.1.0",
 ]
 
