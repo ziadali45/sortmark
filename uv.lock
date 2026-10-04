@@ -1754,7 +1754,7 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=4.0" },
     { name = "sentry-sdk", specifier = "==3.1.0" },
     { name = "structlog", specifier = "==26.1.0" },
-    { name = "types-jsonschema", marker = "extra == 'dev'", specifier = "==4.26.0.20261224" },
+    { name = "types-jsonschema", marker = "extra == 'dev'", specifier = ">=4.17.0" },
 ]
 provides-extras = ["dev"]
 

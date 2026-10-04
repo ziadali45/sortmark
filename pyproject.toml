@@ -9,7 +9,7 @@ description = "Materials recovery operations: inbound loads, sorting lines, bale
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Ziad Ali", email = "dev@sortmark.dev" }]
+authors = [{ name = "Sortmark Contributors", email = "dev@sortmark.dev" }]
 dependencies = [
   "structlog==22.1.0",
   "prometheus-client==0.14.1",
@@ -24,7 +24,7 @@ dev = [
   "flake8>=6.0",
   "mypy>=0.991",
   "pip-audit>=2.4",
-  "types-jsonschema==4.16.0.20220929",
+  "types-jsonschema>=4.17.0",
 ]
 
 [project.scripts]

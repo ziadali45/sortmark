@@ -3,7 +3,7 @@
 All notable changes to Sortmark are recorded here. The format follows
 Keep a Changelog; versions follow semantic versioning.
 
-## [1.0.0] - 2023-07-22
+## [1.0.0] - 2025-10-15
 
 ### Changed
 
@@ -20,7 +20,7 @@ Keep a Changelog; versions follow semantic versioning.
 - User activation and suspension checks and settlement reads
   now run inside the write transaction.
 
-## [0.11.0] - 2022-07-24
+## [0.11.0] - 2025-07-10
 
 ### Added
 
@@ -38,7 +38,7 @@ Keep a Changelog; versions follow semantic versioning.
   calorific tests, RDF shipments, and RDF targets
   (1749 leaf commands).
 
-## [0.10.0] - 2022-04-27
+## [0.10.0] - 2025-04-20
 
 ### Added
 
@@ -61,7 +61,7 @@ Keep a Changelog; versions follow semantic versioning.
 - `status-counts` now covers every registry table with a status
   column, not only the static core set.
 
-## [0.9.0] - 2022-02-02
+## [0.9.0] - 2025-01-15
 
 ### Added
 
